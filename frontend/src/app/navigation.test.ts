@@ -6,10 +6,11 @@ function labels(roles: string[]): string[] {
 }
 
 describe('navigationFor', () => {
-  it('gives admin users, reference data and the dashboard', () => {
+  it('gives admin the dashboard, users, import and reference data', () => {
     expect(labels(['admin'])).toEqual([
       'Рабочий стол',
       'Пользователи',
+      'Импорт',
       'Факультеты',
       'Кафедры',
       'Программы',
@@ -17,13 +18,24 @@ describe('navigationFor', () => {
     ])
   })
 
-  it('gives umo and scoped staff the same pages', () => {
-    for (const role of ['umo', 'dean', 'department_head']) {
-      expect(labels([role])).toHaveLength(6)
+  it('gives umo the same pages', () => {
+    expect(labels(['umo'])).toHaveLength(7)
+  })
+
+  it('hides import from deans but keeps users and reference data', () => {
+    for (const role of ['dean', 'department_head']) {
+      expect(labels([role])).toEqual([
+        'Рабочий стол',
+        'Пользователи',
+        'Факультеты',
+        'Кафедры',
+        'Программы',
+        'Группы',
+      ])
     }
   })
 
-  it('hides users from ccibp but keeps reference data', () => {
+  it('hides users and import from ccibp but keeps reference data', () => {
     expect(labels(['ccibp'])).toEqual([
       'Рабочий стол',
       'Факультеты',

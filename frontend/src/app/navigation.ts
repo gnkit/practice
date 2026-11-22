@@ -3,10 +3,12 @@ import {
   GraduationCap,
   LayoutDashboard,
   School,
+  Upload,
   Users,
   type LucideIcon,
 } from 'lucide-react'
 import { canReadReference } from '@/features/reference-data/model/roles'
+import { canImport } from '@/features/imports/api/importsApi'
 import { canReadUsers } from '@/features/users/model/schemas'
 
 export interface NavItem {
@@ -32,6 +34,10 @@ export function navigationFor(roles: string[]): NavGroup[] {
 
   if (canReadUsers(roles)) {
     primary.push({ to: '/users', label: 'Пользователи', icon: Users })
+  }
+
+  if (canImport(roles)) {
+    primary.push({ to: '/imports', label: 'Импорт', icon: Upload })
   }
 
   const groups: NavGroup[] = [{ label: null, items: primary }]

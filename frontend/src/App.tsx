@@ -11,6 +11,7 @@ import { DepartmentPage } from '@/features/reference-data/ui/DepartmentPage'
 import { FacultyPage } from '@/features/reference-data/ui/FacultyPage'
 import { GroupPage } from '@/features/reference-data/ui/GroupPage'
 import { ProgramPage } from '@/features/reference-data/ui/ProgramPage'
+import { ImportsPage } from '@/features/imports/ui/ImportsPage'
 import { UsersPage } from '@/features/users/ui/UsersPage'
 
 export default function App() {
@@ -29,6 +30,7 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
             <Route path="users" element={<UsersPage />} />
+            <Route path="imports" element={<ImportsPage />} />
             <Route path="reference/faculties" element={<FacultyPage />} />
             <Route path="reference/departments" element={<DepartmentPage />} />
             <Route path="reference/programs" element={<ProgramPage />} />

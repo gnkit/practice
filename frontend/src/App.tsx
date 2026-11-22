@@ -1,44 +1,34 @@
 import { Route, Routes } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-
-function HomePage() {
-  return (
-    <main className="mx-auto flex min-h-screen max-w-3xl items-center p-6">
-      <Card className="w-full">
-        <CardHeader>
-          <CardTitle>Система сопровождения практик</CardTitle>
-          <CardDescription>
-            Каркас React SPA. API доступен по адресу <code>/api/v1</code>.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex gap-3">
-          <Button>Войти</Button>
-          <Button variant="outline">Инструкция</Button>
-        </CardContent>
-      </Card>
-    </main>
-  )
-}
-
-function HealthPage() {
-  return (
-    <main className="mx-auto flex min-h-screen max-w-3xl items-center p-6">
-      <Card className="w-full">
-        <CardHeader>
-          <CardTitle>API</CardTitle>
-          <CardDescription>Проверка соединения появится после запуска backend.</CardDescription>
-        </CardHeader>
-      </Card>
-    </main>
-  )
-}
+import { AppLayout } from '@/app/layouts/AppLayout'
+import { DashboardPage } from '@/app/pages/DashboardPage'
+import { ForbiddenPage, NotFoundPage } from '@/app/pages/StatusPages'
+import { AuthErrorBridge } from '@/features/auth/components/AuthErrorBridge'
+import { ProtectedRoute, RequireAuth } from '@/features/auth/components/AuthGate'
+import { ActivatePage } from '@/features/auth/ui/ActivatePage'
+import { ChangePasswordPage } from '@/features/auth/ui/ChangePasswordPage'
+import { LoginPage } from '@/features/auth/ui/LoginPage'
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/health" element={<HealthPage />} />
-    </Routes>
+    <>
+      <AuthErrorBridge />
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/activate" element={<ActivatePage />} />
+
+        <Route element={<RequireAuth />}>
+          <Route path="/password" element={<ChangePasswordPage />} />
+        </Route>
+
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppLayout />}>
+            <Route index element={<DashboardPage />} />
+          </Route>
+        </Route>
+
+        <Route path="/forbidden" element={<ForbiddenPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </>
   )
 }

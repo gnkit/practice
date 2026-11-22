@@ -1,0 +1,79 @@
+import { axiosApi, initCsrf } from '@/shared/api/axiosApi'
+
+export type UserStatus = 'pending' | 'active' | 'blocked'
+
+export interface AuthUser {
+  id: number
+  iin: string | null
+  last_name: string | null
+  first_name: string | null
+  middle_name: string | null
+  full_name: string
+  email: string | null
+  phone: string | null
+  status: UserStatus
+  auth_provider: string
+  must_change_password: boolean
+  roles: string[]
+}
+
+interface UserEnvelope {
+  data: { user: AuthUser }
+}
+
+export interface LoginPayload {
+  iin: string
+  password: string
+}
+
+export interface ActivatePayload {
+  iin: string
+  code: string
+  password: string
+  password_confirmation: string
+}
+
+export interface ChangePasswordPayload {
+  current_password: string
+  password: string
+  password_confirmation: string
+}
+
+function readUser(payload: unknown): AuthUser {
+  const envelope = payload as { data?: { user?: AuthUser } } | null
+  const user = envelope?.data?.user
+
+  if (!user) {
+    throw new Error('Сервер вернул неожиданный ответ.')
+  }
+
+  return user
+}
+
+export async function login(payload: LoginPayload): Promise<AuthUser> {
+  await initCsrf()
+  const { data } = await axiosApi.post<UserEnvelope>('/api/v1/auth/login', payload)
+
+  return readUser(data)
+}
+
+export async function activate(payload: ActivatePayload): Promise<AuthUser> {
+  await initCsrf()
+  const { data } = await axiosApi.post<UserEnvelope>('/api/v1/auth/activate', payload)
+
+  return readUser(data)
+}
+
+export async function fetchMe(): Promise<AuthUser> {
+  const { data } = await axiosApi.get<UserEnvelope>('/api/v1/auth/me')
+
+  return readUser(data)
+}
+
+export async function changePassword(payload: ChangePasswordPayload): Promise<void> {
+  await axiosApi.post('/api/v1/auth/password', payload)
+}
+
+export async function logout(): Promise<void> {
+  await axiosApi.post('/api/v1/auth/logout')
+}

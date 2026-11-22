@@ -1,0 +1,48 @@
+import {
+  Building2,
+  GraduationCap,
+  LayoutDashboard,
+  School,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
+import { canReadReference } from '@/features/reference-data/model/roles'
+
+export interface NavItem {
+  to: string
+  label: string
+  icon: LucideIcon
+  end?: boolean
+}
+
+export interface NavGroup {
+  label: string | null
+  items: NavItem[]
+}
+
+/**
+ * Single source of truth for the sidebar. Pure function so the visibility
+ * rules can be tested without rendering anything.
+ */
+export function navigationFor(roles: string[]): NavGroup[] {
+  const groups: NavGroup[] = [
+    {
+      label: null,
+      items: [{ to: '/', label: 'Рабочий стол', icon: LayoutDashboard, end: true }],
+    },
+  ]
+
+  if (canReadReference(roles)) {
+    groups.push({
+      label: 'Справочники',
+      items: [
+        { to: '/reference/faculties', label: 'Факультеты', icon: School },
+        { to: '/reference/departments', label: 'Кафедры', icon: Building2 },
+        { to: '/reference/programs', label: 'Программы', icon: GraduationCap },
+        { to: '/reference/groups', label: 'Группы', icon: Users },
+      ],
+    })
+  }
+
+  return groups
+}

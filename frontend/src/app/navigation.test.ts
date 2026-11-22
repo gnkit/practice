@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import { navigationFor } from './navigation'
+
+function labels(roles: string[]): string[] {
+  return navigationFor(roles).flatMap((group) => group.items.map((item) => item.label))
+}
+
+describe('navigationFor', () => {
+  it('shows reference data to writers', () => {
+    expect(labels(['admin'])).toEqual([
+      'Рабочий стол',
+      'Факультеты',
+      'Кафедры',
+      'Программы',
+      'Группы',
+    ])
+
+    expect(labels(['umo'])).toHaveLength(5)
+  })
+
+  it('keeps reference data for read-only staff', () => {
+    for (const role of ['dean', 'department_head', 'ccibp']) {
+      expect(labels([role])).toHaveLength(5)
+    }
+  })
+
+  it('hides reference data from students and teachers', () => {
+    for (const role of ['student', 'teacher', 'subject_teacher', 'class_teacher']) {
+      expect(labels([role])).toEqual(['Рабочий стол'])
+    }
+  })
+
+  it('groups reference pages under one heading', () => {
+    const groups = navigationFor(['admin'])
+
+    expect(groups).toHaveLength(2)
+    expect(groups[1]?.label).toBe('Справочники')
+  })
+
+  it('handles a user without roles', () => {
+    expect(labels([])).toEqual(['Рабочий стол'])
+  })
+})

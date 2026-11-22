@@ -19,6 +19,8 @@ async function deleteRow(page: Page, name: string) {
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Удалить' }).click()
 
+  // The dialog closes only after a successful delete; on 409 it stays open.
+  await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('cell', { name })).toHaveCount(0)
 }
 

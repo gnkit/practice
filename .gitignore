@@ -1,0 +1,64 @@
+# Local-only docs and AI context
+/.ai/
+/docs/
+/.idea/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.bak
+
+# Secrets
+.env
+.env.*
+!.env.example
+/auth.json
+
+# Laravel backend
+/src/vendor/
+/src/node_modules/
+/src/storage/*.key
+/src/storage/logs/*
+/src/storage/framework/cache/data/*
+/src/storage/framework/sessions/*
+/src/storage/framework/views/*
+/src/storage/framework/testing/*
+/src/storage/debugbar/*
+/src/bootstrap/cache/*.php
+/src/public/build/
+/src/public/hot
+/src/public/storage
+/src/database/*.sqlite
+/src/database/*.sqlite-journal
+/src/.phpunit.result.cache
+/src/.phpunit.cache/
+/src/coverage/
+/src/build/
+/src/.env
+/src/.env.*
+!/src/.env.example
+/src/_ide_helper.php
+/src/_ide_helper_models.php
+
+# React frontend
+/frontend/node_modules/
+/frontend/dist/
+/frontend/coverage/
+/frontend/.env
+/frontend/.env.*
+!/frontend/.env.example
+/frontend/.vite/
+/frontend/playwright-report/
+/frontend/test-results/
+/frontend/.eslintcache
+
+# Docker local data
+/docker/data/
+/docker/logs/
+
+# Examples / PII (must never be committed)
+/docs/*.xls
+/docs/*.xlsx
+/docs/*.docx
+/docs/*.pdf

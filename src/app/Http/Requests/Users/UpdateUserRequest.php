@@ -6,6 +6,7 @@ namespace App\Http\Requests\Users;
 
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateUserRequest extends FormRequest
 {
@@ -20,11 +21,20 @@ class UpdateUserRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
+        $target = $this->route('user');
+        $ignore = $target instanceof User ? (int) $target->getKey() : 0;
+
         return [
             'last_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'first_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'middle_name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'email' => [
+                'sometimes',
+                'nullable',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($ignore),
+            ],
             'phone' => ['sometimes', 'nullable', 'string', 'max:32'],
             'faculty_id' => ['sometimes', 'nullable', 'integer', 'exists:faculties,id'],
             'department_id' => ['sometimes', 'nullable', 'integer', 'exists:departments,id'],

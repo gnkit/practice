@@ -114,4 +114,16 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Login throttling
+    |--------------------------------------------------------------------------
+    |
+    | "attempts,minutes" for the login and activation endpoints. Local E2E
+    | runs raise it, production keeps the strict default.
+    |
+    */
+
+    'throttle' => env('AUTH_THROTTLE', '10,1'),
+
 ];

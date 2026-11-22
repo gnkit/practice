@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ImportController;
+use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\Reference\DepartmentController;
 use App\Http\Controllers\Api\V1\Reference\FacultyController;
 use App\Http\Controllers\Api\V1\Reference\GroupController;
@@ -24,8 +25,10 @@ Route::prefix('v1')->group(function (): void {
     })->name('api.health');
 
     Route::prefix('auth')->group(function (): void {
-        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
-        Route::post('/activate', [AuthController::class, 'activate'])->middleware('throttle:10,1');
+        Route::post('/login', [AuthController::class, 'login'])
+            ->middleware('throttle:'.config('auth.throttle'));
+        Route::post('/activate', [AuthController::class, 'activate'])
+            ->middleware('throttle:'.config('auth.throttle'));
 
         Route::middleware('auth:sanctum')->group(function (): void {
             // Always reachable: the user must be able to leave a session.
@@ -38,6 +41,7 @@ Route::prefix('v1')->group(function (): void {
 
                 // Reachable while a password change is pending by definition.
                 Route::post('/password', [AuthController::class, 'changePassword']);
+                Route::patch('/me', [ProfileController::class, 'update']);
             });
         });
     });
@@ -56,6 +60,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('users/{user}', [UserController::class, 'show']);
         Route::patch('users/{user}', [UserController::class, 'update']);
         Route::post('users/{user}/role', [UserController::class, 'changeRole']);
+        Route::put('users/{user}/scopes', [UserController::class, 'updateScopes']);
         Route::post('users/{user}/block', [UserController::class, 'block']);
         Route::post('users/{user}/unblock', [UserController::class, 'unblock']);
 

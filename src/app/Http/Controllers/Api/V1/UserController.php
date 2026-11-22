@@ -7,8 +7,11 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Users\ChangeUserRoleRequest;
 use App\Http\Requests\Users\UpdateUserRequest;
+use App\Http\Requests\Users\UpdateUserScopesRequest;
 use App\Http\Requests\Users\UserIndexRequest;
 use App\Http\Resources\UserResource;
+use App\Models\Department;
+use App\Models\Faculty;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\UserAccess;
@@ -21,6 +24,20 @@ class UserController extends Controller
 {
     /** @var list<string> */
     private const RELATIONS = ['roles', 'group', 'department', 'faculty', 'scopes'];
+
+    /** @var list<string> */
+    private const PROFILE_FIELDS = [
+        'last_name',
+        'first_name',
+        'middle_name',
+        'email',
+        'phone',
+        'faculty_id',
+        'department_id',
+        'group_id',
+        'position',
+        'organization_name',
+    ];
 
     public function index(UserIndexRequest $request): AnonymousResourceCollection
     {
@@ -78,9 +95,87 @@ class UserController extends Controller
         return new UserResource($user->load(self::RELATIONS));
     }
 
-    public function update(UpdateUserRequest $request, User $user): UserResource
+    public function update(UpdateUserRequest $request, User $user, AuditLogger $audit): UserResource
     {
-        $user->update($request->validated());
+        $data = $request->validated();
+        $before = $user->only(self::PROFILE_FIELDS);
+
+        $data['name'] = trim(implode(' ', array_filter([
+            array_key_exists('last_name', $data) ? $data['last_name'] : $user->last_name,
+            array_key_exists('first_name', $data) ? $data['first_name'] : $user->first_name,
+            array_key_exists('middle_name', $data) ? $data['middle_name'] : $user->middle_name,
+        ])));
+
+        $user->update($data);
+
+        $audit->log(
+            $request->user(),
+            'user.profile_updated',
+            $user,
+            $before,
+            $user->only(self::PROFILE_FIELDS),
+        );
+
+        return new UserResource($user->refresh()->load(self::RELATIONS));
+    }
+
+    public function updateScopes(
+        UpdateUserScopesRequest $request,
+        User $user,
+        AuditLogger $audit,
+    ): UserResource|JsonResponse {
+        $role = $user->getRoleNames()->first();
+
+        if (! in_array($role, ['dean', 'department_head'], true)) {
+            return response()->json([
+                'message' => 'Области видимости доступны только декану и завкафедрой.',
+                'code' => 'scopes_not_applicable',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        /** @var list<array{scope_type: string, scope_id: int}> $scopes */
+        $scopes = $request->validated('scopes');
+        $unique = [];
+
+        foreach ($scopes as $scope) {
+            $id = (int) $scope['scope_id'];
+            $type = (string) $scope['scope_type'];
+
+            $exists = $type === 'faculty'
+                ? Faculty::query()->whereKey($id)->exists()
+                : Department::query()->whereKey($id)->exists();
+
+            if (! $exists) {
+                return response()->json([
+                    'message' => 'Запись области видимости не найдена.',
+                    'errors' => ['scopes' => ['Запись области видимости не найдена.']],
+                    'code' => 'validation_error',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            $unique[$type.':'.$id] = ['scope_type' => $type, 'scope_id' => $id];
+        }
+
+        $before = $user->scopes()->get(['scope_type', 'scope_id'])
+            ->map(static fn ($scope): string => $scope->scope_type.':'.$scope->scope_id)
+            ->values()
+            ->all();
+
+        DB::transaction(function () use ($user, $unique): void {
+            $user->scopes()->delete();
+
+            foreach ($unique as $scope) {
+                $user->scopes()->create($scope);
+            }
+        });
+
+        $audit->log(
+            $request->user(),
+            'user.scopes_updated',
+            $user,
+            ['scopes' => $before],
+            ['scopes' => array_keys($unique)],
+        );
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }

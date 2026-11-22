@@ -1,10 +1,18 @@
-import { Outlet, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { logout } from '@/features/auth/api/authApi'
 import { roleLabel } from '@/features/auth/model/roles'
 import { authKeys, useUser } from '@/features/auth/model/useUser'
-import { useQueryClient } from '@tanstack/react-query'
+import { canReadReference } from '@/features/reference-data/model/roles'
+import { cn } from '@/lib/utils'
+
+interface NavItem {
+  to: string
+  label: string
+  end?: boolean
+}
 
 export function AppLayout() {
   const navigate = useNavigate()
@@ -21,6 +29,17 @@ export function AppLayout() {
       queryClient.setQueryData(authKeys.me, null)
       navigate('/login', { replace: true })
     }
+  }
+
+  const navItems: NavItem[] = [{ to: '/', label: 'Рабочий стол', end: true }]
+
+  if (user && canReadReference(user.roles)) {
+    navItems.push(
+      { to: '/reference/faculties', label: 'Факультеты' },
+      { to: '/reference/departments', label: 'Кафедры' },
+      { to: '/reference/programs', label: 'Программы' },
+      { to: '/reference/groups', label: 'Группы' },
+    )
   }
 
   return (
@@ -40,6 +59,31 @@ export function AppLayout() {
             Выйти
           </Button>
         </div>
+
+        {navItems.length > 1 ? (
+          <nav className="mx-auto w-full max-w-6xl px-6">
+            <ul className="flex flex-wrap gap-1 pb-2">
+              {navItems.map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      cn(
+                        'inline-flex rounded-md px-3 py-1.5 text-sm transition-colors',
+                        isActive
+                          ? 'bg-muted font-medium text-foreground'
+                          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                      )
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">

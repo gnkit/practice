@@ -7,6 +7,10 @@ import { ProtectedRoute, RequireAuth } from '@/features/auth/components/AuthGate
 import { ActivatePage } from '@/features/auth/ui/ActivatePage'
 import { ChangePasswordPage } from '@/features/auth/ui/ChangePasswordPage'
 import { LoginPage } from '@/features/auth/ui/LoginPage'
+import { DepartmentPage } from '@/features/reference-data/ui/DepartmentPage'
+import { FacultyPage } from '@/features/reference-data/ui/FacultyPage'
+import { GroupPage } from '@/features/reference-data/ui/GroupPage'
+import { ProgramPage } from '@/features/reference-data/ui/ProgramPage'
 
 export default function App() {
   return (
@@ -23,6 +27,10 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
+            <Route path="reference/faculties" element={<FacultyPage />} />
+            <Route path="reference/departments" element={<DepartmentPage />} />
+            <Route path="reference/programs" element={<ProgramPage />} />
+            <Route path="reference/groups" element={<GroupPage />} />
           </Route>
         </Route>
 

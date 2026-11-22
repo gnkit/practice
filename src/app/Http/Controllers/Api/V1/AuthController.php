@@ -23,6 +23,20 @@ class AuthController extends Controller
         $credentials = $request->validated();
 
         if (! Auth::guard('web')->attempt($credentials)) {
+            // A pending account has no password yet, so the credentials can
+            // never match. Tell the user to activate instead of "wrong password".
+            $isPending = User::query()
+                ->where('iin', $credentials['iin'])
+                ->where('status', 'pending')
+                ->exists();
+
+            if ($isPending) {
+                return response()->json([
+                    'message' => 'Аккаунт не активирован. Введите одноразовый код.',
+                    'code' => 'activation_required',
+                ], 403);
+            }
+
             return response()->json([
                 'message' => 'Неверный ИИН или пароль.',
                 'code' => 'invalid_credentials',

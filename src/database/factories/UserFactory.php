@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Models\User;
@@ -26,10 +28,15 @@ class UserFactory extends Factory
     {
         return [
             'name' => fake()->name(),
+            'iin' => fake()->unique()->numerify('############'),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'status' => 'active',
+            'auth_provider' => 'local',
+            'must_change_password' => false,
+            'password_set_at' => now(),
         ];
     }
 
@@ -40,6 +47,39 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * Account created but not activated yet.
+     */
+    public function pending(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'pending',
+            'password' => null,
+            'password_set_at' => null,
+        ]);
+    }
+
+    /**
+     * Account blocked by an administrator.
+     */
+    public function blocked(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'blocked',
+        ]);
+    }
+
+    /**
+     * Account that must change the password before using the system.
+     */
+    public function mustChangePassword(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'must_change_password' => true,
+            'password_set_at' => null,
         ]);
     }
 }

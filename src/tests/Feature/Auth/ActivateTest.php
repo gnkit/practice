@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Auth;
+
+use App\Models\User;
+use App\Models\UserInvitation;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class ActivateTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function invitation(User $user, string $code = '123456', array $overrides = []): UserInvitation
+    {
+        return UserInvitation::query()->create(array_merge([
+            'user_id' => $user->id,
+            'channel' => 'staff_code',
+            'destination' => 'лично',
+            'token_hash' => hash('sha256', $code),
+            'expires_at' => now()->addDays(14),
+            'sent_at' => now(),
+        ], $overrides));
+    }
+
+    public function test_pending_user_can_activate_with_a_valid_code(): void
+    {
+        $user = User::factory()->pending()->create();
+        $user->assignRole('student');
+        $invitation = $this->invitation($user);
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $user->iin,
+            'code' => '123456',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.user.status', 'active')
+            ->assertJsonPath('data.user.roles.0', 'student');
+
+        $user->refresh();
+
+        $this->assertSame('active', $user->status);
+        $this->assertFalse((bool) $user->must_change_password);
+        $this->assertNotNull($user->password_set_at);
+        $this->assertTrue(Hash::check('brand-new-password', (string) $user->password));
+
+        $this->assertNotNull($invitation->fresh()->used_at);
+    }
+
+    public function test_code_cannot_be_used_twice(): void
+    {
+        $user = User::factory()->pending()->create();
+        $this->invitation($user);
+
+        $payload = [
+            'iin' => $user->iin,
+            'code' => '123456',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ];
+
+        $this->postJson('/api/v1/auth/activate', $payload)->assertOk();
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $user->iin,
+            'code' => '123456',
+            'password' => 'another-password',
+            'password_confirmation' => 'another-password',
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_activation_code');
+    }
+
+    public function test_expired_code_is_rejected(): void
+    {
+        $user = User::factory()->pending()->create();
+        $this->invitation($user, overrides: ['expires_at' => now()->subDay()]);
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $user->iin,
+            'code' => '123456',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_activation_code');
+
+        $this->assertSame('pending', $user->fresh()->status);
+    }
+
+    public function test_revoked_code_is_rejected(): void
+    {
+        $user = User::factory()->pending()->create();
+        $this->invitation($user, overrides: ['revoked_at' => now()]);
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $user->iin,
+            'code' => '123456',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_activation_code');
+    }
+
+    public function test_wrong_code_is_rejected(): void
+    {
+        $user = User::factory()->pending()->create();
+        $this->invitation($user);
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $user->iin,
+            'code' => '000000',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_activation_code');
+    }
+
+    public function test_unknown_user_is_rejected(): void
+    {
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => '999999999999',
+            'code' => '123456',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ])
+            ->assertStatus(404)
+            ->assertJsonPath('code', 'user_not_found');
+    }
+
+    public function test_short_password_is_rejected(): void
+    {
+        $user = User::factory()->pending()->create();
+        $this->invitation($user);
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $user->iin,
+            'code' => '123456',
+            'password' => 'short',
+            'password_confirmation' => 'short',
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('password');
+    }
+}

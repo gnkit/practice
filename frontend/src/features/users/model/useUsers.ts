@@ -1,0 +1,75 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toApiError, type ApiError } from '@/lib/api-error'
+import { roleLabels } from '@/features/auth/model/roles'
+import {
+  blockUser,
+  changeUserRole,
+  issueInvitation,
+  listUsers,
+  unblockUser,
+  type AdminUser,
+  type IssuedInvitation,
+  type UsersQuery,
+} from '../api/usersApi'
+
+export const userKeys = {
+  all: ['users'] as const,
+}
+
+export function useUsers(query: UsersQuery) {
+  const result = useQuery({
+    queryKey: [...userKeys.all, query],
+    queryFn: () => listUsers(query),
+    placeholderData: (previous) => previous,
+    retry: false,
+  })
+
+  return {
+    rows: result.data?.data ?? [],
+    meta: result.data?.meta,
+    isLoading: result.isPending,
+    error: result.error ? toApiError(result.error) : null,
+    refetch: result.refetch,
+  }
+}
+
+function useUserMutation<TArgs, TResult>(mutationFn: (args: TArgs) => Promise<TResult>) {
+  const queryClient = useQueryClient()
+
+  return useMutation<TResult, ApiError, TArgs>({
+    mutationFn: async (args) => {
+      try {
+        return await mutationFn(args)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.all }),
+  })
+}
+
+export function useChangeUserRole() {
+  return useUserMutation<{ id: number; role: string; reason: string }, AdminUser>(({ id, role, reason }) =>
+    changeUserRole(id, { role, reason }),
+  )
+}
+
+export function useBlockUser() {
+  return useUserMutation<number, AdminUser>(blockUser)
+}
+
+export function useUnblockUser() {
+  return useUserMutation<number, AdminUser>(unblockUser)
+}
+
+export function useIssueInvitation() {
+  return useUserMutation<number, IssuedInvitation>(issueInvitation)
+}
+
+export const roleOptions = Object.entries(roleLabels).map(([value, label]) => ({ value, label }))
+
+export const statusLabels: Record<string, string> = {
+  pending: 'Ожидает активации',
+  active: 'Активен',
+  blocked: 'Заблокирован',
+}

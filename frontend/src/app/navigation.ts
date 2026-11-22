@@ -7,6 +7,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { canReadReference } from '@/features/reference-data/model/roles'
+import { canReadUsers } from '@/features/users/model/schemas'
 
 export interface NavItem {
   to: string
@@ -25,12 +26,15 @@ export interface NavGroup {
  * rules can be tested without rendering anything.
  */
 export function navigationFor(roles: string[]): NavGroup[] {
-  const groups: NavGroup[] = [
-    {
-      label: null,
-      items: [{ to: '/', label: 'Рабочий стол', icon: LayoutDashboard, end: true }],
-    },
+  const primary: NavItem[] = [
+    { to: '/', label: 'Рабочий стол', icon: LayoutDashboard, end: true },
   ]
+
+  if (canReadUsers(roles)) {
+    primary.push({ to: '/users', label: 'Пользователи', icon: Users })
+  }
+
+  const groups: NavGroup[] = [{ label: null, items: primary }]
 
   if (canReadReference(roles)) {
     groups.push({

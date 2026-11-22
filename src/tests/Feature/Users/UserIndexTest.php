@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Users;
+
+use App\Models\Department;
+use App\Models\Faculty;
+use App\Models\Group;
+use App\Models\User;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class UserIndexTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
+    public function test_admin_sees_all_users(): void
+    {
+        User::factory()->count(4)->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/users')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 5);
+    }
+
+    public function test_users_can_be_searched_by_name_and_iin(): void
+    {
+        $this->userWithRole('student')->forceFill([
+            'iin' => '990101300123',
+            'last_name' => 'Иванов',
+            'first_name' => 'Иван',
+        ])->save();
+
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/users?q=Иванов')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/users?q=990101300123')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_users_can_be_filtered_by_role(): void
+    {
+        $this->userWithRole('student');
+        $this->userWithRole('teacher');
+        $admin = $this->userWithRole('admin');
+
+        $response = $this->actingAs($admin)
+            ->getJson('/api/v1/users?filter[role]=student')
+            ->assertOk();
+
+        $this->assertSame(['student'], $response->json('data.0.roles'));
+    }
+
+    public function test_users_can_be_filtered_by_status(): void
+    {
+        User::factory()->pending()->create();
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/users?filter[status]=pending')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'pending');
+    }
+
+    public function test_users_can_be_filtered_by_group(): void
+    {
+        $group = Group::factory()->create();
+        User::factory()->create(['group_id' => $group->id]);
+        User::factory()->create();
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/users?filter[group_id]={$group->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_dean_sees_only_users_of_own_faculties(): void
+    {
+        $own = Faculty::factory()->create();
+        $other = Faculty::factory()->create();
+
+        User::factory()->create(['faculty_id' => $own->id, 'last_name' => 'Свой']);
+        User::factory()->create(['faculty_id' => $other->id, 'last_name' => 'Чужой']);
+
+        $dean = $this->userWithRole('dean');
+        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $own->id]);
+
+        $response = $this->actingAs($dean)
+            ->getJson('/api/v1/users')
+            ->assertOk();
+
+        $names = array_column($response->json('data'), 'last_name');
+
+        $this->assertContains('Свой', $names);
+        $this->assertNotContains('Чужой', $names);
+        $this->assertNotContains($dean->last_name, $names);
+    }
+
+    public function test_dean_without_scope_sees_nothing(): void
+    {
+        User::factory()->count(3)->create();
+
+        $this->actingAs($this->userWithRole('dean'))
+            ->getJson('/api/v1/users')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 0);
+    }
+
+    public function test_department_head_sees_users_of_own_departments(): void
+    {
+        $faculty = Faculty::factory()->create();
+        $own = Department::factory()->create(['faculty_id' => $faculty->id]);
+        $other = Department::factory()->create(['faculty_id' => $faculty->id]);
+
+        User::factory()->create(['department_id' => $own->id, 'last_name' => 'Наш']);
+        User::factory()->create(['department_id' => $other->id, 'last_name' => 'Не наш']);
+
+        $head = $this->userWithRole('department_head');
+        $head->scopes()->create(['scope_type' => 'department', 'scope_id' => $own->id]);
+
+        $response = $this->actingAs($head)
+            ->getJson('/api/v1/users')
+            ->assertOk();
+
+        $names = array_column($response->json('data'), 'last_name');
+
+        $this->assertContains('Наш', $names);
+        $this->assertNotContains('Не наш', $names);
+    }
+
+    public function test_admin_can_open_a_user_card(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson("/api/v1/users/{$teacher->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $teacher->id)
+            ->assertJsonPath('data.roles.0', 'teacher');
+    }
+
+    public function test_admin_can_update_a_profile(): void
+    {
+        $student = $this->userWithRole('student');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/users/{$student->id}", [
+                'last_name' => 'Петров',
+                'first_name' => 'Пётр',
+                'position' => 'Староста',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.last_name', 'Петров')
+            ->assertJsonPath('data.position', 'Староста');
+    }
+
+    public function test_unknown_group_is_rejected(): void
+    {
+        $student = $this->userWithRole('student');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/users/{$student->id}", ['group_id' => 999999])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('group_id');
+    }
+}

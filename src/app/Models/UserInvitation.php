@@ -6,7 +6,21 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property string $channel
+ * @property string|null $destination
+ * @property string $token_hash
+ * @property Carbon $expires_at
+ * @property int|null $sent_by
+ * @property Carbon|null $sent_at
+ * @property Carbon|null $used_at
+ * @property Carbon|null $revoked_at
+ * @property-read User $user
+ */
 class UserInvitation extends Model
 {
     protected $fillable = [

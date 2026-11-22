@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Users;
+
+use App\Models\Faculty;
+use App\Models\User;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class UserAccessTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
+    public function test_guest_cannot_list_users(): void
+    {
+        $this->getJson('/api/v1/users')->assertUnauthorized();
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function blockedRoles(): array
+    {
+        return [
+            'student' => ['student'],
+            'teacher' => ['teacher'],
+            'subject teacher' => ['subject_teacher'],
+            'class teacher' => ['class_teacher'],
+            'ccibp' => ['ccibp'],
+        ];
+    }
+
+    #[DataProvider('blockedRoles')]
+    public function test_roles_without_access_get_forbidden(string $role): void
+    {
+        $this->actingAs($this->userWithRole($role))
+            ->getJson('/api/v1/users')
+            ->assertForbidden();
+    }
+
+    public function test_umo_reads_but_does_not_write(): void
+    {
+        $umo = $this->userWithRole('umo');
+        $student = $this->userWithRole('student');
+
+        $this->actingAs($umo)->getJson('/api/v1/users')->assertOk();
+        $this->actingAs($umo)->getJson("/api/v1/users/{$student->id}")->assertOk();
+
+        $this->actingAs($umo)
+            ->patchJson("/api/v1/users/{$student->id}", ['last_name' => 'Петров'])
+            ->assertForbidden();
+
+        $this->actingAs($umo)
+            ->postJson("/api/v1/users/{$student->id}/block")
+            ->assertForbidden();
+    }
+
+    public function test_dean_can_view_only_users_of_own_faculty(): void
+    {
+        $own = Faculty::factory()->create();
+        $other = Faculty::factory()->create();
+
+        $ownUser = User::factory()->create(['faculty_id' => $own->id]);
+        $otherUser = User::factory()->create(['faculty_id' => $other->id]);
+
+        $dean = $this->userWithRole('dean');
+        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $own->id]);
+
+        $this->actingAs($dean)->getJson("/api/v1/users/{$ownUser->id}")->assertOk();
+        $this->actingAs($dean)->getJson("/api/v1/users/{$otherUser->id}")->assertForbidden();
+    }
+
+    public function test_dean_without_scope_cannot_view_any_user(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($this->userWithRole('dean'))
+            ->getJson("/api/v1/users/{$user->id}")
+            ->assertForbidden();
+    }
+
+    public function test_umo_sees_users_without_scope(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($this->userWithRole('umo'))
+            ->getJson("/api/v1/users/{$user->id}")
+            ->assertOk();
+    }
+}

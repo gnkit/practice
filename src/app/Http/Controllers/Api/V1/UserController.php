@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Users\ChangeUserRoleRequest;
+use App\Http\Requests\Users\UpdateUserRequest;
+use App\Http\Requests\Users\UserIndexRequest;
+use App\Http\Resources\UserResource;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Support\UserAccess;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+
+class UserController extends Controller
+{
+    /** @var list<string> */
+    private const RELATIONS = ['roles', 'group', 'department', 'faculty', 'scopes'];
+
+    public function index(UserIndexRequest $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', User::class);
+
+        $query = User::query()->with(self::RELATIONS);
+
+        /** @var User $viewer */
+        $viewer = $request->user();
+        UserAccess::applyScope($query, $viewer);
+
+        $search = $request->string('q')->toString();
+        if ($search !== '') {
+            $query->whereAny(
+                ['last_name', 'first_name', 'middle_name', 'iin', 'email'],
+                'like',
+                "%{$search}%",
+            );
+        }
+
+        $role = $request->string('filter.role')->toString();
+        if ($role !== '') {
+            $query->role($role);
+        }
+
+        $status = $request->string('filter.status')->toString();
+        if ($status !== '') {
+            $query->where('status', $status);
+        }
+
+        foreach (['faculty_id', 'department_id', 'group_id'] as $filter) {
+            $value = $request->integer("filter.{$filter}");
+            if ($value > 0) {
+                $query->where($filter, $value);
+            }
+        }
+
+        $sort = $request->string('sort')->toString();
+        $column = ltrim($sort, '-');
+        $column = in_array($column, ['last_name', 'created_at'], true) ? $column : 'last_name';
+        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
+
+        $users = $query
+            ->orderBy($column, $direction)
+            ->orderBy('id')
+            ->paginate($request->integer('per_page') ?: 20);
+
+        return UserResource::collection($users);
+    }
+
+    public function show(User $user): UserResource
+    {
+        $this->authorize('view', $user);
+
+        return new UserResource($user->load(self::RELATIONS));
+    }
+
+    public function update(UpdateUserRequest $request, User $user): UserResource
+    {
+        $user->update($request->validated());
+
+        return new UserResource($user->refresh()->load(self::RELATIONS));
+    }
+
+    public function changeRole(
+        ChangeUserRoleRequest $request,
+        User $user,
+        AuditLogger $audit,
+    ): UserResource|JsonResponse {
+        $data = $request->validated();
+        /** @var string $newRole */
+        $newRole = $data['role'];
+        $currentRole = $user->getRoleNames()->first();
+
+        if ($currentRole === $newRole) {
+            return response()->json([
+                'message' => 'У пользователя уже эта роль.',
+                'code' => 'role_unchanged',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        $user->syncRoles([$newRole]);
+        $user->forceFill([
+            'role_changed_at' => now(),
+            'role_change_reason' => (string) $data['reason'],
+        ])->save();
+
+        $this->revokeSessions($user);
+
+        $audit->log(
+            $request->user(),
+            'user.role_changed',
+            $user,
+            ['role' => $currentRole],
+            ['role' => $newRole, 'reason' => $data['reason']],
+        );
+
+        return new UserResource($user->refresh()->load(self::RELATIONS));
+    }
+
+    public function block(User $user, AuditLogger $audit): UserResource|JsonResponse
+    {
+        $this->authorize('block', $user);
+
+        if ($user->status === 'blocked') {
+            return response()->json([
+                'message' => 'Пользователь уже заблокирован.',
+                'code' => 'already_blocked',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        $previous = $user->status;
+        $user->forceFill(['status' => 'blocked'])->save();
+        $this->revokeSessions($user);
+
+        $audit->log(request()->user(), 'user.blocked', $user, ['status' => $previous], ['status' => 'blocked']);
+
+        return new UserResource($user->refresh()->load(self::RELATIONS));
+    }
+
+    public function unblock(User $user, AuditLogger $audit): UserResource|JsonResponse
+    {
+        $this->authorize('block', $user);
+
+        if ($user->status !== 'blocked') {
+            return response()->json([
+                'message' => 'Пользователь не заблокирован.',
+                'code' => 'not_blocked',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        $status = $user->password_set_at === null ? 'pending' : 'active';
+        $user->forceFill(['status' => $status])->save();
+
+        $audit->log(request()->user(), 'user.unblocked', $user, ['status' => 'blocked'], ['status' => $status]);
+
+        return new UserResource($user->refresh()->load(self::RELATIONS));
+    }
+
+    private function revokeSessions(User $user): void
+    {
+        DB::table('sessions')->where('user_id', $user->id)->delete();
+        $user->tokens()->delete();
+    }
+}

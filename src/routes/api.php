@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\V1\Reference\DepartmentController;
 use App\Http\Controllers\Api\V1\Reference\FacultyController;
 use App\Http\Controllers\Api\V1\Reference\GroupController;
 use App\Http\Controllers\Api\V1\Reference\ProgramController;
+use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\UserInvitationController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -47,5 +49,16 @@ Route::prefix('v1')->group(function (): void {
             ->parameters(['programs' => 'program']);
         Route::apiResource('groups', GroupController::class)
             ->parameters(['groups' => 'group']);
+
+        Route::get('users', [UserController::class, 'index']);
+        Route::get('users/{user}', [UserController::class, 'show']);
+        Route::patch('users/{user}', [UserController::class, 'update']);
+        Route::post('users/{user}/role', [UserController::class, 'changeRole']);
+        Route::post('users/{user}/block', [UserController::class, 'block']);
+        Route::post('users/{user}/unblock', [UserController::class, 'unblock']);
+
+        Route::post('users/{user}/invitations', [UserInvitationController::class, 'store']);
+        Route::post('users/{user}/invitations/resend', [UserInvitationController::class, 'resend']);
+        Route::delete('invitations/{invitation}', [UserInvitationController::class, 'destroy']);
     });
 });

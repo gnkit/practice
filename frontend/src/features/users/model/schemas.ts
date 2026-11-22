@@ -68,3 +68,41 @@ export function buildProfilePayload(values: UserProfileValues) {
     group_id: toNullableId(values.group_id),
   }
 }
+
+export const createUserSchema = z
+  .object({
+    iin: z
+      .string()
+      .trim()
+      .regex(/^\d{12}$/, 'ИИН состоит из 12 цифр'),
+    last_name: z.string().trim().min(1, 'Обязательное поле'),
+    first_name: z.string().trim().min(1, 'Обязательное поле'),
+    middle_name: z.string().trim().max(255).optional(),
+    role: z.string().min(1, 'Выберите роль'),
+    email: z.union([z.literal(''), z.email('Некорректный email')]).optional(),
+    phone: z.string().trim().max(32).optional(),
+    position: optionalText,
+    organization_name: optionalText,
+    faculty_id: z.string().optional(),
+    department_id: z.string().optional(),
+    group_id: z.string().optional(),
+  })
+  .refine(
+    (values) =>
+      !['subject_teacher', 'class_teacher'].includes(values.role) ||
+      Boolean(values.organization_name && values.organization_name.trim() !== ''),
+    {
+      path: ['organization_name'],
+      message: 'Для внешнего преподавателя укажите организацию',
+    },
+  )
+
+export type CreateUserValues = z.infer<typeof createUserSchema>
+
+export function buildCreateUserPayload(values: CreateUserValues) {
+  return {
+    iin: values.iin,
+    role: values.role,
+    ...buildProfilePayload(values),
+  }
+}

@@ -4,6 +4,7 @@ import { roleLabels } from '@/features/auth/model/roles'
 import {
   blockUser,
   changeUserRole,
+  createUser,
   issueInvitation,
   listUsers,
   unblockUser,
@@ -11,6 +12,7 @@ import {
   updateUser,
   updateUserScopes,
   type AdminUser,
+  type CreateUserPayload,
   type IssuedInvitation,
   type UserProfilePayload,
   type UserScopeInput,
@@ -107,4 +109,8 @@ export function useUpdateOwnProfile() {
       queryClient.setQueryData(authKeys.me, user)
     },
   })
+}
+
+export function useCreateUser() {
+  return useUserMutation<CreateUserPayload, AdminUser>(createUser)
 }

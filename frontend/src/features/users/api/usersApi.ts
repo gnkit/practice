@@ -146,3 +146,14 @@ export async function updateOwnProfile(payload: {
 
   return data.data
 }
+
+export interface CreateUserPayload extends UserProfilePayload {
+  iin: string
+  role: string
+}
+
+export async function createUser(payload: CreateUserPayload): Promise<AdminUser> {
+  const { data } = await axiosApi.post<{ data: AdminUser }>('/api/v1/users', payload)
+
+  return data.data
+}

@@ -20,6 +20,7 @@ import {
   useUnblockUser,
   useUsers,
 } from '../model/useUsers'
+import { CreateUserDialog } from './CreateUserDialog'
 import { EditUserDialog } from './EditUserDialog'
 import { InvitationDialog } from './InvitationDialog'
 import { RoleDialog } from './RoleDialog'
@@ -63,6 +64,7 @@ export function UsersPage() {
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
 
+  const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<AdminUser | null>(null)
   const [scopesTarget, setScopesTarget] = useState<AdminUser | null>(null)
   const [roleTarget, setRoleTarget] = useState<AdminUser | null>(null)
@@ -197,6 +199,11 @@ export function UsersPage() {
       <PageHeader
         title="Пользователи"
         description="Роли, статусы и коды активации."
+        actions={
+          canWrite ? (
+            <Button onClick={() => setCreateOpen(true)}>Добавить пользователя</Button>
+          ) : null
+        }
       />
 
       <div className="flex flex-wrap items-end gap-3">
@@ -264,6 +271,14 @@ export function UsersPage() {
         emptyDescription="Измените фильтры или добавьте пользователей через импорт."
       />
 
+      <CreateUserDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={(created) => {
+          setCreateOpen(false)
+          setInviteTarget(created)
+        }}
+      />
       <EditUserDialog
         key={editTarget?.id ?? 'edit-none'}
         user={editTarget}

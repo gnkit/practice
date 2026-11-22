@@ -31,6 +31,11 @@ class UserPolicy
             || ($target->department_id !== null && $departmentIds->contains($target->department_id));
     }
 
+    public function create(User $user): bool
+    {
+        return UserAccess::canWrite($user);
+    }
+
     public function update(User $user, User $target): bool
     {
         return UserAccess::canWrite($user);

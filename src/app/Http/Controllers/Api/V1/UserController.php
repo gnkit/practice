@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Users\ChangeUserRoleRequest;
+use App\Http\Requests\Users\StoreUserRequest;
 use App\Http\Requests\Users\UpdateUserRequest;
 use App\Http\Requests\Users\UpdateUserScopesRequest;
 use App\Http\Requests\Users\UserIndexRequest;
@@ -86,6 +87,35 @@ class UserController extends Controller
             ->paginate($request->integer('per_page') ?: 20);
 
         return UserResource::collection($users);
+    }
+
+    public function store(StoreUserRequest $request, AuditLogger $audit): JsonResponse
+    {
+        $data = $request->validated();
+        /** @var string $role */
+        $role = $data['role'];
+        unset($data['role']);
+
+        $data['name'] = trim(implode(' ', array_filter([
+            $data['last_name'] ?? null,
+            $data['first_name'] ?? null,
+            $data['middle_name'] ?? null,
+        ])));
+        $data['status'] = 'pending';
+        $data['auth_provider'] = 'local';
+        $data['must_change_password'] = false;
+
+        $user = User::query()->create($data);
+        $user->assignRole($role);
+
+        $audit->log($request->user(), 'user.created', $user, [], [
+            'role' => $role,
+            'iin' => $data['iin'],
+        ]);
+
+        return (new UserResource($user->load(self::RELATIONS)))
+            ->response()
+            ->setStatusCode(Response::HTTP_CREATED);
     }
 
     public function show(User $user): UserResource

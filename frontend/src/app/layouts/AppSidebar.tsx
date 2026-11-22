@@ -60,7 +60,9 @@ export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarPro
       </nav>
 
       <div className="border-t px-4 py-3">
-        <p className="truncate text-sm font-medium">{user?.full_name ?? 'Гость'}</p>
+        <NavLink to="/profile" onClick={onNavigate} className="block truncate text-sm font-medium hover:underline">
+          {user?.full_name ?? 'Гость'}
+        </NavLink>
         <p className="truncate text-xs text-muted-foreground">
           {user?.roles.map(roleLabel).join(', ') || 'Роль не назначена'}
         </p>

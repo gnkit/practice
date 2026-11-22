@@ -7,10 +7,16 @@ import {
   issueInvitation,
   listUsers,
   unblockUser,
+  updateOwnProfile,
+  updateUser,
+  updateUserScopes,
   type AdminUser,
   type IssuedInvitation,
+  type UserProfilePayload,
+  type UserScopeInput,
   type UsersQuery,
 } from '../api/usersApi'
+import { authKeys } from '@/features/auth/model/useUser'
 
 export const userKeys = {
   all: ['users'] as const,
@@ -72,4 +78,33 @@ export const statusLabels: Record<string, string> = {
   pending: 'Ожидает активации',
   active: 'Активен',
   blocked: 'Заблокирован',
+}
+
+export function useUpdateUser() {
+  return useUserMutation<{ id: number; payload: UserProfilePayload }, AdminUser>(({ id, payload }) =>
+    updateUser(id, payload),
+  )
+}
+
+export function useUpdateUserScopes() {
+  return useUserMutation<{ id: number; scopes: UserScopeInput[] }, AdminUser>(({ id, scopes }) =>
+    updateUserScopes(id, scopes),
+  )
+}
+
+export function useUpdateOwnProfile() {
+  const queryClient = useQueryClient()
+
+  return useMutation<AdminUser, ApiError, { email?: string | null; phone?: string | null }>({
+    mutationFn: async (payload) => {
+      try {
+        return await updateOwnProfile(payload)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+    onSuccess: (user) => {
+      queryClient.setQueryData(authKeys.me, user)
+    },
+  })
 }

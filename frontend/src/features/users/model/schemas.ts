@@ -20,3 +20,51 @@ export function canReadUsers(roles: string[]): boolean {
 export function canManageUsers(roles: string[]): boolean {
   return roles.includes('admin')
 }
+
+const optionalText = z.string().trim().max(255).optional()
+
+export const userProfileSchema = z.object({
+  last_name: z.string().trim().max(255).optional(),
+  first_name: z.string().trim().max(255).optional(),
+  middle_name: z.string().trim().max(255).optional(),
+  email: z.union([z.literal(''), z.email('Некорректный email')]).optional(),
+  phone: z.string().trim().max(32).optional(),
+  position: optionalText,
+  organization_name: optionalText,
+  faculty_id: z.string().optional(),
+  department_id: z.string().optional(),
+  group_id: z.string().optional(),
+})
+
+export const ownProfileSchema = z.object({
+  email: z.union([z.literal(''), z.email('Некорректный email')]).optional(),
+  phone: z.string().trim().max(32).optional(),
+})
+
+export type UserProfileValues = z.infer<typeof userProfileSchema>
+export type OwnProfileValues = z.infer<typeof ownProfileSchema>
+
+function toNullableId(value: string | undefined): number | null {
+  if (!value) {
+    return null
+  }
+
+  const parsed = Number(value)
+
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+export function buildProfilePayload(values: UserProfileValues) {
+  return {
+    last_name: values.last_name ? values.last_name : null,
+    first_name: values.first_name ? values.first_name : null,
+    middle_name: values.middle_name ? values.middle_name : null,
+    email: values.email ? values.email : null,
+    phone: values.phone ? values.phone : null,
+    position: values.position ? values.position : null,
+    organization_name: values.organization_name ? values.organization_name : null,
+    faculty_id: toNullableId(values.faculty_id),
+    department_id: toNullableId(values.department_id),
+    group_id: toNullableId(values.group_id),
+  }
+}

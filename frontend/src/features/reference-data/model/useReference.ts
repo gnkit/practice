@@ -14,12 +14,17 @@ export function referenceKeys(resource: ReferenceResource) {
   return ['reference', resource] as const
 }
 
-export function useReferenceList<T>(resource: ReferenceResource, query: ReferenceListQuery) {
+export function useReferenceList<T>(
+  resource: ReferenceResource,
+  query: ReferenceListQuery,
+  options: { enabled?: boolean } = {},
+) {
   const result = useQuery<Paginated<T>>({
     queryKey: [...referenceKeys(resource), query],
     queryFn: () => listReference<T>(resource, query),
     placeholderData: (previous) => previous,
     retry: false,
+    enabled: options.enabled ?? true,
   })
 
   return {

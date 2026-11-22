@@ -21,6 +21,7 @@ export interface AdminUser {
   created_at: string | null
   roles: string[]
   group?: { id: number; name: string; code: string } | null
+  scopes?: { id: number; scope_type: 'faculty' | 'department'; scope_id: number }[]
   department?: { id: number; name: string } | null
   faculty?: { id: number; name: string } | null
 }
@@ -101,3 +102,47 @@ export async function resendInvitation(id: number): Promise<IssuedInvitation> {
 }
 
 export type { Paginated, PaginationMeta }
+
+export interface UserScopeInput {
+  scope_type: 'faculty' | 'department'
+  scope_id: number
+}
+
+export interface UserProfilePayload {
+  last_name?: string | null
+  first_name?: string | null
+  middle_name?: string | null
+  email?: string | null
+  phone?: string | null
+  faculty_id?: number | null
+  department_id?: number | null
+  group_id?: number | null
+  position?: string | null
+  organization_name?: string | null
+}
+
+export async function updateUser(id: number, payload: UserProfilePayload): Promise<AdminUser> {
+  const { data } = await axiosApi.patch<{ data: AdminUser }>(`/api/v1/users/${id}`, payload)
+
+  return data.data
+}
+
+export async function updateUserScopes(
+  id: number,
+  scopes: UserScopeInput[],
+): Promise<AdminUser> {
+  const { data } = await axiosApi.put<{ data: AdminUser }>(`/api/v1/users/${id}/scopes`, {
+    scopes,
+  })
+
+  return data.data
+}
+
+export async function updateOwnProfile(payload: {
+  email?: string | null
+  phone?: string | null
+}): Promise<AdminUser> {
+  const { data } = await axiosApi.patch<{ data: AdminUser }>('/api/v1/auth/me', payload)
+
+  return data.data
+}

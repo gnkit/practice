@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\Reference\DepartmentController;
 use App\Http\Controllers\Api\V1\Reference\FacultyController;
 use App\Http\Controllers\Api\V1\Reference\GroupController;
 use App\Http\Controllers\Api\V1\Reference\ProgramController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserInvitationController;
+use App\Services\Imports\UserImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -60,5 +62,11 @@ Route::prefix('v1')->group(function (): void {
         Route::post('users/{user}/invitations', [UserInvitationController::class, 'store']);
         Route::post('users/{user}/invitations/resend', [UserInvitationController::class, 'resend']);
         Route::delete('invitations/{invitation}', [UserInvitationController::class, 'destroy']);
+
+        Route::get('imports', [ImportController::class, 'index']);
+        Route::post('imports/{type}', [ImportController::class, 'store'])
+            ->whereIn('type', UserImportService::TYPES);
+        Route::get('imports/{batch}', [ImportController::class, 'show'])->whereNumber('batch');
+        Route::post('imports/{batch}/commit', [ImportController::class, 'commit'])->whereNumber('batch');
     });
 });

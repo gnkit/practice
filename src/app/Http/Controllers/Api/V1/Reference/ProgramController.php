@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Reference;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Reference\ReferenceIndexRequest;
+use App\Http\Requests\Reference\StoreProgramRequest;
+use App\Http\Requests\Reference\UpdateProgramRequest;
+use App\Http\Resources\ProgramResource;
+use App\Models\Program;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+
+class ProgramController extends Controller
+{
+    public function index(ReferenceIndexRequest $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Program::class);
+
+        $query = Program::query()->with('department');
+
+        $search = $request->string('q')->toString();
+        if ($search !== '') {
+            $query->whereAny(['name_ru', 'name_kz', 'name_en', 'code'], 'like', "%{$search}%");
+        }
+
+        $departmentId = $request->integer('filter.department_id');
+        if ($departmentId > 0) {
+            $query->where('department_id', $departmentId);
+        }
+
+        $sort = $request->string('sort')->toString();
+        $column = ltrim($sort, '-');
+        $column = in_array($column, ['name_ru', 'code', 'created_at'], true) ? $column : 'name_ru';
+        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
+
+        $programs = $query
+            ->orderBy($column, $direction)
+            ->paginate($request->integer('per_page') ?: 20);
+
+        return ProgramResource::collection($programs);
+    }
+
+    public function store(StoreProgramRequest $request): JsonResponse
+    {
+        $program = Program::query()->create($request->validated());
+        $program->load('department');
+
+        return (new ProgramResource($program))->response()->setStatusCode(Response::HTTP_CREATED);
+    }
+
+    public function show(Program $program): ProgramResource
+    {
+        $this->authorize('view', $program);
+
+        return new ProgramResource($program->load('department'));
+    }
+
+    public function update(UpdateProgramRequest $request, Program $program): ProgramResource
+    {
+        $program->update($request->validated());
+
+        return new ProgramResource($program->refresh()->load('department'));
+    }
+
+    public function destroy(Program $program): Response|JsonResponse
+    {
+        $this->authorize('delete', $program);
+
+        if ($program->groups()->exists()) {
+            return response()->json([
+                'message' => 'Нельзя удалить программу: сначала удалите или перенесите группы.',
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        $program->delete();
+
+        return response()->noContent();
+    }
+}

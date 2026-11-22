@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Reference;
+
+use App\Models\Group;
+use App\Models\Program;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class GroupTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
+    public function test_admin_can_create_a_group(): void
+    {
+        $program = Program::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/groups', [
+                'program_id' => $program->id,
+                'code' => 'ПИ-21-1',
+                'name_ru' => 'ПИ-21-1',
+                'course' => 2,
+                'language' => 'ru',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.code', 'ПИ-21-1')
+            ->assertJsonPath('data.program.id', $program->id);
+    }
+
+    public function test_code_must_be_unique(): void
+    {
+        Group::factory()->create(['code' => 'ПИ-21-1']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/groups', [
+                'program_id' => Program::factory()->create()->id,
+                'code' => 'ПИ-21-1',
+                'name_ru' => 'Дубликат',
+                'course' => 1,
+                'language' => 'ru',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('code');
+    }
+
+    public function test_course_must_be_between_one_and_six(): void
+    {
+        $program = Program::factory()->create();
+
+        foreach ([0, 7] as $course) {
+            $this->actingAs($this->userWithRole('admin'))
+                ->postJson('/api/v1/groups', [
+                    'program_id' => $program->id,
+                    'code' => 'G-'.$course,
+                    'name_ru' => 'Группа',
+                    'course' => $course,
+                    'language' => 'ru',
+                ])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('course');
+        }
+    }
+
+    public function test_language_must_be_supported(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/groups', [
+                'program_id' => Program::factory()->create()->id,
+                'code' => 'G-TR',
+                'name_ru' => 'Группа',
+                'course' => 1,
+                'language' => 'tr',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('language');
+    }
+
+    public function test_groups_can_be_filtered_by_program(): void
+    {
+        $program = Program::factory()->create();
+        Group::factory()->create(['program_id' => $program->id]);
+        Group::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson("/api/v1/groups?filter[program_id]={$program->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.program_id', $program->id);
+    }
+
+    public function test_admin_can_delete_a_group(): void
+    {
+        $group = Group::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/groups/{$group->id}")
+            ->assertNoContent();
+
+        $this->assertSoftDeleted('groups', ['id' => $group->id]);
+    }
+}

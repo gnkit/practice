@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Reference;
+
+use App\Models\Department;
+use App\Models\Faculty;
+use App\Models\Program;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class DepartmentTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
+    public function test_admin_can_create_a_department(): void
+    {
+        $faculty = Faculty::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/departments', [
+                'faculty_id' => $faculty->id,
+                'name_ru' => 'Кафедра информатики',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.faculty.id', $faculty->id)
+            ->assertJsonPath('data.name', 'Кафедра информатики');
+    }
+
+    public function test_department_name_is_unique_within_a_faculty(): void
+    {
+        $faculty = Faculty::factory()->create();
+        Department::factory()->create(['faculty_id' => $faculty->id, 'name_ru' => 'Кафедра ИТ']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/departments', [
+                'faculty_id' => $faculty->id,
+                'name_ru' => 'Кафедра ИТ',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('name_ru');
+    }
+
+    public function test_same_department_name_is_allowed_in_another_faculty(): void
+    {
+        $first = Faculty::factory()->create();
+        $second = Faculty::factory()->create();
+        Department::factory()->create(['faculty_id' => $first->id, 'name_ru' => 'Кафедра ИТ']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/departments', [
+                'faculty_id' => $second->id,
+                'name_ru' => 'Кафедра ИТ',
+            ])
+            ->assertCreated();
+    }
+
+    public function test_departments_can_be_filtered_by_faculty(): void
+    {
+        $faculty = Faculty::factory()->create();
+        Department::factory()->create(['faculty_id' => $faculty->id]);
+        Department::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson("/api/v1/departments?filter[faculty_id]={$faculty->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.faculty_id', $faculty->id);
+    }
+
+    public function test_faculty_id_is_required_and_must_exist(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/departments', ['name_ru' => 'Без факультета'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('faculty_id');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/departments', ['faculty_id' => 999999, 'name_ru' => 'Фантом'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('faculty_id');
+    }
+
+    public function test_department_with_programs_cannot_be_deleted(): void
+    {
+        $department = Department::factory()->create();
+        Program::factory()->create(['department_id' => $department->id]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/departments/{$department->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'reference_in_use');
+    }
+
+    public function test_empty_department_can_be_deleted(): void
+    {
+        $department = Department::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/departments/{$department->id}")
+            ->assertNoContent();
+
+        $this->assertSoftDeleted('departments', ['id' => $department->id]);
+    }
+}

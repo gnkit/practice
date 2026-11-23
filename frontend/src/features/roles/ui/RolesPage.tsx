@@ -140,7 +140,8 @@ export function RolesPage() {
         <CardHeader>
           <CardTitle>Матрица прав</CardTitle>
           <CardDescription>
-            Системные роли нельзя удалить, но их права можно менять. Снять
+            Таблица прокручивается по горизонтали. Системные роли нельзя удалить, но их права
+            можно менять. Снять
             <span className="whitespace-nowrap"> «Управление ролями» </span>
             с себя нельзя.
           </CardDescription>
@@ -155,43 +156,59 @@ export function RolesPage() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead className="sticky left-0 bg-background">Право</TableHead>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="sticky left-0 z-10 w-72 min-w-72 bg-background align-top pt-4 normal-case tracking-normal">
+                      Право
+                    </TableHead>
+
                     {roles.map((role) => (
-                      <TableHead key={role.name} className="min-w-36 text-center align-top">
-                        <div className="font-medium">{role.label}</div>
-                        <div className="text-xs font-normal text-muted-foreground">
-                          {role.name} · {role.users_count} чел.
-                        </div>
-                        {role.is_system ? (
-                          <div className="text-xs font-normal text-muted-foreground">системная</div>
-                        ) : null}
-                        {canManage ? (
-                          <div className="mt-1 flex justify-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setEditing(role)
-                                setDialogOpen(true)
-                              }}
-                            >
-                              Изменить
-                            </Button>
-                            {role.is_system ? null : (
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                      <TableHead
+                        key={role.name}
+                        className="min-w-44 max-w-48 align-top text-center normal-case tracking-normal"
+                      >
+                        <div className="flex flex-col items-center gap-1 py-2">
+                          <span className="text-sm font-semibold text-foreground">
+                            {role.label}
+                          </span>
+                          <span className="break-all font-mono text-[11px] text-muted-foreground">
+                            {role.name}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {role.users_count} чел.
+                          </span>
+                          {role.is_system ? (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                              системная
+                            </span>
+                          ) : null}
+
+                          {canManage ? (
+                            <span className="flex flex-col items-center gap-1 pt-1">
+                              <button
+                                type="button"
+                                className="text-[11px] underline text-muted-foreground hover:text-foreground"
                                 onClick={() => {
-                                  setDeleteError(null)
-                                  setDeleting(role)
+                                  setEditing(role)
+                                  setDialogOpen(true)
                                 }}
                               >
-                                Удалить
-                              </Button>
-                            )}
-                          </div>
-                        ) : null}
+                                Изменить
+                              </button>
+                              {role.is_system ? null : (
+                                <button
+                                  type="button"
+                                  className="text-[11px] underline text-destructive"
+                                  onClick={() => {
+                                    setDeleteError(null)
+                                    setDeleting(role)
+                                  }}
+                                >
+                                  Удалить
+                                </button>
+                              )}
+                            </span>
+                          ) : null}
+                        </div>
                       </TableHead>
                     ))}
                   </TableRow>
@@ -202,7 +219,7 @@ export function RolesPage() {
                     <Fragment key={group.key}>
                       <TableRow className="bg-muted/60 hover:bg-muted/60">
                         <TableCell
-                          className="sticky left-0 bg-muted/60 font-medium"
+                          className="sticky left-0 z-10 bg-muted/60 font-medium"
                           colSpan={roles.length + 1}
                         >
                           {group.label}
@@ -211,17 +228,21 @@ export function RolesPage() {
 
                       {group.permissions.map((permission) => (
                         <TableRow key={permission.name}>
-                          <TableCell className="sticky left-0 bg-background">
-                            <div className="text-sm">{permission.label}</div>
-                            <div className="font-mono text-xs text-muted-foreground">
+                          <TableCell className="sticky left-0 z-10 w-72 min-w-72 bg-background">
+                            <div className="text-sm leading-snug">{permission.label}</div>
+                            <div className="break-all font-mono text-[11px] text-muted-foreground">
                               {permission.name}
                             </div>
                           </TableCell>
 
                           {roles.map((role) => (
-                            <TableCell key={`${role.name}-${permission.name}`} className="text-center">
+                            <TableCell
+                              key={`${role.name}-${permission.name}`}
+                              className="text-center"
+                            >
                               <input
                                 type="checkbox"
+                                className="size-4 align-middle"
                                 aria-label={`${role.label}: ${permission.label}`}
                                 checked={permissionsFor(role).includes(permission.name)}
                                 disabled={!canManage}

@@ -55,9 +55,10 @@ class RoleTest extends TestCase
     public function test_admin_creates_a_custom_role(): void
     {
         $response = $this->actingAs($this->userWithRole('admin'))
-            ->postJson('/api/v1/roles', ['name' => 'auditor', 'label' => 'Аудитор'])
+            ->postJson('/api/v1/roles', ['name' => 'Бухгалтер'])
             ->assertCreated()
-            ->assertJsonPath('data.name', 'auditor')
+            ->assertJsonPath('data.name', 'Бухгалтер')
+            ->assertJsonPath('data.label', 'Бухгалтер')
             ->assertJsonPath('data.is_system', false)
             ->assertJsonPath('data.permissions', []);
 
@@ -65,33 +66,44 @@ class RoleTest extends TestCase
         $this->assertNotNull($response->json('data.id'));
     }
 
-    public function test_role_name_must_be_unique_and_slug_like(): void
+    public function test_role_name_must_be_unique_and_safe(): void
     {
         $admin = $this->userWithRole('admin');
 
         $this->actingAs($admin)
-            ->postJson('/api/v1/roles', ['name' => 'auditor', 'label' => 'Аудитор'])
+            ->postJson('/api/v1/roles', ['name' => 'Бухгалтер'])
             ->assertCreated();
 
         $this->actingAs($admin)
-            ->postJson('/api/v1/roles', ['name' => 'auditor', 'label' => 'Ещё один'])
+            ->postJson('/api/v1/roles', ['name' => 'Бухгалтер'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('name');
 
         $this->actingAs($admin)
-            ->postJson('/api/v1/roles', ['name' => 'Плохое Имя', 'label' => 'Плохо'])
+            ->postJson('/api/v1/roles', ['name' => 'Плохое!Имя'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('name');
     }
 
-    public function test_admin_updates_a_role_label(): void
+    public function test_admin_renames_a_custom_role(): void
     {
-        $role = Role::create(['name' => 'auditor', 'guard_name' => 'web', 'label' => 'Аудитор']);
+        $role = Role::create(['name' => 'auditor', 'guard_name' => 'web']);
 
         $this->actingAs($this->userWithRole('admin'))
-            ->patchJson("/api/v1/roles/{$role->id}", ['label' => 'Внутренний аудитор'])
+            ->patchJson("/api/v1/roles/{$role->id}", ['name' => 'Внутренний аудитор'])
             ->assertOk()
+            ->assertJsonPath('data.name', 'Внутренний аудитор')
             ->assertJsonPath('data.label', 'Внутренний аудитор');
+    }
+
+    public function test_system_role_cannot_be_renamed(): void
+    {
+        $student = Role::findByName('student', 'web');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/roles/{$student->id}", ['name' => 'Стажёр'])
+            ->assertForbidden()
+            ->assertJsonPath('code', 'system_role');
     }
 
     public function test_system_role_cannot_be_deleted(): void
@@ -106,7 +118,7 @@ class RoleTest extends TestCase
 
     public function test_custom_role_with_users_cannot_be_deleted(): void
     {
-        $role = Role::create(['name' => 'auditor', 'guard_name' => 'web', 'label' => 'Аудитор']);
+        $role = Role::create(['name' => 'auditor', 'guard_name' => 'web']);
         $user = User::factory()->create();
         $user->assignRole('auditor');
 
@@ -118,7 +130,7 @@ class RoleTest extends TestCase
 
     public function test_empty_custom_role_can_be_deleted(): void
     {
-        $role = Role::create(['name' => 'auditor', 'guard_name' => 'web', 'label' => 'Аудитор']);
+        $role = Role::create(['name' => 'auditor', 'guard_name' => 'web']);
 
         $this->actingAs($this->userWithRole('admin'))
             ->deleteJson("/api/v1/roles/{$role->id}")
@@ -129,7 +141,7 @@ class RoleTest extends TestCase
 
     public function test_matrix_grants_access_to_a_custom_role(): void
     {
-        Role::create(['name' => 'auditor', 'guard_name' => 'web', 'label' => 'Аудитор']);
+        Role::create(['name' => 'auditor', 'guard_name' => 'web']);
         $user = User::factory()->create();
         $user->assignRole('auditor');
 
@@ -198,7 +210,7 @@ class RoleTest extends TestCase
         $this->actingAs($umo)->getJson('/api/v1/permissions')->assertOk();
 
         $this->actingAs($umo)
-            ->postJson('/api/v1/roles', ['name' => 'auditor', 'label' => 'Аудитор'])
+            ->postJson('/api/v1/roles', ['name' => 'auditor'])
             ->assertForbidden();
 
         $this->actingAs($umo)
@@ -215,11 +227,11 @@ class RoleTest extends TestCase
 
     public function test_custom_role_survives_reseeding(): void
     {
-        Role::create(['name' => 'auditor', 'guard_name' => 'web', 'label' => 'Аудитор']);
+        Role::create(['name' => 'auditor', 'guard_name' => 'web']);
 
         $this->seed(RoleSeeder::class);
 
-        $this->assertDatabaseHas('roles', ['name' => 'auditor', 'is_system' => false]);
+        $this->assertDatabaseHas('roles', ['name' => 'auditor']);
     }
 
     public function test_system_role_permissions_survive_reseeding(): void

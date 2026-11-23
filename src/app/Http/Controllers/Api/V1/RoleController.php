@@ -12,6 +12,7 @@ use App\Http\Resources\RoleResource;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\Rbac\RoleCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -30,7 +31,6 @@ class RoleController extends Controller
 
         $roles = Role::query()
             ->with('permissions')
-            ->orderByDesc('is_system')
             ->orderBy('name')
             ->get();
 
@@ -79,13 +79,10 @@ class RoleController extends Controller
         $role = Role::create([
             'name' => (string) $data['name'],
             'guard_name' => 'web',
-            'label' => (string) $data['label'],
-            'is_system' => false,
         ]);
 
         $audit->log($request->user(), 'role.created', $role, [], [
             'name' => $role->name,
-            'label' => $role->displayLabel(),
         ]);
 
         $role->setAttribute('users_count', 0);
@@ -95,13 +92,20 @@ class RoleController extends Controller
             ->setStatusCode(Response::HTTP_CREATED);
     }
 
-    public function update(UpdateRoleRequest $request, Role $role, AuditLogger $audit): RoleResource
+    public function update(UpdateRoleRequest $request, Role $role, AuditLogger $audit): RoleResource|JsonResponse
     {
-        $before = $role->displayLabel();
-        $role->update(['label' => (string) $request->validated()['label']]);
+        if (RoleCatalog::isSystem($role->name)) {
+            return response()->json([
+                'message' => 'Системную роль переименовать нельзя: её имя используется в коде.',
+                'code' => 'system_role',
+            ], Response::HTTP_FORBIDDEN);
+        }
 
-        $audit->log($request->user(), 'role.updated', $role, ['label' => $before], [
-            'label' => $role->displayLabel(),
+        $before = $role->name;
+        $role->update(['name' => (string) $request->validated()['name']]);
+
+        $audit->log($request->user(), 'role.renamed', $role, ['name' => $before], [
+            'name' => $role->name,
         ]);
 
         $role->setAttribute('users_count', $this->userCount($role));
@@ -113,7 +117,7 @@ class RoleController extends Controller
     {
         $this->authorize('delete', $role);
 
-        if ($role->is_system) {
+        if (RoleCatalog::isSystem($role->name)) {
             return response()->json([
                 'message' => 'Системную роль удалить нельзя.',
                 'code' => 'system_role',

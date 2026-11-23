@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support\Rbac;
+
+/**
+ * Read-only view over config/permissions.php.
+ *
+ * Nothing here is stored in the database: Spatie keeps only role and
+ * permission names, all human labels and the "system" flag come from config.
+ */
+final class RoleCatalog
+{
+    /**
+     * @return array<string, array{label: string, permissions: list<string>|string}>
+     */
+    public static function roles(): array
+    {
+        /** @var array<string, array{label: string, permissions: list<string>|string}> $roles */
+        $roles = config('permissions.roles', []);
+
+        return $roles;
+    }
+
+    public static function isSystem(string $name): bool
+    {
+        return array_key_exists($name, self::roles());
+    }
+
+    public static function label(string $name): string
+    {
+        $role = self::roles()[$name] ?? null;
+
+        return is_array($role) ? (string) $role['label'] : $name;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function systemNames(): array
+    {
+        return array_keys(self::roles());
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function labels(): array
+    {
+        $labels = [];
+
+        foreach (self::roles() as $name => $definition) {
+            $labels[$name] = (string) $definition['label'];
+        }
+
+        return $labels;
+    }
+}

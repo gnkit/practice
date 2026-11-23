@@ -13,6 +13,7 @@ use App\Http\Requests\Users\UserIndexRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Department;
 use App\Models\Faculty;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\UserAccess;
@@ -154,11 +155,9 @@ class UserController extends Controller
         User $user,
         AuditLogger $audit,
     ): UserResource|JsonResponse {
-        $role = $user->getRoleNames()->first();
-
-        if (! in_array($role, ['dean', 'department_head'], true)) {
+        if (! $this->roleCanBeScoped($user)) {
             return response()->json([
-                'message' => 'Области видимости доступны только декану и завкафедрой.',
+                'message' => 'Области видимости доступны роли, которая видит пользователей только в своей области.',
                 'code' => 'scopes_not_applicable',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -283,6 +282,23 @@ class UserController extends Controller
         $audit->log(request()->user(), 'user.unblocked', $user, ['status' => 'blocked'], ['status' => $status]);
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
+    }
+
+    /**
+     * Scopes only make sense for a role that sees users but not everyone.
+     */
+    private function roleCanBeScoped(User $user): bool
+    {
+        $roleName = $user->getRoleNames()->first();
+
+        if ($roleName === null) {
+            return false;
+        }
+
+        $role = Role::findByName($roleName, 'web');
+
+        return $role->hasPermissionTo('users.view', 'web')
+            && ! $role->hasPermissionTo('users.view_all', 'web');
     }
 
     private function revokeSessions(User $user): void

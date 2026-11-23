@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\Role;
+use App\Support\Rbac\RoleCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -24,8 +25,8 @@ class RoleResource extends JsonResource
         return [
             'id' => $role->id,
             'name' => $role->name,
-            'label' => $role->displayLabel(),
-            'is_system' => (bool) $role->is_system,
+            'label' => RoleCatalog::label($role->name),
+            'is_system' => RoleCatalog::isSystem($role->name),
             'users_count' => (int) $role->getAttribute('users_count'),
             'permissions' => $permissions,
         ];

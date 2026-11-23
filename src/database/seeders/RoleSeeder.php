@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\Role;
+use App\Support\Rbac\RoleCatalog;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
@@ -35,17 +36,10 @@ class RoleSeeder extends Seeder
 
     private function seedRoles(): void
     {
-        /** @var array<string, array{label: string, permissions: list<string>|string}> $roles */
-        $roles = config('permissions.roles', []);
         $all = $this->allPermissionNames();
 
-        foreach ($roles as $name => $definition) {
+        foreach (RoleCatalog::roles() as $name => $definition) {
             $role = Role::findOrCreate($name, 'web');
-
-            $role->forceFill([
-                'label' => $definition['label'],
-                'is_system' => true,
-            ])->save();
 
             // Seed defaults only when the role has no permissions yet, so a
             // re-run does not wipe the matrix an admin configured.

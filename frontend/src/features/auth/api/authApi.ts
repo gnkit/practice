@@ -15,6 +15,7 @@ export interface AuthUser {
   auth_provider: string
   must_change_password: boolean
   roles: string[]
+  role_labels: Record<string, string>
   permissions: string[]
 }
 

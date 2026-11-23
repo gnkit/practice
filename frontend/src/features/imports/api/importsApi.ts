@@ -1,3 +1,4 @@
+import { PERMISSIONS } from '@/lib/permissions'
 import { axiosApi } from '@/shared/api/axiosApi'
 
 export type ImportType = 'students' | 'teachers'
@@ -56,5 +57,5 @@ export const actionLabels: Record<ImportRowAction, string> = {
 }
 
 export function canImport(permissions: string[]): boolean {
-  return permissions.includes('users.import')
+  return permissions.includes(PERMISSIONS.usersImport)
 }

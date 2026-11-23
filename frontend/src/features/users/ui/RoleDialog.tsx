@@ -74,7 +74,7 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
         <DialogHeader>
           <DialogTitle>Смена роли</DialogTitle>
           <DialogDescription>
-            {user ? `${user.full_name} · сейчас: ${user.roles[0] ? roleLabel(user.roles[0]) : 'без роли'}` : ''}
+            {user ? `${user.full_name} · сейчас: ${user.roles[0] ? roleLabel(user.roles[0], user.role_labels) : 'без роли'}` : ''}
           </DialogDescription>
         </DialogHeader>
 

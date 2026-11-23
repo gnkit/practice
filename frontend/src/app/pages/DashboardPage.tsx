@@ -16,7 +16,7 @@ export function DashboardPage() {
       <div>
         <h1 className="text-2xl font-semibold">Здравствуйте, {user.full_name}</h1>
         <p className="text-sm text-muted-foreground">
-          Роли: {user.roles.map(roleLabel).join(', ') || 'не назначены'}
+          Роли: {user.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || 'не назначены'}
         </p>
       </div>
 

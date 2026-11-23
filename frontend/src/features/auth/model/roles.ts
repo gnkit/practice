@@ -1,19 +1,13 @@
-export const roleLabels: Record<string, string> = {
-  admin: 'Администратор',
-  dean: 'Декан',
-  department_head: 'Заведующий кафедрой',
-  student: 'Студент',
-  teacher: 'Преподаватель',
-  subject_teacher: 'Внешний преподаватель (предмет)',
-  class_teacher: 'Внешний преподаватель (группа)',
-  umo: 'УМО',
-  ccibp: 'ЦКиБП',
-}
-
 export const externalReviewerRoles = ['subject_teacher', 'class_teacher'] as const
 
-export function roleLabel(role: string): string {
-  return roleLabels[role] ?? role
+/**
+ * Human label for a role. Labels come from the API (`role_labels`), which is
+ * built from config/permissions.php on the server, so there is a single source
+ * of truth. Unknown roles fall back to their raw name, which is what an admin
+ * typed when creating a custom role.
+ */
+export function roleLabel(role: string, labels?: Record<string, string>): string {
+  return labels?.[role] ?? role
 }
 
 export function isExternalReviewer(roles: string[]): boolean {

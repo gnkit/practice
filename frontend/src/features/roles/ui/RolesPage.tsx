@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
+import { PERMISSIONS } from '@/lib/permissions'
 import { toApiError } from '@/lib/api-error'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
@@ -16,7 +17,7 @@ import { RoleDialog } from './RoleDialog'
 
 export function RolesPage() {
   const { user } = useUser()
-  const canManage = can(user?.permissions ?? [], 'roles.manage')
+  const canManage = can(user?.permissions ?? [], PERMISSIONS.rolesManage)
 
   const { roles, isLoading, error, refetch } = useRoles()
   const { groups } = usePermissionCatalog()

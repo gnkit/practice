@@ -7,7 +7,6 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { toApiError } from '@/lib/api-error'
 import { useUser } from '@/features/auth/model/useUser'
-import { roleLabel } from '@/features/auth/model/roles'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
@@ -110,7 +109,7 @@ export function UsersPage() {
       render: (row) => {
         const role = row.roles[0]
 
-        return role ? (roleLabelByName.get(role) ?? roleLabel(role)) : '—'
+        return role ? (roleLabelByName.get(role) ?? role) : '—'
       },
     },
     {

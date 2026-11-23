@@ -70,7 +70,7 @@ export function ProfilePage() {
           </div>
           <div>
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Роль</p>
-            <p className="text-sm">{user?.roles.map(roleLabel).join(', ') || '—'}</p>
+            <p className="text-sm">{user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || '—'}</p>
           </div>
           <div>
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Статус</p>

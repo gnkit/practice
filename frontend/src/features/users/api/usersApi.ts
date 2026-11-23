@@ -20,6 +20,7 @@ export interface AdminUser {
   role_change_reason: string | null
   created_at: string | null
   roles: string[]
+  role_labels?: Record<string, string>
   group?: { id: number; name: string; code: string } | null
   scopes?: { id: number; scope_type: 'faculty' | 'department'; scope_id: number }[]
   department?: { id: number; name: string } | null

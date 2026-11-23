@@ -64,7 +64,7 @@ export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarPro
           {user?.full_name ?? 'Гость'}
         </NavLink>
         <p className="truncate text-xs text-muted-foreground">
-          {user?.roles.map(roleLabel).join(', ') || 'Роль не назначена'}
+          {user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || 'Роль не назначена'}
         </p>
 
         <div className="mt-3 flex items-center justify-between gap-2">

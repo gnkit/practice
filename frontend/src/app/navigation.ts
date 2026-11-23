@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { can } from '@/lib/access'
+import { PERMISSIONS } from '@/lib/permissions'
 
 export interface NavItem {
   to: string
@@ -31,21 +32,21 @@ export function navigationFor(permissions: string[]): NavGroup[] {
     { to: '/', label: 'Рабочий стол', icon: LayoutDashboard, end: true },
   ]
 
-  if (can(permissions, 'users.view')) {
+  if (can(permissions, PERMISSIONS.usersView)) {
     primary.push({ to: '/users', label: 'Пользователи', icon: Users })
   }
 
-  if (can(permissions, 'users.import')) {
+  if (can(permissions, PERMISSIONS.usersImport)) {
     primary.push({ to: '/imports', label: 'Импорт', icon: Upload })
   }
 
-  if (can(permissions, 'roles.view')) {
+  if (can(permissions, PERMISSIONS.rolesView)) {
     primary.push({ to: '/roles', label: 'Роли и права', icon: ShieldCheck })
   }
 
   const groups: NavGroup[] = [{ label: null, items: primary }]
 
-  if (can(permissions, 'reference.view')) {
+  if (can(permissions, PERMISSIONS.referenceView)) {
     groups.push({
       label: 'Справочники',
       items: [

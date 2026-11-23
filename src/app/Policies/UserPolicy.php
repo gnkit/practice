@@ -20,7 +20,7 @@ class UserPolicy
             return false;
         }
 
-        if ($user->hasAnyRole(['admin', 'umo'])) {
+        if (UserAccess::seesEveryone($user)) {
             return true;
         }
 

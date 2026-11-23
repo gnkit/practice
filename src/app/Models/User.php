@@ -51,6 +51,15 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
+    /**
+     * Permissions live under the "web" guard. Without this Spatie inspects
+     * every guard bound to the model and would look for "sanctum" permissions.
+     */
+    public function guardName(): string
+    {
+        return 'web';
+    }
+
     public function fullName(): string
     {
         return trim(implode(' ', array_filter([

@@ -68,13 +68,13 @@ class AuthController extends Controller
             return response()->json([
                 'message' => 'Необходимо сменить пароль.',
                 'code' => 'password_change_required',
-                'user' => new UserResource($user->load('roles')),
+                'user' => new UserResource($user->load('roles.permissions')),
             ], 403);
         }
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user->load('roles')),
+                'user' => new UserResource($user->load('roles.permissions')),
             ],
         ]);
     }
@@ -124,7 +124,7 @@ class AuthController extends Controller
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user->load('roles')),
+                'user' => new UserResource($user->load('roles.permissions')),
             ],
         ]);
     }
@@ -136,7 +136,7 @@ class AuthController extends Controller
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user->load('roles')),
+                'user' => new UserResource($user->load('roles.permissions')),
             ],
         ]);
     }

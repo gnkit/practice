@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
 class UserController extends Controller
 {
     /** @var list<string> */
-    private const RELATIONS = ['roles', 'group', 'department', 'faculty', 'scopes'];
+    private const RELATIONS = ['roles.permissions', 'group', 'department', 'faculty', 'scopes'];
 
     /** @var list<string> */
     private const PROFILE_FIELDS = [

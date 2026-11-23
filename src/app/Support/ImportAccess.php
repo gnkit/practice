@@ -10,6 +10,6 @@ final class ImportAccess
 {
     public static function canManage(?User $user): bool
     {
-        return $user !== null && $user->hasAnyRole(['admin', 'umo']);
+        return $user !== null && $user->can('users.import');
     }
 }

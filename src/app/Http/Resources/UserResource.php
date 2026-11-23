@@ -47,6 +47,11 @@ class UserResource extends JsonResource
             'roles' => $user->relationLoaded('roles')
                 ? $user->roles->pluck('name')->values()
                 : [],
+            'permissions' => $user->getAllPermissions()
+                ->pluck('name')
+                ->sort()
+                ->values()
+                ->all(),
             'group' => $this->whenLoaded('group', fn (): ?array => $user->group === null ? null : [
                 'id' => $user->group->id,
                 'name' => $user->group->name_ru,

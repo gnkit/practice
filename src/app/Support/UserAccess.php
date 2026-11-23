@@ -12,9 +12,6 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class UserAccess
 {
-    /** @var list<string> */
-    public const READ_ROLES = ['admin', 'umo', 'dean', 'department_head'];
-
     /**
      * Restricts the query to the viewer's faculties and departments.
      *
@@ -22,7 +19,7 @@ final class UserAccess
      */
     public static function applyScope(Builder $query, User $viewer): void
     {
-        if ($viewer->hasAnyRole(['admin', 'umo'])) {
+        if (self::seesEveryone($viewer)) {
             return;
         }
 
@@ -41,7 +38,7 @@ final class UserAccess
             ->all();
 
         if ($facultyIds === [] && $departmentIds === []) {
-            // Dean or head without a scope sees nothing at all.
+            // A scoped user without a scope sees nothing at all.
             $query->whereRaw('1 = 0');
 
             return;
@@ -65,13 +62,18 @@ final class UserAccess
         });
     }
 
+    public static function seesEveryone(User $user): bool
+    {
+        return $user->can('users.view_all');
+    }
+
     public static function canRead(User $user): bool
     {
-        return $user->hasAnyRole(self::READ_ROLES);
+        return $user->can('users.view');
     }
 
     public static function canWrite(User $user): bool
     {
-        return $user->hasRole('admin');
+        return $user->can('users.manage');
     }
 }

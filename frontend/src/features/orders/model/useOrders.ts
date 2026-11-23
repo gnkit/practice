@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
 import {
+  cancelAssignment,
   createResource,
   deleteResource,
   listResource,
@@ -61,4 +62,10 @@ export function useUpdateResource<T>(resource: OrdersResource) {
 
 export function useDeleteResource(resource: OrdersResource) {
   return useResourceMutation<number, void>((id) => deleteResource(resource, id))
+}
+
+export function useCancelAssignment() {
+  return useResourceMutation<{ id: number; reason: string }, void>(({ id, reason }) =>
+    cancelAssignment(id, reason),
+  )
 }

@@ -16,11 +16,8 @@ import {
 import { FieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
-import { useReferenceList } from '@/features/reference-data/model/useReference'
-import type { Faculty } from '@/features/reference-data/api/referenceApi'
 import { can } from '@/lib/access'
 import { toApiError } from '@/lib/api-error'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -29,6 +26,7 @@ import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import {
   orderDocumentUrl,
+  uploadOrderDocument,
   type OrderItem,
 } from '../api/ordersApi'
 import { orderSchema } from '../model/schemas'
@@ -39,22 +37,9 @@ import {
   useResourceList,
   useUpdateResource,
 } from '../model/useOrders'
-import { uploadOrderDocument } from '../api/ordersApi'
 
 interface OrderValues {
   number: string
-  order_date: string
-  faculty_id?: string
-  default_starts_on?: string
-  default_ends_on?: string
-}
-
-const emptyValues: OrderValues = {
-  number: '',
-  order_date: '',
-  faculty_id: '',
-  default_starts_on: '',
-  default_ends_on: '',
 }
 
 export function OrdersPage() {
@@ -88,54 +73,38 @@ export function OrdersPage() {
     q: query || undefined,
   })
 
-  const { rows: faculties } = useReferenceList<Faculty>('faculties', { perPage: 100 })
-
   const createMutation = useCreateResource<OrderItem>('orders')
   const updateMutation = useUpdateResource<OrderItem>('orders')
   const deleteMutation = useDeleteResource('orders')
 
   const form = useForm<OrderValues>({
     resolver: zodResolver(orderSchema),
-    defaultValues: emptyValues,
+    defaultValues: { number: '' },
   })
 
   const openCreate = () => {
     setEditing(null)
     setFormError(null)
-    form.reset(emptyValues)
+    form.reset({ number: '' })
     setDialogOpen(true)
   }
 
   const openEdit = (order: OrderItem) => {
     setEditing(order)
     setFormError(null)
-    form.reset({
-      number: order.number,
-      order_date: order.order_date,
-      faculty_id: order.faculty_id ? String(order.faculty_id) : '',
-      default_starts_on: order.default_starts_on ?? '',
-      default_ends_on: order.default_ends_on ?? '',
-    })
+    form.reset({ number: order.number })
     setDialogOpen(true)
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
 
-    const payload = {
-      number: values.number,
-      order_date: values.order_date,
-      faculty_id: values.faculty_id ? Number(values.faculty_id) : null,
-      default_starts_on: values.default_starts_on || null,
-      default_ends_on: values.default_ends_on || null,
-    }
-
     try {
       if (editing) {
-        await updateMutation.mutateAsync({ id: editing.id, payload })
+        await updateMutation.mutateAsync({ id: editing.id, payload: { number: values.number } })
         toast.success('Приказ обновлён.')
       } else {
-        await createMutation.mutateAsync(payload)
+        await createMutation.mutateAsync({ number: values.number })
         toast.success('Приказ создан.')
       }
 
@@ -192,19 +161,7 @@ export function OrdersPage() {
   }
 
   const columns: DataColumn<OrderItem>[] = [
-    {
-      key: 'number',
-      header: 'Приказ',
-      render: (row) => (
-        <div>
-          <p className="font-medium">{row.number}</p>
-          <p className="text-xs text-muted-foreground">
-            {new Date(row.order_date).toLocaleDateString('ru-RU')}
-          </p>
-        </div>
-      ),
-    },
-    { key: 'faculty', header: 'Факультет', render: (row) => row.faculty?.name ?? '—' },
+    { key: 'number', header: 'Номер приказа', render: (row) => row.number },
     { key: 'assignments', header: 'Назначений', render: (row) => row.assignments_count },
     {
       key: 'document',
@@ -246,6 +203,12 @@ export function OrdersPage() {
             </Button>
           </>
         ) : null}
+        <a
+          className="text-sm underline"
+          href={`/assignments?order_id=${row.id}`}
+        >
+          Назначения
+        </a>
         {row.has_document ? (
           <a
             className="text-sm underline"
@@ -264,7 +227,7 @@ export function OrdersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Приказы"
-        description="Приказы о практике. Документ приказа хранится в приватном хранилище."
+        description="Приказы о практике. Документ хранится в приватном хранилище."
         actions={canManage ? <Button onClick={openCreate}>Добавить приказ</Button> : null}
       />
 
@@ -327,47 +290,17 @@ export function OrdersPage() {
           <DialogHeader>
             <DialogTitle>{editing ? 'Изменить приказ' : 'Новый приказ'}</DialogTitle>
             <DialogDescription>
-              Номер и дата приказа. Документ можно загрузить из списка.
+              Номер приказа. Документ можно загрузить из списка.
             </DialogDescription>
           </DialogHeader>
 
           <form className="space-y-4" noValidate onSubmit={onSubmit}>
             {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="order-number">Номер</Label>
-                <Input id="order-number" {...form.register('number')} />
-                <FieldError message={form.formState.errors.number?.message} />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="order-date">Дата</Label>
-                <Input id="order-date" type="date" {...form.register('order_date')} />
-                <FieldError message={form.formState.errors.order_date?.message} />
-              </div>
-
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="order-faculty">Факультет</Label>
-                <Select id="order-faculty" {...form.register('faculty_id')}>
-                  <option value="">Не выбран</option>
-                  {faculties.map((faculty) => (
-                    <option key={faculty.id} value={faculty.id}>
-                      {faculty.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="order-start">Начало по умолчанию</Label>
-                <Input id="order-start" type="date" {...form.register('default_starts_on')} />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="order-end">Окончание по умолчанию</Label>
-                <Input id="order-end" type="date" {...form.register('default_ends_on')} />
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="order-number">Номер</Label>
+              <Input id="order-number" {...form.register('number')} />
+              <FieldError message={form.formState.errors.number?.message} />
             </div>
 
             <DialogFooter>

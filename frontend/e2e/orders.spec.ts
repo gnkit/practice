@@ -26,11 +26,10 @@ test.describe('orders and assignments', () => {
 
     await login(page)
 
-    // Practice type
+    // Practice type: names only
     await page.goto('/practice-types')
     await page.getByRole('button', { name: 'Добавить тип' }).click()
     let dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Код').fill(`E2E${tag}`)
     await dialog.getByLabel('Название (ru)').fill(typeName)
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByRole('cell', { name: typeName })).toBeVisible()
@@ -43,43 +42,36 @@ test.describe('orders and assignments', () => {
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByRole('cell', { name: orgName })).toBeVisible()
 
-    // Order
+    // Order: number only
     await page.goto('/orders')
     await page.getByRole('button', { name: 'Добавить приказ' }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Номер').fill(orderNumber)
-    await dialog.getByLabel('Дата').fill('2026-09-01')
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByRole('cell', { name: orderNumber })).toBeVisible()
 
-    // Assignment
+    // Assignment: order, student, institution
     await page.goto('/assignments')
     await page.getByRole('button', { name: 'Добавить назначение' }).click()
     dialog = page.getByRole('dialog')
 
-    await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: `${orderNumber} от 2026-09-01` })
+    await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
     await dialog.getByLabel('Студент').selectOption({ index: 1 })
-    await dialog.getByLabel('Тип практики').selectOption({ label: typeName })
     await dialog.getByLabel('Организация').selectOption({ label: orgName })
-    await dialog.getByLabel('Место практики').fill(orgName)
-    await dialog.getByLabel('Начало').fill('2026-09-01')
-    await dialog.getByLabel('Окончание').fill('2026-09-30')
-    await dialog.getByLabel('Дедлайн сдачи').fill('2026-10-07')
 
     await dialog.getByRole('button', { name: 'Создать' }).click()
 
     const row = page.getByRole('row').filter({ hasText: orderNumber }).first()
     await expect(row).toBeVisible()
-    await expect(row.getByText('Активно')).toBeVisible()
+    await expect(row).toContainText(orgName)
 
-    // Cancel
+    // Cancel with a reason
     await row.getByRole('button', { name: 'Отменить' }).click()
-    const confirm = page.getByRole('dialog')
-    await confirm.getByRole('button', { name: 'Отменить назначение' }).click()
+    const cancelDialog = page.getByRole('dialog')
+    await cancelDialog.getByLabel('Причина').fill('Студент отказался от практики')
+    await cancelDialog.getByRole('button', { name: 'Отменить назначение' }).click()
 
     await expect(page.getByText('Назначение отменено.')).toBeVisible()
-    await expect(
-      page.getByRole('row').filter({ hasText: orderNumber }).first().getByText('Отменено'),
-    ).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: orderNumber })).toHaveCount(0)
   })
 })

@@ -41,11 +41,17 @@ class RoleSeeder extends Seeder
         foreach (RoleCatalog::roles() as $name => $definition) {
             $role = Role::findOrCreate($name, 'web');
 
-            // Seed defaults only when the role has no permissions yet, so a
-            // re-run does not wipe the matrix an admin configured.
+            // The wildcard role always gets every permission, including those
+            // added after the first seed. Other roles keep whatever the admin
+            // configured, so a re-run never wipes the matrix.
+            if ($definition['permissions'] === '*') {
+                $role->syncPermissions($all);
+
+                continue;
+            }
+
             if ($role->permissions()->count() === 0) {
-                $permissions = $definition['permissions'] === '*' ? $all : $definition['permissions'];
-                $role->syncPermissions($permissions);
+                $role->syncPermissions($definition['permissions']);
             }
         }
     }

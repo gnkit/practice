@@ -38,6 +38,13 @@ return [
                 'roles.manage' => 'Изменение ролей и прав',
             ],
         ],
+        'settings' => [
+            'label' => 'Настройки',
+            'permissions' => [
+                'settings.view' => 'Просмотр настроек',
+                'settings.manage' => 'Изменение настроек',
+            ],
+        ],
     ],
 
     /*

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Auth;
 
 use App\Rules\PasswordPolicy;
+use App\Support\Settings\Settings;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ChangePasswordRequest extends FormRequest
@@ -22,7 +23,7 @@ class ChangePasswordRequest extends FormRequest
             'password' => [
                 'required',
                 'string',
-                'min:10',
+                'min:'.Settings::int('auth.password_min_length', 10),
                 'confirmed',
                 new PasswordPolicy($this->user()),
             ],

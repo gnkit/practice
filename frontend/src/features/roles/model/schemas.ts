@@ -4,8 +4,12 @@ export const createRoleSchema = z.object({
   name: z
     .string()
     .trim()
-    .regex(/^[a-z][a-z_]{2,31}$/, 'Строчные латинские буквы и подчёркивания, 3–32 символа'),
-  label: z.string().trim().min(1, 'Обязательное поле').max(120, 'Не больше 120 символов'),
+    .min(2, 'Минимум 2 символа')
+    .max(60, 'Не больше 60 символов')
+    .regex(
+      /^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u,
+      'Буквы, цифры, пробел, дефис или подчёркивание',
+    ),
 })
 
 export type CreateRoleValues = z.infer<typeof createRoleSchema>

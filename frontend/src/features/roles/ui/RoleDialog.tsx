@@ -28,14 +28,13 @@ export interface RoleDialogProps {
 }
 
 export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
-  const editing = role !== null
   const createMutation = useCreateRole()
   const updateMutation = useUpdateRole()
   const [formError, setFormError] = useState<string | null>(null)
 
   const form = useForm<CreateRoleValues>({
     resolver: zodResolver(createRoleSchema),
-    defaultValues: { name: role?.name ?? '', label: role?.label ?? '' },
+    defaultValues: { name: role?.name ?? '' },
   })
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -43,26 +42,21 @@ export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
 
     try {
       if (role) {
-        await updateMutation.mutateAsync({ id: role.id, label: values.label })
-        toast.success('Роль обновлена.')
+        await updateMutation.mutateAsync({ id: role.id, name: values.name })
+        toast.success('Роль переименована.')
       } else {
-        await createMutation.mutateAsync({ name: values.name, label: values.label })
+        await createMutation.mutateAsync({ name: values.name })
         toast.success('Роль создана. Настройте её права в матрице.')
       }
 
-      form.reset({ name: '', label: '' })
+      form.reset({ name: '' })
       onClose()
     } catch (error) {
       const apiError = toApiError(error)
       const nameError = apiError.errors?.name?.[0]
-      const labelError = apiError.errors?.label?.[0]
 
       if (nameError) {
         form.setError('name', { type: 'server', message: nameError })
-      }
-
-      if (labelError) {
-        form.setError('label', { type: 'server', message: labelError })
       }
 
       setFormError(apiError.message)
@@ -73,10 +67,10 @@ export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{editing ? 'Изменить роль' : 'Новая роль'}</DialogTitle>
+          <DialogTitle>{role ? 'Переименовать роль' : 'Новая роль'}</DialogTitle>
           <DialogDescription>
-            {editing
-              ? 'Имя роли неизменяемо: на него ссылаются права и пользователи.'
+            {role
+              ? 'Название роли — это её подпись в матрице. Системные роли переименовать нельзя.'
               : 'После создания выдайте роли права в матрице.'}
           </DialogDescription>
         </DialogHeader>
@@ -84,21 +78,10 @@ export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
         <form className="space-y-4" noValidate onSubmit={onSubmit}>
           {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
-          {editing ? null : (
-            <div className="space-y-2">
-              <Label htmlFor="role-name">Имя (латиницей)</Label>
-              <Input id="role-name" placeholder="auditor" {...form.register('name')} />
-              <p className="text-xs text-muted-foreground">
-                Используется в коде и API, менять нельзя.
-              </p>
-              <FieldError message={form.formState.errors.name?.message} />
-            </div>
-          )}
-
           <div className="space-y-2">
-            <Label htmlFor="role-label">Название</Label>
-            <Input id="role-label" {...form.register('label')} />
-            <FieldError message={form.formState.errors.label?.message} />
+            <Label htmlFor="role-name">Название</Label>
+            <Input id="role-name" placeholder="Бухгалтер" {...form.register('name')} />
+            <FieldError message={form.formState.errors.name?.message} />
           </div>
 
           <DialogFooter>

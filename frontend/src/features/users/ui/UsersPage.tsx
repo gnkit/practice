@@ -89,6 +89,7 @@ export function UsersPage() {
   })
 
   const roleOptions = useRoleOptions()
+  const roleLabelByName = new Map(roleOptions.map((option) => [option.value, option.label]))
   const blockMutation = useBlockUser()
   const unblockMutation = useUnblockUser()
 
@@ -106,7 +107,11 @@ export function UsersPage() {
     {
       key: 'role',
       header: 'Роль',
-      render: (row) => (row.roles.length > 0 ? roleLabel(row.roles[0]!) : '—'),
+      render: (row) => {
+        const role = row.roles[0]
+
+        return role ? (roleLabelByName.get(role) ?? roleLabel(role)) : '—'
+      },
     },
     {
       key: 'unit',

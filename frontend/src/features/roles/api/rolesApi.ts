@@ -32,13 +32,13 @@ export async function listPermissionGroups(): Promise<PermissionGroup[]> {
   return data.data
 }
 
-export async function createRole(payload: { name: string; label: string }): Promise<Role> {
+export async function createRole(payload: { name: string }): Promise<Role> {
   const { data } = await axiosApi.post<{ data: Role }>('/api/v1/roles', payload)
 
   return data.data
 }
 
-export async function updateRole(id: number, payload: { label: string }): Promise<Role> {
+export async function updateRole(id: number, payload: { name: string }): Promise<Role> {
   const { data } = await axiosApi.patch<{ data: Role }>(`/api/v1/roles/${id}`, payload)
 
   return data.data

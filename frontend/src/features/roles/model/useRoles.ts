@@ -65,12 +65,12 @@ function useRoleMutation<TArgs, TResult>(mutationFn: (args: TArgs) => Promise<TR
 }
 
 export function useCreateRole() {
-  return useRoleMutation<{ name: string; label: string }, Role>(createRole)
+  return useRoleMutation<{ name: string }, Role>(createRole)
 }
 
 export function useUpdateRole() {
-  return useRoleMutation<{ id: number; label: string }, Role>(({ id, label }) =>
-    updateRole(id, { label }),
+  return useRoleMutation<{ id: number; name: string }, Role>(({ id, name }) =>
+    updateRole(id, { name }),
   )
 }
 

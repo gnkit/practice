@@ -182,7 +182,7 @@ export function RolesPage() {
                             </span>
                           ) : null}
 
-                          {canManage ? (
+                          {canManage && !role.is_system ? (
                             <span className="flex flex-col items-center gap-1 pt-1">
                               <button
                                 type="button"
@@ -192,20 +192,18 @@ export function RolesPage() {
                                   setDialogOpen(true)
                                 }}
                               >
-                                Изменить
+                                Переименовать
                               </button>
-                              {role.is_system ? null : (
-                                <button
-                                  type="button"
-                                  className="text-[11px] underline text-destructive"
-                                  onClick={() => {
-                                    setDeleteError(null)
-                                    setDeleting(role)
-                                  }}
-                                >
-                                  Удалить
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                className="text-[11px] underline text-destructive"
+                                onClick={() => {
+                                  setDeleteError(null)
+                                  setDeleting(role)
+                                }}
+                              >
+                                Удалить
+                              </button>
                             </span>
                           ) : null}
                         </div>

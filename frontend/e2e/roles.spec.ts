@@ -12,10 +12,7 @@ async function login(page: Page) {
 }
 
 function randomSuffix(): string {
-  return Math.random()
-    .toString(36)
-    .replace(/[^a-z]/g, '')
-    .slice(0, 6)
+  return Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6)
 }
 
 test.describe('roles matrix', () => {
@@ -23,8 +20,7 @@ test.describe('roles matrix', () => {
 
   test('admin creates a role, grants a permission and deletes it', async ({ page }) => {
     const suffix = randomSuffix()
-    const roleName = `role_${suffix}`
-    const roleLabel = `E2E ${suffix}`
+    const roleName = `E2E ${suffix}`
 
     await login(page)
     await page.getByRole('link', { name: 'Роли и права' }).click()
@@ -32,14 +28,13 @@ test.describe('roles matrix', () => {
 
     await page.getByRole('button', { name: 'Добавить роль' }).click()
     let dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Имя (латиницей)').fill(roleName)
-    await dialog.getByLabel('Название').fill(roleLabel)
+    await dialog.getByLabel('Название').fill(roleName)
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
 
-    const header = page.getByRole('columnheader').filter({ hasText: roleLabel })
+    const header = page.getByRole('columnheader').filter({ hasText: roleName })
     await expect(header).toBeVisible()
 
-    const checkbox = page.getByLabel(`${roleLabel}: Просмотр справочников`)
+    const checkbox = page.getByLabel(`${roleName}: Просмотр справочников`)
     await expect(checkbox).not.toBeChecked()
     await checkbox.check()
 
@@ -47,15 +42,28 @@ test.describe('roles matrix', () => {
     await expect(page.getByText('Матрица прав сохранена.')).toBeVisible()
 
     await page.reload()
-    await expect(page.getByLabel(`${roleLabel}: Просмотр справочников`)).toBeChecked()
+    await expect(page.getByLabel(`${roleName}: Просмотр справочников`)).toBeChecked()
 
-    const freshHeader = page.getByRole('columnheader').filter({ hasText: roleLabel })
+    const freshHeader = page.getByRole('columnheader').filter({ hasText: roleName })
     await freshHeader.getByRole('button', { name: 'Удалить' }).click()
 
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Удалить роль?' })).toBeVisible()
     await dialog.getByRole('button', { name: 'Удалить' }).click()
 
-    await expect(page.getByRole('columnheader').filter({ hasText: roleLabel })).toHaveCount(0)
+    // The toast proves the request finished; a bare "column disappeared"
+    // check could pass during a refetch and cancel the request on teardown.
+    await expect(page.getByText('Роль удалена.')).toBeVisible()
+    await expect(page.getByRole('columnheader').filter({ hasText: roleName })).toHaveCount(0)
+  })
+
+  test('system roles have no rename or delete actions', async ({ page }) => {
+    await login(page)
+    await page.goto('/roles')
+
+    const adminHeader = page.getByRole('columnheader').filter({ hasText: 'Администратор' })
+    await expect(adminHeader).toBeVisible()
+    await expect(adminHeader.getByRole('button', { name: 'Удалить' })).toHaveCount(0)
+    await expect(adminHeader.getByRole('button', { name: 'Переименовать' })).toHaveCount(0)
   })
 })

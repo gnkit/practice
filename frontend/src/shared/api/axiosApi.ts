@@ -46,8 +46,11 @@ axiosApi.interceptors.response.use(
     if (authErrorHandler && axios.isAxiosError(error)) {
       const url = error.config?.url ?? ''
       const isAuthEndpoint = url.includes('/auth/')
+      const status = error.response?.status
 
-      if (!isAuthEndpoint && error.response?.status === 401) {
+      // 401 → login, 403 → /forbidden (or a more specific screen, decided by
+      // the handler). Auth endpoints handle their own codes on the page.
+      if (!isAuthEndpoint && (status === 401 || status === 403)) {
         authErrorHandler(toApiError(error))
       }
     }

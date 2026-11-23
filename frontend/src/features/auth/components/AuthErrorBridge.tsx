@@ -1,12 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { setAuthErrorHandler } from '@/shared/api/axiosApi'
+import { authErrorTarget } from '../model/authErrorTarget'
 import { authKeys } from '../model/useUser'
 
 /**
- * Bridges the axios client with the router: an expired session drops the
- * cached user and returns to the login screen, a forced password change
+ * Bridges the axios client with the router: expired sessions return to the
+ * login screen, a forbidden request opens /forbidden, a forced password change
  * jumps to the password screen.
  */
 export function AuthErrorBridge() {
@@ -15,15 +17,34 @@ export function AuthErrorBridge() {
 
   useEffect(() => {
     setAuthErrorHandler((error) => {
-      if (error.status === 401) {
-        queryClient.setQueryData(authKeys.me, null)
-        navigate('/login', { replace: true })
+      switch (authErrorTarget(error)) {
+        case 'login':
+          queryClient.setQueryData(authKeys.me, null)
+          navigate('/login', { replace: true })
+          break
 
-        return
-      }
+        case 'password':
+          navigate('/password', { replace: true })
+          break
 
-      if (error.code === 'password_change_required') {
-        navigate('/password', { replace: true })
+        case 'forbidden':
+          navigate('/forbidden', { replace: true })
+          break
+
+        case 'activate':
+          toast.info('Аккаунт не активирован.')
+          queryClient.setQueryData(authKeys.me, null)
+          navigate('/login', { replace: true })
+          break
+
+        case 'blocked':
+          toast.error('Аккаунт заблокирован.')
+          queryClient.setQueryData(authKeys.me, null)
+          navigate('/login', { replace: true })
+          break
+
+        default:
+          break
       }
     })
 

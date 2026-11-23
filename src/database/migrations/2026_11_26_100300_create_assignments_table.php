@@ -15,11 +15,13 @@ return new class extends Migration
             $table->foreignId('order_id')->constrained()->restrictOnDelete();
             $table->foreignId('student_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('institution_id')->constrained()->restrictOnDelete();
+            $table->foreignId('tutor_id')->constrained('users')->restrictOnDelete();
             $table->timestamps();
             $table->softDeletes();
 
             $table->index(['order_id']);
             $table->index(['student_id']);
+            $table->index(['tutor_id']);
         });
     }
 

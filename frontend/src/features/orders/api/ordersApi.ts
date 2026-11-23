@@ -32,18 +32,18 @@ export interface OrderItem {
   created_at: string | null
 }
 
-export interface ReviewerItem {
+export interface AssignmentPerson {
   id: number
-  user_id: number
-  user?: { id: number; full_name: string; iin: string | null } | null
+  full_name: string
+  iin: string | null
 }
 
 export interface AssignmentItem {
   id: number
   order?: { id: number; number: string } | null
-  student?: { id: number; full_name: string; iin: string | null } | null
+  student?: AssignmentPerson | null
   institution?: { id: number; name: string } | null
-  reviewers: ReviewerItem[]
+  tutor?: AssignmentPerson | null
   created_at: string | null
 }
 
@@ -105,10 +105,6 @@ export async function updateResource<T>(
 
 export async function deleteResource(resource: OrdersResource, id: number): Promise<void> {
   await axiosApi.delete(`/api/v1/${resource}/${id}`)
-}
-
-export async function cancelAssignment(id: number, reason: string): Promise<void> {
-  await axiosApi.post(`/api/v1/assignments/${id}/cancel`, { reason })
 }
 
 export async function uploadOrderDocument(orderId: number, file: File): Promise<OrderItem> {

@@ -24,6 +24,7 @@ class AssignmentFactory extends Factory
             'order_id' => Order::factory(),
             'student_id' => User::factory(),
             'institution_id' => Institution::factory(),
+            'tutor_id' => User::factory(),
         ];
     }
 }

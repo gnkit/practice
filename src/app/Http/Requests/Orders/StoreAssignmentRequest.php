@@ -21,8 +21,7 @@ class StoreAssignmentRequest extends FormRequest
             'order_id' => ['required', 'integer', 'exists:orders,id'],
             'student_id' => ['required', 'integer', 'exists:users,id'],
             'institution_id' => ['required', 'integer', 'exists:institutions,id'],
-            'reviewers' => ['nullable', 'array', 'max:10'],
-            'reviewers.*' => ['integer', 'exists:users,id'],
+            'tutor_id' => ['required', 'integer', 'exists:users,id'],
         ];
     }
 }

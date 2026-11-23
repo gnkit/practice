@@ -83,9 +83,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('orders/{order}/document', [OrderController::class, 'uploadDocument']);
         Route::get('orders/{order}/document', [OrderController::class, 'downloadDocument']);
         Route::apiResource('assignments', AssignmentController::class)
-            ->except('destroy')
             ->parameters(['assignments' => 'assignment']);
-        Route::post('assignments/{assignment}/cancel', [AssignmentController::class, 'cancel']);
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('permissions', [RoleController::class, 'permissions']);

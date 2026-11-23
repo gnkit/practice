@@ -26,8 +26,7 @@ class UpdateAssignmentRequest extends FormRequest
             'order_id' => ['sometimes', 'required', 'integer', 'exists:orders,id'],
             'student_id' => ['sometimes', 'required', 'integer', 'exists:users,id'],
             'institution_id' => ['sometimes', 'required', 'integer', 'exists:institutions,id'],
-            'reviewers' => ['nullable', 'array', 'max:10'],
-            'reviewers.*' => ['integer', 'exists:users,id'],
+            'tutor_id' => ['sometimes', 'required', 'integer', 'exists:users,id'],
         ];
     }
 }

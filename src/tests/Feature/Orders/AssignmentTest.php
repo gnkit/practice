@@ -24,7 +24,7 @@ class AssignmentTest extends TestCase
 
     private User $student;
 
-    private User $teacher;
+    private User $tutor;
 
     protected function setUp(): void
     {
@@ -35,8 +35,8 @@ class AssignmentTest extends TestCase
         $this->order = Order::factory()->create();
         $this->institution = Institution::factory()->create();
         $this->student = $this->userWithRole('student');
-        $this->teacher = $this->userWithRole('teacher');
-        $this->teacher->forceFill(['last_name' => 'Иванов', 'first_name' => 'Иван'])->save();
+        $this->tutor = $this->userWithRole('teacher');
+        $this->tutor->forceFill(['last_name' => 'Иванов', 'first_name' => 'Иван'])->save();
     }
 
     /**
@@ -49,11 +49,11 @@ class AssignmentTest extends TestCase
             'order_id' => $this->order->id,
             'student_id' => $this->student->id,
             'institution_id' => $this->institution->id,
-            'reviewers' => [$this->teacher->id],
+            'tutor_id' => $this->tutor->id,
         ], $overrides);
     }
 
-    public function test_admin_creates_an_assignment_with_reviewers(): void
+    public function test_admin_creates_an_assignment_with_a_tutor(): void
     {
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments', $this->payload())
@@ -61,7 +61,7 @@ class AssignmentTest extends TestCase
             ->assertJsonPath('data.order.number', $this->order->number)
             ->assertJsonPath('data.institution.name', $this->institution->name)
             ->assertJsonPath('data.student.iin', $this->student->iin)
-            ->assertJsonPath('data.reviewers.0.user.full_name', 'Иванов Иван');
+            ->assertJsonPath('data.tutor.full_name', 'Иванов Иван');
     }
 
     public function test_student_must_have_the_student_role(): void
@@ -74,14 +74,22 @@ class AssignmentTest extends TestCase
             ->assertJsonValidationErrors('student_id');
     }
 
-    public function test_order_and_institution_are_required(): void
+    public function test_tutor_must_have_the_teacher_role(): void
     {
-        $admin = $this->userWithRole('admin');
+        $notATutor = $this->userWithRole('student');
 
-        $this->actingAs($admin)
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload(['tutor_id' => $notATutor->id]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+    }
+
+    public function test_order_institution_and_tutor_are_required(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments', ['student_id' => $this->student->id])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['order_id', 'institution_id']);
+            ->assertJsonValidationErrors(['order_id', 'institution_id', 'tutor_id']);
     }
 
     public function test_assignments_can_be_filtered(): void
@@ -101,9 +109,10 @@ class AssignmentTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
-    public function test_cancel_requires_a_reason(): void
+    public function test_assignment_can_be_shown_and_updated(): void
     {
         $admin = $this->userWithRole('admin');
+        $otherTutor = $this->userWithRole('teacher');
 
         $id = $this->actingAs($admin)
             ->postJson('/api/v1/assignments', $this->payload())
@@ -111,12 +120,37 @@ class AssignmentTest extends TestCase
             ->json('data.id');
 
         $this->actingAs($admin)
-            ->postJson("/api/v1/assignments/{$id}/cancel", [])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('reason');
+            ->getJson("/api/v1/assignments/{$id}")
+            ->assertOk()
+            ->assertJsonPath('data.tutor.id', $this->tutor->id);
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", ['tutor_id' => $otherTutor->id])
+            ->assertOk()
+            ->assertJsonPath('data.tutor.id', $otherTutor->id);
+
+        $this->assertDatabaseHas('assignments', [
+            'id' => $id,
+            'tutor_id' => $otherTutor->id,
+        ]);
     }
 
-    public function test_cancel_soft_deletes_and_audits(): void
+    public function test_update_rejects_a_tutor_without_the_teacher_role(): void
+    {
+        $assignment = Assignment::factory()->create([
+            'student_id' => $this->student->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/assignments/{$assignment->id}", [
+                'tutor_id' => $this->student->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+    }
+
+    public function test_delete_soft_deletes_and_audits(): void
     {
         $admin = $this->userWithRole('admin');
 
@@ -126,32 +160,34 @@ class AssignmentTest extends TestCase
             ->json('data.id');
 
         $this->actingAs($admin)
-            ->postJson("/api/v1/assignments/{$id}/cancel", [
-                'reason' => 'Студент отказался от практики',
-            ])
+            ->deleteJson("/api/v1/assignments/{$id}")
             ->assertNoContent();
 
         $this->assertSoftDeleted('assignments', ['id' => $id]);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.cancelled']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.deleted']);
 
         $this->actingAs($admin)->getJson('/api/v1/assignments')->assertOk()->assertJsonCount(0, 'data');
     }
 
-    public function test_reviewers_can_be_replaced(): void
+    public function test_deleted_assignment_is_not_listed_for_the_order(): void
     {
         $admin = $this->userWithRole('admin');
-        $other = $this->userWithRole('teacher');
 
-        $id = $this->actingAs($admin)
-            ->postJson('/api/v1/assignments', $this->payload())
-            ->assertCreated()
-            ->json('data.id');
+        $assignment = Assignment::factory()->create([
+            'order_id' => $this->order->id,
+            'student_id' => $this->student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
 
         $this->actingAs($admin)
-            ->patchJson("/api/v1/assignments/{$id}", ['reviewers' => [$other->id]])
+            ->deleteJson("/api/v1/assignments/{$assignment->id}")
+            ->assertNoContent();
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/assignments?filter[order_id]={$this->order->id}")
             ->assertOk()
-            ->assertJsonCount(1, 'data.reviewers')
-            ->assertJsonPath('data.reviewers.0.user_id', $other->id);
+            ->assertJsonCount(0, 'data');
     }
 
     public function test_dean_cannot_create_assignments_but_can_read(): void
@@ -163,6 +199,18 @@ class AssignmentTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($dean)->getJson('/api/v1/assignments')->assertOk();
+    }
+
+    public function test_dean_cannot_delete_assignments(): void
+    {
+        $assignment = Assignment::factory()->create([
+            'student_id' => $this->student->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        $this->actingAs($this->userWithRole('dean'))
+            ->deleteJson("/api/v1/assignments/{$assignment->id}")
+            ->assertForbidden();
     }
 
     public function test_students_cannot_read_assignments(): void
@@ -177,24 +225,5 @@ class AssignmentTest extends TestCase
         $this->actingAs($this->userWithRole('umo'))
             ->postJson('/api/v1/assignments', $this->payload())
             ->assertCreated();
-    }
-
-    public function test_cancelled_assignment_is_not_listed_for_the_order(): void
-    {
-        $admin = $this->userWithRole('admin');
-
-        $assignment = Assignment::factory()->create([
-            'order_id' => $this->order->id,
-            'institution_id' => $this->institution->id,
-        ]);
-
-        $this->actingAs($admin)
-            ->postJson("/api/v1/assignments/{$assignment->id}/cancel", ['reason' => 'Ошибка создания'])
-            ->assertNoContent();
-
-        $this->actingAs($admin)
-            ->getJson("/api/v1/assignments?filter[order_id]={$this->order->id}")
-            ->assertOk()
-            ->assertJsonCount(0, 'data');
     }
 }

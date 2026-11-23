@@ -34,9 +34,13 @@ class AssignmentResource extends JsonResource
                 'id' => $assignment->institution->id,
                 'name' => $assignment->institution->name,
             ]),
-            'reviewers' => AssignmentReviewerResource::collection(
-                $this->whenLoaded('reviewers'),
-            ),
+            'tutor' => $this->whenLoaded('tutor', fn (): array => [
+                'id' => $assignment->tutor->id,
+                'full_name' => $assignment->tutor->fullName() !== ''
+                    ? $assignment->tutor->fullName()
+                    : (string) $assignment->tutor->name,
+                'iin' => $assignment->tutor->iin,
+            ]),
             'created_at' => $assignment->created_at?->toIso8601String(),
         ];
     }

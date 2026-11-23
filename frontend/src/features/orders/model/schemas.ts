@@ -32,14 +32,7 @@ export const assignmentSchema = z.object({
   order_id: z.string().min(1, 'Выберите приказ'),
   student_id: z.string().min(1, 'Выберите студента'),
   institution_id: z.string().min(1, 'Выберите организацию'),
+  tutor_id: z.string().min(1, 'Выберите тьютора'),
 })
 
-export const cancelAssignmentSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(5, 'Минимум 5 символов')
-    .max(500, 'Не больше 500 символов'),
-})
-
-export type CancelAssignmentValues = z.infer<typeof cancelAssignmentSchema>
+export type AssignmentValues = z.infer<typeof assignmentSchema>

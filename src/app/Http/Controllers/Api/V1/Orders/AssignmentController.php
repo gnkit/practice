@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Orders\CancelAssignmentRequest;
 use App\Http\Requests\Orders\StoreAssignmentRequest;
 use App\Http\Requests\Orders\UpdateAssignmentRequest;
 use App\Http\Resources\AssignmentResource;
@@ -19,7 +18,7 @@ use Illuminate\Http\Response;
 class AssignmentController extends Controller
 {
     /** @var list<string> */
-    private const RELATIONS = ['order', 'student', 'institution', 'reviewers.user'];
+    private const RELATIONS = ['order', 'student', 'institution', 'tutor'];
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -67,17 +66,17 @@ class AssignmentController extends Controller
         return new AssignmentResource($service->update($assignment, $request->validated(), $actor));
     }
 
-    public function cancel(
-        CancelAssignmentRequest $request,
+    public function destroy(
+        Request $request,
         Assignment $assignment,
         AssignmentService $service,
     ): Response {
+        $this->authorize('delete', $assignment);
+
         /** @var User $actor */
         $actor = $request->user();
 
-        /** @var string $reason */
-        $reason = $request->validated('reason');
-        $service->cancel($assignment, $reason, $actor);
+        $service->delete($assignment, $actor);
 
         return response()->noContent();
     }

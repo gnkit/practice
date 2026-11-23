@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -22,25 +22,17 @@ import { useUsers } from '@/features/users/model/useUsers'
 import { can } from '@/lib/access'
 import { toApiError } from '@/lib/api-error'
 import { PERMISSIONS } from '@/lib/permissions'
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
-import type {
-  AssignmentItem,
-  InstitutionItem,
-  OrderItem,
-} from '../api/ordersApi'
-import { cancelAssignmentSchema, assignmentSchema } from '../model/schemas'
+import type { AssignmentItem, InstitutionItem, OrderItem } from '../api/ordersApi'
+import { assignmentSchema, type AssignmentValues } from '../model/schemas'
 import {
-  useCancelAssignment,
   useCreateResource,
+  useDeleteResource,
   useResourceList,
+  useUpdateResource,
 } from '../model/useOrders'
-
-interface AssignmentValues {
-  order_id: string
-  student_id: string
-  institution_id: string
-}
 
 export function AssignmentsPage() {
   const { user } = useUser()
@@ -52,11 +44,10 @@ export function AssignmentsPage() {
   const [page, setPage] = useState(1)
   const [orderFilter, setOrderFilter] = useState(initialOrder)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<AssignmentItem | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
-  const [selectedReviewers, setSelectedReviewers] = useState<number[]>([])
-  const [cancelling, setCancelling] = useState<AssignmentItem | null>(null)
-  const [cancelError, setCancelError] = useState<string | null>(null)
-  const [cancelReason, setCancelReason] = useState('')
+  const [deleting, setDeleting] = useState<AssignmentItem | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const { rows, meta, isLoading, error, refetch } = useResourceList<AssignmentItem>(
     'assignments',
@@ -74,62 +65,94 @@ export function AssignmentsPage() {
   const { rows: teachers } = useUsers({ perPage: 100, role: 'teacher' })
 
   const createMutation = useCreateResource<AssignmentItem>('assignments')
-  const cancelMutation = useCancelAssignment()
+  const updateMutation = useUpdateResource<AssignmentItem>('assignments')
+  const deleteMutation = useDeleteResource('assignments')
 
   const form = useForm<AssignmentValues>({
     resolver: zodResolver(assignmentSchema),
-    defaultValues: { order_id: initialOrder, student_id: '', institution_id: '' },
+    defaultValues: { order_id: initialOrder, student_id: '', institution_id: '', tutor_id: '' },
   })
 
+  const studentValue = useWatch({ control: form.control, name: 'student_id' })
+  const tutorValue = useWatch({ control: form.control, name: 'tutor_id' })
+
   const openCreate = () => {
+    setEditing(null)
     setFormError(null)
-    setSelectedReviewers([])
-    form.reset({ order_id: orderFilter, student_id: '', institution_id: '' })
+    form.reset({
+      order_id: orderFilter,
+      student_id: '',
+      institution_id: '',
+      tutor_id: '',
+    })
+    setDialogOpen(true)
+  }
+
+  const openEdit = (row: AssignmentItem) => {
+    setEditing(row)
+    setFormError(null)
+    form.reset({
+      order_id: row.order ? String(row.order.id) : '',
+      student_id: row.student ? String(row.student.id) : '',
+      institution_id: row.institution ? String(row.institution.id) : '',
+      tutor_id: row.tutor ? String(row.tutor.id) : '',
+    })
     setDialogOpen(true)
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
 
-    try {
-      await createMutation.mutateAsync({
-        order_id: Number(values.order_id),
-        student_id: Number(values.student_id),
-        institution_id: Number(values.institution_id),
-        reviewers: selectedReviewers,
-      })
+    const payload = {
+      order_id: Number(values.order_id),
+      student_id: Number(values.student_id),
+      institution_id: Number(values.institution_id),
+      tutor_id: Number(values.tutor_id),
+    }
 
-      toast.success('Назначение создано.')
+    try {
+      if (editing) {
+        await updateMutation.mutateAsync({ id: editing.id, payload })
+        toast.success('Назначение обновлено.')
+      } else {
+        await createMutation.mutateAsync(payload)
+        toast.success('Назначение создано.')
+      }
+
       setDialogOpen(false)
+      setEditing(null)
     } catch (failure) {
       const apiError = toApiError(failure)
-      form.setError('root', { message: apiError.message })
+
+      for (const [field, message] of Object.entries(apiError.errors ?? {})) {
+        if (
+          field === 'order_id' ||
+          field === 'student_id' ||
+          field === 'institution_id' ||
+          field === 'tutor_id'
+        ) {
+          form.setError(field, { type: 'server', message: message[0] })
+        }
+      }
+
       setFormError(apiError.message)
     }
   })
 
-  const submitCancel = async () => {
-    if (!cancelling) {
+  const confirmDelete = async () => {
+    if (!deleting) {
       return
     }
 
-    const parsed = cancelAssignmentSchema.safeParse({ reason: cancelReason })
-
-    if (!parsed.success) {
-      setCancelError(parsed.error.issues[0]?.message ?? 'Проверьте причину')
-      return
-    }
-
-    setCancelError(null)
+    setDeleteError(null)
 
     try {
-      await cancelMutation.mutateAsync({ id: cancelling.id, reason: parsed.data.reason })
-      toast.success('Назначение отменено.')
-      setCancelling(null)
-      setCancelReason('')
+      await deleteMutation.mutateAsync(deleting.id)
+      toast.success('Назначение удалено.')
+      setDeleting(null)
       await refetch()
     } catch (failure) {
-      setCancelError(toApiError(failure).message)
+      setDeleteError(toApiError(failure).message)
     }
   }
 
@@ -151,12 +174,14 @@ export function AssignmentsPage() {
       render: (row) => row.institution?.name ?? '—',
     },
     {
-      key: 'reviewers',
-      header: 'Оценивающих',
-      render: (row) =>
-        row.reviewers.length === 0
-          ? '—'
-          : row.reviewers.map((reviewer) => reviewer.user?.full_name ?? '—').join(', '),
+      key: 'tutor',
+      header: 'Тьютор',
+      render: (row) => (
+        <div>
+          <p className="font-medium">{row.tutor?.full_name ?? '—'}</p>
+          <p className="text-xs text-muted-foreground">{row.tutor?.iin ?? ''}</p>
+        </div>
+      ),
     },
   ]
 
@@ -166,17 +191,21 @@ export function AssignmentsPage() {
       header: '',
       className: 'text-right',
       render: (row) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setCancelError(null)
-            setCancelReason('')
-            setCancelling(row)
-          }}
-        >
-          Отменить
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
+            Изменить
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setDeleteError(null)
+              setDeleting(row)
+            }}
+          >
+            Удалить
+          </Button>
+        </div>
       ),
     })
   }
@@ -185,7 +214,7 @@ export function AssignmentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Назначения"
-        description="Студент, приказ и организация практики."
+        description="Студент, приказ, организация и тьютор от университета."
         actions={
           canManage ? <Button onClick={openCreate}>Добавить назначение</Button> : null
         }
@@ -227,13 +256,18 @@ export function AssignmentsPage() {
 
       <Dialog
         open={dialogOpen}
-        onOpenChange={(next) => (next ? undefined : setDialogOpen(false))}
+        onOpenChange={(next) => {
+          if (!next) {
+            setDialogOpen(false)
+            setEditing(null)
+          }
+        }}
       >
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Новое назначение</DialogTitle>
+            <DialogTitle>{editing ? 'Изменить назначение' : 'Новое назначение'}</DialogTitle>
             <DialogDescription>
-              Приказ, студент и организация. Оценивающих можно добавить сразу.
+              Приказ, студент, организация и тьютор от университета.
             </DialogDescription>
           </DialogHeader>
 
@@ -258,6 +292,11 @@ export function AssignmentsPage() {
                 <Label htmlFor="a-student">Студент</Label>
                 <Select id="a-student" {...form.register('student_id')}>
                   <option value="">Выберите</option>
+                  {studentValue &&
+                  editing?.student &&
+                  !students.some((student) => String(student.id) === studentValue) ? (
+                    <option value={studentValue}>{editing.student.full_name}</option>
+                  ) : null}
                   {students.map((student) => (
                     <option key={student.id} value={student.id}>
                       {student.full_name} · {student.iin}
@@ -267,7 +306,7 @@ export function AssignmentsPage() {
                 <FieldError message={form.formState.errors.student_id?.message} />
               </div>
 
-              <div className="space-y-2 sm:col-span-2">
+              <div className="space-y-2">
                 <Label htmlFor="a-institution">Организация</Label>
                 <Select id="a-institution" {...form.register('institution_id')}>
                   <option value="">Выберите</option>
@@ -279,35 +318,23 @@ export function AssignmentsPage() {
                 </Select>
                 <FieldError message={form.formState.errors.institution_id?.message} />
               </div>
-            </div>
 
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Оценивающие из университета</p>
-              <p className="text-xs text-muted-foreground">
-                Внешних преподавателей студент добавит сам позже.
-              </p>
-
-              <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">
-                {teachers.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Преподавателей нет.</p>
-                ) : null}
-
-                {teachers.map((teacher) => (
-                  <label key={teacher.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={selectedReviewers.includes(teacher.id)}
-                      onChange={(event) =>
-                        setSelectedReviewers((current) =>
-                          event.target.checked
-                            ? [...current, teacher.id]
-                            : current.filter((id) => id !== teacher.id),
-                        )
-                      }
-                    />
-                    <span>{teacher.full_name}</span>
-                  </label>
-                ))}
+              <div className="space-y-2">
+                <Label htmlFor="a-tutor">Тьютор</Label>
+                <Select id="a-tutor" {...form.register('tutor_id')}>
+                  <option value="">Выберите</option>
+                  {tutorValue &&
+                  editing?.tutor &&
+                  !teachers.some((teacher) => String(teacher.id) === tutorValue) ? (
+                    <option value={tutorValue}>{editing.tutor.full_name}</option>
+                  ) : null}
+                  {teachers.map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>
+                      {teacher.full_name} · {teacher.iin}
+                    </option>
+                  ))}
+                </Select>
+                <FieldError message={form.formState.errors.tutor_id?.message} />
               </div>
             </div>
 
@@ -317,61 +344,31 @@ export function AssignmentsPage() {
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? <Spinner /> : null}
-                Создать
+                {editing ? 'Сохранить' : 'Создать'}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={cancelling !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setCancelling(null)
-            setCancelReason('')
-            setCancelError(null)
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleting(null)
+            setDeleteError(null)
           }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Отменить назначение?</DialogTitle>
-            <DialogDescription>
-              {cancelling?.student?.full_name ?? ''} · {cancelling?.order?.number ?? ''}.
-              Запись сохранится в истории, но исчезнет из списка.
-            </DialogDescription>
-          </DialogHeader>
-
-          {cancelError ? <Alert variant="destructive">{cancelError}</Alert> : null}
-
-          <div className="space-y-2">
-            <Label htmlFor="cancel-reason">Причина</Label>
-            <textarea
-              id="cancel-reason"
-              rows={3}
-              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              placeholder="Например: студент отказался от практики"
-              value={cancelReason}
-              onChange={(event) => setCancelReason(event.target.value)}
-            />
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCancelling(null)}>
-              Не отменять
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={cancelMutation.isPending}
-              onClick={() => void submitCancel()}
-            >
-              {cancelMutation.isPending ? <Spinner /> : null}
-              Отменить назначение
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title="Удалить назначение?"
+        description={`${deleting?.student?.full_name ?? ''} · ${
+          deleting?.order?.number ?? ''
+        }. Запись исчезнет из списков.`}
+        isPending={deleteMutation.isPending}
+        errorMessage={deleteError ?? undefined}
+        onConfirm={() => {
+          void confirmDelete()
+        }}
+      />
     </div>
   )
 }

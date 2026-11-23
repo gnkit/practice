@@ -3,6 +3,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   School,
+  Settings,
   ShieldCheck,
   Upload,
   Users,
@@ -41,6 +42,10 @@ export function navigationFor(permissions: string[]): NavGroup[] {
 
   if (can(permissions, 'roles.view')) {
     primary.push({ to: '/roles', label: 'Роли и права', icon: ShieldCheck })
+  }
+
+  if (can(permissions, 'settings.view')) {
+    primary.push({ to: '/settings', label: 'Настройки', icon: Settings })
   }
 
   const groups: NavGroup[] = [{ label: null, items: primary }]

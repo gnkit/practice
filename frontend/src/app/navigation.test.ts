@@ -10,6 +10,8 @@ const adminPermissions = [
   'users.import',
   'roles.view',
   'roles.manage',
+  'settings.view',
+  'settings.manage',
 ]
 
 const umoPermissions = ['reference.view', 'reference.manage', 'users.view', 'users.view_all', 'users.import', 'roles.view']
@@ -27,6 +29,7 @@ describe('navigationFor', () => {
       'Пользователи',
       'Импорт',
       'Роли и права',
+      'Настройки',
       'Факультеты',
       'Кафедры',
       'Программы',
@@ -34,7 +37,7 @@ describe('navigationFor', () => {
     ])
   })
 
-  it('hides roles and reference from umo without those permissions', () => {
+  it('gives umo everything except settings', () => {
     expect(labels(umoPermissions)).toEqual([
       'Рабочий стол',
       'Пользователи',
@@ -65,6 +68,7 @@ describe('navigationFor', () => {
   it('lets a custom role with one permission see one section', () => {
     expect(labels(['users.view'])).toEqual(['Рабочий стол', 'Пользователи'])
     expect(labels(['roles.view'])).toEqual(['Рабочий стол', 'Роли и права'])
+    expect(labels(['settings.view'])).toEqual(['Рабочий стол', 'Настройки'])
   })
 
   it('groups reference pages under one heading', () => {

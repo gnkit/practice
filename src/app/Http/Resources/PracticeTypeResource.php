@@ -19,12 +19,10 @@ class PracticeTypeResource extends JsonResource
 
         return [
             'id' => $type->id,
-            'code' => $type->code,
             'name' => $type->name_en ?: $type->name_kz ?: $type->name_ru,
             'name_ru' => $type->name_ru,
             'name_kz' => $type->name_kz,
             'name_en' => $type->name_en,
-            'is_active' => (bool) $type->is_active,
             'created_at' => $type->created_at?->toIso8601String(),
         ];
     }

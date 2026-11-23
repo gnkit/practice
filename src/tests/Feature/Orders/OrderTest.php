@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Orders;
 
 use App\Models\Assignment;
-use App\Models\Faculty;
 use App\Models\Order;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,28 +27,26 @@ class OrderTest extends TestCase
 
     public function test_admin_creates_an_order(): void
     {
-        $faculty = Faculty::factory()->create();
-
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson('/api/v1/orders', [
-                'number' => '123-П',
-                'order_date' => '2026-09-01',
-                'faculty_id' => $faculty->id,
-                'default_starts_on' => '2026-09-10',
-                'default_ends_on' => '2026-12-20',
-            ])
+            ->postJson('/api/v1/orders', ['number' => '123-П'])
             ->assertCreated()
             ->assertJsonPath('data.number', '123-П')
-            ->assertJsonPath('data.faculty.id', $faculty->id)
-            ->assertJsonPath('data.has_document', false);
+            ->assertJsonPath('data.has_document', false)
+            ->assertJsonPath('data.assignments_count', 0);
     }
 
-    public function test_number_must_be_unique(): void
+    public function test_number_is_required_and_unique(): void
     {
         Order::factory()->create(['number' => '123-П']);
+        $admin = $this->userWithRole('admin');
 
-        $this->actingAs($this->userWithRole('admin'))
-            ->postJson('/api/v1/orders', ['number' => '123-П', 'order_date' => '2026-09-01'])
+        $this->actingAs($admin)
+            ->postJson('/api/v1/orders', [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('number');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/orders', ['number' => '123-П'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('number');
     }
@@ -103,14 +100,12 @@ class OrderTest extends TestCase
 
     public function test_umo_can_create_orders_but_dean_cannot(): void
     {
-        $payload = ['number' => 'U-1', 'order_date' => '2026-09-01'];
-
         $this->actingAs($this->userWithRole('umo'))
-            ->postJson('/api/v1/orders', $payload)
+            ->postJson('/api/v1/orders', ['number' => 'U-1'])
             ->assertCreated();
 
         $this->actingAs($this->userWithRole('dean'))
-            ->postJson('/api/v1/orders', ['number' => 'D-1', 'order_date' => '2026-09-01'])
+            ->postJson('/api/v1/orders', ['number' => 'D-1'])
             ->assertForbidden();
     }
 }

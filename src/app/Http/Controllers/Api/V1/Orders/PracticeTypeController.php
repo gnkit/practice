@@ -24,7 +24,7 @@ class PracticeTypeController extends Controller
 
         $search = $request->string('q')->toString();
         if ($search !== '') {
-            $query->whereAny(['code', 'name_ru', 'name_kz', 'name_en'], 'like', "%{$search}%");
+            $query->whereAny(['name_ru', 'name_kz', 'name_en'], 'like', "%{$search}%");
         }
 
         $types = $query
@@ -57,17 +57,11 @@ class PracticeTypeController extends Controller
         return new PracticeTypeResource($practiceType->refresh());
     }
 
-    public function destroy(PracticeType $practiceType): Response|JsonResponse
+    public function destroy(PracticeType $practiceType): Response
     {
         $this->authorize('delete', $practiceType);
 
-        if ($practiceType->assignments()->exists()) {
-            return response()->json([
-                'message' => 'Тип практики используется в назначениях.',
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
+        // Referenced by diaries once slice 050 lands; for now a plain delete.
         $practiceType->delete();
 
         return response()->noContent();

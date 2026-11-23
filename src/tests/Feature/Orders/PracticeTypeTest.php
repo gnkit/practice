@@ -30,13 +30,11 @@ class PracticeTypeTest extends TestCase
 
         $this->actingAs($admin)
             ->postJson('/api/v1/practice-types', [
-                'code' => 'PROD',
                 'name_ru' => 'Производственная практика',
                 'name_en' => 'Industrial practice',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.code', 'PROD')
-            ->assertJsonPath('data.is_active', true);
+            ->assertJsonPath('data.name_ru', 'Производственная практика');
 
         $this->actingAs($admin)
             ->getJson('/api/v1/practice-types?q=Производ')
@@ -44,34 +42,22 @@ class PracticeTypeTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
-    public function test_code_must_be_unique(): void
+    public function test_name_is_required(): void
     {
-        PracticeType::factory()->create(['code' => 'PROD']);
-
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson('/api/v1/practice-types', ['code' => 'PROD', 'name_ru' => 'Дубль'])
+            ->postJson('/api/v1/practice-types', [])
             ->assertStatus(422)
-            ->assertJsonValidationErrors('code');
+            ->assertJsonValidationErrors('name_ru');
     }
 
-    public function test_type_used_by_assignments_cannot_be_deleted(): void
+    public function test_dean_reads_but_does_not_manage(): void
     {
-        $type = PracticeType::factory()->create();
-        Assignment::factory()->create(['practice_type_id' => $type->id]);
-
-        $this->actingAs($this->userWithRole('admin'))
-            ->deleteJson("/api/v1/practice-types/{$type->id}")
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'reference_in_use');
-    }
-
-    public function test_dean_cannot_manage_practice_types(): void
-    {
+        PracticeType::factory()->create();
         $dean = $this->userWithRole('dean');
 
         $this->actingAs($dean)->getJson('/api/v1/practice-types')->assertOk();
         $this->actingAs($dean)
-            ->postJson('/api/v1/practice-types', ['code' => 'X', 'name_ru' => 'X'])
+            ->postJson('/api/v1/practice-types', ['name_ru' => 'Новая'])
             ->assertForbidden();
     }
 
@@ -82,7 +68,18 @@ class PracticeTypeTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_institutions_crud_and_delete_guard(): void
+    public function test_admin_deletes_an_unused_practice_type(): void
+    {
+        $type = PracticeType::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/practice-types/{$type->id}")
+            ->assertNoContent();
+
+        $this->assertSoftDeleted('practice_types', ['id' => $type->id]);
+    }
+
+    public function test_institution_crud_and_delete_guard(): void
     {
         $admin = $this->userWithRole('admin');
 
@@ -97,6 +94,7 @@ class PracticeTypeTest extends TestCase
 
         $this->actingAs($admin)
             ->deleteJson("/api/v1/institutions/{$institution->id}")
-            ->assertStatus(409);
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'reference_in_use');
     }
 }

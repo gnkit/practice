@@ -14,16 +14,6 @@ return new class extends Migration
             $table->id();
             $table->foreignId('assignment_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->restrictOnDelete();
-            $table->string('label')->default('supervisor');
-            $table->string('reviewer_name');
-            $table->string('reviewer_position')->nullable();
-            $table->string('reviewer_degree')->nullable();
-            $table->string('reviewer_organization')->nullable();
-            $table->string('status')->default('pending');
-            $table->unsignedTinyInteger('grade')->nullable();
-            $table->text('comment')->nullable();
-            $table->timestamp('graded_at')->nullable();
-            $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
             $table->unique(['assignment_id', 'user_id']);

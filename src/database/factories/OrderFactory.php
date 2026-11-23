@@ -19,7 +19,6 @@ class OrderFactory extends Factory
     {
         return [
             'number' => 'ORD-'.fake()->unique()->numerify('#####'),
-            'order_date' => now()->toDateString(),
         ];
     }
 }

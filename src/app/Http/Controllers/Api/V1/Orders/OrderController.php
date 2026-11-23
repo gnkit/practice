@@ -24,20 +24,14 @@ class OrderController extends Controller
     {
         $this->authorize('viewAny', Order::class);
 
-        $query = Order::query()->with('faculty')->withCount('assignments');
+        $query = Order::query()->withCount('assignments');
 
         $search = $request->string('q')->toString();
         if ($search !== '') {
             $query->where('number', 'like', "%{$search}%");
         }
 
-        $facultyId = $request->integer('filter.faculty_id');
-        if ($facultyId > 0) {
-            $query->where('faculty_id', $facultyId);
-        }
-
         $orders = $query
-            ->orderByDesc('order_date')
             ->orderByDesc('id')
             ->paginate($request->integer('per_page') ?: 20);
 
@@ -48,7 +42,7 @@ class OrderController extends Controller
     {
         $order = Order::query()->create($request->validated());
 
-        return (new OrderResource($order->loadCount('assignments')->load('faculty')))
+        return (new OrderResource($order->loadCount('assignments')))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }
@@ -57,14 +51,14 @@ class OrderController extends Controller
     {
         $this->authorize('view', $order);
 
-        return new OrderResource($order->load('faculty')->loadCount('assignments'));
+        return new OrderResource($order->loadCount('assignments'));
     }
 
     public function update(UpdateOrderRequest $request, Order $order): OrderResource
     {
         $order->update($request->validated());
 
-        return new OrderResource($order->refresh()->load('faculty')->loadCount('assignments'));
+        return new OrderResource($order->refresh()->loadCount('assignments'));
     }
 
     public function destroy(Order $order): Response|JsonResponse
@@ -118,7 +112,7 @@ class OrderController extends Controller
 
         $audit->log($request->user(), 'order.document_uploaded', $order);
 
-        return new OrderResource($order->refresh()->load('faculty')->loadCount('assignments'));
+        return new OrderResource($order->refresh()->loadCount('assignments'));
     }
 
     public function downloadDocument(Order $order): StreamedResponse

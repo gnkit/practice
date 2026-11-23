@@ -13,11 +13,7 @@ return new class extends Migration
         Schema::create('orders', function (Blueprint $table): void {
             $table->id();
             $table->string('number')->unique();
-            $table->date('order_date');
-            $table->foreignId('faculty_id')->nullable()->constrained()->nullOnDelete();
             $table->string('document_path')->nullable();
-            $table->date('default_starts_on')->nullable();
-            $table->date('default_ends_on')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });

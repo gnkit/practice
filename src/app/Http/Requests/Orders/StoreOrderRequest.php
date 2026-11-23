@@ -20,10 +20,6 @@ class StoreOrderRequest extends FormRequest
     {
         return [
             'number' => ['required', 'string', 'max:64', Rule::unique('orders', 'number')],
-            'order_date' => ['required', 'date'],
-            'faculty_id' => ['nullable', 'integer', 'exists:faculties,id'],
-            'default_starts_on' => ['nullable', 'date'],
-            'default_ends_on' => ['nullable', 'date', 'after_or_equal:default_starts_on'],
         ];
     }
 }

@@ -12,11 +12,9 @@ return new class extends Migration
     {
         Schema::create('practice_types', function (Blueprint $table): void {
             $table->id();
-            $table->string('code')->unique();
             $table->string('name_ru');
             $table->string('name_kz')->nullable();
             $table->string('name_en')->nullable();
-            $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->softDeletes();
         });

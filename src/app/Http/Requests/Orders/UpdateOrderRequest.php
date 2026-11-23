@@ -28,10 +28,6 @@ class UpdateOrderRequest extends FormRequest
 
         return [
             'number' => ['sometimes', 'required', 'string', 'max:64', Rule::unique('orders', 'number')->ignore($ignore)],
-            'order_date' => ['sometimes', 'required', 'date'],
-            'faculty_id' => ['nullable', 'integer', 'exists:faculties,id'],
-            'default_starts_on' => ['nullable', 'date'],
-            'default_ends_on' => ['nullable', 'date', 'after_or_equal:default_starts_on'],
         ];
     }
 }

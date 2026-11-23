@@ -18,9 +18,7 @@ class PracticeTypeFactory extends Factory
     public function definition(): array
     {
         return [
-            'code' => 'PT-'.fake()->unique()->numerify('####'),
             'name_ru' => 'Практика '.fake()->unique()->numerify('####'),
-            'is_active' => true,
         ];
     }
 }

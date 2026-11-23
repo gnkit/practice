@@ -34,7 +34,8 @@ class SessionTest extends TestCase
             ->getJson('/api/v1/auth/me')
             ->assertOk()
             ->assertJsonPath('data.user.id', $user->id)
-            ->assertJsonPath('data.user.roles.0', 'teacher');
+            ->assertJsonPath('data.user.roles.0', 'teacher')
+            ->assertJsonPath('data.user.role_labels.teacher', 'Преподаватель');
     }
 
     public function test_blocked_user_cannot_read_me(): void

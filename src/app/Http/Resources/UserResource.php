@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\User;
+use App\Support\Rbac\RoleCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
@@ -46,6 +47,13 @@ class UserResource extends JsonResource
             'created_at' => $user->created_at?->toIso8601String(),
             'roles' => $user->relationLoaded('roles')
                 ? $user->roles->pluck('name')->values()
+                : [],
+            // Human labels for the user's own roles, so the SPA does not keep
+            // its own copy of config/permissions.php labels.
+            'role_labels' => $user->relationLoaded('roles')
+                ? $user->getRoleNames()
+                    ->mapWithKeys(fn (string $name): array => [$name => RoleCatalog::label($name)])
+                    ->all()
                 : [],
             'permissions' => $user->getAllPermissions()
                 ->pluck('name')

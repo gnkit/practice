@@ -11,6 +11,9 @@ export const PERMISSIONS = {
   usersImport: 'users.import',
   rolesView: 'roles.view',
   rolesManage: 'roles.manage',
+  ordersView: 'orders.view',
+  ordersManage: 'orders.manage',
+  assignmentsManage: 'assignments.manage',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

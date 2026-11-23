@@ -1,6 +1,12 @@
 import { axiosApi } from '@/shared/api/axiosApi'
 
-export type ReferenceResource = 'faculties' | 'departments' | 'programs' | 'groups'
+export type ReferenceResource =
+  | 'faculties'
+  | 'departments'
+  | 'programs'
+  | 'groups'
+  | 'practice-types'
+  | 'institutions'
 
 export interface PaginationMeta {
   current_page: number
@@ -21,7 +27,7 @@ export interface NamedEntity {
   name_kz: string | null
   name_en: string | null
   created_at: string | null
-  updated_at: string | null
+  updated_at?: string | null
 }
 
 export type Faculty = NamedEntity

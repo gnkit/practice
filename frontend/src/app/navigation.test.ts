@@ -10,11 +10,28 @@ const adminPermissions = [
   'users.import',
   'roles.view',
   'roles.manage',
+  'orders.view',
+  'orders.manage',
+  'assignments.manage',
 ]
 
-const umoPermissions = ['reference.view', 'reference.manage', 'users.view', 'users.view_all', 'users.import', 'roles.view']
+const umoPermissions = [
+  'reference.view',
+  'reference.manage',
+  'users.view',
+  'users.view_all',
+  'users.import',
+  'roles.view',
+  'orders.view',
+  'orders.manage',
+  'assignments.manage',
+]
 
-const deanPermissions = ['reference.view', 'users.view']
+const deanPermissions = ['reference.view', 'users.view', 'orders.view']
+
+const ordersPages = ['Приказы', 'Назначения', 'Типы практик', 'Организации']
+
+const referencePages = ['Факультеты', 'Кафедры', 'Программы', 'Группы']
 
 function labels(permissions: string[]): string[] {
   return navigationFor(permissions).flatMap((group) => group.items.map((item) => item.label))
@@ -26,11 +43,9 @@ describe('navigationFor', () => {
       'Рабочий стол',
       'Пользователи',
       'Импорт',
+      ...ordersPages,
       'Роли и права',
-      'Факультеты',
-      'Кафедры',
-      'Программы',
-      'Группы',
+      ...referencePages,
     ])
   })
 
@@ -39,22 +54,18 @@ describe('navigationFor', () => {
       'Рабочий стол',
       'Пользователи',
       'Импорт',
+      ...ordersPages,
       'Роли и права',
-      'Факультеты',
-      'Кафедры',
-      'Программы',
-      'Группы',
+      ...referencePages,
     ])
   })
 
-  it('gives a scoped dean users and reference data only', () => {
+  it('gives a scoped dean users, orders and reference data', () => {
     expect(labels(deanPermissions)).toEqual([
       'Рабочий стол',
       'Пользователи',
-      'Факультеты',
-      'Кафедры',
-      'Программы',
-      'Группы',
+      ...ordersPages,
+      ...referencePages,
     ])
   })
 
@@ -65,6 +76,7 @@ describe('navigationFor', () => {
   it('lets a custom role with one permission see one section', () => {
     expect(labels(['users.view'])).toEqual(['Рабочий стол', 'Пользователи'])
     expect(labels(['roles.view'])).toEqual(['Рабочий стол', 'Роли и права'])
+    expect(labels(['orders.view'])).toEqual(['Рабочий стол', ...ordersPages])
   })
 
   it('groups reference pages under one heading', () => {

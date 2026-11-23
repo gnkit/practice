@@ -12,6 +12,10 @@ import { FacultyPage } from '@/features/reference-data/ui/FacultyPage'
 import { GroupPage } from '@/features/reference-data/ui/GroupPage'
 import { ProgramPage } from '@/features/reference-data/ui/ProgramPage'
 import { ImportsPage } from '@/features/imports/ui/ImportsPage'
+import { AssignmentsPage } from '@/features/orders/ui/AssignmentsPage'
+import { InstitutionsPage } from '@/features/orders/ui/InstitutionsPage'
+import { OrdersPage } from '@/features/orders/ui/OrdersPage'
+import { PracticeTypesPage } from '@/features/orders/ui/PracticeTypesPage'
 import { RolesPage } from '@/features/roles/ui/RolesPage'
 import { ProfilePage } from '@/features/users/ui/ProfilePage'
 import { UsersPage } from '@/features/users/ui/UsersPage'
@@ -34,6 +38,10 @@ export default function App() {
             <Route path="users" element={<UsersPage />} />
             <Route path="imports" element={<ImportsPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="orders" element={<OrdersPage />} />
+            <Route path="assignments" element={<AssignmentsPage />} />
+            <Route path="practice-types" element={<PracticeTypesPage />} />
+            <Route path="institutions" element={<InstitutionsPage />} />
             <Route path="roles" element={<RolesPage />} />
             <Route path="reference/faculties" element={<FacultyPage />} />
             <Route path="reference/departments" element={<DepartmentPage />} />

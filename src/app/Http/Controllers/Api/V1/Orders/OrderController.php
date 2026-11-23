@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Orders;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\StoreOrderRequest;
+use App\Http\Requests\Orders\UpdateOrderRequest;
+use App\Http\Requests\Orders\UploadOrderDocumentRequest;
+use App\Http\Resources\OrderResource;
+use App\Models\Order;
+use App\Services\AuditLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class OrderController extends Controller
+{
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Order::class);
+
+        $query = Order::query()->with('faculty')->withCount('assignments');
+
+        $search = $request->string('q')->toString();
+        if ($search !== '') {
+            $query->where('number', 'like', "%{$search}%");
+        }
+
+        $facultyId = $request->integer('filter.faculty_id');
+        if ($facultyId > 0) {
+            $query->where('faculty_id', $facultyId);
+        }
+
+        $orders = $query
+            ->orderByDesc('order_date')
+            ->orderByDesc('id')
+            ->paginate($request->integer('per_page') ?: 20);
+
+        return OrderResource::collection($orders);
+    }
+
+    public function store(StoreOrderRequest $request): JsonResponse
+    {
+        $order = Order::query()->create($request->validated());
+
+        return (new OrderResource($order->loadCount('assignments')->load('faculty')))
+            ->response()
+            ->setStatusCode(Response::HTTP_CREATED);
+    }
+
+    public function show(Order $order): OrderResource
+    {
+        $this->authorize('view', $order);
+
+        return new OrderResource($order->load('faculty')->loadCount('assignments'));
+    }
+
+    public function update(UpdateOrderRequest $request, Order $order): OrderResource
+    {
+        $order->update($request->validated());
+
+        return new OrderResource($order->refresh()->load('faculty')->loadCount('assignments'));
+    }
+
+    public function destroy(Order $order): Response|JsonResponse
+    {
+        $this->authorize('delete', $order);
+
+        if ($order->assignments()->exists()) {
+            return response()->json([
+                'message' => 'У приказа есть назначения. Сначала отмените их.',
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        if ($order->document_path !== null) {
+            Storage::disk('local')->delete($order->document_path);
+        }
+
+        $order->delete();
+
+        return response()->noContent();
+    }
+
+    public function uploadDocument(
+        UploadOrderDocumentRequest $request,
+        Order $order,
+        AuditLogger $audit,
+    ): OrderResource|JsonResponse {
+        $file = $request->file('file');
+
+        if ($file === null) {
+            return response()->json([
+                'message' => 'Файл не получен.',
+                'code' => 'file_missing',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if ($order->document_path !== null) {
+            Storage::disk('local')->delete($order->document_path);
+        }
+
+        $path = $file->storeAs('orders/'.$order->id, $file->hashName(), 'local');
+
+        if ($path === false) {
+            return response()->json([
+                'message' => 'Не удалось сохранить файл.',
+                'code' => 'file_save_failed',
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $order->update(['document_path' => $path]);
+
+        $audit->log($request->user(), 'order.document_uploaded', $order);
+
+        return new OrderResource($order->refresh()->load('faculty')->loadCount('assignments'));
+    }
+
+    public function downloadDocument(Order $order): StreamedResponse
+    {
+        $this->authorize('view', $order);
+
+        abort_if($order->document_path === null, Response::HTTP_NOT_FOUND);
+        abort_unless(Storage::disk('local')->exists($order->document_path), Response::HTTP_NOT_FOUND);
+
+        return Storage::disk('local')->download($order->document_path);
+    }
+}

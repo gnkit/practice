@@ -31,6 +31,14 @@ return [
                 'users.import' => 'Импорт студентов и преподавателей',
             ],
         ],
+        'orders' => [
+            'label' => 'Приказы и назначения',
+            'permissions' => [
+                'orders.view' => 'Просмотр приказов, организаций и назначений',
+                'orders.manage' => 'Создание и изменение приказов, организаций и типов практик',
+                'assignments.manage' => 'Создание и изменение назначений',
+            ],
+        ],
         'roles' => [
             'label' => 'Роли и права',
             'permissions' => [
@@ -64,19 +72,22 @@ return [
                 'users.view_all',
                 'users.import',
                 'roles.view',
+                'orders.view',
+                'orders.manage',
+                'assignments.manage',
             ],
         ],
         'dean' => [
             'label' => 'Декан',
-            'permissions' => ['reference.view', 'users.view'],
+            'permissions' => ['reference.view', 'users.view', 'orders.view'],
         ],
         'department_head' => [
             'label' => 'Заведующий кафедрой',
-            'permissions' => ['reference.view', 'users.view'],
+            'permissions' => ['reference.view', 'users.view', 'orders.view'],
         ],
         'ccibp' => [
             'label' => 'Специалист ЦКиБП',
-            'permissions' => ['reference.view'],
+            'permissions' => ['reference.view', 'orders.view'],
         ],
         'teacher' => [
             'label' => 'Преподаватель',

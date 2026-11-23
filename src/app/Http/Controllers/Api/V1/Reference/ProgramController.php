@@ -10,7 +10,6 @@ use App\Http\Requests\Reference\StoreProgramRequest;
 use App\Http\Requests\Reference\UpdateProgramRequest;
 use App\Http\Resources\ProgramResource;
 use App\Models\Program;
-use App\Support\Settings\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -40,7 +39,7 @@ class ProgramController extends Controller
 
         $programs = $query
             ->orderBy($column, $direction)
-            ->paginate($request->integer('per_page') ?: Settings::int('ui.per_page', 20));
+            ->paginate($request->integer('per_page') ?: 20);
 
         return ProgramResource::collection($programs);
     }

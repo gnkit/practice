@@ -10,7 +10,6 @@ use App\Http\Controllers\Api\V1\Reference\FacultyController;
 use App\Http\Controllers\Api\V1\Reference\GroupController;
 use App\Http\Controllers\Api\V1\Reference\ProgramController;
 use App\Http\Controllers\Api\V1\RoleController;
-use App\Http\Controllers\Api\V1\SettingController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserInvitationController;
 use App\Services\Imports\UserImportService;
@@ -70,9 +69,6 @@ Route::prefix('v1')->group(function (): void {
         Route::post('users/{user}/invitations', [UserInvitationController::class, 'store']);
         Route::post('users/{user}/invitations/resend', [UserInvitationController::class, 'resend']);
         Route::delete('invitations/{invitation}', [UserInvitationController::class, 'destroy']);
-
-        Route::get('settings', [SettingController::class, 'index']);
-        Route::put('settings', [SettingController::class, 'update']);
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('permissions', [RoleController::class, 'permissions']);

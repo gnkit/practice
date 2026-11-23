@@ -6,7 +6,6 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use App\Models\UserInvitation;
-use App\Support\Settings\Settings;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
@@ -16,7 +15,7 @@ class IssueInvitationCommand extends Command
         {iin : 12-digit IIN}
         {--channel=staff_code : staff_code, whatsapp or telegram}
         {--destination= : Phone, Telegram username or recipient note}
-        {--days= : Code lifetime in days (default from settings)}';
+        {--days=14 : Code lifetime in days}';
 
     protected $description = 'Issue a one-time activation code for a pending user';
 
@@ -40,8 +39,7 @@ class IssueInvitationCommand extends Command
         }
 
         $code = (string) random_int(100000, 999999);
-        $configured = Settings::int('auth.activation_code_ttl_days', 14);
-        $days = max(1, (int) ($this->option('days') ?: $configured));
+        $days = max(1, (int) $this->option('days'));
 
         $invitation = UserInvitation::query()->create([
             'user_id' => $user->id,

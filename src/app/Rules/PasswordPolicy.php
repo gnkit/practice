@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Rules;
 
 use App\Models\User;
-use App\Support\Settings\Settings;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
@@ -51,7 +50,7 @@ final class PasswordPolicy implements ValidationRule
             return;
         }
 
-        if (Settings::bool('auth.weak_password_check', true) && in_array($password, self::WEAK, true)) {
+        if (in_array($password, self::WEAK, true)) {
             $fail('Пароль слишком простой. Выберите другой.');
         }
     }

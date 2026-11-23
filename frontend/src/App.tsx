@@ -13,7 +13,6 @@ import { GroupPage } from '@/features/reference-data/ui/GroupPage'
 import { ProgramPage } from '@/features/reference-data/ui/ProgramPage'
 import { ImportsPage } from '@/features/imports/ui/ImportsPage'
 import { RolesPage } from '@/features/roles/ui/RolesPage'
-import { SettingsPage } from '@/features/settings/ui/SettingsPage'
 import { ProfilePage } from '@/features/users/ui/ProfilePage'
 import { UsersPage } from '@/features/users/ui/UsersPage'
 
@@ -36,7 +35,6 @@ export default function App() {
             <Route path="imports" element={<ImportsPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="roles" element={<RolesPage />} />
-            <Route path="settings" element={<SettingsPage />} />
             <Route path="reference/faculties" element={<FacultyPage />} />
             <Route path="reference/departments" element={<DepartmentPage />} />
             <Route path="reference/programs" element={<ProgramPage />} />

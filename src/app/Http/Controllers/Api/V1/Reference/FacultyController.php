@@ -10,7 +10,6 @@ use App\Http\Requests\Reference\StoreFacultyRequest;
 use App\Http\Requests\Reference\UpdateFacultyRequest;
 use App\Http\Resources\FacultyResource;
 use App\Models\Faculty;
-use App\Support\Settings\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -35,7 +34,7 @@ class FacultyController extends Controller
 
         $faculties = $query
             ->orderBy($column, $direction)
-            ->paginate($request->integer('per_page') ?: Settings::int('ui.per_page', 20));
+            ->paginate($request->integer('per_page') ?: 20);
 
         return FacultyResource::collection($faculties);
     }

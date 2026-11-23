@@ -16,7 +16,6 @@ use App\Models\Faculty;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
-use App\Support\Settings\Settings;
 use App\Support\UserAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -86,7 +85,7 @@ class UserController extends Controller
         $users = $query
             ->orderBy($column, $direction)
             ->orderBy('id')
-            ->paginate($request->integer('per_page') ?: Settings::int('ui.per_page', 20));
+            ->paginate($request->integer('per_page') ?: 20);
 
         return UserResource::collection($users);
     }

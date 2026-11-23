@@ -10,7 +10,6 @@ use App\Http\Requests\Reference\StoreGroupRequest;
 use App\Http\Requests\Reference\UpdateGroupRequest;
 use App\Http\Resources\GroupResource;
 use App\Models\Group;
-use App\Support\Settings\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -40,7 +39,7 @@ class GroupController extends Controller
 
         $groups = $query
             ->orderBy($column, $direction)
-            ->paginate($request->integer('per_page') ?: Settings::int('ui.per_page', 20));
+            ->paginate($request->integer('per_page') ?: 20);
 
         return GroupResource::collection($groups);
     }

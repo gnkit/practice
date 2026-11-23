@@ -6,7 +6,6 @@ namespace App\Http\Requests\Auth;
 
 use App\Models\User;
 use App\Rules\PasswordPolicy;
-use App\Support\Settings\Settings;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ActivateRequest extends FormRequest
@@ -25,7 +24,7 @@ class ActivateRequest extends FormRequest
             'password' => [
                 'required',
                 'string',
-                'min:'.Settings::int('auth.password_min_length', 10),
+                'min:10',
                 'confirmed',
                 new PasswordPolicy($this->targetUser()),
             ],

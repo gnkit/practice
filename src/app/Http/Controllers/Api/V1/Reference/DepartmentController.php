@@ -10,7 +10,6 @@ use App\Http\Requests\Reference\StoreDepartmentRequest;
 use App\Http\Requests\Reference\UpdateDepartmentRequest;
 use App\Http\Resources\DepartmentResource;
 use App\Models\Department;
-use App\Support\Settings\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -40,7 +39,7 @@ class DepartmentController extends Controller
 
         $departments = $query
             ->orderBy($column, $direction)
-            ->paginate($request->integer('per_page') ?: Settings::int('ui.per_page', 20));
+            ->paginate($request->integer('per_page') ?: 20);
 
         return DepartmentResource::collection($departments);
     }

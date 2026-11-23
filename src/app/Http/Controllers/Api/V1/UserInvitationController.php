@@ -9,7 +9,6 @@ use App\Http\Requests\Users\IssueInvitationRequest;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\AuditLogger;
-use App\Support\Settings\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 
@@ -80,7 +79,7 @@ class UserInvitationController extends Controller
     ): array {
         $data = $request->validated();
         $code = (string) random_int(100000, 999999);
-        $days = (int) ($data['days'] ?? Settings::int('auth.activation_code_ttl_days', 14));
+        $days = (int) ($data['days'] ?? 14);
 
         UserInvitation::query()
             ->where('user_id', $user->id)

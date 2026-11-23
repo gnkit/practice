@@ -11,6 +11,7 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,24 +19,32 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
-    public function login(LoginRequest $request): JsonResponse
+    public function login(LoginRequest $request, AuditLogger $audit): JsonResponse
     {
         $credentials = $request->validated();
+        /** @var string $iin */
+        $iin = $credentials['iin'];
 
         if (! Auth::guard('web')->attempt($credentials)) {
             // A pending account has no password yet, so the credentials can
             // never match. Tell the user to activate instead of "wrong password".
-            $isPending = User::query()
-                ->where('iin', $credentials['iin'])
-                ->where('status', 'pending')
-                ->exists();
+            $candidate = User::query()->where('iin', $iin)->first();
 
-            if ($isPending) {
+            if ($candidate !== null && $candidate->status === 'pending') {
+                $audit->log($candidate, 'auth.login_blocked', $candidate, [], [
+                    'reason' => 'activation_required',
+                ]);
+
                 return response()->json([
                     'message' => 'Аккаунт не активирован. Введите одноразовый код.',
                     'code' => 'activation_required',
                 ], 403);
             }
+
+            $audit->record(null, 'auth.login_failed', User::class, null, [], [
+                'iin' => $iin,
+                'reason' => 'invalid_credentials',
+            ]);
 
             return response()->json([
                 'message' => 'Неверный ИИН или пароль.',
@@ -48,6 +57,9 @@ class AuthController extends Controller
 
         if ($user->status === 'pending') {
             Auth::guard('web')->logout();
+            $audit->log($user, 'auth.login_blocked', $user, [], [
+                'reason' => 'activation_required',
+            ]);
 
             return response()->json([
                 'message' => 'Аккаунт не активирован. Введите одноразовый код.',
@@ -57,6 +69,9 @@ class AuthController extends Controller
 
         if ($user->status === 'blocked') {
             Auth::guard('web')->logout();
+            $audit->log($user, 'auth.login_blocked', $user, [], [
+                'reason' => 'account_blocked',
+            ]);
 
             return response()->json([
                 'message' => 'Аккаунт заблокирован.',
@@ -65,12 +80,16 @@ class AuthController extends Controller
         }
 
         if ($user->must_change_password) {
+            $audit->log($user, 'auth.login', $user, [], ['reason' => 'password_change_required']);
+
             return response()->json([
                 'message' => 'Необходимо сменить пароль.',
                 'code' => 'password_change_required',
                 'user' => new UserResource($user->load('roles.permissions')),
             ], 403);
         }
+
+        $audit->log($user, 'auth.login', $user);
 
         return response()->json([
             'data' => [
@@ -79,7 +98,7 @@ class AuthController extends Controller
         ]);
     }
 
-    public function activate(ActivateRequest $request): JsonResponse
+    public function activate(ActivateRequest $request, AuditLogger $audit): JsonResponse
     {
         $data = $request->validated();
 
@@ -103,6 +122,8 @@ class AuthController extends Controller
             ->first();
 
         if ($invitation === null) {
+            $audit->log($user, 'auth.activation_failed', $user);
+
             return response()->json([
                 'message' => 'Код недействителен или истёк.',
                 'code' => 'invalid_activation_code',
@@ -121,6 +142,8 @@ class AuthController extends Controller
         ])->save();
 
         Auth::guard('web')->login($user);
+
+        $audit->log($user, 'auth.activated', $user, [], ['invitation_id' => $invitation->id]);
 
         return response()->json([
             'data' => [
@@ -141,13 +164,17 @@ class AuthController extends Controller
         ]);
     }
 
-    public function changePassword(ChangePasswordRequest $request): JsonResponse
-    {
+    public function changePassword(
+        ChangePasswordRequest $request,
+        AuditLogger $audit,
+    ): JsonResponse {
         /** @var User $user */
         $user = $request->user();
         $data = $request->validated();
 
         if (! Hash::check($data['current_password'], (string) $user->password)) {
+            $audit->log($user, 'auth.password_change_failed', $user);
+
             return response()->json([
                 'message' => 'Текущий пароль неверен.',
                 'code' => 'invalid_current_password',
@@ -160,13 +187,22 @@ class AuthController extends Controller
             'password_set_at' => now(),
         ])->save();
 
+        $audit->log($user, 'auth.password_changed', $user);
+
         return response()->json([
             'message' => 'Пароль изменён.',
         ]);
     }
 
-    public function logout(Request $request): JsonResponse
+    public function logout(Request $request, AuditLogger $audit): JsonResponse
     {
+        /** @var User|null $user */
+        $user = $request->user();
+
+        if ($user !== null) {
+            $audit->log($user, 'auth.logout', $user);
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

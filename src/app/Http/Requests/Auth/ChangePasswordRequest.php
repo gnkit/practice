@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Auth;
 
+use App\Rules\PasswordPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ChangePasswordRequest extends FormRequest
@@ -18,7 +19,13 @@ class ChangePasswordRequest extends FormRequest
     {
         return [
             'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:10', 'confirmed'],
+            'password' => [
+                'required',
+                'string',
+                'min:10',
+                'confirmed',
+                new PasswordPolicy($this->user()),
+            ],
         ];
     }
 }

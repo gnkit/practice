@@ -27,21 +27,14 @@ describe('roleChangeSchema', () => {
 })
 
 describe('access helpers', () => {
-  it('lets admin, umo, dean and head read users', () => {
-    for (const role of ['admin', 'umo', 'dean', 'department_head']) {
-      expect(canReadUsers([role])).toBe(true)
-    }
+  it('reads users with users.view', () => {
+    expect(canReadUsers(['users.view'])).toBe(true)
+    expect(canReadUsers(['reference.view'])).toBe(false)
   })
 
-  it('denies other roles', () => {
-    for (const role of ['student', 'teacher', 'ccibp', 'subject_teacher']) {
-      expect(canReadUsers([role])).toBe(false)
-    }
-  })
-
-  it('lets only admin manage users', () => {
-    expect(canManageUsers(['admin'])).toBe(true)
-    expect(canManageUsers(['umo'])).toBe(false)
-    expect(canManageUsers(['dean'])).toBe(false)
+  it('manages users only with users.manage', () => {
+    expect(canManageUsers(['users.manage'])).toBe(true)
+    expect(canManageUsers(['users.view'])).toBe(false)
+    expect(canManageUsers([])).toBe(false)
   })
 })

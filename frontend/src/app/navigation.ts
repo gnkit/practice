@@ -3,13 +3,12 @@ import {
   GraduationCap,
   LayoutDashboard,
   School,
+  ShieldCheck,
   Upload,
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import { canReadReference } from '@/features/reference-data/model/roles'
-import { canImport } from '@/features/imports/api/importsApi'
-import { canReadUsers } from '@/features/users/model/schemas'
+import { can } from '@/lib/access'
 
 export interface NavItem {
   to: string
@@ -24,25 +23,29 @@ export interface NavGroup {
 }
 
 /**
- * Single source of truth for the sidebar. Pure function so the visibility
- * rules can be tested without rendering anything.
+ * Single source of truth for the sidebar. Driven by permissions, so custom
+ * roles configured in the matrix get the right menu automatically.
  */
-export function navigationFor(roles: string[]): NavGroup[] {
+export function navigationFor(permissions: string[]): NavGroup[] {
   const primary: NavItem[] = [
     { to: '/', label: 'Рабочий стол', icon: LayoutDashboard, end: true },
   ]
 
-  if (canReadUsers(roles)) {
+  if (can(permissions, 'users.view')) {
     primary.push({ to: '/users', label: 'Пользователи', icon: Users })
   }
 
-  if (canImport(roles)) {
+  if (can(permissions, 'users.import')) {
     primary.push({ to: '/imports', label: 'Импорт', icon: Upload })
+  }
+
+  if (can(permissions, 'roles.view')) {
+    primary.push({ to: '/roles', label: 'Роли и права', icon: ShieldCheck })
   }
 
   const groups: NavGroup[] = [{ label: null, items: primary }]
 
-  if (canReadReference(roles)) {
+  if (can(permissions, 'reference.view')) {
     groups.push({
       label: 'Справочники',
       items: [

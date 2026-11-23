@@ -2,15 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { actionLabels, canImport, importTypeLabels } from './importsApi'
 
 describe('importsApi helpers', () => {
-  it('lets admin and umo import', () => {
-    expect(canImport(['admin'])).toBe(true)
-    expect(canImport(['umo'])).toBe(true)
+  it('lets a role with users.import import', () => {
+    expect(canImport(['users.import'])).toBe(true)
   })
 
-  it('denies other roles', () => {
-    for (const role of ['dean', 'department_head', 'teacher', 'student', 'ccibp']) {
-      expect(canImport([role])).toBe(false)
-    }
+  it('denies without the permission', () => {
+    expect(canImport(['users.view', 'reference.view'])).toBe(false)
+    expect(canImport([])).toBe(false)
   })
 
   it('labels import types', () => {

@@ -16,7 +16,7 @@ export function AppLayout() {
   const { user } = useUser()
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const groups = navigationFor(user?.roles ?? [])
+  const groups = navigationFor(user?.permissions ?? [])
 
   const handleLogout = async () => {
     try {

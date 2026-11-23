@@ -20,7 +20,7 @@ const columns: DataColumn<Group>[] = [
 
 export function GroupPage() {
   const { user } = useUser()
-  const canWrite = canManageReference(user?.roles ?? [])
+  const canWrite = canManageReference(user?.permissions ?? [])
 
   const { rows: programs } = useReferenceList<Program>('programs', { perPage: 100 })
   const programOptions = programs.map((program) => ({

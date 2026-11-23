@@ -1,10 +1,7 @@
-export const referenceReaderRoles = ['admin', 'umo', 'dean', 'department_head', 'ccibp']
-export const referenceWriterRoles = ['admin', 'umo']
-
-export function canReadReference(roles: string[]): boolean {
-  return roles.some((role) => referenceReaderRoles.includes(role))
+export function canReadReference(permissions: string[]): boolean {
+  return permissions.includes('reference.view')
 }
 
-export function canManageReference(roles: string[]): boolean {
-  return roles.some((role) => referenceWriterRoles.includes(role))
+export function canManageReference(permissions: string[]): boolean {
+  return permissions.includes('reference.manage')
 }

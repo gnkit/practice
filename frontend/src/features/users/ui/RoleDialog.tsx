@@ -20,7 +20,7 @@ import { roleLabel } from '@/features/auth/model/roles'
 import { toApiError } from '@/lib/api-error'
 import type { AdminUser } from '../api/usersApi'
 import { roleChangeSchema, type RoleChangeValues } from '../model/schemas'
-import { roleOptions, useChangeUserRole } from '../model/useUsers'
+import { useChangeUserRole, useRoleOptions } from '../model/useUsers'
 
 export interface RoleDialogProps {
   user: AdminUser | null
@@ -29,6 +29,7 @@ export interface RoleDialogProps {
 
 export function RoleDialog({ user, onClose }: RoleDialogProps) {
   const mutation = useChangeUserRole()
+  const roleOptions = useRoleOptions()
   const [formError, setFormError] = useState<string | null>(null)
 
   const form = useForm<RoleChangeValues>({

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
-import { roleLabels } from '@/features/auth/model/roles'
+import { useRoles } from '@/features/roles/model/useRoles'
 import {
   blockUser,
   changeUserRole,
@@ -74,7 +74,11 @@ export function useIssueInvitation() {
   return useUserMutation<number, IssuedInvitation>(issueInvitation)
 }
 
-export const roleOptions = Object.entries(roleLabels).map(([value, label]) => ({ value, label }))
+export function useRoleOptions() {
+  const { roles } = useRoles()
+
+  return roles.map((role) => ({ value: role.name, label: role.label }))
+}
 
 export const statusLabels: Record<string, string> = {
   pending: 'Ожидает активации',

@@ -22,7 +22,7 @@ import type { Department, Faculty, Group } from '@/features/reference-data/api/r
 import { useReferenceList } from '@/features/reference-data/model/useReference'
 import type { AdminUser } from '../api/usersApi'
 import { buildCreateUserPayload, createUserSchema, type CreateUserValues } from '../model/schemas'
-import { roleOptions, useCreateUser } from '../model/useUsers'
+import { useCreateUser, useRoleOptions } from '../model/useUsers'
 
 export interface CreateUserDialogProps {
   open: boolean
@@ -47,6 +47,7 @@ const emptyValues: CreateUserValues = {
 
 export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogProps) {
   const mutation = useCreateUser()
+  const roleOptions = useRoleOptions()
   const [formError, setFormError] = useState<string | null>(null)
 
   const { rows: faculties } = useReferenceList<Faculty>('faculties', { perPage: 100 }, { enabled: open })

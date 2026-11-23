@@ -34,7 +34,7 @@ export function FacultyPage() {
         name_kz: row.name_kz ?? '',
         name_en: row.name_en ?? '',
       })}
-      canWrite={canManageReference(user?.roles ?? [])}
+      canWrite={canManageReference(user?.permissions ?? [])}
       emptyDescription="Создайте первый факультет, чтобы добавить кафедры."
     />
   )

@@ -14,9 +14,9 @@ import { PageHeader } from '@/shared/ui/PageHeader'
 import type { AdminUser } from '../api/usersApi'
 import { canManageUsers } from '../model/schemas'
 import {
-  roleOptions,
   statusLabels,
   useBlockUser,
+  useRoleOptions,
   useUnblockUser,
   useUsers,
 } from '../model/useUsers'
@@ -55,7 +55,7 @@ function unitOf(user: AdminUser): string {
 
 export function UsersPage() {
   const { user } = useUser()
-  const canWrite = canManageUsers(user?.roles ?? [])
+  const canWrite = canManageUsers(user?.permissions ?? [])
   const queryClient = useQueryClient()
 
   const [page, setPage] = useState(1)
@@ -88,6 +88,7 @@ export function UsersPage() {
     status: status || undefined,
   })
 
+  const roleOptions = useRoleOptions()
   const blockMutation = useBlockUser()
   const unblockMutation = useUnblockUser()
 

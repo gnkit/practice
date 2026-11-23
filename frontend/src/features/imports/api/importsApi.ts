@@ -55,6 +55,6 @@ export const actionLabels: Record<ImportRowAction, string> = {
   error: 'Ошибка',
 }
 
-export function canImport(roles: string[]): boolean {
-  return roles.some((role) => role === 'admin' || role === 'umo')
+export function canImport(permissions: string[]): boolean {
+  return permissions.includes('users.import')
 }

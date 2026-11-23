@@ -1,16 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import { navigationFor } from './navigation'
 
-function labels(roles: string[]): string[] {
-  return navigationFor(roles).flatMap((group) => group.items.map((item) => item.label))
+const adminPermissions = [
+  'reference.view',
+  'reference.manage',
+  'users.view',
+  'users.view_all',
+  'users.manage',
+  'users.import',
+  'roles.view',
+  'roles.manage',
+]
+
+const umoPermissions = ['reference.view', 'reference.manage', 'users.view', 'users.view_all', 'users.import', 'roles.view']
+
+const deanPermissions = ['reference.view', 'users.view']
+
+function labels(permissions: string[]): string[] {
+  return navigationFor(permissions).flatMap((group) => group.items.map((item) => item.label))
 }
 
 describe('navigationFor', () => {
-  it('gives admin the dashboard, users, import and reference data', () => {
-    expect(labels(['admin'])).toEqual([
+  it('gives admin the full menu', () => {
+    expect(labels(adminPermissions)).toEqual([
       'Рабочий стол',
       'Пользователи',
       'Импорт',
+      'Роли и права',
       'Факультеты',
       'Кафедры',
       'Программы',
@@ -18,26 +34,12 @@ describe('navigationFor', () => {
     ])
   })
 
-  it('gives umo the same pages', () => {
-    expect(labels(['umo'])).toHaveLength(7)
-  })
-
-  it('hides import from deans but keeps users and reference data', () => {
-    for (const role of ['dean', 'department_head']) {
-      expect(labels([role])).toEqual([
-        'Рабочий стол',
-        'Пользователи',
-        'Факультеты',
-        'Кафедры',
-        'Программы',
-        'Группы',
-      ])
-    }
-  })
-
-  it('hides users and import from ccibp but keeps reference data', () => {
-    expect(labels(['ccibp'])).toEqual([
+  it('hides roles and reference from umo without those permissions', () => {
+    expect(labels(umoPermissions)).toEqual([
       'Рабочий стол',
+      'Пользователи',
+      'Импорт',
+      'Роли и права',
       'Факультеты',
       'Кафедры',
       'Программы',
@@ -45,20 +47,30 @@ describe('navigationFor', () => {
     ])
   })
 
-  it('shows only the dashboard to students and teachers', () => {
-    for (const role of ['student', 'teacher', 'subject_teacher', 'class_teacher']) {
-      expect(labels([role])).toEqual(['Рабочий стол'])
-    }
+  it('gives a scoped dean users and reference data only', () => {
+    expect(labels(deanPermissions)).toEqual([
+      'Рабочий стол',
+      'Пользователи',
+      'Факультеты',
+      'Кафедры',
+      'Программы',
+      'Группы',
+    ])
+  })
+
+  it('shows only the dashboard without permissions', () => {
+    expect(labels([])).toEqual(['Рабочий стол'])
+  })
+
+  it('lets a custom role with one permission see one section', () => {
+    expect(labels(['users.view'])).toEqual(['Рабочий стол', 'Пользователи'])
+    expect(labels(['roles.view'])).toEqual(['Рабочий стол', 'Роли и права'])
   })
 
   it('groups reference pages under one heading', () => {
-    const groups = navigationFor(['admin'])
+    const groups = navigationFor(['reference.view'])
 
     expect(groups).toHaveLength(2)
     expect(groups[1]?.label).toBe('Справочники')
-  })
-
-  it('handles a user without roles', () => {
-    expect(labels([])).toEqual(['Рабочий стол'])
   })
 })

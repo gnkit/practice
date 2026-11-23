@@ -11,14 +11,12 @@ export const roleChangeSchema = z.object({
 
 export type RoleChangeValues = z.infer<typeof roleChangeSchema>
 
-export const usersReaderRoles = ['admin', 'umo', 'dean', 'department_head']
-
-export function canReadUsers(roles: string[]): boolean {
-  return roles.some((role) => usersReaderRoles.includes(role))
+export function canReadUsers(permissions: string[]): boolean {
+  return permissions.includes('users.view')
 }
 
-export function canManageUsers(roles: string[]): boolean {
-  return roles.includes('admin')
+export function canManageUsers(permissions: string[]): boolean {
+  return permissions.includes('users.manage')
 }
 
 const optionalText = z.string().trim().max(255).optional()

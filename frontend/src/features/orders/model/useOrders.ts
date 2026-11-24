@@ -2,6 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
 import {
   createBulkAssignments,
+  deleteWeekAttachment,
+  submitWeek,
+  updateWeekComment,
+  uploadWeekAttachment,
   createResource,
   deleteResource,
   getDiary,
@@ -12,7 +16,9 @@ import {
   type BulkCreateResult,
   type BulkPayload,
   type BulkPreviewResult,
+  type AttachmentItem,
   type DiaryItem,
+  type DiaryWeekItem,
   type ListResource,
   type OrdersQuery,
   type OrdersResource,
@@ -22,12 +28,17 @@ export const ordersKeys = {
   all: ['orders-data'] as const,
 }
 
-export function useResourceList<T>(resource: ListResource, query: OrdersQuery = {}) {
+export function useResourceList<T>(
+  resource: ListResource,
+  query: OrdersQuery = {},
+  options: { enabled?: boolean } = {},
+) {
   const result = useQuery({
     queryKey: [...ordersKeys.all, resource, query],
     queryFn: () => listResource<T>(resource, query),
     placeholderData: (previous) => previous,
     retry: false,
+    enabled: options.enabled ?? true,
   })
 
   return {
@@ -119,4 +130,26 @@ export function useBulkCreate() {
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ordersKeys.all }),
   })
+}
+
+export function useUploadWeekAttachment() {
+  return useResourceMutation<{ weekId: number; file: File; type: AttachmentItem['type'] }, AttachmentItem>(
+    ({ weekId, file, type }) => uploadWeekAttachment(weekId, file, type),
+  )
+}
+
+export function useDeleteWeekAttachment() {
+  return useResourceMutation<{ weekId: number; attachmentId: number }, void>(
+    ({ weekId, attachmentId }) => deleteWeekAttachment(weekId, attachmentId),
+  )
+}
+
+export function useSubmitWeek() {
+  return useResourceMutation<number, DiaryWeekItem>((weekId) => submitWeek(weekId))
+}
+
+export function useUpdateWeekComment() {
+  return useResourceMutation<{ weekId: number; comment: string }, DiaryWeekItem>(
+    ({ weekId, comment }) => updateWeekComment(weekId, comment),
+  )
 }

@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { Label } from '@/components/ui/label'
+import { useUser } from '@/features/auth/model/useUser'
+import { can } from '@/lib/access'
+import { PERMISSIONS } from '@/lib/permissions'
 import { Select } from '@/components/ui/select'
 import { formatIsoDate } from '@/lib/dates'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
@@ -14,10 +17,16 @@ import {
 import { useResourceList } from '../model/useOrders'
 
 export function DiariesPage() {
+  const { user } = useUser()
+  const canSeeOrders = can(user?.permissions ?? [], PERMISSIONS.ordersView)
   const [page, setPage] = useState(1)
   const [orderFilter, setOrderFilter] = useState('')
 
-  const { rows: orders } = useResourceList<OrderItem>('orders', { perPage: 100 })
+  const { rows: orders } = useResourceList<OrderItem>(
+    'orders',
+    { perPage: 100 },
+    { enabled: canSeeOrders },
+  )
 
   const { rows, meta, isLoading, error, refetch } = useResourceList<DiaryItem>('diaries', {
     page,
@@ -81,24 +90,26 @@ export function DiariesPage() {
         description="Практика студентов: период, недели и оценивающие."
       />
 
-      <div className="w-full max-w-xs space-y-2">
-        <Label htmlFor="diaries-order">Приказ</Label>
-        <Select
-          id="diaries-order"
-          value={orderFilter}
-          onChange={(event) => {
-            setOrderFilter(event.target.value)
-            setPage(1)
-          }}
-        >
-          <option value="">Все</option>
-          {orders.map((order) => (
-            <option key={order.id} value={order.id}>
-              {order.number}
-            </option>
-          ))}
-        </Select>
-      </div>
+      {canSeeOrders ? (
+        <div className="w-full max-w-xs space-y-2">
+          <Label htmlFor="diaries-order">Приказ</Label>
+          <Select
+            id="diaries-order"
+            value={orderFilter}
+            onChange={(event) => {
+              setOrderFilter(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">Все</option>
+            {orders.map((order) => (
+              <option key={order.id} value={order.id}>
+                {order.number}
+              </option>
+            ))}
+          </Select>
+        </div>
+      ) : null}
 
       <DataTable<DiaryItem>
         columns={columns}

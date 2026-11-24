@@ -6,8 +6,6 @@ namespace App\Http\Resources;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
-use App\Models\DiaryWeek;
-use App\Services\Diaries\WeekGenerator;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -87,23 +85,9 @@ class DiaryResource extends JsonResource
     private function weeks(Diary $diary): mixed
     {
         return $this->whenLoaded('weeks', function () use ($diary): array {
-            return $diary->weeks->map(function (DiaryWeek $week) use ($diary): array {
-                [$startsOn, $endsOn] = WeekGenerator::boundsFor(
-                    $diary->starts_on->toDateString(),
-                    $diary->ends_on->toDateString(),
-                    $week->number,
-                );
+            $diary->weeks->each->setRelation('diary', $diary);
 
-                return [
-                    'id' => $week->id,
-                    'number' => $week->number,
-                    'starts_on' => $startsOn->toDateString(),
-                    'ends_on' => $endsOn->toDateString(),
-                    'status' => $week->status->value,
-                    'student_comment' => $week->student_comment,
-                    'reviewer_comment' => $week->reviewer_comment,
-                ];
-            })->all();
+            return DiaryWeekResource::collection($diary->weeks)->resolve();
         });
     }
 }

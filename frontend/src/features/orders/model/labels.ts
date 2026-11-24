@@ -34,3 +34,9 @@ export const WEEK_STATUS_TONES: Record<string, StatusToneName> = {
   submitted: 'info',
   checked: 'success',
 }
+
+export const ATTACHMENT_TYPE_LABELS: Record<string, string> = {
+  task: 'Задание',
+  report: 'Отчёт',
+  explanation: 'Пояснение',
+}

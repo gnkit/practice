@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
@@ -14,15 +15,23 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
-import type { DiaryItem } from '../api/ordersApi'
+import type { AttachmentItem, DiaryItem, DiaryWeekItem } from '../api/ordersApi'
 import {
+  ATTACHMENT_TYPE_LABELS,
   DIARY_STATUS_LABELS,
   DIARY_STATUS_TONES,
   REVIEWER_ROLE_LABELS,
   WEEK_STATUS_LABELS,
   WEEK_STATUS_TONES,
 } from '../model/labels'
-import { useDiary, useUpdateDiaryDates } from '../model/useOrders'
+import {
+  useDeleteWeekAttachment,
+  useDiary,
+  useSubmitWeek,
+  useUpdateDiaryDates,
+  useUpdateWeekComment,
+  useUploadWeekAttachment,
+} from '../model/useOrders'
 
 export function DiaryPage() {
   const { id } = useParams()
@@ -48,6 +57,7 @@ export function DiaryPage() {
 
   const hasSubmittedWeeks = diary.weeks.some((week) => week.status !== 'draft')
   const canEditDates = canManage && (!hasSubmittedWeeks || canManagePast)
+  const isStudentOwner = user?.id === diary.assignment?.student.id
 
   return (
     <div className="space-y-6">
@@ -114,24 +124,42 @@ export function DiaryPage() {
             </thead>
             <tbody>
               {diary.weeks.map((week) => (
-                <tr key={week.id} className="border-t align-top">
-                  <td className="px-3 py-2">{week.number}</td>
-                  <td className="px-3 py-2">
-                    {formatIsoDate(week.starts_on)} — {formatIsoDate(week.ends_on)}
-                  </td>
-                  <td className="px-3 py-2">
-                    <StatusBadge
-                      label={WEEK_STATUS_LABELS[week.status] ?? week.status}
-                      tone={WEEK_STATUS_TONES[week.status] ?? 'neutral'}
-                    />
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {week.student_comment ?? '—'}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {week.reviewer_comment ?? '—'}
-                  </td>
-                </tr>
+                <Fragment key={week.id}>
+                  <tr className="border-t align-top">
+                    <td className="px-3 py-2">{week.number}</td>
+                    <td className="px-3 py-2">
+                      {formatIsoDate(week.starts_on)} — {formatIsoDate(week.ends_on)}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-1">
+                        <StatusBadge
+                          label={WEEK_STATUS_LABELS[week.status] ?? week.status}
+                          tone={WEEK_STATUS_TONES[week.status] ?? 'neutral'}
+                        />
+                        {week.is_overdue ? (
+                          <StatusBadge label="Просрочена" tone="danger" />
+                        ) : null}
+                        {week.is_late ? (
+                          <StatusBadge label="С опозданием" tone="warning" />
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {week.student_comment ?? '—'}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {week.reviewer_comment ?? '—'}
+                    </td>
+                  </tr>
+                  <tr className="border-t bg-muted/10">
+                    <td colSpan={5} className="px-3 py-3">
+                      <WeekFiles
+                        week={week}
+                        canManage={isStudentOwner && week.status === 'draft'}
+                      />
+                    </td>
+                  </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -166,6 +194,190 @@ export function DiaryPage() {
           </table>
         </div>
       </section>
+    </div>
+  )
+}
+
+function formatSize(size: number): string {
+  return `${Math.max(1, Math.round(size / 1024))} КБ`
+}
+
+function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolean }) {
+  const [type, setType] = useState<AttachmentItem['type']>('report')
+  const [comment, setComment] = useState(week.student_comment ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement | null>(null)
+
+  const upload = useUploadWeekAttachment()
+  const remove = useDeleteWeekAttachment()
+  const submit = useSubmitWeek()
+  const commentMutation = useUpdateWeekComment()
+
+  const hasReport = week.attachments.some((attachment) => attachment.type === 'report')
+
+  const handleUpload = async (file: File) => {
+    setError(null)
+
+    try {
+      await upload.mutateAsync({ weekId: week.id, file, type })
+      toast.success('Файл загружен.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    } finally {
+      if (fileInput.current) {
+        fileInput.current.value = ''
+      }
+    }
+  }
+
+  const handleRemove = async (attachmentId: number) => {
+    setError(null)
+
+    try {
+      await remove.mutateAsync({ weekId: week.id, attachmentId })
+      toast.success('Файл удалён.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handleSubmit = async () => {
+    setError(null)
+
+    if (!hasReport) {
+      setError('Приложите отчёт перед отправкой недели.')
+      return
+    }
+
+    try {
+      await submit.mutateAsync(week.id)
+      toast.success('Неделя отправлена.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const saveComment = async () => {
+    setError(null)
+
+    try {
+      await commentMutation.mutateAsync({ weekId: week.id, comment })
+      toast.success('Комментарий сохранён.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      <div className="space-y-1">
+        {week.attachments.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Файлов нет.</p>
+        ) : (
+          week.attachments.map((attachment) => (
+            <div key={attachment.id} className="flex flex-wrap items-center gap-2 text-sm">
+              <a className="underline" href={attachment.download_url}>
+                {attachment.original_name}
+              </a>
+              <span className="text-muted-foreground">
+                {ATTACHMENT_TYPE_LABELS[attachment.type] ?? attachment.type} ·{' '}
+                {formatSize(attachment.size)}
+              </span>
+              {canManage ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={remove.isPending}
+                  onClick={() => void handleRemove(attachment.id)}
+                >
+                  Удалить
+                </Button>
+              ) : null}
+            </div>
+          ))
+        )}
+      </div>
+
+      {canManage ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <Label htmlFor={`week-type-${week.id}`}>Тип файла</Label>
+              <Select
+                id={`week-type-${week.id}`}
+                value={type}
+                onChange={(event) => setType(event.target.value as AttachmentItem['type'])}
+              >
+                <option value="report">Отчёт</option>
+                <option value="task">Задание</option>
+                <option value="explanation">Пояснение</option>
+              </Select>
+            </div>
+
+            <input
+              ref={fileInput}
+              id={`week-file-${week.id}`}
+              type="file"
+              className="hidden"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+
+                if (file) {
+                  void handleUpload(file)
+                }
+              }}
+            />
+
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={upload.isPending}
+              onClick={() => fileInput.current?.click()}
+            >
+              {upload.isPending ? <Spinner /> : null}
+              Загрузить файл
+            </Button>
+
+            <Button
+              size="sm"
+              disabled={submit.isPending || !hasReport}
+              onClick={() => void handleSubmit()}
+            >
+              {submit.isPending ? <Spinner /> : null}
+              Отправить неделю
+            </Button>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor={`week-comment-${week.id}`}>Комментарий студента</Label>
+            <textarea
+              id={`week-comment-${week.id}`}
+              rows={2}
+              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={comment}
+              onChange={(event) => setComment(event.target.value)}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={commentMutation.isPending || comment === (week.student_comment ?? '')}
+              onClick={() => void saveComment()}
+            >
+              {commentMutation.isPending ? <Spinner /> : null}
+              Сохранить комментарий
+            </Button>
+          </div>
+
+          {!hasReport ? (
+            <p className="text-xs text-muted-foreground">
+              Для отправки нужен хотя бы один файл типа «Отчёт».
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

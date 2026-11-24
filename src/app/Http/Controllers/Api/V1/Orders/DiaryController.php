@@ -26,7 +26,7 @@ class DiaryController extends Controller
         'assignment.order',
         'assignment.student',
         'assignment.institution',
-        'weeks',
+        'weeks.attachments',
         'reviewers.user',
     ];
 

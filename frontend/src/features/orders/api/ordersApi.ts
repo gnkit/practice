@@ -46,6 +46,16 @@ export interface AssignmentItem {
   created_at: string | null
 }
 
+export interface AttachmentItem {
+  id: number
+  type: 'task' | 'report' | 'explanation'
+  original_name: string
+  mime_type: string
+  size: number
+  download_url: string
+  created_at: string | null
+}
+
 export interface DiaryWeekItem {
   id: number
   number: number
@@ -54,6 +64,10 @@ export interface DiaryWeekItem {
   status: 'draft' | 'submitted' | 'checked'
   student_comment: string | null
   reviewer_comment: string | null
+  submitted_at: string | null
+  is_overdue: boolean
+  is_late: boolean
+  attachments: AttachmentItem[]
 }
 
 export interface DiaryReviewerItem {
@@ -197,6 +211,47 @@ export async function updateDiaryDates(
   payload: { starts_on: string; ends_on: string },
 ): Promise<DiaryItem> {
   const { data } = await axiosApi.patch<{ data: DiaryItem }>(`/api/v1/diaries/${id}`, payload)
+
+  return data.data
+}
+
+export async function uploadWeekAttachment(
+  weekId: number,
+  file: File,
+  type: AttachmentItem['type'],
+): Promise<AttachmentItem> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('type', type)
+
+  const { data } = await axiosApi.post<{ data: AttachmentItem }>(
+    `/api/v1/diary-weeks/${weekId}/attachments`,
+    form,
+  )
+
+  return data.data
+}
+
+export async function deleteWeekAttachment(weekId: number, attachmentId: number): Promise<void> {
+  await axiosApi.delete(`/api/v1/diary-weeks/${weekId}/attachments/${attachmentId}`)
+}
+
+export async function submitWeek(weekId: number): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/submit`,
+  )
+
+  return data.data
+}
+
+export async function updateWeekComment(
+  weekId: number,
+  comment: string,
+): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.patch<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}`,
+    { student_comment: comment === '' ? null : comment },
+  )
 
   return data.data
 }

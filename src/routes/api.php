@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentController;
 use App\Http\Controllers\Api\V1\Orders\DiaryController;
+use App\Http\Controllers\Api\V1\Orders\DiaryWeekController;
 use App\Http\Controllers\Api\V1\Orders\InstitutionController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -89,6 +90,12 @@ Route::prefix('v1')->group(function (): void {
         Route::get('diaries', [DiaryController::class, 'index']);
         Route::get('diaries/{diary}', [DiaryController::class, 'show']);
         Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
+
+        Route::patch('diary-weeks/{week}', [DiaryWeekController::class, 'update']);
+        Route::post('diary-weeks/{week}/submit', [DiaryWeekController::class, 'submit']);
+        Route::post('diary-weeks/{week}/attachments', [DiaryWeekController::class, 'storeAttachment']);
+        Route::delete('diary-weeks/{week}/attachments/{attachment}', [DiaryWeekController::class, 'destroyAttachment']);
+        Route::get('attachments/{attachment}/download', [DiaryWeekController::class, 'download']);
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('permissions', [RoleController::class, 'permissions']);

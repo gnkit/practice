@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('diary_weeks', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('diary_id')->constrained()->cascadeOnDelete();
+            $table->unsignedSmallInteger('number');
+            $table->string('status', 20)->default('draft');
+            $table->text('student_comment')->nullable();
+            $table->text('reviewer_comment')->nullable();
+            $table->timestamps();
+
+            $table->unique(['diary_id', 'number']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('diary_weeks');
+    }
+};

@@ -1,16 +1,7 @@
 import { axiosApi } from '@/shared/api/axiosApi'
 import type { Paginated } from '@/features/reference-data/api/referenceApi'
 
-export type OrdersResource = 'practice-types' | 'institutions' | 'orders' | 'assignments'
-
-export interface PracticeTypeItem {
-  id: number
-  name: string
-  name_ru: string
-  name_kz: string | null
-  name_en: string | null
-  created_at: string | null
-}
+export type OrdersResource = 'institutions' | 'orders' | 'assignments' | 'diaries'
 
 export interface InstitutionItem {
   id: number
@@ -24,11 +15,18 @@ export interface InstitutionItem {
   created_at: string | null
 }
 
+export interface OrderPeriodItem {
+  id: number
+  starts_on: string
+  ends_on: string
+}
+
 export interface OrderItem {
   id: number
   number: string
   has_document: boolean
   assignments_count: number
+  periods: OrderPeriodItem[]
   created_at: string | null
 }
 
@@ -45,6 +43,68 @@ export interface AssignmentItem {
   institution?: { id: number; name: string } | null
   tutor?: AssignmentPerson | null
   created_at: string | null
+}
+
+export interface DiaryWeekItem {
+  id: number
+  number: number
+  starts_on: string
+  ends_on: string
+  status: 'draft' | 'submitted' | 'checked'
+  student_comment: string | null
+  reviewer_comment: string | null
+}
+
+export interface DiaryReviewerItem {
+  id: number
+  role: 'tutor' | 'predm' | 'klruk' | 'other'
+  grade: number | null
+  user?: AssignmentPerson | null
+}
+
+export interface DiaryItem {
+  id: number
+  starts_on: string
+  ends_on: string
+  final_grade: number | null
+  status: 'draft' | 'in_progress' | 'submitted' | 'checked' | 'graded'
+  assignment?: {
+    id: number
+    order: { id: number; number: string }
+    student: AssignmentPerson
+    institution: { id: number; name: string }
+  } | null
+  weeks: DiaryWeekItem[]
+  reviewers: DiaryReviewerItem[]
+  created_at: string | null
+}
+
+export interface BulkPayload {
+  order_id: number
+  institution_id: number
+  tutor_id: number
+  starts_on: string
+  ends_on: string
+  student_ids: number[]
+  confirm_overlaps?: boolean
+}
+
+export interface BulkPreviewRow {
+  student: AssignmentPerson | null
+  status: 'create' | 'skip' | 'warning'
+  weeks: number
+  reason: string | null
+}
+
+export interface BulkPreviewResult {
+  students: BulkPreviewRow[]
+  summary: { create: number; skip: number; warning: number; weeks: number }
+}
+
+export interface BulkCreateResult {
+  created: { assignment_id: number; diary_id: number; student: AssignmentPerson }[]
+  skipped: BulkPreviewRow[]
+  summary: { create: number; skip: number; warning: number; weeks: number }
 }
 
 export interface OrdersQuery {
@@ -105,6 +165,36 @@ export async function updateResource<T>(
 
 export async function deleteResource(resource: OrdersResource, id: number): Promise<void> {
   await axiosApi.delete(`/api/v1/${resource}/${id}`)
+}
+
+export async function previewBulkAssignments(payload: BulkPayload): Promise<BulkPreviewResult> {
+  const { data } = await axiosApi.post<BulkPreviewResult>(
+    '/api/v1/assignments/bulk/preview',
+    payload,
+  )
+
+  return data
+}
+
+export async function createBulkAssignments(payload: BulkPayload): Promise<BulkCreateResult> {
+  const { data } = await axiosApi.post<BulkCreateResult>('/api/v1/assignments/bulk', payload)
+
+  return data
+}
+
+export async function getDiary(id: number): Promise<DiaryItem> {
+  const { data } = await axiosApi.get<{ data: DiaryItem }>(`/api/v1/diaries/${id}`)
+
+  return data.data
+}
+
+export async function updateDiaryDates(
+  id: number,
+  payload: { starts_on: string; ends_on: string },
+): Promise<DiaryItem> {
+  const { data } = await axiosApi.patch<{ data: DiaryItem }>(`/api/v1/diaries/${id}`, payload)
+
+  return data.data
 }
 
 export async function uploadOrderDocument(orderId: number, file: File): Promise<OrderItem> {

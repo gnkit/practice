@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Diaries;
+
+use Carbon\CarbonImmutable;
+
+/**
+ * Week boundaries are derived from the diary period, never stored:
+ * week N starts at `starts_on + 7 * (N - 1)` and ends six days later,
+ * the last week is cut at `ends_on`.
+ */
+final class WeekGenerator
+{
+    public function count(string $startsOn, string $endsOn): int
+    {
+        $start = CarbonImmutable::parse($startsOn)->startOfDay();
+        $end = CarbonImmutable::parse($endsOn)->startOfDay();
+
+        if ($end->lt($start)) {
+            return 0;
+        }
+
+        $days = (int) $start->diffInDays($end) + 1;
+
+        return (int) ceil($days / 7);
+    }
+
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function bounds(string $startsOn, string $endsOn, int $number): array
+    {
+        $start = CarbonImmutable::parse($startsOn)->startOfDay()->addDays(7 * ($number - 1));
+        $end = $start->addDays(6);
+        $limit = CarbonImmutable::parse($endsOn)->startOfDay();
+
+        if ($end->gt($limit)) {
+            $end = $limit;
+        }
+
+        return [$start, $end];
+    }
+}

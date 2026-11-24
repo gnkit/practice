@@ -14,6 +14,8 @@ export const PERMISSIONS = {
   ordersView: 'orders.view',
   ordersManage: 'orders.manage',
   assignmentsManage: 'assignments.manage',
+  diariesView: 'diaries.view',
+  diariesManage: 'diaries.manage',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Orders;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\UpdateDiaryRequest;
+use App\Http\Resources\DiaryResource;
+use App\Models\Diary;
+use App\Models\User;
+use App\Services\Diaries\DiaryService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+
+class DiaryController extends Controller
+{
+    /** @var list<string> */
+    private const RELATIONS = [
+        'assignment.order',
+        'assignment.student',
+        'assignment.institution',
+        'weeks',
+        'reviewers.user',
+    ];
+
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Diary::class);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        $query = Diary::query()->with(self::RELATIONS);
+
+        $this->scope($query, $user);
+
+        $assignmentId = $request->integer('filter.assignment_id');
+        if ($assignmentId > 0) {
+            $query->where('assignment_id', $assignmentId);
+        }
+
+        $studentId = $request->integer('filter.student_id');
+        if ($studentId > 0) {
+            $query->whereHas('assignment', fn (Builder $builder) => $builder->where('student_id', $studentId));
+        }
+
+        $diaries = $query
+            ->orderByDesc('id')
+            ->paginate($request->integer('per_page') ?: 20);
+
+        return DiaryResource::collection($diaries);
+    }
+
+    public function show(Diary $diary): DiaryResource
+    {
+        $this->authorize('view', $diary);
+
+        return new DiaryResource($diary->load(self::RELATIONS));
+    }
+
+    public function update(
+        UpdateDiaryRequest $request,
+        Diary $diary,
+        DiaryService $service,
+    ): DiaryResource {
+        $this->authorize('update', $diary);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        $hasSubmitted = $diary->weeks()->where('status', '!=', 'draft')->exists();
+
+        if ($hasSubmitted && ! $user->hasRole('admin')) {
+            abort(Response::HTTP_FORBIDDEN, 'После первой сдачи даты может менять только администратор.');
+        }
+
+        $startsOn = (string) $request->validated('starts_on');
+        $endsOn = (string) $request->validated('ends_on');
+
+        return new DiaryResource($service->updateDates($diary, $startsOn, $endsOn, $user));
+    }
+
+    /**
+     * @param  Builder<Diary>  $query
+     */
+    private function scope(Builder $query, User $user): void
+    {
+        if ($user->can('orders.view')) {
+            return;
+        }
+
+        if ($user->hasRole('student')) {
+            $query->whereHas('assignment', fn (Builder $builder) => $builder->where('student_id', $user->id));
+
+            return;
+        }
+
+        $query->whereHas('reviewers', fn (Builder $builder) => $builder->where('user_id', $user->id));
+    }
+}

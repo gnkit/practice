@@ -25,40 +25,38 @@ function uniqueIin(): string {
 test.describe('orders and assignments', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 
-  test('admin creates an assignment with a tutor, edits and deletes it', async ({ page }) => {
+  test('admin creates an order with a period and a bulk assignment', async ({ page }) => {
     const tag = suffix()
-    const typeName = `E2E Практика ${tag}`
     const orgName = `E2E Организация ${tag}`
     const otherOrgName = `E2E Организация ${tag} Б`
     const orderNumber = `E2E-${tag}`
 
     await login(page)
 
-    // Practice type: names only
-    await page.goto('/practice-types')
-    await page.getByRole('button', { name: 'Добавить тип' }).click()
-    let dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Название (ru)').fill(typeName)
-    await dialog.getByRole('button', { name: 'Сохранить' }).click()
-    await expect(page.getByRole('cell', { name: typeName })).toBeVisible()
-
-    // Institution, plus a second one to switch to while editing
+    // Institutions, the second one is used while editing
     for (const name of [orgName, otherOrgName]) {
       await page.goto('/institutions')
       await page.getByRole('button', { name: 'Добавить организацию' }).click()
-      dialog = page.getByRole('dialog')
+      const dialog = page.getByRole('dialog')
       await dialog.getByLabel('Название', { exact: true }).fill(name)
       await dialog.getByRole('button', { name: 'Сохранить' }).click()
       await expect(page.getByRole('cell', { name })).toBeVisible()
     }
 
-    // Order: number only
+    // Order with one period
     await page.goto('/orders')
     await page.getByRole('button', { name: 'Добавить приказ' }).click()
-    dialog = page.getByRole('dialog')
+    let dialog = page.getByRole('dialog')
     await dialog.getByLabel('Номер').fill(orderNumber)
+    await dialog.getByRole('button', { name: 'Добавить период' }).click()
+    await dialog.getByLabel('С', { exact: true }).fill('2026-01-19')
+    await dialog.getByLabel('По', { exact: true }).fill('2026-02-01')
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
+
     await expect(page.getByRole('cell', { name: orderNumber })).toBeVisible()
+    await expect(
+      page.getByRole('cell', { name: /19\.01\.2026 — 01\.02\.2026/ }).first(),
+    ).toBeVisible()
 
     // Tutor: a university teacher
     const tutorIin = uniqueIin()
@@ -78,35 +76,48 @@ test.describe('orders and assignments', () => {
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
     await expect(page.getByText('Пользователь создан. Выдайте код активации.')).toBeVisible()
 
-    // Assignment: order, student, institution, tutor
+    // Bulk assignment: the period fills the dates
     await page.goto('/assignments')
     await page.getByRole('button', { name: 'Добавить назначение' }).click()
     dialog = page.getByRole('dialog')
 
     await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
-    await dialog.getByLabel('Студент').selectOption({ index: 1 })
+    await dialog
+      .getByLabel('Период из приказа')
+      .selectOption({ label: '19.01.2026 — 01.02.2026' })
     await dialog.getByLabel('Организация').selectOption({ label: orgName })
     await dialog.getByLabel('Тьютор').selectOption({ label: `${tutorName} · ${tutorIin}` })
 
-    await dialog.getByRole('button', { name: 'Создать' }).click()
+    await dialog.getByRole('checkbox').first().check()
+    await dialog.getByRole('button', { name: 'Проверить' }).click()
+
+    await expect(dialog.getByText(/Будет создано: 1/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Создать 1' }).click()
+
+    await expect(page.getByText('Создано назначений: 1. Пропущено: 0.')).toBeVisible()
 
     const row = page.getByRole('row').filter({ hasText: orderNumber }).first()
     await expect(row).toBeVisible()
     await expect(row).toContainText(orgName)
-    await expect(row).toContainText(tutorName)
 
-    // Edit: switch the institution, the tutor stays
-    await row.getByRole('button', { name: 'Изменить' }).click()
+    // The diary was created together with the assignment
+    await page.goto('/diaries')
+    await expect(page.getByRole('cell', { name: orderNumber }).first()).toBeVisible()
+
+    // Edit: switch the institution
+    await page.goto('/assignments')
+    const editedRow = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    await editedRow.getByRole('button', { name: 'Изменить' }).click()
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Изменить назначение' })).toBeVisible()
     await dialog.getByLabel('Организация').selectOption({ label: otherOrgName })
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
 
     await expect(page.getByText('Назначение обновлено.')).toBeVisible()
-    await expect(row).toContainText(otherOrgName)
+    await expect(editedRow).toContainText(otherOrgName)
 
     // Delete
-    await row.getByRole('button', { name: 'Удалить' }).click()
+    await editedRow.getByRole('button', { name: 'Удалить' }).click()
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Удалить назначение?' })).toBeVisible()
     await dialog.getByRole('button', { name: 'Удалить', exact: true }).click()

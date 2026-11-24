@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -24,7 +25,7 @@ class OrderController extends Controller
     {
         $this->authorize('viewAny', Order::class);
 
-        $query = Order::query()->withCount('assignments');
+        $query = Order::query()->with('periods')->withCount('assignments');
 
         $search = $request->string('q')->toString();
         if ($search !== '') {
@@ -40,9 +41,22 @@ class OrderController extends Controller
 
     public function store(StoreOrderRequest $request): JsonResponse
     {
-        $order = Order::query()->create($request->validated());
+        $data = $request->validated();
+        $periods = $data['periods'] ?? [];
+        unset($data['periods']);
 
-        return (new OrderResource($order->loadCount('assignments')))
+        /** @var Order $order */
+        $order = DB::transaction(function () use ($data, $periods): Order {
+            $order = Order::query()->create($data);
+
+            if ($periods !== []) {
+                $order->periods()->createMany($periods);
+            }
+
+            return $order;
+        });
+
+        return (new OrderResource($order->load('periods')->loadCount('assignments')))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }
@@ -51,14 +65,31 @@ class OrderController extends Controller
     {
         $this->authorize('view', $order);
 
-        return new OrderResource($order->loadCount('assignments'));
+        return new OrderResource($order->load('periods')->loadCount('assignments'));
     }
 
     public function update(UpdateOrderRequest $request, Order $order): OrderResource
     {
-        $order->update($request->validated());
+        $data = $request->validated();
+        $hasPeriods = array_key_exists('periods', $data);
+        $periods = $data['periods'] ?? [];
+        unset($data['periods']);
 
-        return new OrderResource($order->refresh()->loadCount('assignments'));
+        DB::transaction(function () use ($order, $data, $hasPeriods, $periods): void {
+            if ($data !== []) {
+                $order->update($data);
+            }
+
+            if ($hasPeriods) {
+                $order->periods()->delete();
+
+                if ($periods !== []) {
+                    $order->periods()->createMany($periods);
+                }
+            }
+        });
+
+        return new OrderResource($order->refresh()->load('periods')->loadCount('assignments'));
     }
 
     public function destroy(Order $order): Response|JsonResponse
@@ -67,7 +98,7 @@ class OrderController extends Controller
 
         if ($order->assignments()->exists()) {
             return response()->json([
-                'message' => 'У приказа есть назначения. Сначала отмените их.',
+                'message' => 'У приказа есть назначения. Сначала удалите их.',
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }
@@ -112,7 +143,7 @@ class OrderController extends Controller
 
         $audit->log($request->user(), 'order.document_uploaded', $order);
 
-        return new OrderResource($order->refresh()->loadCount('assignments'));
+        return new OrderResource($order->refresh()->load('periods')->loadCount('assignments'));
     }
 
     public function downloadDocument(Order $order): StreamedResponse

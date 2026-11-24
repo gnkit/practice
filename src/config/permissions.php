@@ -39,6 +39,13 @@ return [
                 'assignments.manage' => 'Создание и изменение назначений',
             ],
         ],
+        'diary' => [
+            'label' => 'Дневники',
+            'permissions' => [
+                'diaries.view' => 'Просмотр дневников и недель',
+                'diaries.manage' => 'Изменение дневников и периодов практики',
+            ],
+        ],
         'roles' => [
             'label' => 'Роли и права',
             'permissions' => [
@@ -75,35 +82,37 @@ return [
                 'orders.view',
                 'orders.manage',
                 'assignments.manage',
+                'diaries.view',
+                'diaries.manage',
             ],
         ],
         'dean' => [
             'label' => 'Декан',
-            'permissions' => ['reference.view', 'users.view', 'orders.view'],
+            'permissions' => ['reference.view', 'users.view', 'orders.view', 'diaries.view'],
         ],
         'department_head' => [
             'label' => 'Заведующий кафедрой',
-            'permissions' => ['reference.view', 'users.view', 'orders.view'],
+            'permissions' => ['reference.view', 'users.view', 'orders.view', 'diaries.view'],
         ],
         'ccibp' => [
             'label' => 'Специалист ЦКиБП',
-            'permissions' => ['reference.view', 'orders.view'],
+            'permissions' => ['reference.view', 'orders.view', 'diaries.view'],
         ],
         'teacher' => [
             'label' => 'Преподаватель',
-            'permissions' => [],
+            'permissions' => ['diaries.view'],
         ],
         'student' => [
             'label' => 'Студент',
-            'permissions' => [],
+            'permissions' => ['diaries.view'],
         ],
         'subject_teacher' => [
             'label' => 'Внешний преподаватель (предмет)',
-            'permissions' => [],
+            'permissions' => ['diaries.view'],
         ],
         'class_teacher' => [
             'label' => 'Внешний преподаватель (группа)',
-            'permissions' => [],
+            'permissions' => ['diaries.view'],
         ],
     ],
 ];

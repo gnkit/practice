@@ -1,10 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
 import {
+  createBulkAssignments,
   createResource,
   deleteResource,
+  getDiary,
   listResource,
+  previewBulkAssignments,
+  updateDiaryDates,
   updateResource,
+  type BulkCreateResult,
+  type BulkPayload,
+  type BulkPreviewResult,
+  type DiaryItem,
   type OrdersQuery,
   type OrdersResource,
 } from '../api/ordersApi'
@@ -24,6 +32,22 @@ export function useResourceList<T>(resource: OrdersResource, query: OrdersQuery 
   return {
     rows: result.data?.data ?? [],
     meta: result.data?.meta,
+    isLoading: result.isPending,
+    error: result.error ? toApiError(result.error) : null,
+    refetch: result.refetch,
+  }
+}
+
+export function useDiary(id: number) {
+  const result = useQuery({
+    queryKey: [...ordersKeys.all, 'diary', id],
+    queryFn: () => getDiary(id),
+    enabled: id > 0,
+    retry: false,
+  })
+
+  return {
+    diary: result.data,
     isLoading: result.isPending,
     error: result.error ? toApiError(result.error) : null,
     refetch: result.refetch,
@@ -61,4 +85,37 @@ export function useUpdateResource<T>(resource: OrdersResource) {
 
 export function useDeleteResource(resource: OrdersResource) {
   return useResourceMutation<number, void>((id) => deleteResource(resource, id))
+}
+
+export function useUpdateDiaryDates() {
+  return useResourceMutation<{ id: number; payload: { starts_on: string; ends_on: string } }, DiaryItem>(
+    ({ id, payload }) => updateDiaryDates(id, payload),
+  )
+}
+
+export function useBulkPreview() {
+  return useMutation<BulkPreviewResult, ApiError, BulkPayload>({
+    mutationFn: async (payload) => {
+      try {
+        return await previewBulkAssignments(payload)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+  })
+}
+
+export function useBulkCreate() {
+  const queryClient = useQueryClient()
+
+  return useMutation<BulkCreateResult, ApiError, BulkPayload>({
+    mutationFn: async (payload) => {
+      try {
+        return await createBulkAssignments(payload)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ordersKeys.all }),
+  })
 }

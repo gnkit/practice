@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Orders;
+
+use App\Models\Assignment;
+use App\Models\Institution;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class InstitutionTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
+    public function test_institution_crud_and_delete_guard(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $institution = Institution::factory()->create(['name' => 'ТОО Ромашка', 'bin' => '123456789012']);
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/institutions?q=Ромашка')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        Assignment::factory()->create(['institution_id' => $institution->id]);
+
+        $this->actingAs($admin)
+            ->deleteJson("/api/v1/institutions/{$institution->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'reference_in_use');
+    }
+}

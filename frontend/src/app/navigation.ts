@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Building2,
   ClipboardList,
   FileText,
@@ -45,8 +46,11 @@ export function navigationFor(permissions: string[]): NavGroup[] {
   if (can(permissions, PERMISSIONS.ordersView)) {
     primary.push({ to: '/orders', label: 'Приказы', icon: FileText })
     primary.push({ to: '/assignments', label: 'Назначения', icon: ClipboardList })
-    primary.push({ to: '/practice-types', label: 'Типы практик', icon: GraduationCap })
     primary.push({ to: '/institutions', label: 'Организации', icon: Building2 })
+  }
+
+  if (can(permissions, PERMISSIONS.diariesView)) {
+    primary.push({ to: '/diaries', label: 'Дневники', icon: BookOpen })
   }
 
   if (can(permissions, PERMISSIONS.rolesView)) {

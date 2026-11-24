@@ -35,6 +35,97 @@ class OrderTest extends TestCase
             ->assertJsonPath('data.assignments_count', 0);
     }
 
+    public function test_admin_creates_an_order_with_periods(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/orders', [
+                'number' => '123-П',
+                'periods' => [
+                    ['starts_on' => '2026-01-19', 'ends_on' => '2026-05-01'],
+                    ['starts_on' => '2026-02-02', 'ends_on' => '2026-05-15'],
+                ],
+            ])
+            ->assertCreated()
+            ->assertJsonCount(2, 'data.periods')
+            ->assertJsonPath('data.periods.0.starts_on', '2026-01-19')
+            ->assertJsonPath('data.periods.1.ends_on', '2026-05-15');
+
+        $this->assertDatabaseCount('order_periods', 2);
+    }
+
+    public function test_order_periods_are_optional(): void
+    {
+        $order = Order::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson("/api/v1/orders/{$order->id}")
+            ->assertOk()
+            ->assertJsonCount(0, 'data.periods');
+    }
+
+    public function test_period_end_must_not_be_before_start(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/orders', [
+                'number' => '123-П',
+                'periods' => [
+                    ['starts_on' => '2026-05-01', 'ends_on' => '2026-01-19'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('periods.0');
+    }
+
+    public function test_update_replaces_the_period_list(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/orders', [
+                'number' => '123-П',
+                'periods' => [
+                    ['starts_on' => '2026-01-19', 'ends_on' => '2026-05-01'],
+                    ['starts_on' => '2026-02-02', 'ends_on' => '2026-05-15'],
+                ],
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/orders/{$id}", [
+                'periods' => [
+                    ['starts_on' => '2026-03-01', 'ends_on' => '2026-06-01'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonCount(1, 'data.periods')
+            ->assertJsonPath('data.periods.0.starts_on', '2026-03-01');
+
+        $this->assertDatabaseCount('order_periods', 1);
+    }
+
+    public function test_deleting_an_order_soft_deletes_it_and_keeps_periods(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/orders', [
+                'number' => '123-П',
+                'periods' => [
+                    ['starts_on' => '2026-01-19', 'ends_on' => '2026-05-01'],
+                ],
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->deleteJson("/api/v1/orders/{$id}")
+            ->assertNoContent();
+
+        $this->assertSoftDeleted('orders', ['id' => $id]);
+        $this->assertDatabaseCount('order_periods', 1);
+    }
+
     public function test_number_is_required_and_unique(): void
     {
         Order::factory()->create(['number' => '123-П']);

@@ -19,16 +19,13 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
+import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
-import {
-  orderDocumentUrl,
-  uploadOrderDocument,
-  type OrderItem,
-} from '../api/ordersApi'
+import { orderDocumentUrl, uploadOrderDocument, type OrderItem } from '../api/ordersApi'
 import { orderSchema } from '../model/schemas'
 import {
   ordersKeys,
@@ -42,6 +39,11 @@ interface OrderValues {
   number: string
 }
 
+interface PeriodValue {
+  starts_on: string
+  ends_on: string
+}
+
 export function OrdersPage() {
   const { user } = useUser()
   const canManage = can(user?.permissions ?? [], PERMISSIONS.ordersManage)
@@ -52,7 +54,9 @@ export function OrdersPage() {
   const [query, setQuery] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<OrderItem | null>(null)
+  const [periods, setPeriods] = useState<PeriodValue[]>([])
   const [formError, setFormError] = useState<string | null>(null)
+  const [periodsError, setPeriodsError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<OrderItem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [uploadTarget, setUploadTarget] = useState<OrderItem | null>(null)
@@ -85,6 +89,8 @@ export function OrdersPage() {
   const openCreate = () => {
     setEditing(null)
     setFormError(null)
+    setPeriodsError(null)
+    setPeriods([])
     form.reset({ number: '' })
     setDialogOpen(true)
   }
@@ -92,19 +98,46 @@ export function OrdersPage() {
   const openEdit = (order: OrderItem) => {
     setEditing(order)
     setFormError(null)
+    setPeriodsError(null)
+    setPeriods(
+      order.periods.map((period) => ({
+        starts_on: period.starts_on,
+        ends_on: period.ends_on,
+      })),
+    )
     form.reset({ number: order.number })
     setDialogOpen(true)
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
+    setPeriodsError(null)
+
+    const incomplete = periods.some(
+      (period) => (period.starts_on === '') !== (period.ends_on === ''),
+    )
+
+    if (incomplete) {
+      setPeriodsError('У периода должны быть обе даты.')
+      return
+    }
+
+    const clean = periods.filter((period) => period.starts_on !== '' && period.ends_on !== '')
+
+    if (clean.some((period) => period.ends_on < period.starts_on)) {
+      setPeriodsError('Дата окончания периода раньше даты начала.')
+      return
+    }
 
     try {
       if (editing) {
-        await updateMutation.mutateAsync({ id: editing.id, payload: { number: values.number } })
+        await updateMutation.mutateAsync({
+          id: editing.id,
+          payload: { number: values.number, periods: clean },
+        })
         toast.success('Приказ обновлён.')
       } else {
-        await createMutation.mutateAsync({ number: values.number })
+        await createMutation.mutateAsync({ number: values.number, periods: clean })
         toast.success('Приказ создан.')
       }
 
@@ -162,6 +195,16 @@ export function OrdersPage() {
 
   const columns: DataColumn<OrderItem>[] = [
     { key: 'number', header: 'Номер приказа', render: (row) => row.number },
+    {
+      key: 'periods',
+      header: 'Периоды',
+      render: (row) =>
+        row.periods.length === 0
+          ? '—'
+          : row.periods
+              .map((period) => `${formatIsoDate(period.starts_on)} — ${formatIsoDate(period.ends_on)}`)
+              .join('; '),
+    },
     { key: 'assignments', header: 'Назначений', render: (row) => row.assignments_count },
     {
       key: 'document',
@@ -203,10 +246,7 @@ export function OrdersPage() {
             </Button>
           </>
         ) : null}
-        <a
-          className="text-sm underline"
-          href={`/assignments?order_id=${row.id}`}
-        >
+        <a className="text-sm underline" href={`/assignments?order_id=${row.id}`}>
           Назначения
         </a>
         {row.has_document ? (
@@ -227,7 +267,7 @@ export function OrdersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Приказы"
-        description="Приказы о практике. Документ хранится в приватном хранилище."
+        description="Приказы о практике и периоды, из которых создаются дневники."
         actions={canManage ? <Button onClick={openCreate}>Добавить приказ</Button> : null}
       />
 
@@ -286,11 +326,11 @@ export function OrdersPage() {
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? 'Изменить приказ' : 'Новый приказ'}</DialogTitle>
             <DialogDescription>
-              Номер приказа. Документ можно загрузить из списка.
+              Номер, документ и периоды практики. Даты можно добавить позже.
             </DialogDescription>
           </DialogHeader>
 
@@ -301,6 +341,73 @@ export function OrdersPage() {
               <Label htmlFor="order-number">Номер</Label>
               <Input id="order-number" {...form.register('number')} />
               <FieldError message={form.formState.errors.number?.message} />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium">Периоды практики</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPeriods((current) => [...current, { starts_on: '', ends_on: '' }])}
+                >
+                  Добавить период
+                </Button>
+              </div>
+
+              {periods.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Периодов нет. Можно добавить позже.
+                </p>
+              ) : null}
+
+              {periods.map((period, index) => (
+                <div key={index} className="flex items-end gap-2">
+                  <div className="flex-1 space-y-1">
+                    <Label htmlFor={`period-start-${index}`}>С</Label>
+                    <Input
+                      id={`period-start-${index}`}
+                      type="date"
+                      value={period.starts_on}
+                      onChange={(event) =>
+                        setPeriods((current) =>
+                          current.map((item, position) =>
+                            position === index ? { ...item, starts_on: event.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="flex-1 space-y-1">
+                    <Label htmlFor={`period-end-${index}`}>По</Label>
+                    <Input
+                      id={`period-end-${index}`}
+                      type="date"
+                      value={period.ends_on}
+                      onChange={(event) =>
+                        setPeriods((current) =>
+                          current.map((item, position) =>
+                            position === index ? { ...item, ends_on: event.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setPeriods((current) => current.filter((_, position) => position !== index))
+                    }
+                  >
+                    Удалить
+                  </Button>
+                </div>
+              ))}
+
+              <FieldError message={periodsError ?? undefined} />
             </div>
 
             <DialogFooter>

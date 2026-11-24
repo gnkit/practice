@@ -10,18 +10,19 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('practice_types', function (Blueprint $table): void {
+        Schema::create('order_periods', function (Blueprint $table): void {
             $table->id();
-            $table->string('name_ru');
-            $table->string('name_kz')->nullable();
-            $table->string('name_en')->nullable();
+            $table->foreignId('order_id')->constrained()->cascadeOnDelete();
+            $table->date('starts_on');
+            $table->date('ends_on');
             $table->timestamps();
-            $table->softDeletes();
+
+            $table->index(['order_id', 'starts_on']);
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('practice_types');
+        Schema::dropIfExists('order_periods');
     }
 };

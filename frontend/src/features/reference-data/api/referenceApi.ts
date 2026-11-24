@@ -5,7 +5,6 @@ export type ReferenceResource =
   | 'departments'
   | 'programs'
   | 'groups'
-  | 'practice-types'
   | 'institutions'
 
 export interface PaginationMeta {

@@ -1,0 +1,208 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Spinner } from '@/components/ui/spinner'
+import { useUser } from '@/features/auth/model/useUser'
+import { can } from '@/lib/access'
+import { toApiError } from '@/lib/api-error'
+import { formatIsoDate } from '@/lib/dates'
+import { PERMISSIONS } from '@/lib/permissions'
+import { PageHeader } from '@/shared/ui/PageHeader'
+import type { DiaryItem } from '../api/ordersApi'
+import { useDiary, useUpdateDiaryDates } from '../model/useOrders'
+import { DIARY_STATUS_LABELS, REVIEWER_ROLE_LABELS, WEEK_STATUS_LABELS } from '../model/labels'
+
+export function DiaryPage() {
+  const { id } = useParams()
+  const diaryId = Number(id)
+  const { diary, isLoading, error, refetch } = useDiary(diaryId)
+  const { user } = useUser()
+  const canManage = can(user?.permissions ?? [], PERMISSIONS.diariesManage)
+
+  if (isLoading) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Spinner />
+        Загрузка дневника…
+      </p>
+    )
+  }
+
+  if (error || !diary) {
+    return <Alert variant="destructive">{error?.message ?? 'Дневник не найден.'}</Alert>
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={diary.assignment?.student.full_name ?? 'Дневник'}
+        description={`${diary.assignment?.order.number ?? ''} · ${
+          diary.assignment?.institution.name ?? ''
+        }`}
+        actions={
+          <Link className="text-sm underline" to="/diaries">
+            К списку
+          </Link>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-lg border p-3">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Период</p>
+          <p className="text-sm font-medium">
+            {formatIsoDate(diary.starts_on)} — {formatIsoDate(diary.ends_on)}
+          </p>
+        </div>
+        <div className="rounded-lg border p-3">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Статус</p>
+          <p className="text-sm font-medium">
+            {DIARY_STATUS_LABELS[diary.status] ?? diary.status}
+          </p>
+        </div>
+        <div className="rounded-lg border p-3">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Итог</p>
+          <p className="text-sm font-medium">
+            {diary.final_grade === null ? 'не выставлен' : diary.final_grade}
+          </p>
+        </div>
+      </div>
+
+      {canManage ? (
+        <DiaryDatesForm
+          key={`${diary.id}-${diary.starts_on}-${diary.ends_on}`}
+          diary={diary}
+          onSaved={() => {
+            void refetch()
+          }}
+        />
+      ) : null}
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Недели</h2>
+
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left">
+              <tr>
+                <th className="px-3 py-2">№</th>
+                <th className="px-3 py-2">Период</th>
+                <th className="px-3 py-2">Статус</th>
+                <th className="px-3 py-2">Студент</th>
+                <th className="px-3 py-2">Проверяющий</th>
+              </tr>
+            </thead>
+            <tbody>
+              {diary.weeks.map((week) => (
+                <tr key={week.id} className="border-t align-top">
+                  <td className="px-3 py-2">{week.number}</td>
+                  <td className="px-3 py-2">
+                    {formatIsoDate(week.starts_on)} — {formatIsoDate(week.ends_on)}
+                  </td>
+                  <td className="px-3 py-2">
+                    {WEEK_STATUS_LABELS[week.status] ?? week.status}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">
+                    {week.student_comment ?? '—'}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">
+                    {week.reviewer_comment ?? '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Оценивающие</h2>
+
+        <div className="rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left">
+              <tr>
+                <th className="px-3 py-2">Роль</th>
+                <th className="px-3 py-2">Пользователь</th>
+                <th className="px-3 py-2">Оценка</th>
+              </tr>
+            </thead>
+            <tbody>
+              {diary.reviewers.map((reviewer) => (
+                <tr key={reviewer.id} className="border-t">
+                  <td className="px-3 py-2">
+                    {REVIEWER_ROLE_LABELS[reviewer.role] ?? reviewer.role}
+                  </td>
+                  <td className="px-3 py-2">{reviewer.user?.full_name ?? '—'}</td>
+                  <td className="px-3 py-2">
+                    {reviewer.grade === null ? '—' : reviewer.grade}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function DiaryDatesForm({ diary, onSaved }: { diary: DiaryItem; onSaved: () => void }) {
+  const [startsOn, setStartsOn] = useState(diary.starts_on)
+  const [endsOn, setEndsOn] = useState(diary.ends_on)
+  const [error, setError] = useState<string | null>(null)
+  const mutation = useUpdateDiaryDates()
+
+  const save = async () => {
+    setError(null)
+
+    if (endsOn < startsOn) {
+      setError('Дата окончания раньше даты начала.')
+      return
+    }
+
+    try {
+      await mutation.mutateAsync({ id: diary.id, payload: { starts_on: startsOn, ends_on: endsOn } })
+      toast.success('Период обновлён, недели пересчитаны.')
+      onSaved()
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-lg border p-4">
+      <h2 className="text-lg font-semibold">Период практики</h2>
+
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="diary-starts">С</Label>
+          <Input
+            id="diary-starts"
+            type="date"
+            value={startsOn}
+            onChange={(event) => setStartsOn(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="diary-ends">По</Label>
+          <Input
+            id="diary-ends"
+            type="date"
+            value={endsOn}
+            onChange={(event) => setEndsOn(event.target.value)}
+          />
+        </div>
+        <Button onClick={() => void save()} disabled={mutation.isPending}>
+          {mutation.isPending ? <Spinner /> : null}
+          Сохранить период
+        </Button>
+      </div>
+    </section>
+  )
+}

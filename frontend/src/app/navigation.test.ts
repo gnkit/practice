@@ -13,6 +13,8 @@ const adminPermissions = [
   'orders.view',
   'orders.manage',
   'assignments.manage',
+  'diaries.view',
+  'diaries.manage',
 ]
 
 const umoPermissions = [
@@ -25,11 +27,14 @@ const umoPermissions = [
   'orders.view',
   'orders.manage',
   'assignments.manage',
+  'diaries.view',
+  'diaries.manage',
 ]
 
-const deanPermissions = ['reference.view', 'users.view', 'orders.view']
+const deanPermissions = ['reference.view', 'users.view', 'orders.view', 'diaries.view']
 
-const ordersPages = ['Приказы', 'Назначения', 'Типы практик', 'Организации']
+const ordersPages = ['Приказы', 'Назначения', 'Организации']
+const diaryPages = ['Дневники']
 
 const referencePages = ['Факультеты', 'Кафедры', 'Программы', 'Группы']
 
@@ -44,6 +49,7 @@ describe('navigationFor', () => {
       'Пользователи',
       'Импорт',
       ...ordersPages,
+      ...diaryPages,
       'Роли и права',
       ...referencePages,
     ])
@@ -55,6 +61,7 @@ describe('navigationFor', () => {
       'Пользователи',
       'Импорт',
       ...ordersPages,
+      ...diaryPages,
       'Роли и права',
       ...referencePages,
     ])
@@ -65,6 +72,7 @@ describe('navigationFor', () => {
       'Рабочий стол',
       'Пользователи',
       ...ordersPages,
+      ...diaryPages,
       ...referencePages,
     ])
   })
@@ -77,6 +85,7 @@ describe('navigationFor', () => {
     expect(labels(['users.view'])).toEqual(['Рабочий стол', 'Пользователи'])
     expect(labels(['roles.view'])).toEqual(['Рабочий стол', 'Роли и права'])
     expect(labels(['orders.view'])).toEqual(['Рабочий стол', ...ordersPages])
+    expect(labels(['diaries.view'])).toEqual(['Рабочий стол', ...diaryPages])
   })
 
   it('groups reference pages under one heading', () => {

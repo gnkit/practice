@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ImportController;
+use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentController;
+use App\Http\Controllers\Api\V1\Orders\DiaryController;
 use App\Http\Controllers\Api\V1\Orders\InstitutionController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
-use App\Http\Controllers\Api\V1\Orders\PracticeTypeController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\Reference\DepartmentController;
 use App\Http\Controllers\Api\V1\Reference\FacultyController;
@@ -74,16 +75,20 @@ Route::prefix('v1')->group(function (): void {
         Route::post('users/{user}/invitations/resend', [UserInvitationController::class, 'resend']);
         Route::delete('invitations/{invitation}', [UserInvitationController::class, 'destroy']);
 
-        Route::apiResource('practice-types', PracticeTypeController::class)
-            ->parameters(['practice-types' => 'practice_type']);
         Route::apiResource('institutions', InstitutionController::class)
             ->parameters(['institutions' => 'institution']);
         Route::apiResource('orders', OrderController::class)
             ->parameters(['orders' => 'order']);
         Route::post('orders/{order}/document', [OrderController::class, 'uploadDocument']);
         Route::get('orders/{order}/document', [OrderController::class, 'downloadDocument']);
+        Route::post('assignments/bulk/preview', [AssignmentBulkController::class, 'preview']);
+        Route::post('assignments/bulk', [AssignmentBulkController::class, 'store']);
         Route::apiResource('assignments', AssignmentController::class)
             ->parameters(['assignments' => 'assignment']);
+
+        Route::get('diaries', [DiaryController::class, 'index']);
+        Route::get('diaries/{diary}', [DiaryController::class, 'show']);
+        Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('permissions', [RoleController::class, 'permissions']);

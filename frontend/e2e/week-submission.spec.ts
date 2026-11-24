@@ -4,6 +4,7 @@ const adminIin = process.env.E2E_IIN
 const adminPassword = process.env.E2E_PASSWORD
 const studentIin = process.env.E2E_STUDENT_IIN
 const studentPassword = process.env.E2E_STUDENT_PASSWORD
+const baseURL = process.env.E2E_BASE_URL || 'http://localhost:8000'
 
 async function login(page: Page, iin: string, password: string) {
   await page.goto('/login')
@@ -117,7 +118,22 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: /^Создать \d+$/ }).click()
     await expect(page.getByText(/Создано назначений: 1/)).toBeVisible()
 
-    // The week is in the past, so the admin opens submission for it
+    // A separate browser context for the student, the admin stays logged in
+    const studentContext = await page.context().browser()!.newContext({ baseURL })
+    const studentPage = await studentContext.newPage()
+
+    await login(studentPage, studentIin!, studentPassword!)
+
+    await studentPage.goto('/diaries')
+    const studentRow = studentPage.getByRole('row').filter({ hasText: orderNumber }).first()
+    await expect(studentRow).toBeVisible()
+    await studentRow.getByRole('link', { name: 'Открыть' }).click()
+
+    // The week is over and not opened yet: no upload controls
+    await expect(studentPage.getByText('Срок сдачи недели истёк. Обратитесь в учебную часть.')).toBeVisible()
+    await expect(studentPage.locator('input[type=file]')).toHaveCount(0)
+
+    // Admin opens the submission window
     await page.goto('/diaries')
     const diaryRow = page.getByRole('row').filter({ hasText: orderNumber }).first()
     await expect(diaryRow).toBeVisible()
@@ -126,25 +142,22 @@ test.describe('week submission', () => {
     await page.getByRole('button', { name: 'Открыть сдачу' }).click()
     await expect(page.getByText('Сдача открыта.')).toBeVisible()
 
-    // Student uploads the report and submits the week
-    await page.getByRole('button', { name: 'Выйти' }).click()
-    await login(page, studentIin!, studentPassword!)
+    // The student reloads and can now upload
+    await studentPage.reload()
+    await expect(studentPage.locator('input[type=file]').first()).toHaveCount(1)
 
-    await page.goto('/diaries')
-    const studentRow = page.getByRole('row').filter({ hasText: orderNumber }).first()
-    await expect(studentRow).toBeVisible()
-    await studentRow.getByRole('link', { name: 'Открыть' }).click()
-
-    await page.locator('input[type=file]').first().setInputFiles({
+    await studentPage.locator('input[type=file]').first().setInputFiles({
       name: 'report.pdf',
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.4 E2E report'),
     })
-    await expect(page.getByText('Отчёт загружен.')).toBeVisible()
-    await expect(page.getByText('report.pdf')).toBeVisible()
+    await expect(studentPage.getByText('Отчёт загружен.')).toBeVisible()
+    await expect(studentPage.getByText('report.pdf')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Отправить неделю' }).first().click()
-    await expect(page.getByText('Неделя отправлена.')).toBeVisible()
-    await expect(page.getByText('Сдан').first()).toBeVisible()
+    await studentPage.getByRole('button', { name: 'Отправить неделю' }).first().click()
+    await expect(studentPage.getByText('Неделя отправлена.')).toBeVisible()
+    await expect(studentPage.getByText('Сдан').first()).toBeVisible()
+
+    await studentContext.close()
   })
 })

@@ -41,6 +41,7 @@ class DiaryWeekResource extends JsonResource
             'reviewer_comment' => $week->reviewer_comment,
             'is_overdue' => $isOverdue,
             'is_open_for_submission' => SubmissionWindow::isOpen($week),
+            'submission_state' => SubmissionWindow::state($week),
             'submission_open_until' => $week->submission_open_until?->toDateString(),
             'report' => $this->file($week, $week->report_path, 'report'),
             'explanation' => $this->file($week, $week->explanation_path, 'explanation'),

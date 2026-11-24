@@ -33,7 +33,9 @@ class DiaryWeekPolicy
 
     public function openSubmission(User $user, DiaryWeek $week): bool
     {
-        return $user->can('diaries.manage') && $week->status === DiaryWeekStatus::Draft;
+        return $user->can('diaries.manage')
+            && $week->status === DiaryWeekStatus::Draft
+            && SubmissionWindow::canBeOpened($week);
     }
 
     public function closeSubmission(User $user, DiaryWeek $week): bool

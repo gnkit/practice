@@ -61,6 +61,7 @@ export interface DiaryWeekItem {
   reviewer_comment: string | null
   is_overdue: boolean
   is_open_for_submission: boolean
+  submission_state: 'not_started' | 'open' | 'closed'
   submission_open_until: string | null
   report: WeekFileItem | null
   explanation: WeekFileItem | null

@@ -193,6 +193,76 @@ class WeekSubmissionTest extends TestCase
             ->assertJsonPath('data.status', 'submitted');
     }
 
+    public function test_submission_state_reflects_the_window(): void
+    {
+        $current = $this->diaryFor($this->student);
+        $past = $this->pastDiary($this->student);
+        $future = $this->diaryFor(
+            $this->student,
+            CarbonImmutable::today()->addDays(5)->toDateString(),
+            CarbonImmutable::today()->addDays(11)->toDateString(),
+        );
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$current->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.submission_state', 'open');
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$past->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.submission_state', 'closed');
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$future->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.submission_state', 'not_started');
+    }
+
+    public function test_current_week_cannot_be_opened(): void
+    {
+        $week = $this->diaryFor($this->student)->weeks->first();
+
+        $this->openSubmission($week)->assertForbidden();
+    }
+
+    public function test_future_week_cannot_be_opened(): void
+    {
+        $week = $this->diaryFor(
+            $this->student,
+            CarbonImmutable::today()->addDays(5)->toDateString(),
+            CarbonImmutable::today()->addDays(11)->toDateString(),
+        )->weeks->first();
+
+        $this->openSubmission($week)->assertForbidden();
+    }
+
+    public function test_extension_is_limited_to_thirty_days(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->openSubmission($week, CarbonImmutable::today()->addDays(31)->toDateString())
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('until');
+    }
+
+    public function test_deleting_assignment_removes_week_files(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $week = $diary->weeks->first();
+
+        $this->upload($week)->assertOk();
+        $path = $week->refresh()->report_path;
+
+        Storage::disk('local')->assertExists($path);
+
+        $this->actingAs($this->admin)
+            ->deleteJson("/api/v1/assignments/{$diary->assignment_id}")
+            ->assertNoContent();
+
+        Storage::disk('local')->assertMissing($path);
+    }
+
     public function test_open_until_in_the_past_is_rejected(): void
     {
         $week = $this->pastDiary($this->student)->weeks->first();

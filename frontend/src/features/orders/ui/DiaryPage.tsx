@@ -158,7 +158,12 @@ export function DiaryPage() {
                           week.status === 'draft' &&
                           week.is_open_for_submission
                         }
-                        canOpenSubmission={canManage && week.status === 'draft'}
+                        canOpenSubmission={
+                          canManage &&
+                          week.status === 'draft' &&
+                          (week.submission_state === 'closed' ||
+                            week.submission_open_until !== null)
+                        }
                       />
                     </td>
                   </tr>
@@ -302,9 +307,11 @@ function WeekFiles({
 
       {isStudentOwner && week.status === 'draft' && !week.is_open_for_submission ? (
         <p className="text-sm text-muted-foreground">
-          {week.submission_open_until
-            ? 'Срок сдачи по продлению истёк. Обратитесь в учебную часть.'
-            : 'Срок сдачи недели истёк. Обратитесь в учебную часть.'}
+          {week.submission_state === 'not_started'
+            ? 'Неделя ещё не началась.'
+            : week.submission_open_until
+              ? 'Срок сдачи по продлению истёк. Обратитесь в учебную часть.'
+              : 'Срок сдачи недели истёк. Обратитесь в учебную часть.'}
         </p>
       ) : null}
 
@@ -390,13 +397,17 @@ function WeekFiles({
   )
 }
 
-function defaultOpenUntil(): string {
+function localIsoDate(offsetDays: number): string {
   const date = new Date()
-  date.setDate(date.getDate() + 7)
+  date.setDate(date.getDate() + offsetDays)
 
   const pad = (value: number) => String(value).padStart(2, '0')
 
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function defaultOpenUntil(): string {
+  return localIsoDate(7)
 }
 
 function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
@@ -454,8 +465,10 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
               id={`open-until-${week.id}`}
               type="date"
               value={until}
+              max={localIsoDate(30)}
               onChange={(event) => setUntil(event.target.value)}
             />
+            <p className="text-xs text-muted-foreground">Не больше 30 дней.</p>
           </div>
           <Button size="sm" disabled={open.isPending} onClick={() => void handleOpen()}>
             {open.isPending ? <Spinner /> : null}

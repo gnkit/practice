@@ -124,6 +124,17 @@ class BulkAssignmentTest extends TestCase
             ->assertJsonPath('students.1.reason', 'not_a_student');
     }
 
+    public function test_pending_student_is_skipped(): void
+    {
+        $this->students[0]->update(['status' => 'pending']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$this->students[0]]))
+            ->assertOk()
+            ->assertJsonPath('students.0.status', 'skip')
+            ->assertJsonPath('students.0.reason', 'inactive_student');
+    }
+
     public function test_overlap_in_the_same_institution_is_skipped(): void
     {
         $student = $this->students[0];

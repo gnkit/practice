@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\UpdateDiaryRequest;
 use App\Http\Resources\DiaryResource;
 use App\Models\Diary;
+use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,7 +34,7 @@ class DiaryController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $query = Diary::query()->with(self::RELATIONS);
+        $query = Diary::query()->with(self::RELATIONS)->whereHas('assignment');
 
         $this->scope($query, $user);
 
@@ -58,6 +59,8 @@ class DiaryController extends Controller
     {
         $this->authorize('view', $diary);
 
+        abort_if(! $diary->assignment()->exists(), Response::HTTP_NOT_FOUND);
+
         return new DiaryResource($diary->load(self::RELATIONS));
     }
 
@@ -71,7 +74,9 @@ class DiaryController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $hasSubmitted = $diary->weeks()->where('status', '!=', 'draft')->exists();
+        $hasSubmitted = $diary->weeks()
+            ->where('status', '!=', DiaryWeek::STATUS_DRAFT)
+            ->exists();
 
         if ($hasSubmitted && ! $user->hasRole('admin')) {
             abort(Response::HTTP_FORBIDDEN, 'После первой сдачи даты может менять только администратор.');

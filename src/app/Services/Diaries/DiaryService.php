@@ -10,6 +10,7 @@ use App\Models\DiaryReviewer;
 use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class DiaryService
@@ -68,19 +69,21 @@ final class DiaryService
             'ends_on' => $diary->ends_on->toDateString(),
         ];
 
-        $diary->update([
-            'starts_on' => $startsOn,
-            'ends_on' => $endsOn,
-        ]);
+        return DB::transaction(function () use ($diary, $startsOn, $endsOn, $actor, $before): Diary {
+            $diary->update([
+                'starts_on' => $startsOn,
+                'ends_on' => $endsOn,
+            ]);
 
-        $this->syncWeeks($diary);
+            $this->syncWeeks($diary);
 
-        $this->audit->log($actor, 'diary.dates_updated', $diary, $before, [
-            'starts_on' => $startsOn,
-            'ends_on' => $endsOn,
-        ]);
+            $this->audit->log($actor, 'diary.dates_updated', $diary, $before, [
+                'starts_on' => $startsOn,
+                'ends_on' => $endsOn,
+            ]);
 
-        return $diary->refresh()->load(self::RELATIONS);
+            return $diary->refresh()->load(self::RELATIONS);
+        });
     }
 
     /**

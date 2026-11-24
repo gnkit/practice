@@ -7,6 +7,7 @@ namespace App\Services\Assignments;
 use App\Models\Assignment;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class AssignmentService
@@ -23,6 +24,7 @@ final class AssignmentService
     {
         $this->guardStudent($data['student_id']);
         $this->guardTutor($data['tutor_id']);
+        $this->guardDuplicate((int) $data['order_id'], (int) $data['student_id']);
 
         /** @var Assignment $assignment */
         $assignment = Assignment::query()->create([
@@ -55,6 +57,14 @@ final class AssignmentService
             $this->guardTutor($data['tutor_id']);
         }
 
+        if (array_key_exists('order_id', $data) || array_key_exists('student_id', $data)) {
+            $this->guardDuplicate(
+                (int) ($data['order_id'] ?? $assignment->order_id),
+                (int) ($data['student_id'] ?? $assignment->student_id),
+                $assignment->id,
+            );
+        }
+
         $assignment->update(array_intersect_key($data, array_flip([
             'order_id',
             'student_id',
@@ -76,7 +86,21 @@ final class AssignmentService
             'tutor_id' => $assignment->tutor_id,
         ]);
 
-        $assignment->delete();
+        DB::transaction(function () use ($assignment, $actor): void {
+            $diary = $assignment->diary()->first();
+
+            if ($diary !== null) {
+                $this->audit->log($actor, 'diary.deleted', $diary, [
+                    'assignment_id' => $diary->assignment_id,
+                    'starts_on' => $diary->starts_on->toDateString(),
+                    'ends_on' => $diary->ends_on->toDateString(),
+                ]);
+
+                $diary->delete();
+            }
+
+            $assignment->delete();
+        });
     }
 
     private function guardStudent(mixed $studentId): void
@@ -84,9 +108,24 @@ final class AssignmentService
         /** @var User|null $student */
         $student = User::query()->find($studentId);
 
-        if ($student === null || ! $student->hasRole('student')) {
+        if ($student === null || ! $student->hasRole('student') || $student->status !== 'active') {
             throw ValidationException::withMessages([
-                'student_id' => 'Пользователь не является студентом.',
+                'student_id' => 'Пользователь не является активным студентом.',
+            ]);
+        }
+    }
+
+    private function guardDuplicate(int $orderId, int $studentId, ?int $ignoreId = null): void
+    {
+        $exists = Assignment::query()
+            ->where('order_id', $orderId)
+            ->where('student_id', $studentId)
+            ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'student_id' => 'Студент уже назначен по этому приказу.',
             ]);
         }
     }

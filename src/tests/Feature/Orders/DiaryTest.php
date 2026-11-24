@@ -178,6 +178,60 @@ class DiaryTest extends TestCase
             ->assertJsonValidationErrors('ends_on');
     }
 
+    public function test_blocked_shortening_keeps_the_original_dates(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->weeks()->where('number', 2)->update(['status' => DiaryWeek::STATUS_SUBMITTED]);
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-01-25',
+            ])
+            ->assertStatus(422);
+
+        $diary->refresh();
+
+        $this->assertSame('2026-02-01', $diary->ends_on->toDateString());
+        $this->assertSame(2, $diary->weeks()->count());
+    }
+
+    public function test_deleting_an_assignment_removes_its_diary(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->actingAs($this->admin)
+            ->deleteJson("/api/v1/assignments/{$diary->assignment_id}")
+            ->assertNoContent();
+
+        $this->assertDatabaseMissing('diaries', ['id' => $diary->id]);
+        $this->assertDatabaseCount('diary_weeks', 0);
+        $this->assertDatabaseCount('diary_reviewers', 0);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'diary.deleted']);
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/diaries')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_trashed_assignment_diary_is_not_shown(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        // Simulate legacy orphan data: the diary exists, the assignment is trashed.
+        $diary->assignment->delete();
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/diaries')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertNotFound();
+    }
+
     public function test_status_is_checked_when_all_weeks_are_checked(): void
     {
         $diary = $this->diaryFor($this->student);

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property-read User $student
  * @property-read Institution $institution
  * @property-read User $tutor
+ * @property-read Diary|null $diary
  */
 #[Fillable(['order_id', 'student_id', 'institution_id', 'tutor_id'])]
 class Assignment extends Model
@@ -52,5 +54,11 @@ class Assignment extends Model
     public function tutor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'tutor_id');
+    }
+
+    /** @return HasOne<Diary, $this> */
+    public function diary(): HasOne
+    {
+        return $this->hasOne(Diary::class);
     }
 }

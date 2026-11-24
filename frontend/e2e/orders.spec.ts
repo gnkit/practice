@@ -91,7 +91,7 @@ test.describe('orders and assignments', () => {
     await dialog.getByRole('checkbox').first().check()
     await dialog.getByRole('button', { name: 'Проверить' }).click()
 
-    await expect(dialog.getByText(/Будет создано: 1/)).toBeVisible()
+    await expect(dialog.getByText(/К созданию: 1/)).toBeVisible()
     await dialog.getByRole('button', { name: 'Создать 1' }).click()
 
     await expect(page.getByText('Создано назначений: 1. Пропущено: 0.')).toBeVisible()

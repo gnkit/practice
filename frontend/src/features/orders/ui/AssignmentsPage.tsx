@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -47,6 +47,7 @@ const SKIP_REASONS: Record<string, string> = {
   overlap_same_institution: 'пересечение дат в этой организации',
   overlap_other_institution: 'пересечение дат в другой организации',
   not_a_student: 'пользователь не студент',
+  inactive_student: 'учётная запись не активирована',
 }
 
 export function AssignmentsPage() {
@@ -106,7 +107,7 @@ export function AssignmentsPage() {
     const map = new Map<number, string>()
 
     for (const student of students) {
-      if (student.group) {
+      if (student.group && student.status === 'active') {
         map.set(student.group.id, student.group.code)
       }
     }
@@ -118,6 +119,10 @@ export function AssignmentsPage() {
     const query = studentSearch.trim().toLowerCase()
 
     return students.filter((student) => {
+      if (student.status !== 'active') {
+        return false
+      }
+
       if (groupFilter !== '' && String(student.group?.id ?? '') !== groupFilter) {
         return false
       }
@@ -158,6 +163,11 @@ export function AssignmentsPage() {
     resolver: zodResolver(assignmentSchema),
     defaultValues: { order_id: '', student_id: '', institution_id: '', tutor_id: '' },
   })
+
+  const editOrderValue = useWatch({ control: editForm.control, name: 'order_id' })
+  const editStudentValue = useWatch({ control: editForm.control, name: 'student_id' })
+  const editInstitutionValue = useWatch({ control: editForm.control, name: 'institution_id' })
+  const editTutorValue = useWatch({ control: editForm.control, name: 'tutor_id' })
 
   const openEdit = (row: AssignmentItem) => {
     setEditing(row)
@@ -252,7 +262,7 @@ export function AssignmentsPage() {
     try {
       const result = await bulkCreateMutation.mutateAsync(bulkPayload())
       toast.success(
-        `Создано назначений: ${result.summary.create}. Пропущено: ${result.summary.skip}.`,
+        `Создано назначений: ${result.created.length}. Пропущено: ${result.skipped.length}.`,
       )
       setBulkOpen(false)
       await refetch()
@@ -605,8 +615,9 @@ export function AssignmentsPage() {
             {preview ? (
               <div className="space-y-2 rounded-md border p-3">
                 <p className="text-sm font-medium">
-                  Будет создано: {preview.summary.create} · пропущено: {preview.summary.skip} ·
-                  предупреждений: {preview.summary.warning} · недель: {preview.summary.weeks}
+                  К созданию: {preview.summary.create + preview.summary.warning} · пропущено:{' '}
+                  {preview.summary.skip} · предупреждений: {preview.summary.warning} · недель:{' '}
+                  {preview.summary.weeks}
                 </p>
 
                 <div className="max-h-56 overflow-y-auto">
@@ -662,14 +673,14 @@ export function AssignmentsPage() {
                   Проверить
                 </Button>
               ) : null}
-              {preview !== null && preview.summary.create > 0 ? (
+              {preview !== null && preview.summary.create + preview.summary.warning > 0 ? (
                 <Button
                   type="button"
                   disabled={bulkCreateMutation.isPending}
                   onClick={() => void runCreate()}
                 >
                   {bulkCreateMutation.isPending ? <Spinner /> : null}
-                  Создать {preview.summary.create}
+                  Создать {preview.summary.create + preview.summary.warning}
                 </Button>
               ) : null}
             </DialogFooter>
@@ -702,6 +713,11 @@ export function AssignmentsPage() {
                 <Label htmlFor="edit-order">Приказ</Label>
                 <Select id="edit-order" {...editForm.register('order_id')}>
                   <option value="">Выберите</option>
+                  {editOrderValue &&
+                  editing?.order &&
+                  !orders.some((order) => String(order.id) === editOrderValue) ? (
+                    <option value={editOrderValue}>{editing.order.number}</option>
+                  ) : null}
                   {orders.map((order) => (
                     <option key={order.id} value={order.id}>
                       {order.number}
@@ -715,6 +731,13 @@ export function AssignmentsPage() {
                 <Label htmlFor="edit-student">Студент</Label>
                 <Select id="edit-student" {...editForm.register('student_id')}>
                   <option value="">Выберите</option>
+                  {editStudentValue &&
+                  editing?.student &&
+                  !students.some((student) => String(student.id) === editStudentValue) ? (
+                    <option value={editStudentValue}>
+                      {editing.student.full_name} · {editing.student.iin}
+                    </option>
+                  ) : null}
                   {students.map((student) => (
                     <option key={student.id} value={student.id}>
                       {student.full_name} · {student.iin}
@@ -728,6 +751,11 @@ export function AssignmentsPage() {
                 <Label htmlFor="edit-institution">Организация</Label>
                 <Select id="edit-institution" {...editForm.register('institution_id')}>
                   <option value="">Выберите</option>
+                  {editInstitutionValue &&
+                  editing?.institution &&
+                  !institutions.some((item) => String(item.id) === editInstitutionValue) ? (
+                    <option value={editInstitutionValue}>{editing.institution.name}</option>
+                  ) : null}
                   {institutions.map((institution) => (
                     <option key={institution.id} value={institution.id}>
                       {institution.name}
@@ -741,6 +769,13 @@ export function AssignmentsPage() {
                 <Label htmlFor="edit-tutor">Тьютор</Label>
                 <Select id="edit-tutor" {...editForm.register('tutor_id')}>
                   <option value="">Выберите</option>
+                  {editTutorValue &&
+                  editing?.tutor &&
+                  !teachers.some((teacher) => String(teacher.id) === editTutorValue) ? (
+                    <option value={editTutorValue}>
+                      {editing.tutor.full_name} · {editing.tutor.iin}
+                    </option>
+                  ) : null}
                   {teachers.map((teacher) => (
                     <option key={teacher.id} value={teacher.id}>
                       {teacher.full_name} · {teacher.iin}

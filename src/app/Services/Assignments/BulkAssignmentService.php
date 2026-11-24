@@ -126,6 +126,10 @@ final class BulkAssignmentService
             return $this->row($student, 'skip', $weeks, 'not_a_student');
         }
 
+        if ($student->status !== 'active') {
+            return $this->row($student, 'skip', $weeks, 'inactive_student');
+        }
+
         $row = [
             'student' => [
                 'id' => $student->id,

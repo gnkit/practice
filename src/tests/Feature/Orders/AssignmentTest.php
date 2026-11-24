@@ -220,6 +220,59 @@ class AssignmentTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_duplicate_assignment_for_the_same_order_is_rejected(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('student_id');
+
+        $this->actingAs($admin)
+            ->deleteJson("/api/v1/assignments/{$id}")
+            ->assertNoContent();
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated();
+    }
+
+    public function test_update_cannot_create_a_duplicate(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $otherOrder = Order::factory()->create();
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated();
+
+        $second = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload(['order_id' => $otherOrder->id]))
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$second}", ['order_id' => $this->order->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('student_id');
+    }
+
+    public function test_pending_student_is_rejected(): void
+    {
+        $this->student->update(['status' => 'pending']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('student_id');
+    }
+
     public function test_umo_can_create_assignments(): void
     {
         $this->actingAs($this->userWithRole('umo'))

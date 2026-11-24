@@ -1,7 +1,8 @@
 import { axiosApi } from '@/shared/api/axiosApi'
 import type { Paginated } from '@/features/reference-data/api/referenceApi'
 
-export type OrdersResource = 'institutions' | 'orders' | 'assignments' | 'diaries'
+export type OrdersResource = 'institutions' | 'orders' | 'assignments'
+export type ListResource = OrdersResource | 'diaries'
 
 export interface InstitutionItem {
   id: number
@@ -134,7 +135,7 @@ export function buildOrdersParams(query: OrdersQuery): Record<string, string | n
 }
 
 export async function listResource<T>(
-  resource: OrdersResource,
+  resource: ListResource,
   query: OrdersQuery = {},
 ): Promise<Paginated<T>> {
   const { data } = await axiosApi.get<Paginated<T>>(`/api/v1/${resource}`, {
@@ -168,18 +169,21 @@ export async function deleteResource(resource: OrdersResource, id: number): Prom
 }
 
 export async function previewBulkAssignments(payload: BulkPayload): Promise<BulkPreviewResult> {
-  const { data } = await axiosApi.post<BulkPreviewResult>(
+  const { data } = await axiosApi.post<{ data: BulkPreviewResult }>(
     '/api/v1/assignments/bulk/preview',
     payload,
   )
 
-  return data
+  return data.data
 }
 
 export async function createBulkAssignments(payload: BulkPayload): Promise<BulkCreateResult> {
-  const { data } = await axiosApi.post<BulkCreateResult>('/api/v1/assignments/bulk', payload)
+  const { data } = await axiosApi.post<{ data: BulkCreateResult }>(
+    '/api/v1/assignments/bulk',
+    payload,
+  )
 
-  return data
+  return data.data
 }
 
 export async function getDiary(id: number): Promise<DiaryItem> {

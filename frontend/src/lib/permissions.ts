@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   assignmentsManage: 'assignments.manage',
   diariesView: 'diaries.view',
   diariesManage: 'diaries.manage',
+  diariesManagePastSubmission: 'diaries.manage_past_submission',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

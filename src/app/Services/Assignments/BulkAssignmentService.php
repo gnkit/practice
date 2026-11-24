@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace App\Services\Assignments;
 
+use App\Exceptions\OverlapsRequireConfirmation;
 use App\Models\Assignment;
 use App\Models\Diary;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryService;
 use App\Services\Diaries\WeekGenerator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Creates assignments and their diaries for a whole group in one pass.
  * `preview()` answers what would happen; `create()` does it inside a
- * transaction and re-checks every student.
+ * transaction, re-checks every student and refuses unconfirmed warnings.
  */
 final class BulkAssignmentService
 {
@@ -31,16 +33,7 @@ final class BulkAssignmentService
      */
     public function preview(array $data): array
     {
-        /** @var list<int> $studentIds */
-        $studentIds = array_values(array_unique(array_map('intval', $data['student_ids'] ?? [])));
-
-        $students = User::query()->whereIn('id', $studentIds)->get()->keyBy('id');
-
-        $rows = [];
-
-        foreach ($studentIds as $studentId) {
-            $rows[] = $this->evaluate($students->get($studentId), $data);
-        }
+        $rows = $this->evaluateMany($data);
 
         return [
             'students' => $rows,
@@ -51,31 +44,44 @@ final class BulkAssignmentService
     /**
      * @param  array<string, mixed>  $data
      * @return array{created: list<array<string, mixed>>, skipped: list<array<string, mixed>>, summary: array<string, int>}
+     *
+     * @throws OverlapsRequireConfirmation
      */
-    public function create(array $data, User $actor): array
+    public function create(array $data, User $actor, bool $confirmOverlaps): array
     {
-        /** @var list<int> $studentIds */
-        $studentIds = array_values(array_unique(array_map('intval', $data['student_ids'] ?? [])));
-
         $created = [];
         $skipped = [];
+        $warnings = 0;
 
-        DB::transaction(function () use ($studentIds, $data, $actor, &$created, &$skipped): void {
-            foreach ($studentIds as $studentId) {
-                /** @var User|null $student */
-                $student = User::query()->find($studentId);
-                $row = $this->evaluate($student, $data);
+        DB::transaction(function () use ($data, $actor, $confirmOverlaps, &$created, &$skipped, &$warnings): void {
+            $rows = $this->evaluateMany($data);
 
+            $warnings = count(array_filter(
+                $rows,
+                static fn (array $row): bool => $row['status'] === 'warning',
+            ));
+
+            if ($warnings > 0 && ! $confirmOverlaps) {
+                throw new OverlapsRequireConfirmation(array_values(array_filter(
+                    $rows,
+                    static fn (array $row): bool => $row['status'] === 'warning',
+                )));
+            }
+
+            foreach ($rows as $row) {
                 if ($row['status'] === 'skip') {
                     $skipped[] = $row;
 
                     continue;
                 }
 
+                /** @var array{id: int, full_name: string, iin: string|null} $student */
+                $student = $row['student'];
+
                 /** @var Assignment $assignment */
                 $assignment = Assignment::query()->create([
                     'order_id' => $data['order_id'],
-                    'student_id' => $studentId,
+                    'student_id' => $student['id'],
                     'institution_id' => $data['institution_id'],
                     'tutor_id' => $data['tutor_id'],
                 ]);
@@ -97,7 +103,7 @@ final class BulkAssignmentService
                 $created[] = [
                     'assignment_id' => $assignment->id,
                     'diary_id' => $diary->id,
-                    'student' => $row['student'],
+                    'student' => $student,
                 ];
             }
         });
@@ -108,20 +114,74 @@ final class BulkAssignmentService
             'summary' => [
                 'create' => count($created),
                 'skip' => count($skipped),
-                'warning' => 0,
+                'warning' => $warnings,
                 'weeks' => $this->weeks->count((string) $data['starts_on'], (string) $data['ends_on']),
             ],
         ];
     }
 
     /**
+     * Loads every student, existing assignment and overlapping diary in three
+     * queries instead of per-student lookups.
+     *
      * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
+     * @return list<array<string, mixed>>
      */
-    private function evaluate(?User $student, array $data): array
+    private function evaluateMany(array $data): array
     {
+        /** @var list<int> $studentIds */
+        $studentIds = array_values(array_unique(array_map('intval', $data['student_ids'] ?? [])));
+
+        $students = User::query()->whereIn('id', $studentIds)->get()->keyBy('id');
+
+        /** @var list<int> $assigned */
+        $assigned = Assignment::query()
+            ->where('order_id', $data['order_id'])
+            ->whereIn('student_id', $studentIds)
+            ->pluck('student_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        /** @var Collection<int, Collection<int, Diary>> $overlaps */
+        $overlaps = Diary::query()
+            ->whereHas('assignment', fn ($query) => $query->whereIn('student_id', $studentIds))
+            ->whereDate('starts_on', '<=', $data['ends_on'])
+            ->whereDate('ends_on', '>=', $data['starts_on'])
+            ->with('assignment:id,student_id,institution_id')
+            ->get()
+            ->groupBy(static fn (Diary $diary): int => $diary->assignment->student_id);
+
         $weeks = $this->weeks->count((string) $data['starts_on'], (string) $data['ends_on']);
 
+        $rows = [];
+
+        foreach ($studentIds as $studentId) {
+            /** @var User|null $student */
+            $student = $students->get($studentId);
+
+            $rows[] = $this->evaluate(
+                $student,
+                (int) $data['institution_id'],
+                in_array($studentId, $assigned, true),
+                $overlaps->get($studentId, Collection::make()),
+                $weeks,
+            );
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  Collection<int, Diary>  $overlaps
+     * @return array<string, mixed>
+     */
+    private function evaluate(
+        ?User $student,
+        int $institutionId,
+        bool $alreadyAssigned,
+        Collection $overlaps,
+        int $weeks,
+    ): array {
         if ($student === null || ! $student->hasRole('student')) {
             return $this->row($student, 'skip', $weeks, 'not_a_student');
         }
@@ -130,60 +190,47 @@ final class BulkAssignmentService
             return $this->row($student, 'skip', $weeks, 'inactive_student');
         }
 
-        $row = [
-            'student' => [
-                'id' => $student->id,
-                'full_name' => $student->fullName() !== '' ? $student->fullName() : (string) $student->name,
-                'iin' => $student->iin,
-            ],
-            'weeks' => $weeks,
-        ];
-
-        $alreadyAssigned = Assignment::query()
-            ->where('order_id', $data['order_id'])
-            ->where('student_id', $student->id)
-            ->exists();
-
         if ($alreadyAssigned) {
-            return [...$row, 'status' => 'skip', 'reason' => 'already_assigned'];
+            return $this->row($student, 'skip', $weeks, 'already_assigned');
         }
 
-        $overlaps = Diary::query()
-            ->whereHas('assignment', fn ($query) => $query->where('student_id', $student->id))
-            ->whereDate('starts_on', '<=', $data['ends_on'])
-            ->whereDate('ends_on', '>=', $data['starts_on'])
-            ->with('assignment:id,institution_id')
-            ->get();
-
         $sameInstitution = $overlaps->contains(
-            fn (Diary $diary): bool => $diary->assignment->institution_id === (int) $data['institution_id'],
+            fn (Diary $diary): bool => $diary->assignment->institution_id === $institutionId,
         );
 
         if ($sameInstitution) {
-            return [...$row, 'status' => 'skip', 'reason' => 'overlap_same_institution'];
+            return $this->row($student, 'skip', $weeks, 'overlap_same_institution');
         }
 
         if ($overlaps->isNotEmpty()) {
-            return [...$row, 'status' => 'warning', 'reason' => 'overlap_other_institution'];
+            return $this->row($student, 'warning', $weeks, 'overlap_other_institution');
         }
 
-        return [...$row, 'status' => 'create', 'reason' => null];
+        return $this->row($student, 'create', $weeks, null);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function row(?User $student, string $status, int $weeks, string $reason): array
+    private function row(?User $student, string $status, int $weeks, ?string $reason): array
     {
         return [
-            'student' => $student === null ? null : [
-                'id' => $student->id,
-                'full_name' => $student->fullName() !== '' ? $student->fullName() : (string) $student->name,
-                'iin' => $student->iin,
-            ],
+            'student' => $student === null ? null : $this->studentPayload($student),
             'status' => $status,
             'weeks' => $weeks,
             'reason' => $reason,
+        ];
+    }
+
+    /**
+     * @return array{id: int, full_name: string, iin: string|null}
+     */
+    private function studentPayload(User $student): array
+    {
+        return [
+            'id' => $student->id,
+            'full_name' => $student->fullName() !== '' ? $student->fullName() : (string) $student->name,
+            'iin' => $student->iin,
         ];
     }
 

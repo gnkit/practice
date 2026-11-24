@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\DiaryReviewerRole;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $diary_id
  * @property int $user_id
- * @property string $role
+ * @property DiaryReviewerRole $role
  * @property int|null $grade
  * @property-read Diary $diary
  * @property-read User $user
@@ -20,26 +21,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['diary_id', 'user_id', 'role', 'grade'])]
 class DiaryReviewer extends Model
 {
-    public const ROLE_TUTOR = 'tutor';
-
-    public const ROLE_PREDM = 'predm';
-
-    public const ROLE_KLRUK = 'klruk';
-
-    public const ROLE_OTHER = 'other';
-
-    /** @return list<string> */
-    public static function roles(): array
-    {
-        return [self::ROLE_TUTOR, self::ROLE_PREDM, self::ROLE_KLRUK, self::ROLE_OTHER];
-    }
-
     /** @return array<string, string> */
     protected function casts(): array
     {
         return [
+            'role' => DiaryReviewerRole::class,
             'grade' => 'integer',
         ];
+    }
+
+    /** @return list<string> */
+    public static function roles(): array
+    {
+        return array_map(static fn (DiaryReviewerRole $role): string => $role->value, DiaryReviewerRole::cases());
     }
 
     /** @return BelongsTo<Diary, $this> */

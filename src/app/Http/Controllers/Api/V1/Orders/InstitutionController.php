@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Orders;
 
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\StoreInstitutionRequest;
 use App\Http\Requests\Orders\UpdateInstitutionRequest;
@@ -16,6 +17,8 @@ use Illuminate\Http\Response;
 
 class InstitutionController extends Controller
 {
+    use ResolvesPerPage;
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Institution::class);
@@ -29,7 +32,7 @@ class InstitutionController extends Controller
 
         $institutions = $query
             ->orderBy('name')
-            ->paginate($request->integer('per_page') ?: 20);
+            ->paginate($this->perPage($request));
 
         return InstitutionResource::collection($institutions);
     }

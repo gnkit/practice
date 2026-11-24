@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Orders;
 
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\StoreAssignmentRequest;
 use App\Http\Requests\Orders\UpdateAssignmentRequest;
@@ -20,6 +21,8 @@ class AssignmentController extends Controller
     /** @var list<string> */
     private const RELATIONS = ['order', 'student', 'institution', 'tutor'];
 
+    use ResolvesPerPage;
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Assignment::class);
@@ -35,7 +38,7 @@ class AssignmentController extends Controller
 
         $assignments = $query
             ->orderByDesc('id')
-            ->paginate($request->integer('per_page') ?: 20);
+            ->paginate($this->perPage($request));
 
         return AssignmentResource::collection($assignments);
     }

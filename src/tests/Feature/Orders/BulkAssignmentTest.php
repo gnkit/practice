@@ -62,9 +62,9 @@ class BulkAssignmentTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload($this->students))
             ->assertOk()
-            ->assertJsonPath('summary.create', 2)
-            ->assertJsonPath('summary.weeks', 2)
-            ->assertJsonPath('students.0.status', 'create');
+            ->assertJsonPath('data.summary.create', 2)
+            ->assertJsonPath('data.summary.weeks', 2)
+            ->assertJsonPath('data.students.0.status', 'create');
 
         $this->assertDatabaseCount('assignments', 0);
         $this->assertDatabaseCount('diaries', 0);
@@ -75,8 +75,8 @@ class BulkAssignmentTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments/bulk', $this->payload($this->students))
             ->assertCreated()
-            ->assertJsonPath('summary.create', 2)
-            ->assertJsonCount(2, 'created');
+            ->assertJsonPath('data.summary.create', 2)
+            ->assertJsonCount(2, 'data.created');
 
         $this->assertDatabaseCount('assignments', 2);
         $this->assertDatabaseCount('diaries', 2);
@@ -96,7 +96,7 @@ class BulkAssignmentTest extends TestCase
                 'ends_on' => '2026-02-02',
             ]))
             ->assertOk()
-            ->assertJsonPath('students.0.weeks', 3);
+            ->assertJsonPath('data.students.0.weeks', 3);
     }
 
     public function test_second_run_skips_already_assigned_students(): void
@@ -110,9 +110,9 @@ class BulkAssignmentTest extends TestCase
         $this->actingAs($admin)
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload($this->students))
             ->assertOk()
-            ->assertJsonPath('summary.create', 0)
-            ->assertJsonPath('summary.skip', 2)
-            ->assertJsonPath('students.0.reason', 'already_assigned');
+            ->assertJsonPath('data.summary.create', 0)
+            ->assertJsonPath('data.summary.skip', 2)
+            ->assertJsonPath('data.students.0.reason', 'already_assigned');
     }
 
     public function test_teacher_in_student_ids_is_skipped(): void
@@ -120,8 +120,8 @@ class BulkAssignmentTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$this->students[0], $this->tutor]))
             ->assertOk()
-            ->assertJsonPath('students.1.status', 'skip')
-            ->assertJsonPath('students.1.reason', 'not_a_student');
+            ->assertJsonPath('data.students.1.status', 'skip')
+            ->assertJsonPath('data.students.1.reason', 'not_a_student');
     }
 
     public function test_pending_student_is_skipped(): void
@@ -131,8 +131,8 @@ class BulkAssignmentTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$this->students[0]]))
             ->assertOk()
-            ->assertJsonPath('students.0.status', 'skip')
-            ->assertJsonPath('students.0.reason', 'inactive_student');
+            ->assertJsonPath('data.students.0.status', 'skip')
+            ->assertJsonPath('data.students.0.reason', 'inactive_student');
     }
 
     public function test_overlap_in_the_same_institution_is_skipped(): void
@@ -143,8 +143,8 @@ class BulkAssignmentTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$student]))
             ->assertOk()
-            ->assertJsonPath('students.0.status', 'skip')
-            ->assertJsonPath('students.0.reason', 'overlap_same_institution');
+            ->assertJsonPath('data.students.0.status', 'skip')
+            ->assertJsonPath('data.students.0.reason', 'overlap_same_institution');
     }
 
     public function test_overlap_in_another_institution_requires_confirmation(): void
@@ -157,8 +157,8 @@ class BulkAssignmentTest extends TestCase
         $this->actingAs($admin)
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$student]))
             ->assertOk()
-            ->assertJsonPath('students.0.status', 'warning')
-            ->assertJsonPath('students.0.reason', 'overlap_other_institution');
+            ->assertJsonPath('data.students.0.status', 'warning')
+            ->assertJsonPath('data.students.0.reason', 'overlap_other_institution');
 
         $this->actingAs($admin)
             ->postJson('/api/v1/assignments/bulk', $this->payload([$student]))
@@ -168,7 +168,8 @@ class BulkAssignmentTest extends TestCase
         $this->actingAs($admin)
             ->postJson('/api/v1/assignments/bulk', $this->payload([$student], ['confirm_overlaps' => true]))
             ->assertCreated()
-            ->assertJsonPath('summary.create', 1);
+            ->assertJsonPath('data.summary.create', 1)
+            ->assertJsonPath('data.summary.warning', 1);
     }
 
     public function test_tutor_must_be_a_teacher(): void

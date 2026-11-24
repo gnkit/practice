@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -21,7 +22,7 @@ class DiaryWeekFactory extends Factory
         return [
             'diary_id' => Diary::factory(),
             'number' => 1,
-            'status' => DiaryWeek::STATUS_DRAFT,
+            'status' => DiaryWeekStatus::Draft->value,
         ];
     }
 }

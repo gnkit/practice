@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Services\Diaries\WeekGenerator;
@@ -55,25 +56,25 @@ class DiaryResource extends JsonResource
             return 'graded';
         }
 
-        $statuses = $diary->relationLoaded('weeks')
-            ? $diary->weeks->pluck('status')
-            : $diary->weeks()->pluck('status');
+        $diary->loadMissing('weeks');
+
+        $statuses = $diary->weeks->pluck('status');
 
         if ($statuses->isEmpty()) {
             return 'draft';
         }
 
-        $done = [DiaryWeek::STATUS_SUBMITTED, DiaryWeek::STATUS_CHECKED];
-
-        if ($statuses->every(fn (string $status): bool => $status === DiaryWeek::STATUS_CHECKED)) {
+        if ($statuses->every(fn (DiaryWeekStatus $status): bool => $status === DiaryWeekStatus::Checked)) {
             return 'checked';
         }
 
-        if ($statuses->every(fn (string $status): bool => in_array($status, $done, true))) {
+        $done = [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked];
+
+        if ($statuses->every(fn (DiaryWeekStatus $status): bool => in_array($status, $done, true))) {
             return 'submitted';
         }
 
-        if ($statuses->contains(fn (string $status): bool => in_array($status, $done, true))) {
+        if ($statuses->contains(fn (DiaryWeekStatus $status): bool => in_array($status, $done, true))) {
             return 'in_progress';
         }
 
@@ -86,10 +87,8 @@ class DiaryResource extends JsonResource
     private function weeks(Diary $diary): mixed
     {
         return $this->whenLoaded('weeks', function () use ($diary): array {
-            $generator = app(WeekGenerator::class);
-
-            return $diary->weeks->map(function (DiaryWeek $week) use ($diary, $generator): array {
-                [$startsOn, $endsOn] = $generator->bounds(
+            return $diary->weeks->map(function (DiaryWeek $week) use ($diary): array {
+                [$startsOn, $endsOn] = WeekGenerator::boundsFor(
                     $diary->starts_on->toDateString(),
                     $diary->ends_on->toDateString(),
                     $week->number,
@@ -100,7 +99,7 @@ class DiaryResource extends JsonResource
                     'number' => $week->number,
                     'starts_on' => $startsOn->toDateString(),
                     'ends_on' => $endsOn->toDateString(),
-                    'status' => $week->status,
+                    'status' => $week->status->value,
                     'student_comment' => $week->student_comment,
                     'reviewer_comment' => $week->reviewer_comment,
                 ];

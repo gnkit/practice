@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Orders;
 
+use App\Enums\DiaryWeekStatus;
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\UpdateDiaryRequest;
 use App\Http\Resources\DiaryResource;
 use App\Models\Diary;
-use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,6 +19,8 @@ use Illuminate\Http\Response;
 
 class DiaryController extends Controller
 {
+    use ResolvesPerPage;
+
     /** @var list<string> */
     private const RELATIONS = [
         'assignment.order',
@@ -34,7 +37,7 @@ class DiaryController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $query = Diary::query()->with(self::RELATIONS)->whereHas('assignment');
+        $query = Diary::query()->with(self::RELATIONS);
 
         $this->scope($query, $user);
 
@@ -48,9 +51,14 @@ class DiaryController extends Controller
             $query->whereHas('assignment', fn (Builder $builder) => $builder->where('student_id', $studentId));
         }
 
+        $orderId = $request->integer('filter.order_id');
+        if ($orderId > 0) {
+            $query->whereHas('assignment', fn (Builder $builder) => $builder->where('order_id', $orderId));
+        }
+
         $diaries = $query
             ->orderByDesc('id')
-            ->paginate($request->integer('per_page') ?: 20);
+            ->paginate($this->perPage($request));
 
         return DiaryResource::collection($diaries);
     }
@@ -58,8 +66,6 @@ class DiaryController extends Controller
     public function show(Diary $diary): DiaryResource
     {
         $this->authorize('view', $diary);
-
-        abort_if(! $diary->assignment()->exists(), Response::HTTP_NOT_FOUND);
 
         return new DiaryResource($diary->load(self::RELATIONS));
     }
@@ -75,10 +81,10 @@ class DiaryController extends Controller
         $user = $request->user();
 
         $hasSubmitted = $diary->weeks()
-            ->where('status', '!=', DiaryWeek::STATUS_DRAFT)
+            ->where('status', '!=', DiaryWeekStatus::Draft->value)
             ->exists();
 
-        if ($hasSubmitted && ! $user->hasRole('admin')) {
+        if ($hasSubmitted && ! $user->can('diaries.manage_past_submission')) {
             abort(Response::HTTP_FORBIDDEN, 'После первой сдачи даты может менять только администратор.');
         }
 

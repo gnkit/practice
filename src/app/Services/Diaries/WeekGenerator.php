@@ -30,7 +30,7 @@ final class WeekGenerator
     /**
      * @return array{0: CarbonImmutable, 1: CarbonImmutable}
      */
-    public function bounds(string $startsOn, string $endsOn, int $number): array
+    public static function boundsFor(string $startsOn, string $endsOn, int $number): array
     {
         $start = CarbonImmutable::parse($startsOn)->startOfDay()->addDays(7 * ($number - 1));
         $end = $start->addDays(6);
@@ -41,5 +41,13 @@ final class WeekGenerator
         }
 
         return [$start, $end];
+    }
+
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function bounds(string $startsOn, string $endsOn, int $number): array
+    {
+        return self::boundsFor($startsOn, $endsOn, $number);
     }
 }

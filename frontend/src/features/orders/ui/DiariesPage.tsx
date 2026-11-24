@@ -1,17 +1,27 @@
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
+import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
 import { formatIsoDate } from '@/lib/dates'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
-import type { DiaryItem } from '../api/ordersApi'
+import { StatusBadge } from '@/shared/ui/StatusBadge'
+import type { DiaryItem, OrderItem } from '../api/ordersApi'
+import {
+  DIARY_STATUS_LABELS,
+  DIARY_STATUS_TONES,
+} from '../model/labels'
 import { useResourceList } from '../model/useOrders'
-import { DIARY_STATUS_LABELS } from '../model/labels'
 
 export function DiariesPage() {
   const [page, setPage] = useState(1)
+  const [orderFilter, setOrderFilter] = useState('')
+
+  const { rows: orders } = useResourceList<OrderItem>('orders', { perPage: 100 })
 
   const { rows, meta, isLoading, error, refetch } = useResourceList<DiaryItem>('diaries', {
     page,
+    filter: { order_id: orderFilter || undefined },
   })
 
   const columns: DataColumn<DiaryItem>[] = [
@@ -45,7 +55,12 @@ export function DiariesPage() {
     {
       key: 'status',
       header: 'Статус',
-      render: (row) => DIARY_STATUS_LABELS[row.status] ?? row.status,
+      render: (row) => (
+        <StatusBadge
+          label={DIARY_STATUS_LABELS[row.status] ?? row.status}
+          tone={DIARY_STATUS_TONES[row.status] ?? 'neutral'}
+        />
+      ),
     },
     {
       key: 'actions',
@@ -65,6 +80,25 @@ export function DiariesPage() {
         title="Дневники"
         description="Практика студентов: период, недели и оценивающие."
       />
+
+      <div className="w-full max-w-xs space-y-2">
+        <Label htmlFor="diaries-order">Приказ</Label>
+        <Select
+          id="diaries-order"
+          value={orderFilter}
+          onChange={(event) => {
+            setOrderFilter(event.target.value)
+            setPage(1)
+          }}
+        >
+          <option value="">Все</option>
+          {orders.map((order) => (
+            <option key={order.id} value={order.id}>
+              {order.number}
+            </option>
+          ))}
+        </Select>
+      </div>
 
       <DataTable<DiaryItem>
         columns={columns}

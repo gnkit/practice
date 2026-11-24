@@ -18,3 +18,19 @@ export const REVIEWER_ROLE_LABELS: Record<string, string> = {
   klruk: 'Класрук',
   other: 'Другое',
 }
+
+export type StatusToneName = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+
+export const DIARY_STATUS_TONES: Record<string, StatusToneName> = {
+  draft: 'neutral',
+  in_progress: 'info',
+  submitted: 'info',
+  checked: 'success',
+  graded: 'success',
+}
+
+export const WEEK_STATUS_TONES: Record<string, StatusToneName> = {
+  draft: 'neutral',
+  submitted: 'info',
+  checked: 'success',
+}

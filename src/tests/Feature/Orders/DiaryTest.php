@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Orders;
 
+use App\Enums\DiaryWeekStatus;
 use App\Models\Assignment;
 use App\Models\Diary;
-use App\Models\DiaryWeek;
 use App\Models\Institution;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -146,7 +148,7 @@ class DiaryTest extends TestCase
     public function test_dates_after_submission_require_an_admin(): void
     {
         $diary = $this->diaryFor($this->student);
-        $diary->weeks()->update(['status' => DiaryWeek::STATUS_SUBMITTED]);
+        $diary->weeks()->update(['status' => DiaryWeekStatus::Submitted->value]);
 
         $this->actingAs($this->userWithRole('umo'))
             ->patchJson("/api/v1/diaries/{$diary->id}", [
@@ -167,7 +169,7 @@ class DiaryTest extends TestCase
     {
         $diary = $this->diaryFor($this->student);
 
-        $diary->weeks()->where('number', 2)->update(['status' => DiaryWeek::STATUS_SUBMITTED]);
+        $diary->weeks()->where('number', 2)->update(['status' => DiaryWeekStatus::Submitted->value]);
 
         $this->actingAs($this->admin)
             ->patchJson("/api/v1/diaries/{$diary->id}", [
@@ -181,7 +183,7 @@ class DiaryTest extends TestCase
     public function test_blocked_shortening_keeps_the_original_dates(): void
     {
         $diary = $this->diaryFor($this->student);
-        $diary->weeks()->where('number', 2)->update(['status' => DiaryWeek::STATUS_SUBMITTED]);
+        $diary->weeks()->where('number', 2)->update(['status' => DiaryWeekStatus::Submitted->value]);
 
         $this->actingAs($this->admin)
             ->patchJson("/api/v1/diaries/{$diary->id}", [
@@ -232,10 +234,50 @@ class DiaryTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_diary_cannot_be_created_twice(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->expectException(ValidationException::class);
+
+        app(DiaryService::class)->createForAssignment(
+            $diary->assignment,
+            '2026-01-19',
+            '2026-02-01',
+            $this->admin,
+        );
+    }
+
+    public function test_diaries_can_be_filtered_by_order(): void
+    {
+        $this->diaryFor($this->student);
+
+        $otherOrder = Order::factory()->create();
+        $otherAssignment = Assignment::factory()->create([
+            'order_id' => $otherOrder->id,
+            'student_id' => $this->userWithRole('student')->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        app(DiaryService::class)->createForAssignment(
+            $otherAssignment,
+            '2026-01-19',
+            '2026-02-01',
+            $this->admin,
+        );
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries?filter[order_id]={$otherOrder->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.assignment.order.id', $otherOrder->id);
+    }
+
     public function test_status_is_checked_when_all_weeks_are_checked(): void
     {
         $diary = $this->diaryFor($this->student);
-        $diary->weeks()->update(['status' => DiaryWeek::STATUS_CHECKED]);
+        $diary->weeks()->update(['status' => DiaryWeekStatus::Checked->value]);
 
         $this->actingAs($this->admin)
             ->getJson("/api/v1/diaries/{$diary->id}")

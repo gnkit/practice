@@ -11,17 +11,27 @@ import { can } from '@/lib/access'
 import { toApiError } from '@/lib/api-error'
 import { formatIsoDate } from '@/lib/dates'
 import { PERMISSIONS } from '@/lib/permissions'
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
+import { StatusBadge } from '@/shared/ui/StatusBadge'
 import type { DiaryItem } from '../api/ordersApi'
+import {
+  DIARY_STATUS_LABELS,
+  DIARY_STATUS_TONES,
+  REVIEWER_ROLE_LABELS,
+  WEEK_STATUS_LABELS,
+  WEEK_STATUS_TONES,
+} from '../model/labels'
 import { useDiary, useUpdateDiaryDates } from '../model/useOrders'
-import { DIARY_STATUS_LABELS, REVIEWER_ROLE_LABELS, WEEK_STATUS_LABELS } from '../model/labels'
 
 export function DiaryPage() {
   const { id } = useParams()
   const diaryId = Number(id)
-  const { diary, isLoading, error, refetch } = useDiary(diaryId)
+  const { diary, isLoading, error } = useDiary(diaryId)
   const { user } = useUser()
-  const canManage = can(user?.permissions ?? [], PERMISSIONS.diariesManage)
+  const permissions = user?.permissions ?? []
+  const canManage = can(permissions, PERMISSIONS.diariesManage)
+  const canManagePast = can(permissions, PERMISSIONS.diariesManagePastSubmission)
 
   if (isLoading) {
     return (
@@ -35,6 +45,9 @@ export function DiaryPage() {
   if (error || !diary) {
     return <Alert variant="destructive">{error?.message ?? 'Дневник не найден.'}</Alert>
   }
+
+  const hasSubmittedWeeks = diary.weeks.some((week) => week.status !== 'draft')
+  const canEditDates = canManage && (!hasSubmittedWeeks || canManagePast)
 
   return (
     <div className="space-y-6">
@@ -59,9 +72,10 @@ export function DiaryPage() {
         </div>
         <div className="rounded-lg border p-3">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Статус</p>
-          <p className="text-sm font-medium">
-            {DIARY_STATUS_LABELS[diary.status] ?? diary.status}
-          </p>
+          <StatusBadge
+            label={DIARY_STATUS_LABELS[diary.status] ?? diary.status}
+            tone={DIARY_STATUS_TONES[diary.status] ?? 'neutral'}
+          />
         </div>
         <div className="rounded-lg border p-3">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Итог</p>
@@ -71,14 +85,17 @@ export function DiaryPage() {
         </div>
       </div>
 
-      {canManage ? (
+      {canEditDates ? (
         <DiaryDatesForm
           key={`${diary.id}-${diary.starts_on}-${diary.ends_on}`}
           diary={diary}
-          onSaved={() => {
-            void refetch()
-          }}
         />
+      ) : null}
+
+      {canManage && !canEditDates ? (
+        <p className="text-sm text-muted-foreground">
+          После первой сдачи даты может менять только администратор.
+        </p>
       ) : null}
 
       <section className="space-y-2">
@@ -103,7 +120,10 @@ export function DiaryPage() {
                     {formatIsoDate(week.starts_on)} — {formatIsoDate(week.ends_on)}
                   </td>
                   <td className="px-3 py-2">
-                    {WEEK_STATUS_LABELS[week.status] ?? week.status}
+                    <StatusBadge
+                      label={WEEK_STATUS_LABELS[week.status] ?? week.status}
+                      tone={WEEK_STATUS_TONES[week.status] ?? 'neutral'}
+                    />
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">
                     {week.student_comment ?? '—'}
@@ -150,26 +170,40 @@ export function DiaryPage() {
   )
 }
 
-function DiaryDatesForm({ diary, onSaved }: { diary: DiaryItem; onSaved: () => void }) {
+function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
   const [startsOn, setStartsOn] = useState(diary.starts_on)
   const [endsOn, setEndsOn] = useState(diary.ends_on)
   const [error, setError] = useState<string | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const mutation = useUpdateDiaryDates()
 
-  const save = async () => {
+  const changed = startsOn !== diary.starts_on || endsOn !== diary.ends_on
+
+  const requestSave = () => {
     setError(null)
+
+    if (!changed) {
+      return
+    }
 
     if (endsOn < startsOn) {
       setError('Дата окончания раньше даты начала.')
       return
     }
 
+    setConfirmOpen(true)
+  }
+
+  const save = async () => {
+    setError(null)
+
     try {
       await mutation.mutateAsync({ id: diary.id, payload: { starts_on: startsOn, ends_on: endsOn } })
       toast.success('Период обновлён, недели пересчитаны.')
-      onSaved()
+      setConfirmOpen(false)
     } catch (failure) {
       setError(toApiError(failure).message)
+      setConfirmOpen(false)
     }
   }
 
@@ -198,11 +232,23 @@ function DiaryDatesForm({ diary, onSaved }: { diary: DiaryItem; onSaved: () => v
             onChange={(event) => setEndsOn(event.target.value)}
           />
         </div>
-        <Button onClick={() => void save()} disabled={mutation.isPending}>
+        <Button onClick={requestSave} disabled={mutation.isPending || !changed}>
           {mutation.isPending ? <Spinner /> : null}
           Сохранить период
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Изменить период практики?"
+        description="Границы недель будут пересчитаны, комментарии и статусы недель сохранятся. Отправленные недели нельзя отрезать."
+        confirmLabel="Сохранить"
+        isPending={mutation.isPending}
+        onConfirm={() => {
+          void save()
+        }}
+      />
     </section>
   )
 }

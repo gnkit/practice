@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Diaries;
 
+use App\Enums\DiaryReviewerRole;
+use App\Enums\DiaryWeekStatus;
 use App\Models\Assignment;
 use App\Models\Diary;
-use App\Models\DiaryReviewer;
-use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +35,12 @@ final class DiaryService
         string $endsOn,
         User $actor,
     ): Diary {
+        if ($assignment->diary()->exists()) {
+            throw ValidationException::withMessages([
+                'assignment_id' => 'Дневник для этого назначения уже создан.',
+            ]);
+        }
+
         /** @var Diary $diary */
         $diary = Diary::query()->create([
             'assignment_id' => $assignment->id,
@@ -46,7 +52,7 @@ final class DiaryService
 
         $diary->reviewers()->firstOrCreate(
             ['user_id' => $assignment->tutor_id],
-            ['role' => DiaryReviewer::ROLE_TUTOR],
+            ['role' => DiaryReviewerRole::Tutor->value],
         );
 
         $this->audit->log($actor, 'diary.created', $diary, [], [
@@ -101,7 +107,7 @@ final class DiaryService
 
         $blocked = $diary->weeks()
             ->where('number', '>', $count)
-            ->where('status', '!=', DiaryWeek::STATUS_DRAFT)
+            ->where('status', '!=', DiaryWeekStatus::Draft->value)
             ->exists();
 
         if ($blocked) {
@@ -116,7 +122,7 @@ final class DiaryService
             if (! in_array($number, $existing, true)) {
                 $diary->weeks()->create([
                     'number' => $number,
-                    'status' => DiaryWeek::STATUS_DRAFT,
+                    'status' => DiaryWeekStatus::Draft->value,
                 ]);
             }
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Orders;
 
+use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\StoreOrderRequest;
 use App\Http\Requests\Orders\UpdateOrderRequest;
@@ -21,6 +22,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
+    use ResolvesPerPage;
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Order::class);
@@ -34,7 +37,7 @@ class OrderController extends Controller
 
         $orders = $query
             ->orderByDesc('id')
-            ->paginate($request->integer('per_page') ?: 20);
+            ->paginate($this->perPage($request));
 
         return OrderResource::collection($orders);
     }

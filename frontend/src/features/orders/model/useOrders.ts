@@ -13,6 +13,7 @@ import {
   type BulkPayload,
   type BulkPreviewResult,
   type DiaryItem,
+  type ListResource,
   type OrdersQuery,
   type OrdersResource,
 } from '../api/ordersApi'
@@ -21,7 +22,7 @@ export const ordersKeys = {
   all: ['orders-data'] as const,
 }
 
-export function useResourceList<T>(resource: OrdersResource, query: OrdersQuery = {}) {
+export function useResourceList<T>(resource: ListResource, query: OrdersQuery = {}) {
   const result = useQuery({
     queryKey: [...ordersKeys.all, resource, query],
     queryFn: () => listResource<T>(resource, query),

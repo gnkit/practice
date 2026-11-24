@@ -153,6 +153,16 @@ class OrderTest extends TestCase
             ->assertJsonPath('code', 'reference_in_use');
     }
 
+    public function test_per_page_is_capped(): void
+    {
+        Order::factory()->count(3)->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/orders?per_page=1000')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', 100);
+    }
+
     public function test_admin_uploads_and_downloads_the_order_document(): void
     {
         Storage::fake('local');

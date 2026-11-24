@@ -19,7 +19,7 @@ class DiaryReviewerResource extends JsonResource
 
         return [
             'id' => $reviewer->id,
-            'role' => $reviewer->role,
+            'role' => $reviewer->role->value,
             'grade' => $reviewer->grade,
             'user' => $this->whenLoaded('user', fn (): array => [
                 'id' => $reviewer->user->id,

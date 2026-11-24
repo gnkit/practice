@@ -6,6 +6,8 @@ namespace App\Http\Resources;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
+use App\Models\User;
+use App\Services\Grades\FinalGradeService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -17,6 +19,11 @@ class DiaryResource extends JsonResource
     {
         /** @var Diary $diary */
         $diary = $this->resource;
+
+        /** @var User|null $user */
+        $user = $request->user();
+
+        $canManageReviewers = $user?->can('manageReviewers', $diary) ?? false;
 
         return [
             'id' => $diary->id,
@@ -43,7 +50,10 @@ class DiaryResource extends JsonResource
                 ],
             ]),
             'weeks' => $this->weeks($diary),
-            'reviewers' => DiaryReviewerResource::collection($this->whenLoaded('reviewers')),
+            'reviewers' => $this->reviewers($diary),
+            'can_manage_reviewers' => $canManageReviewers,
+            'can_publish' => $user?->can('publish', $diary) ?? false,
+            'publish_blockers' => $canManageReviewers ? FinalGradeService::blockersFor($diary) : [],
             'created_at' => $diary->created_at?->toIso8601String(),
         ];
     }
@@ -77,6 +87,18 @@ class DiaryResource extends JsonResource
         }
 
         return 'draft';
+    }
+
+    /**
+     * @return list<array<string, mixed>>|mixed
+     */
+    private function reviewers(Diary $diary): mixed
+    {
+        return $this->whenLoaded('reviewers', function () use ($diary): array {
+            $diary->reviewers->each->setRelation('diary', $diary);
+
+            return DiaryReviewerResource::collection($diary->reviewers)->resolve();
+        });
     }
 
     /**

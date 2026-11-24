@@ -1,0 +1,298 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Diary;
+
+use App\Enums\DiaryWeekStatus;
+use App\Models\Assignment;
+use App\Models\Diary;
+use App\Models\DiaryReviewer;
+use App\Models\Institution;
+use App\Models\User;
+use App\Services\Diaries\DiaryService;
+use Carbon\CarbonImmutable;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class ReviewerGradeTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $tutor;
+
+    private User $student;
+
+    private Institution $institution;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+
+        $this->admin = $this->userWithRole('admin');
+        $this->tutor = $this->userWithRole('teacher');
+        $this->student = $this->userWithRole('student');
+        $this->institution = Institution::factory()->create();
+    }
+
+    private function diaryFor(?string $startsOn = null, ?string $endsOn = null): Diary
+    {
+        $assignment = Assignment::factory()->create([
+            'student_id' => $this->student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        return app(DiaryService::class)->createForAssignment(
+            $assignment,
+            $startsOn ?? CarbonImmutable::today()->subDays(14)->toDateString(),
+            $endsOn ?? CarbonImmutable::today()->subDays(8)->toDateString(),
+            $this->admin,
+        );
+    }
+
+    private function finishedAndCheckedDiary(): Diary
+    {
+        $diary = $this->diaryFor();
+        $diary->weeks()->update(['status' => DiaryWeekStatus::Checked->value]);
+
+        return $diary->refresh();
+    }
+
+    private function tutorReviewer(Diary $diary): DiaryReviewer
+    {
+        return $diary->reviewers()->where('user_id', $this->tutor->id)->firstOrFail();
+    }
+
+    private function addReviewer(Diary $diary, User $user, string $role = 'predm'): DiaryReviewer
+    {
+        $id = $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
+                'user_id' => $user->id,
+                'role' => $role,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        return DiaryReviewer::query()->findOrFail($id);
+    }
+
+    public function test_staff_adds_and_removes_a_reviewer(): void
+    {
+        $diary = $this->diaryFor();
+        $external = $this->userWithRole('subject_teacher');
+
+        $reviewer = $this->addReviewer($diary, $external);
+
+        $this->assertDatabaseHas('diary_reviewers', [
+            'id' => $reviewer->id,
+            'user_id' => $external->id,
+            'role' => 'predm',
+        ]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.added']);
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
+                'user_id' => $external->id,
+                'role' => 'predm',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($this->admin)
+            ->deleteJson("/api/v1/diary-reviewers/{$reviewer->id}")
+            ->assertNoContent();
+
+        $this->assertDatabaseMissing('diary_reviewers', ['id' => $reviewer->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.removed']);
+    }
+
+    public function test_user_without_reviewer_role_cannot_be_added(): void
+    {
+        $diary = $this->diaryFor();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
+                'user_id' => $this->student->id,
+                'role' => 'predm',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('user_id');
+    }
+
+    public function test_student_cannot_manage_reviewers(): void
+    {
+        $diary = $this->diaryFor();
+        $external = $this->userWithRole('class_teacher');
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
+                'user_id' => $external->id,
+                'role' => 'klruk',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_reviewer_grades_own_row_only(): void
+    {
+        $diary = $this->diaryFor();
+        $external = $this->userWithRole('class_teacher');
+        $externalReviewer = $this->addReviewer($diary, $external, 'klruk');
+        $tutorReviewer = $this->tutorReviewer($diary);
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$tutorReviewer->id}", ['grade' => 87])
+            ->assertOk()
+            ->assertJsonPath('data.grade', 87);
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'grade.updated']);
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$externalReviewer->id}", ['grade' => 50])
+            ->assertForbidden();
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$tutorReviewer->id}", ['grade' => 101])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('grade');
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$tutorReviewer->id}", ['grade' => null])
+            ->assertOk()
+            ->assertJsonPath('data.grade', null);
+    }
+
+    public function test_student_sees_no_reviewer_grades_and_staff_sees_all(): void
+    {
+        $diary = $this->diaryFor();
+        $tutorReviewer = $this->tutorReviewer($diary);
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$tutorReviewer->id}", ['grade' => 75])
+            ->assertOk();
+
+        $this->actingAs($this->student)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.reviewers.0.grade', null);
+
+        $this->actingAs($this->userWithRole('umo'))
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.reviewers.0.grade', 75);
+    }
+
+    public function test_publication_requires_finished_practice_checked_weeks_and_grades(): void
+    {
+        $diary = $this->diaryFor(
+            CarbonImmutable::today()->subDays(3)->toDateString(),
+            CarbonImmutable::today()->addDays(3)->toDateString(),
+        );
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.can_publish', false)
+            ->assertJsonFragment(['Практика ещё не закончилась.']);
+
+        $diary = $this->finishedAndCheckedDiary();
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.can_publish', false)
+            ->assertJsonFragment(['Не все оценивающие выставили оценки.']);
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}", ['grade' => 80])
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.can_publish', true);
+    }
+
+    public function test_publish_sets_the_average_and_locks_the_composition(): void
+    {
+        $diary = $this->finishedAndCheckedDiary();
+        $external = $this->userWithRole('subject_teacher');
+        $externalReviewer = $this->addReviewer($diary, $external);
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}", ['grade' => 80])
+            ->assertOk();
+
+        $this->actingAs($external)
+            ->patchJson("/api/v1/diary-reviewers/{$externalReviewer->id}", ['grade' => 90])
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/publish")
+            ->assertOk()
+            ->assertJsonPath('data.final_grade', 85)
+            ->assertJsonPath('data.status', 'graded');
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'grade.published']);
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
+                'user_id' => $this->userWithRole('class_teacher')->id,
+                'role' => 'klruk',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}", ['grade' => 100])
+            ->assertForbidden();
+    }
+
+    public function test_admin_regrades_after_publication(): void
+    {
+        $diary = $this->finishedAndCheckedDiary();
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}", ['grade' => 80])
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/publish")
+            ->assertOk();
+
+        $this->actingAs($this->userWithRole('umo'))
+            ->postJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}/regrade", [
+                'grade' => 100,
+                'reason' => 'Пересмотр работы',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}/regrade", [
+                'grade' => 95,
+                'reason' => 'Пересмотр работы',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.grade', 95);
+
+        $diary->refresh();
+
+        $this->assertSame(95.0, $diary->final_grade);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'grade.regraded']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'grade.recalculated']);
+    }
+
+    public function test_teacher_cannot_publish(): void
+    {
+        $diary = $this->finishedAndCheckedDiary();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diaries/{$diary->id}/publish")
+            ->assertForbidden();
+    }
+}

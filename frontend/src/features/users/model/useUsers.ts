@@ -24,12 +24,13 @@ export const userKeys = {
   all: ['users'] as const,
 }
 
-export function useUsers(query: UsersQuery) {
+export function useUsers(query: UsersQuery, options: { enabled?: boolean } = {}) {
   const result = useQuery({
     queryKey: [...userKeys.all, query],
     queryFn: () => listUsers(query),
     placeholderData: (previous) => previous,
     retry: false,
+    enabled: options.enabled ?? true,
   })
 
   return {

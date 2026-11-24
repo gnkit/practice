@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Policies;
+
+use App\Models\DiaryReviewer;
+use App\Models\User;
+
+class DiaryReviewerPolicy
+{
+    public function grade(User $user, DiaryReviewer $reviewer): bool
+    {
+        return $reviewer->user_id === $user->id
+            && $reviewer->diary?->final_grade === null;
+    }
+
+    public function regrade(User $user, DiaryReviewer $reviewer): bool
+    {
+        return $user->can('diaries.regrade')
+            && $reviewer->diary?->final_grade !== null;
+    }
+
+    public function delete(User $user, DiaryReviewer $reviewer): bool
+    {
+        return $user->can('diaries.manage')
+            && $reviewer->diary?->final_grade === null;
+    }
+}

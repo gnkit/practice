@@ -6,9 +6,12 @@ namespace App\Policies;
 
 use App\Models\Diary;
 use App\Models\User;
+use App\Services\Grades\FinalGradeService;
 
 class DiaryPolicy
 {
+    public function __construct(private readonly FinalGradeService $grades) {}
+
     public function viewAny(User $user): bool
     {
         return $user->can('diaries.view');
@@ -36,5 +39,17 @@ class DiaryPolicy
     public function update(User $user, Diary $diary): bool
     {
         return $user->can('diaries.manage');
+    }
+
+    public function manageReviewers(User $user, Diary $diary): bool
+    {
+        return $user->can('diaries.manage') && $diary->final_grade === null;
+    }
+
+    public function publish(User $user, Diary $diary): bool
+    {
+        return $user->can('diaries.manage')
+            && $diary->final_grade === null
+            && $this->grades->blockers($diary) === [];
     }
 }

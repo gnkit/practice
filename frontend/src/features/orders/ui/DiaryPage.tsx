@@ -13,8 +13,10 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
+import { useUsers } from '@/features/users/model/useUsers'
 import { can } from '@/lib/access'
 import { toApiError } from '@/lib/api-error'
 import { formatIsoDate } from '@/lib/dates'
@@ -22,7 +24,7 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
-import type { DiaryItem, DiaryWeekItem } from '../api/ordersApi'
+import type { DiaryItem, DiaryReviewerItem, DiaryWeekItem } from '../api/ordersApi'
 import {
   DIARY_STATUS_LABELS,
   DIARY_STATUS_TONES,
@@ -31,15 +33,20 @@ import {
   WEEK_STATUS_TONES,
 } from '../model/labels'
 import {
+  useAddDiaryReviewer,
   useCheckWeek,
   useCloseWeekSubmission,
+  useDeleteDiaryReviewer,
   useDeleteWeekExplanation,
   useDeleteWeekReport,
   useDiary,
   useOpenWeekSubmission,
+  usePublishDiary,
+  useRegradeReviewer,
   useReturnWeek,
   useSubmitWeek,
   useUpdateDiaryDates,
+  useUpdateReviewerGrade,
   useUpdateWeekComment,
   useUploadWeekExplanation,
   useUploadWeekReport,
@@ -186,35 +193,368 @@ export function DiaryPage() {
         </div>
       </section>
 
-      <section className="space-y-2">
+      <ReviewersSection diary={diary} />
+    </div>
+  )
+}
+
+function ReviewersSection({ diary }: { diary: DiaryItem }) {
+  const [addOpen, setAddOpen] = useState(false)
+  const [userId, setUserId] = useState('')
+  const [role, setRole] = useState<'predm' | 'klruk' | 'other'>('predm')
+  const [error, setError] = useState<string | null>(null)
+  const add = useAddDiaryReviewer()
+  const publish = usePublishDiary()
+  const { rows: users } = useUsers({ perPage: 100 }, { enabled: diary.can_manage_reviewers })
+
+  const candidates = users.filter((user) =>
+    user.roles.some((item) => ['teacher', 'subject_teacher', 'class_teacher'].includes(item)),
+  )
+
+  const handleAdd = async () => {
+    setError(null)
+
+    if (!userId) {
+      setError('Выберите пользователя.')
+      return
+    }
+
+    try {
+      await add.mutateAsync({
+        diaryId: diary.id,
+        payload: { user_id: Number(userId), role },
+      })
+      toast.success('Оценивающий добавлен.')
+      setAddOpen(false)
+      setUserId('')
+      setRole('predm')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handlePublish = async () => {
+    setError(null)
+
+    try {
+      await publish.mutateAsync(diary.id)
+      toast.success('Итог опубликован.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Оценивающие</h2>
 
-        <div className="rounded-lg border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left">
-              <tr>
-                <th className="px-3 py-2">Роль</th>
-                <th className="px-3 py-2">Пользователь</th>
-                <th className="px-3 py-2">Оценка</th>
-              </tr>
-            </thead>
-            <tbody>
-              {diary.reviewers.map((reviewer) => (
-                <tr key={reviewer.id} className="border-t">
-                  <td className="px-3 py-2">
-                    {REVIEWER_ROLE_LABELS[reviewer.role] ?? reviewer.role}
-                  </td>
-                  <td className="px-3 py-2">{reviewer.user?.full_name ?? '—'}</td>
-                  <td className="px-3 py-2">
-                    {reviewer.grade === null ? '—' : reviewer.grade}
-                  </td>
-                </tr>
+        {diary.can_manage_reviewers ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setError(null)
+              setAddOpen(true)
+            }}
+          >
+            Добавить оценивающего
+          </Button>
+        ) : null}
+      </div>
+
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      <div className="rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/40 text-left">
+            <tr>
+              <th className="px-3 py-2">Роль</th>
+              <th className="px-3 py-2">Пользователь</th>
+              <th className="px-3 py-2">Оценка</th>
+              <th className="px-3 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {diary.reviewers.map((reviewer) => (
+              <ReviewerRow
+                key={reviewer.id}
+                reviewer={reviewer}
+                canManage={diary.can_manage_reviewers}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {diary.final_grade !== null ? (
+        <p className="text-sm">
+          Итог опубликован: <span className="font-medium">{diary.final_grade}</span>
+        </p>
+      ) : diary.can_manage_reviewers ? (
+        <div className="space-y-2 rounded-lg border p-3">
+          {diary.publish_blockers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Всё готово к публикации.</p>
+          ) : (
+            <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              {diary.publish_blockers.map((blocker) => (
+                <li key={blocker}>{blocker}</li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+          )}
+
+          <Button
+            size="sm"
+            disabled={!diary.can_publish || publish.isPending}
+            onClick={() => void handlePublish()}
+          >
+            {publish.isPending ? <Spinner /> : null}
+            Опубликовать итог
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Итог — среднее по оценкам. После публикации состав и оценки блокируются.
+          </p>
         </div>
-      </section>
-    </div>
+      ) : null}
+
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Добавить оценивающего</DialogTitle>
+            <DialogDescription>
+              Тьютор добавляется автоматически. Здесь можно добавить предметника,
+              класрука или другого проверяющего.
+            </DialogDescription>
+          </DialogHeader>
+
+          {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+          <div className="space-y-2">
+            <Label htmlFor="reviewer-user">Пользователь</Label>
+            <Select
+              id="reviewer-user"
+              value={userId}
+              onChange={(event) => setUserId(event.target.value)}
+            >
+              <option value="">Выберите</option>
+              {candidates.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.full_name} · {user.roles.join(', ')}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="reviewer-role">Роль</Label>
+            <Select
+              id="reviewer-role"
+              value={role}
+              onChange={(event) => setRole(event.target.value as 'predm' | 'klruk' | 'other')}
+            >
+              <option value="predm">Предметник</option>
+              <option value="klruk">Класрук</option>
+              <option value="other">Другое</option>
+            </Select>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Отмена
+            </Button>
+            <Button disabled={add.isPending} onClick={() => void handleAdd()}>
+              {add.isPending ? <Spinner /> : null}
+              Добавить
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}
+
+function ReviewerRow({
+  reviewer,
+  canManage,
+}: {
+  reviewer: DiaryReviewerItem
+  canManage: boolean
+}) {
+  const [grade, setGrade] = useState(reviewer.grade === null ? '' : String(reviewer.grade))
+  const [regradeOpen, setRegradeOpen] = useState(false)
+  const [regradeValue, setRegradeValue] = useState(
+    reviewer.grade === null ? '' : String(reviewer.grade),
+  )
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const update = useUpdateReviewerGrade()
+  const regrade = useRegradeReviewer()
+  const remove = useDeleteDiaryReviewer()
+
+  const saveGrade = async () => {
+    setError(null)
+
+    const parsed = grade === '' ? null : Number(grade)
+
+    if (parsed !== null && (!Number.isInteger(parsed) || parsed < 0 || parsed > 100)) {
+      setError('Оценка — целое число от 0 до 100.')
+      return
+    }
+
+    try {
+      await update.mutateAsync({ reviewerId: reviewer.id, grade: parsed })
+      toast.success('Оценка сохранена.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handleRegrade = async () => {
+    setError(null)
+
+    const parsed = Number(regradeValue)
+
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+      setError('Оценка — целое число от 0 до 100.')
+      return
+    }
+
+    if (reason.trim().length < 5) {
+      setError('Укажите причину переоценки (минимум 5 символов).')
+      return
+    }
+
+    try {
+      await regrade.mutateAsync({
+        reviewerId: reviewer.id,
+        payload: { grade: parsed, reason },
+      })
+      toast.success('Оценка изменена, итог пересчитан.')
+      setRegradeOpen(false)
+      setReason('')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handleRemove = async () => {
+    setError(null)
+
+    try {
+      await remove.mutateAsync(reviewer.id)
+      toast.success('Оценивающий удалён.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <>
+      <tr className="border-t align-top">
+        <td className="px-3 py-2">
+          {REVIEWER_ROLE_LABELS[reviewer.role] ?? reviewer.role}
+        </td>
+        <td className="px-3 py-2">{reviewer.user?.full_name ?? '—'}</td>
+        <td className="px-3 py-2">
+          {reviewer.can_grade ? (
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                className="w-24"
+                value={grade}
+                onChange={(event) => setGrade(event.target.value)}
+              />
+              <Button size="sm" variant="outline" onClick={() => void saveGrade()}>
+                Сохранить
+              </Button>
+            </div>
+          ) : reviewer.grade === null ? (
+            '—'
+          ) : (
+            reviewer.grade
+          )}
+        </td>
+        <td className="px-3 py-2 text-right">
+          <div className="flex flex-wrap justify-end gap-2">
+            {reviewer.can_regrade ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setError(null)
+                  setRegradeValue(reviewer.grade === null ? '' : String(reviewer.grade))
+                  setRegradeOpen(true)
+                }}
+              >
+                Переоценить
+              </Button>
+            ) : null}
+
+            {canManage ? (
+              <Button size="sm" variant="ghost" onClick={() => void handleRemove()}>
+                Удалить
+              </Button>
+            ) : null}
+          </div>
+        </td>
+      </tr>
+      {error ? (
+        <tr>
+          <td colSpan={4} className="px-3 pb-2">
+            <Alert variant="destructive">{error}</Alert>
+          </td>
+        </tr>
+      ) : null}
+
+      <Dialog open={regradeOpen} onOpenChange={setRegradeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Переоценить после публикации</DialogTitle>
+            <DialogDescription>
+              Действие доступно администратору: оценка и итог пересчитываются, причина
+              попадает в аудит.
+            </DialogDescription>
+          </DialogHeader>
+
+          {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+          <div className="space-y-2">
+            <Label htmlFor={`regrade-${reviewer.id}`}>Оценка</Label>
+            <Input
+              id={`regrade-${reviewer.id}`}
+              type="number"
+              min={0}
+              max={100}
+              value={regradeValue}
+              onChange={(event) => setRegradeValue(event.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor={`reason-${reviewer.id}`}>Причина</Label>
+            <textarea
+              id={`reason-${reviewer.id}`}
+              rows={2}
+              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRegradeOpen(false)}>
+              Отмена
+            </Button>
+            <Button disabled={regrade.isPending} onClick={() => void handleRegrade()}>
+              {regrade.isPending ? <Spinner /> : null}
+              Переоценить
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 

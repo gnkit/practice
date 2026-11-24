@@ -1,15 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
 import {
+  addDiaryReviewer,
   checkWeek,
+  deleteDiaryReviewer,
   closeWeekSubmission,
   createBulkAssignments,
   deleteWeekExplanation,
   deleteWeekReport,
   openWeekSubmission,
+  publishDiary,
+  regradeReviewer,
   returnWeek,
   submitWeek,
   updateWeekComment,
+  updateReviewerGrade,
   uploadWeekExplanation,
   uploadWeekReport,
   createResource,
@@ -23,6 +28,7 @@ import {
   type BulkPayload,
   type BulkPreviewResult,
   type DiaryItem,
+  type DiaryReviewerItem,
   type DiaryWeekItem,
   type ListResource,
   type OrdersQuery,
@@ -188,4 +194,32 @@ export function useUploadWeekExplanation() {
 
 export function useDeleteWeekExplanation() {
   return useResourceMutation<number, DiaryWeekItem>((weekId) => deleteWeekExplanation(weekId))
+}
+
+export function useAddDiaryReviewer() {
+  return useResourceMutation<
+    { diaryId: number; payload: { user_id: number; role: 'predm' | 'klruk' | 'other' } },
+    DiaryReviewerItem
+  >(({ diaryId, payload }) => addDiaryReviewer(diaryId, payload))
+}
+
+export function useDeleteDiaryReviewer() {
+  return useResourceMutation<number, void>((reviewerId) => deleteDiaryReviewer(reviewerId))
+}
+
+export function useUpdateReviewerGrade() {
+  return useResourceMutation<{ reviewerId: number; grade: number | null }, DiaryReviewerItem>(
+    ({ reviewerId, grade }) => updateReviewerGrade(reviewerId, grade),
+  )
+}
+
+export function useRegradeReviewer() {
+  return useResourceMutation<
+    { reviewerId: number; payload: { grade: number; reason: string } },
+    DiaryReviewerItem
+  >(({ reviewerId, payload }) => regradeReviewer(reviewerId, payload))
+}
+
+export function usePublishDiary() {
+  return useResourceMutation<number, DiaryItem>((diaryId) => publishDiary(diaryId))
 }

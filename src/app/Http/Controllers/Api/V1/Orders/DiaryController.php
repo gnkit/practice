@@ -7,11 +7,13 @@ namespace App\Http\Controllers\Api\V1\Orders;
 use App\Enums\DiaryWeekStatus;
 use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\PublishDiaryRequest;
 use App\Http\Requests\Orders\UpdateDiaryRequest;
 use App\Http\Resources\DiaryResource;
 use App\Models\Diary;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
+use App\Services\Grades\FinalGradeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -92,6 +94,17 @@ class DiaryController extends Controller
         $endsOn = (string) $request->validated('ends_on');
 
         return new DiaryResource($service->updateDates($diary, $startsOn, $endsOn, $user));
+    }
+
+    public function publish(
+        PublishDiaryRequest $request,
+        Diary $diary,
+        FinalGradeService $grades,
+    ): DiaryResource {
+        /** @var User $user */
+        $user = $request->user();
+
+        return new DiaryResource($grades->publish($diary, $user));
     }
 
     /**

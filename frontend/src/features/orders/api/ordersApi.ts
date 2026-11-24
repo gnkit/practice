@@ -73,6 +73,8 @@ export interface DiaryReviewerItem {
   id: number
   role: 'tutor' | 'predm' | 'klruk' | 'other'
   grade: number | null
+  can_grade: boolean
+  can_regrade: boolean
   user?: AssignmentPerson | null
 }
 
@@ -90,6 +92,9 @@ export interface DiaryItem {
   } | null
   weeks: DiaryWeekItem[]
   reviewers: DiaryReviewerItem[]
+  can_manage_reviewers: boolean
+  can_publish: boolean
+  publish_blockers: string[]
   created_at: string | null
 }
 
@@ -221,6 +226,54 @@ export async function uploadWeekReport(weekId: number, file: File): Promise<Diar
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/report`,
     form,
+  )
+
+  return data.data
+}
+
+export async function addDiaryReviewer(
+  diaryId: number,
+  payload: { user_id: number; role: 'predm' | 'klruk' | 'other' },
+): Promise<DiaryReviewerItem> {
+  const { data } = await axiosApi.post<{ data: DiaryReviewerItem }>(
+    `/api/v1/diaries/${diaryId}/reviewers`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function deleteDiaryReviewer(reviewerId: number): Promise<void> {
+  await axiosApi.delete(`/api/v1/diary-reviewers/${reviewerId}`)
+}
+
+export async function updateReviewerGrade(
+  reviewerId: number,
+  grade: number | null,
+): Promise<DiaryReviewerItem> {
+  const { data } = await axiosApi.patch<{ data: DiaryReviewerItem }>(
+    `/api/v1/diary-reviewers/${reviewerId}`,
+    { grade },
+  )
+
+  return data.data
+}
+
+export async function regradeReviewer(
+  reviewerId: number,
+  payload: { grade: number; reason: string },
+): Promise<DiaryReviewerItem> {
+  const { data } = await axiosApi.post<{ data: DiaryReviewerItem }>(
+    `/api/v1/diary-reviewers/${reviewerId}/regrade`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function publishDiary(diaryId: number): Promise<DiaryItem> {
+  const { data } = await axiosApi.post<{ data: DiaryItem }>(
+    `/api/v1/diaries/${diaryId}/publish`,
   )
 
   return data.data

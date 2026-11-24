@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentController;
 use App\Http\Controllers\Api\V1\Orders\DiaryController;
+use App\Http\Controllers\Api\V1\Orders\DiaryReviewerController;
 use App\Http\Controllers\Api\V1\Orders\DiaryWeekController;
 use App\Http\Controllers\Api\V1\Orders\InstitutionController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
@@ -90,6 +91,12 @@ Route::prefix('v1')->group(function (): void {
         Route::get('diaries', [DiaryController::class, 'index']);
         Route::get('diaries/{diary}', [DiaryController::class, 'show']);
         Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
+        Route::post('diaries/{diary}/publish', [DiaryController::class, 'publish']);
+        Route::post('diaries/{diary}/reviewers', [DiaryReviewerController::class, 'store']);
+
+        Route::patch('diary-reviewers/{reviewer}', [DiaryReviewerController::class, 'update']);
+        Route::delete('diary-reviewers/{reviewer}', [DiaryReviewerController::class, 'destroy']);
+        Route::post('diary-reviewers/{reviewer}/regrade', [DiaryReviewerController::class, 'regrade']);
 
         Route::patch('diary-weeks/{week}', [DiaryWeekController::class, 'update']);
         Route::post('diary-weeks/{week}/submit', [DiaryWeekController::class, 'submit']);

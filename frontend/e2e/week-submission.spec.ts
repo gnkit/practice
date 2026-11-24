@@ -87,6 +87,23 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
     await expect(page.getByText('Пользователь создан. Выдайте код активации.')).toBeVisible()
 
+    // A second reviewer to manage later
+    const reviewerName = `E2E Предметник ${tag}`
+    const reviewerIin = uniqueIin()
+
+    await page.goto('/users')
+    await page.getByRole('button', { name: 'Добавить пользователя' }).click()
+    dialog = page.getByRole('dialog')
+    await dialog.getByLabel('ИИН').fill(reviewerIin)
+    await dialog.getByLabel('Роль').selectOption({ label: 'Внешний преподаватель (предмет)' })
+    await dialog.getByLabel('Фамилия').fill('E2E')
+    await dialog.getByLabel('Имя').fill(`Предметник ${tag}`)
+    await dialog.getByLabel('Организация', { exact: true }).fill(`E2E Организация ${tag}`)
+    await dialog.getByRole('button', { name: 'Создать' }).click()
+    dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
+    await expect(page.getByText('Пользователь создан. Выдайте код активации.')).toBeVisible()
+
     // Bulk assignment for the known student
     await page.goto('/assignments')
     await page.getByRole('button', { name: 'Добавить назначение' }).click()
@@ -181,6 +198,23 @@ test.describe('week submission', () => {
 
     await expect(page.getByText('Неделя проверена.')).toBeVisible()
     await expect(page.getByText('Проверен').first()).toBeVisible()
+
+    // Reviewer management and publication blockers
+    await page.getByRole('button', { name: 'Добавить оценивающего' }).click()
+
+    const reviewerDialog = page.getByRole('dialog')
+    await reviewerDialog
+      .getByLabel('Пользователь')
+      .selectOption({ label: `${reviewerName} · subject_teacher` })
+    await reviewerDialog.getByRole('button', { name: 'Добавить' }).click()
+    await expect(page.getByText('Оценивающий добавлен.')).toBeVisible()
+
+    const reviewerRow = page.getByRole('row').filter({ hasText: reviewerName }).first()
+    await expect(reviewerRow).toBeVisible()
+    await expect(page.getByText('Не все оценивающие выставили оценки.')).toBeVisible()
+
+    await reviewerRow.getByRole('button', { name: 'Удалить' }).click()
+    await expect(page.getByText('Оценивающий удалён.')).toBeVisible()
 
     await studentContext.close()
   })

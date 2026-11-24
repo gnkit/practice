@@ -6,7 +6,6 @@ namespace Tests\Feature\Diary;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\Assignment;
-use App\Models\Attachment;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\Institution;
@@ -63,14 +62,11 @@ class WeekSubmissionTest extends TestCase
         );
     }
 
-    private function upload(DiaryWeek $week, string $name = 'report.pdf', string $type = 'report'): TestResponse
+    private function upload(DiaryWeek $week, string $name = 'report.pdf'): TestResponse
     {
         return $this->actingAs($this->student)->post(
-            "/api/v1/diary-weeks/{$week->id}/attachments",
-            [
-                'file' => UploadedFile::fake()->create($name, 100, 'application/pdf'),
-                'type' => $type,
-            ],
+            "/api/v1/diary-weeks/{$week->id}/report",
+            ['file' => UploadedFile::fake()->create($name, 100, 'application/pdf')],
             ['Accept' => 'application/json'],
         );
     }
@@ -80,16 +76,33 @@ class WeekSubmissionTest extends TestCase
         $week = $this->diaryFor($this->student)->weeks->first();
 
         $this->upload($week)
-            ->assertCreated()
-            ->assertJsonPath('data.type', 'report')
-            ->assertJsonPath('data.original_name', 'report.pdf');
+            ->assertOk()
+            ->assertJsonPath('data.report.file_name', 'report.pdf');
 
-        $attachment = Attachment::query()->firstOrFail();
+        $week->refresh();
 
-        $this->assertSame($week->id, $attachment->diary_week_id);
-        $this->assertSame($this->student->id, $attachment->uploaded_by);
-        Storage::disk('local')->assertExists($attachment->path);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'attachment.uploaded']);
+        $this->assertNotNull($week->report_path);
+        Storage::disk('local')->assertExists($week->report_path);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.report_uploaded']);
+    }
+
+    public function test_uploading_a_new_report_replaces_the_old_one(): void
+    {
+        $week = $this->diaryFor($this->student)->weeks->first();
+
+        $this->upload($week)->assertOk();
+        $oldPath = $week->refresh()->report_path;
+
+        Storage::disk('local')->assertExists($oldPath);
+
+        $this->upload($week, 'second.pdf')->assertOk();
+
+        $week->refresh();
+
+        $this->assertNotSame($oldPath, $week->report_path);
+        Storage::disk('local')->assertMissing($oldPath);
+        Storage::disk('local')->assertExists($week->report_path);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.report_replaced']);
     }
 
     public function test_wrong_extension_is_rejected(): void
@@ -98,27 +111,10 @@ class WeekSubmissionTest extends TestCase
 
         $this->actingAs($this->student)
             ->post(
-                "/api/v1/diary-weeks/{$week->id}/attachments",
-                [
-                    'file' => UploadedFile::fake()->create('virus.exe', 5, 'application/x-msdownload'),
-                    'type' => 'report',
-                ],
+                "/api/v1/diary-weeks/{$week->id}/report",
+                ['file' => UploadedFile::fake()->create('virus.exe', 5, 'application/x-msdownload')],
                 ['Accept' => 'application/json'],
             )
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('file');
-    }
-
-    public function test_week_accepts_at_most_ten_files(): void
-    {
-        $week = $this->diaryFor($this->student)->weeks->first();
-
-        Attachment::factory()->count(10)->create([
-            'diary_week_id' => $week->id,
-            'uploaded_by' => $this->student->id,
-        ]);
-
-        $this->upload($week)
             ->assertStatus(422)
             ->assertJsonValidationErrors('file');
     }
@@ -130,11 +126,8 @@ class WeekSubmissionTest extends TestCase
 
         $this->actingAs($stranger)
             ->post(
-                "/api/v1/diary-weeks/{$week->id}/attachments",
-                [
-                    'file' => UploadedFile::fake()->create('report.pdf', 100, 'application/pdf'),
-                    'type' => 'report',
-                ],
+                "/api/v1/diary-weeks/{$week->id}/report",
+                ['file' => UploadedFile::fake()->create('report.pdf', 100, 'application/pdf')],
                 ['Accept' => 'application/json'],
             )
             ->assertForbidden();
@@ -144,19 +137,17 @@ class WeekSubmissionTest extends TestCase
     {
         $week = $this->diaryFor($this->student)->weeks->first();
 
-        $this->upload($week, 'task.pdf', 'task')->assertCreated();
-
         $this->actingAs($this->student)
             ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
             ->assertStatus(422)
-            ->assertJsonValidationErrors('attachments');
+            ->assertJsonValidationErrors('report');
     }
 
     public function test_submit_locks_the_week_and_audits(): void
     {
         $week = $this->diaryFor($this->student, '2026-12-01', '2026-12-14')->weeks->first();
 
-        $attachment = $this->upload($week)->assertCreated()->json('data.id');
+        $this->upload($week)->assertOk();
 
         $this->actingAs($this->student)
             ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
@@ -172,12 +163,31 @@ class WeekSubmissionTest extends TestCase
         $this->upload($week)->assertForbidden();
 
         $this->actingAs($this->student)
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/attachments/{$attachment}")
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/report")
             ->assertForbidden();
 
         $this->actingAs($this->student)
             ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
             ->assertForbidden();
+    }
+
+    public function test_report_can_be_deleted_while_draft(): void
+    {
+        $week = $this->diaryFor($this->student)->weeks->first();
+
+        $this->upload($week)->assertOk();
+        $path = $week->refresh()->report_path;
+
+        $this->actingAs($this->student)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/report")
+            ->assertOk()
+            ->assertJsonPath('data.report', null);
+
+        $week->refresh();
+
+        $this->assertNull($week->report_path);
+        Storage::disk('local')->assertMissing($path);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.report_deleted']);
     }
 
     public function test_comment_is_editable_only_while_draft(): void
@@ -200,22 +210,23 @@ class WeekSubmissionTest extends TestCase
     public function test_download_is_allowed_to_owner_reviewer_and_staff(): void
     {
         $week = $this->diaryFor($this->student)->weeks->first();
-        $attachmentId = $this->upload($week)->assertCreated()->json('data.id');
+
+        $this->upload($week)->assertOk();
 
         $this->actingAs($this->student)
-            ->get("/api/v1/attachments/{$attachmentId}/download")
+            ->get("/api/v1/diary-weeks/{$week->id}/report/download")
             ->assertOk();
 
         $this->actingAs($this->tutor)
-            ->get("/api/v1/attachments/{$attachmentId}/download")
+            ->get("/api/v1/diary-weeks/{$week->id}/report/download")
             ->assertOk();
 
         $this->actingAs($this->admin)
-            ->get("/api/v1/attachments/{$attachmentId}/download")
+            ->get("/api/v1/diary-weeks/{$week->id}/report/download")
             ->assertOk();
 
         $this->actingAs($this->userWithRole('student'))
-            ->get("/api/v1/attachments/{$attachmentId}/download")
+            ->get("/api/v1/diary-weeks/{$week->id}/report/download")
             ->assertForbidden();
     }
 

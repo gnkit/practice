@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Diaries;
 
-use App\Enums\AttachmentType;
 use App\Enums\DiaryWeekStatus;
-use App\Models\Attachment;
 use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -16,26 +14,31 @@ use Illuminate\Validation\ValidationException;
 
 final class DiaryWeekService
 {
-    public const MAX_FILES = 10;
+    /** @var list<string> */
+    private const ALLOWED_EXTENSIONS = [
+        'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'zip',
+    ];
 
     public function __construct(private readonly AuditLogger $audit) {}
 
-    public function attach(
-        DiaryWeek $week,
-        UploadedFile $file,
-        AttachmentType $type,
-        User $actor,
-    ): Attachment {
-        $count = $week->attachments()->count();
+    public function uploadReport(DiaryWeek $week, UploadedFile $file, User $actor): DiaryWeek
+    {
+        $extension = strtolower((string) $file->getClientOriginalExtension());
 
-        if ($count >= self::MAX_FILES) {
+        if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
             throw ValidationException::withMessages([
-                'file' => 'На одну неделю можно загрузить не больше '.self::MAX_FILES.' файлов.',
+                'file' => 'Недопустимый тип файла.',
             ]);
         }
 
+        $old = $week->report_path;
+
+        if ($old !== null) {
+            Storage::disk('local')->delete($old);
+        }
+
         $path = $file->storeAs(
-            'diaries/'.$week->diary_id.'/weeks/'.$week->id,
+            'diaries/'.$week->diary_id.'/weeks/'.$week->id.'/report',
             $file->hashName(),
             'local',
         );
@@ -46,33 +49,33 @@ final class DiaryWeekService
             ]);
         }
 
-        /** @var Attachment $attachment */
-        $attachment = $week->attachments()->create([
-            'type' => $type->value,
-            'path' => $path,
-            'original_name' => $file->getClientOriginalName(),
-            'mime_type' => (string) $file->getClientMimeType(),
-            'size' => (int) $file->getSize(),
-            'uploaded_by' => $actor->id,
-        ]);
+        $week->update(['report_path' => $path]);
 
-        $this->audit->log($actor, 'attachment.uploaded', $attachment, [], [
-            'diary_week_id' => $week->id,
-            'type' => $type->value,
-        ]);
+        $this->audit->log(
+            $actor,
+            $old === null ? 'week.report_uploaded' : 'week.report_replaced',
+            $week,
+            $old === null ? [] : ['report_path' => $old],
+            ['report_path' => $path],
+        );
 
-        return $attachment;
+        return $week->refresh()->load('diary');
     }
 
-    public function deleteAttachment(Attachment $attachment, User $actor): void
+    public function deleteReport(DiaryWeek $week, User $actor): DiaryWeek
     {
-        $this->audit->log($actor, 'attachment.deleted', $attachment, [
-            'original_name' => $attachment->original_name,
-            'type' => $attachment->type->value,
+        if ($week->report_path === null) {
+            return $week->refresh()->load('diary');
+        }
+
+        $this->audit->log($actor, 'week.report_deleted', $week, [
+            'report_path' => $week->report_path,
         ]);
 
-        Storage::disk('local')->delete($attachment->path);
-        $attachment->delete();
+        Storage::disk('local')->delete($week->report_path);
+        $week->update(['report_path' => null]);
+
+        return $week->refresh()->load('diary');
     }
 
     public function submit(DiaryWeek $week, User $actor): DiaryWeek
@@ -83,13 +86,9 @@ final class DiaryWeekService
             ]);
         }
 
-        $hasReport = $week->attachments()
-            ->where('type', AttachmentType::Report->value)
-            ->exists();
-
-        if (! $hasReport) {
+        if ($week->report_path === null) {
             throw ValidationException::withMessages([
-                'attachments' => 'Приложите отчёт перед отправкой недели.',
+                'report' => 'Приложите отчёт перед отправкой недели.',
             ]);
         }
 
@@ -103,7 +102,7 @@ final class DiaryWeekService
             'submitted_at' => $week->submitted_at?->toIso8601String(),
         ]);
 
-        return $week->refresh()->load(['diary', 'attachments']);
+        return $week->refresh()->load('diary');
     }
 
     public function updateComment(DiaryWeek $week, ?string $comment, User $actor): DiaryWeek
@@ -116,6 +115,6 @@ final class DiaryWeekService
             'student_comment' => $comment,
         ]);
 
-        return $week->refresh()->load(['diary', 'attachments']);
+        return $week->refresh()->load('diary');
     }
 }

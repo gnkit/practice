@@ -7,7 +7,7 @@ namespace App\Http\Requests\Orders;
 use App\Models\DiaryWeek;
 use Illuminate\Foundation\Http\FormRequest;
 
-class UploadAttachmentRequest extends FormRequest
+class UploadReportRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -15,7 +15,7 @@ class UploadAttachmentRequest extends FormRequest
 
         return $week instanceof DiaryWeek
             && $this->user() !== null
-            && $this->user()->can('upload', $week);
+            && $this->user()->can('uploadReport', $week);
     }
 
     /** @return array<string, mixed> */
@@ -28,7 +28,6 @@ class UploadAttachmentRequest extends FormRequest
                 'max:10240',
                 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,zip',
             ],
-            'type' => ['required', 'string', 'in:task,report,explanation'],
         ];
     }
 }

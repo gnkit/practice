@@ -4,18 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Orders;
 
-use App\Enums\AttachmentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\SubmitDiaryWeekRequest;
 use App\Http\Requests\Orders\UpdateDiaryWeekRequest;
-use App\Http\Requests\Orders\UploadAttachmentRequest;
-use App\Http\Resources\AttachmentResource;
+use App\Http\Requests\Orders\UploadReportRequest;
 use App\Http\Resources\DiaryWeekResource;
-use App\Models\Attachment;
 use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\Diaries\DiaryWeekService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
@@ -23,11 +19,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DiaryWeekController extends Controller
 {
-    public function storeAttachment(
-        UploadAttachmentRequest $request,
+    public function uploadReport(
+        UploadReportRequest $request,
         DiaryWeek $week,
         DiaryWeekService $service,
-    ): JsonResponse {
+    ): DiaryWeekResource {
         $file = $request->file('file');
 
         abort_if($file === null, Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -35,34 +31,34 @@ class DiaryWeekController extends Controller
         /** @var User $actor */
         $actor = $request->user();
 
-        $attachment = $service->attach(
-            $week,
-            $file,
-            AttachmentType::from((string) $request->validated('type')),
-            $actor,
-        );
-
-        return (new AttachmentResource($attachment))
-            ->response()
-            ->setStatusCode(Response::HTTP_CREATED);
+        return new DiaryWeekResource($service->uploadReport($week, $file, $actor));
     }
 
-    public function destroyAttachment(
+    public function deleteReport(
         Request $request,
         DiaryWeek $week,
-        Attachment $attachment,
         DiaryWeekService $service,
-    ): Response {
-        abort_unless($attachment->diary_week_id === $week->id, Response::HTTP_NOT_FOUND);
-
-        $this->authorize('upload', $week);
+    ): DiaryWeekResource {
+        $this->authorize('deleteReport', $week);
 
         /** @var User $actor */
         $actor = $request->user();
 
-        $service->deleteAttachment($attachment, $actor);
+        return new DiaryWeekResource($service->deleteReport($week, $actor));
+    }
 
-        return response()->noContent();
+    public function downloadReport(DiaryWeek $week): StreamedResponse
+    {
+        $this->authorize('view', $week->diary);
+
+        return $this->fileResponse($week->report_path, 'report');
+    }
+
+    public function downloadExplanation(DiaryWeek $week): StreamedResponse
+    {
+        $this->authorize('view', $week->diary);
+
+        return $this->fileResponse($week->explanation_path, 'explanation');
     }
 
     public function update(
@@ -90,14 +86,14 @@ class DiaryWeekController extends Controller
         return new DiaryWeekResource($service->submit($week, $actor));
     }
 
-    public function download(Attachment $attachment): StreamedResponse
+    private function fileResponse(?string $path, string $name): StreamedResponse
     {
-        $this->authorize('download', $attachment);
+        abort_if($path === null, Response::HTTP_NOT_FOUND);
 
         $disk = Storage::disk('local');
 
-        abort_unless($disk->exists($attachment->path), Response::HTTP_NOT_FOUND);
+        abort_unless($disk->exists($path), Response::HTTP_NOT_FOUND);
 
-        return $disk->download($attachment->path, $attachment->original_name);
+        return $disk->download($path, $name.'.'.pathinfo($path, PATHINFO_EXTENSION));
     }
 }

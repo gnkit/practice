@@ -115,7 +115,7 @@ test.describe('week submission', () => {
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.4 E2E report'),
     })
-    await expect(page.getByText('Файл загружен.')).toBeVisible()
+    await expect(page.getByText('Отчёт загружен.')).toBeVisible()
     await expect(page.getByText('report.pdf')).toBeVisible()
 
     await page.getByRole('button', { name: 'Отправить неделю' }).first().click()

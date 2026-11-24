@@ -44,7 +44,23 @@ class DiaryWeekResource extends JsonResource
             'submitted_at' => $week->submitted_at?->toIso8601String(),
             'is_overdue' => $isOverdue,
             'is_late' => $isLate,
-            'attachments' => AttachmentResource::collection($this->whenLoaded('attachments')),
+            'report' => $this->file($week, $week->report_path, 'report'),
+            'explanation' => $this->file($week, $week->explanation_path, 'explanation'),
+        ];
+    }
+
+    /**
+     * @return array{download_url: string, file_name: string}|null
+     */
+    private function file(DiaryWeek $week, ?string $path, string $type): ?array
+    {
+        if ($path === null) {
+            return null;
+        }
+
+        return [
+            'download_url' => '/api/v1/diary-weeks/'.$week->id.'/'.$type.'/download',
+            'file_name' => $type.'.'.pathinfo($path, PATHINFO_EXTENSION),
         ];
     }
 }

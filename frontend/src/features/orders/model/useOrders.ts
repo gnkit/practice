@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
 import {
   createBulkAssignments,
-  deleteWeekAttachment,
+  deleteWeekReport,
   submitWeek,
   updateWeekComment,
-  uploadWeekAttachment,
+  uploadWeekReport,
   createResource,
   deleteResource,
   getDiary,
@@ -16,7 +16,6 @@ import {
   type BulkCreateResult,
   type BulkPayload,
   type BulkPreviewResult,
-  type AttachmentItem,
   type DiaryItem,
   type DiaryWeekItem,
   type ListResource,
@@ -132,16 +131,14 @@ export function useBulkCreate() {
   })
 }
 
-export function useUploadWeekAttachment() {
-  return useResourceMutation<{ weekId: number; file: File; type: AttachmentItem['type'] }, AttachmentItem>(
-    ({ weekId, file, type }) => uploadWeekAttachment(weekId, file, type),
+export function useUploadWeekReport() {
+  return useResourceMutation<{ weekId: number; file: File }, DiaryWeekItem>(
+    ({ weekId, file }) => uploadWeekReport(weekId, file),
   )
 }
 
-export function useDeleteWeekAttachment() {
-  return useResourceMutation<{ weekId: number; attachmentId: number }, void>(
-    ({ weekId, attachmentId }) => deleteWeekAttachment(weekId, attachmentId),
-  )
+export function useDeleteWeekReport() {
+  return useResourceMutation<number, DiaryWeekItem>((weekId) => deleteWeekReport(weekId))
 }
 
 export function useSubmitWeek() {

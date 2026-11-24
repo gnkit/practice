@@ -93,9 +93,10 @@ Route::prefix('v1')->group(function (): void {
 
         Route::patch('diary-weeks/{week}', [DiaryWeekController::class, 'update']);
         Route::post('diary-weeks/{week}/submit', [DiaryWeekController::class, 'submit']);
-        Route::post('diary-weeks/{week}/attachments', [DiaryWeekController::class, 'storeAttachment']);
-        Route::delete('diary-weeks/{week}/attachments/{attachment}', [DiaryWeekController::class, 'destroyAttachment']);
-        Route::get('attachments/{attachment}/download', [DiaryWeekController::class, 'download']);
+        Route::post('diary-weeks/{week}/report', [DiaryWeekController::class, 'uploadReport']);
+        Route::delete('diary-weeks/{week}/report', [DiaryWeekController::class, 'deleteReport']);
+        Route::get('diary-weeks/{week}/report/download', [DiaryWeekController::class, 'downloadReport']);
+        Route::get('diary-weeks/{week}/explanation/download', [DiaryWeekController::class, 'downloadExplanation']);
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('permissions', [RoleController::class, 'permissions']);

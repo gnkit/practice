@@ -20,7 +20,12 @@ class DiaryWeekPolicy
         return $this->ownedDraft($user, $week);
     }
 
-    public function upload(User $user, DiaryWeek $week): bool
+    public function uploadReport(User $user, DiaryWeek $week): bool
+    {
+        return $this->ownedDraft($user, $week);
+    }
+
+    public function deleteReport(User $user, DiaryWeek $week): bool
     {
         return $this->ownedDraft($user, $week);
     }

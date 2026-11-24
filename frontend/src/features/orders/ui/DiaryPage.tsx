@@ -5,7 +5,6 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
@@ -15,9 +14,8 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
-import type { AttachmentItem, DiaryItem, DiaryWeekItem } from '../api/ordersApi'
+import type { DiaryItem, DiaryWeekItem } from '../api/ordersApi'
 import {
-  ATTACHMENT_TYPE_LABELS,
   DIARY_STATUS_LABELS,
   DIARY_STATUS_TONES,
   REVIEWER_ROLE_LABELS,
@@ -25,12 +23,12 @@ import {
   WEEK_STATUS_TONES,
 } from '../model/labels'
 import {
-  useDeleteWeekAttachment,
+  useDeleteWeekReport,
   useDiary,
   useSubmitWeek,
   useUpdateDiaryDates,
   useUpdateWeekComment,
-  useUploadWeekAttachment,
+  useUploadWeekReport,
 } from '../model/useOrders'
 
 export function DiaryPage() {
@@ -198,29 +196,24 @@ export function DiaryPage() {
   )
 }
 
-function formatSize(size: number): string {
-  return `${Math.max(1, Math.round(size / 1024))} КБ`
-}
-
 function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolean }) {
-  const [type, setType] = useState<AttachmentItem['type']>('report')
   const [comment, setComment] = useState(week.student_comment ?? '')
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
 
-  const upload = useUploadWeekAttachment()
-  const remove = useDeleteWeekAttachment()
+  const upload = useUploadWeekReport()
+  const remove = useDeleteWeekReport()
   const submit = useSubmitWeek()
   const commentMutation = useUpdateWeekComment()
 
-  const hasReport = week.attachments.some((attachment) => attachment.type === 'report')
+  const hasReport = week.report !== null
 
   const handleUpload = async (file: File) => {
     setError(null)
 
     try {
-      await upload.mutateAsync({ weekId: week.id, file, type })
-      toast.success('Файл загружен.')
+      await upload.mutateAsync({ weekId: week.id, file })
+      toast.success(hasReport ? 'Отчёт заменён.' : 'Отчёт загружен.')
     } catch (failure) {
       setError(toApiError(failure).message)
     } finally {
@@ -230,12 +223,12 @@ function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolea
     }
   }
 
-  const handleRemove = async (attachmentId: number) => {
+  const handleRemove = async () => {
     setError(null)
 
     try {
-      await remove.mutateAsync({ weekId: week.id, attachmentId })
-      toast.success('Файл удалён.')
+      await remove.mutateAsync(week.id)
+      toast.success('Отчёт удалён.')
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -272,50 +265,29 @@ function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolea
     <div className="space-y-3">
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
-      <div className="space-y-1">
-        {week.attachments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Файлов нет.</p>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Отчёт:</span>
+        {week.report ? (
+          <a className="underline" href={week.report.download_url}>
+            {week.report.file_name}
+          </a>
         ) : (
-          week.attachments.map((attachment) => (
-            <div key={attachment.id} className="flex flex-wrap items-center gap-2 text-sm">
-              <a className="underline" href={attachment.download_url}>
-                {attachment.original_name}
-              </a>
-              <span className="text-muted-foreground">
-                {ATTACHMENT_TYPE_LABELS[attachment.type] ?? attachment.type} ·{' '}
-                {formatSize(attachment.size)}
-              </span>
-              {canManage ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={remove.isPending}
-                  onClick={() => void handleRemove(attachment.id)}
-                >
-                  Удалить
-                </Button>
-              ) : null}
-            </div>
-          ))
+          <span className="text-muted-foreground">не загружен</span>
         )}
+
+        {week.explanation ? (
+          <>
+            <span className="ml-3 text-muted-foreground">Объяснительная:</span>
+            <a className="underline" href={week.explanation.download_url}>
+              {week.explanation.file_name}
+            </a>
+          </>
+        ) : null}
       </div>
 
       {canManage ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1">
-              <Label htmlFor={`week-type-${week.id}`}>Тип файла</Label>
-              <Select
-                id={`week-type-${week.id}`}
-                value={type}
-                onChange={(event) => setType(event.target.value as AttachmentItem['type'])}
-              >
-                <option value="report">Отчёт</option>
-                <option value="task">Задание</option>
-                <option value="explanation">Пояснение</option>
-              </Select>
-            </div>
-
             <input
               ref={fileInput}
               id={`week-file-${week.id}`}
@@ -338,8 +310,19 @@ function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolea
               onClick={() => fileInput.current?.click()}
             >
               {upload.isPending ? <Spinner /> : null}
-              Загрузить файл
+              {hasReport ? 'Заменить отчёт' : 'Загрузить отчёт'}
             </Button>
+
+            {hasReport ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={remove.isPending}
+                onClick={() => void handleRemove()}
+              >
+                Удалить отчёт
+              </Button>
+            ) : null}
 
             <Button
               size="sm"
@@ -373,7 +356,7 @@ function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolea
 
           {!hasReport ? (
             <p className="text-xs text-muted-foreground">
-              Для отправки нужен хотя бы один файл типа «Отчёт».
+              Для отправки нужен загруженный отчёт.
             </p>
           ) : null}
         </div>

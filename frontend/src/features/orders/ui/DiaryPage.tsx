@@ -319,6 +319,15 @@ function WeekFiles({
         ) : null}
       </div>
 
+      {isStudentOwner &&
+      week.status === 'draft' &&
+      week.is_open_for_submission &&
+      week.submission_open_until ? (
+        <p className="text-sm text-muted-foreground">
+          Сдача открыта до {formatIsoDate(week.submission_open_until)}.
+        </p>
+      ) : null}
+
       {isStudentOwner && week.status === 'draft' && !week.is_open_for_submission ? (
         <p className="text-sm text-muted-foreground">
           {week.submission_state === 'not_started'
@@ -410,7 +419,7 @@ function WeekFiles({
 
       {week.can_review ? <ExplanationControls week={week} /> : null}
 
-      {week.status === 'submitted' && week.can_review ? (
+      {(week.status === 'submitted' && week.can_review) || week.can_return ? (
         <ReviewControls week={week} />
       ) : null}
     </div>
@@ -497,29 +506,42 @@ function ExplanationControls({ week }: { week: DiaryWeekItem }) {
 }
 
 function ReviewControls({ week }: { week: DiaryWeekItem }) {
+  const [checkOpen, setCheckOpen] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
   const [returnOpen, setReturnOpen] = useState(false)
+  const [returnError, setReturnError] = useState<string | null>(null)
   const [comment, setComment] = useState('')
   const [until, setUntil] = useState(defaultOpenUntil())
-  const [error, setError] = useState<string | null>(null)
   const check = useCheckWeek()
   const returnMutation = useReturnWeek()
 
+  const showCheck = week.status === 'submitted' && week.can_review
+  const showReturn = week.can_return
+
   const handleCheck = async () => {
-    setError(null)
+    setCheckError(null)
 
     try {
       await check.mutateAsync({ weekId: week.id })
       toast.success('Неделя проверена.')
+      setCheckOpen(false)
     } catch (failure) {
-      setError(toApiError(failure).message)
+      setCheckError(toApiError(failure).message)
     }
   }
 
+  const openReturn = () => {
+    setReturnError(null)
+    setComment('')
+    setUntil(defaultOpenUntil())
+    setReturnOpen(true)
+  }
+
   const handleReturn = async () => {
-    setError(null)
+    setReturnError(null)
 
     if (comment.trim().length < 5) {
-      setError('Опишите, что нужно исправить (минимум 5 символов).')
+      setReturnError('Опишите, что нужно исправить (минимум 5 символов).')
       return
     }
 
@@ -532,30 +554,49 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
       setReturnOpen(false)
       setComment('')
     } catch (failure) {
-      setError(toApiError(failure).message)
+      setReturnError(toApiError(failure).message)
     }
+  }
+
+  if (!showCheck && !showReturn) {
+    return null
   }
 
   return (
     <div className="space-y-2">
-      {error ? <Alert variant="destructive">{error}</Alert> : null}
-
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={check.isPending} onClick={() => void handleCheck()}>
-          {check.isPending ? <Spinner /> : null}
-          Проверить
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            setError(null)
-            setReturnOpen(true)
-          }}
-        >
-          Вернуть на доработку
-        </Button>
+        {showCheck ? (
+          <Button
+            size="sm"
+            disabled={check.isPending}
+            onClick={() => {
+              setCheckError(null)
+              setCheckOpen(true)
+            }}
+          >
+            Проверить
+          </Button>
+        ) : null}
+
+        {showReturn ? (
+          <Button size="sm" variant="outline" onClick={openReturn}>
+            {week.status === 'checked' ? 'Вернуть проверенную' : 'Вернуть на доработку'}
+          </Button>
+        ) : null}
       </div>
+
+      <ConfirmDialog
+        open={checkOpen}
+        onOpenChange={setCheckOpen}
+        title="Проверить неделю?"
+        description="Неделя станет проверенной и будет закрыта для студента."
+        confirmLabel="Проверить"
+        isPending={check.isPending}
+        errorMessage={checkError ?? undefined}
+        onConfirm={() => {
+          void handleCheck()
+        }}
+      />
 
       <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
         <DialogContent>
@@ -566,7 +607,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
             </DialogDescription>
           </DialogHeader>
 
-          {error ? <Alert variant="destructive">{error}</Alert> : null}
+          {returnError ? <Alert variant="destructive">{returnError}</Alert> : null}
 
           <div className="space-y-2">
             <Label htmlFor={`return-comment-${week.id}`}>Что исправить</Label>
@@ -595,10 +636,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
             <Button variant="outline" onClick={() => setReturnOpen(false)}>
               Отмена
             </Button>
-            <Button
-              disabled={returnMutation.isPending}
-              onClick={() => void handleReturn()}
-            >
+            <Button disabled={returnMutation.isPending} onClick={() => void handleReturn()}>
               {returnMutation.isPending ? <Spinner /> : null}
               Вернуть
             </Button>
@@ -656,9 +694,7 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
 
       {week.submission_open_until ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span>
-            Сдача открыта до {formatIsoDate(week.submission_open_until)}
-          </span>
+          <span>Сдача открыта до {formatIsoDate(week.submission_open_until)}</span>
           <Button
             variant="ghost"
             size="sm"

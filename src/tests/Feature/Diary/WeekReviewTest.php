@@ -207,6 +207,55 @@ class WeekReviewTest extends TestCase
             ->assertJsonPath('data.status', 'submitted');
     }
 
+    public function test_staff_reopens_a_checked_week(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check")
+            ->assertOk();
+
+        $week->refresh();
+        $this->assertSame(DiaryWeekStatus::Checked, $week->status);
+
+        $until = CarbonImmutable::today()->addDays(5)->toDateString();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Нашли ошибку после проверки',
+                'until' => $until,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.submission_open_until', $until);
+
+        $week->refresh();
+
+        $this->assertSame(DiaryWeekStatus::Draft, $week->status);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.reopened']);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'submitted');
+    }
+
+    public function test_tutor_cannot_reopen_a_checked_week(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check")
+            ->assertOk();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Передумал',
+                'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
+            ])
+            ->assertForbidden();
+    }
+
     public function test_tutor_uploads_and_deletes_an_explanation(): void
     {
         $week = $this->submittedWeek();

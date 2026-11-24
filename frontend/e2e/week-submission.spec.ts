@@ -158,9 +158,27 @@ test.describe('week submission', () => {
     await expect(studentPage.getByText('Неделя отправлена.')).toBeVisible()
     await expect(studentPage.getByText('Сдан').first()).toBeVisible()
 
-    // The admin checks the submitted week
+    // The admin returns the week, the student resubmits, then the admin checks it
+    await page.reload()
+    await page.getByRole('button', { name: 'Вернуть на доработку' }).click()
+
+    let reviewDialog = page.getByRole('dialog')
+    await reviewDialog.getByLabel('Что исправить').fill('Добавьте приложение к отчёту')
+    await reviewDialog.getByRole('button', { name: 'Вернуть', exact: true }).click()
+    await expect(page.getByText('Неделя возвращена на доработку.')).toBeVisible()
+
+    await studentPage.reload()
+    await expect(studentPage.getByText(/Сдача открыта до/)).toBeVisible()
+    await studentPage.getByRole('button', { name: 'Отправить неделю' }).first().click()
+    await expect(studentPage.getByText('Неделя отправлена.')).toBeVisible()
+
     await page.reload()
     await page.getByRole('button', { name: 'Проверить' }).click()
+
+    reviewDialog = page.getByRole('dialog')
+    await expect(reviewDialog.getByRole('heading', { name: 'Проверить неделю?' })).toBeVisible()
+    await reviewDialog.getByRole('button', { name: 'Проверить', exact: true }).click()
+
     await expect(page.getByText('Неделя проверена.')).toBeVisible()
     await expect(page.getByText('Проверен').first()).toBeVisible()
 

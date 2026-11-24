@@ -51,8 +51,17 @@ class DiaryWeekPolicy
 
     public function returnWeek(User $user, DiaryWeek $week): bool
     {
-        return $this->canReview($user, $week)
-            && $week->status === DiaryWeekStatus::Submitted;
+        if (! $this->canReview($user, $week)) {
+            return false;
+        }
+
+        if ($week->status === DiaryWeekStatus::Submitted) {
+            return true;
+        }
+
+        // Reopening an already checked week is a correction: staff only.
+        return $week->status === DiaryWeekStatus::Checked
+            && $user->can('diaries.manage');
     }
 
     public function uploadExplanation(User $user, DiaryWeek $week): bool
@@ -76,7 +85,7 @@ class DiaryWeekPolicy
             return false;
         }
 
-        return $week->diary->reviewers()->where('user_id', $user->id)->exists();
+        return $week->diary->reviewers->contains('user_id', $user->id);
     }
 
     private function ownedOpenDraft(User $user, DiaryWeek $week): bool

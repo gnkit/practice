@@ -125,11 +125,13 @@ final class DiaryWeekService
         CarbonImmutable $until,
         User $actor,
     ): DiaryWeek {
-        if ($week->status !== DiaryWeekStatus::Submitted) {
+        if (! in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
             throw ValidationException::withMessages([
-                'week' => 'Вернуть можно только отправленную неделю.',
+                'week' => 'Вернуть можно только отправленную или проверенную неделю.',
             ]);
         }
+
+        $wasChecked = $week->status === DiaryWeekStatus::Checked;
 
         $week->update([
             'status' => DiaryWeekStatus::Draft->value,
@@ -137,7 +139,7 @@ final class DiaryWeekService
             'submission_open_until' => $until->toDateString(),
         ]);
 
-        $this->audit->log($actor, 'week.returned', $week, [], [
+        $this->audit->log($actor, $wasChecked ? 'week.reopened' : 'week.returned', $week, [], [
             'number' => $week->number,
             'reviewer_comment' => $comment,
             'submission_open_until' => $until->toDateString(),

@@ -64,6 +64,7 @@ export interface DiaryWeekItem {
   submission_state: 'not_started' | 'open' | 'closed'
   submission_open_until: string | null
   can_review: boolean
+  can_return: boolean
   report: WeekFileItem | null
   explanation: WeekFileItem | null
 }

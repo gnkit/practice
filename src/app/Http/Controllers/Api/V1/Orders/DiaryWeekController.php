@@ -54,6 +54,8 @@ class DiaryWeekController extends Controller
 
     public function downloadReport(DiaryWeek $week): StreamedResponse
     {
+        abort_if($week->diary === null, Response::HTTP_NOT_FOUND);
+
         $this->authorize('view', $week->diary);
 
         return $this->fileResponse($week->report_path, 'report');
@@ -61,6 +63,8 @@ class DiaryWeekController extends Controller
 
     public function downloadExplanation(DiaryWeek $week): StreamedResponse
     {
+        abort_if($week->diary === null, Response::HTTP_NOT_FOUND);
+
         $this->authorize('view', $week->diary);
 
         return $this->fileResponse($week->explanation_path, 'explanation');

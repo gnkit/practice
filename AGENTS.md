@@ -49,7 +49,7 @@ Local-only context (not in Git):
 6. Never add default passwords (`123`, `123456`, IIN-derived) or show activation codes on screen.
 7. Activation codes and invitations are unique, hashed, expiring and delivered to the teacher/staff, never to the student.
 8. External reviewers (roles 6/7) see only their assigned students and only grade. They cannot check/return weeks.
-9. Files are private: no direct public URLs; downloads go through policy and signed URLs.
+9. Files are private: no direct public URLs; downloads go through a policy-checked controller.
 10. Backend: `declare(strict_types=1)`, FormRequest validation, Services/Actions, API Resources, Policies, PHPStan 8, Pint.
 11. Frontend: TypeScript strict, feature modules (`api/model/ui`), shadcn/ui, TanStack Query/Table, RHF+Zod.
 12. Tests are part of the definition of done. Backend tests run on MySQL, not SQLite.

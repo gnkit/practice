@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\OpenSubmissionRequest;
 use App\Http\Requests\Orders\SubmitDiaryWeekRequest;
 use App\Http\Requests\Orders\UpdateDiaryWeekRequest;
 use App\Http\Requests\Orders\UploadReportRequest;
@@ -12,6 +13,7 @@ use App\Http\Resources\DiaryWeekResource;
 use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\Diaries\DiaryWeekService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
@@ -84,6 +86,32 @@ class DiaryWeekController extends Controller
         $actor = $request->user();
 
         return new DiaryWeekResource($service->submit($week, $actor));
+    }
+
+    public function openSubmission(
+        OpenSubmissionRequest $request,
+        DiaryWeek $week,
+        DiaryWeekService $service,
+    ): DiaryWeekResource {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $until = CarbonImmutable::parse((string) $request->validated('until'));
+
+        return new DiaryWeekResource($service->openSubmission($week, $until, $actor));
+    }
+
+    public function closeSubmission(
+        Request $request,
+        DiaryWeek $week,
+        DiaryWeekService $service,
+    ): DiaryWeekResource {
+        $this->authorize('closeSubmission', $week);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        return new DiaryWeekResource($service->closeSubmission($week, $actor));
     }
 
     private function fileResponse(?string $path, string $name): StreamedResponse

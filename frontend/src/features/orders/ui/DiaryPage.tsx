@@ -23,8 +23,10 @@ import {
   WEEK_STATUS_TONES,
 } from '../model/labels'
 import {
+  useCloseWeekSubmission,
   useDeleteWeekReport,
   useDiary,
+  useOpenWeekSubmission,
   useSubmitWeek,
   useUpdateDiaryDates,
   useUpdateWeekComment,
@@ -137,9 +139,6 @@ export function DiaryPage() {
                         {week.is_overdue ? (
                           <StatusBadge label="Просрочена" tone="danger" />
                         ) : null}
-                        {week.is_late ? (
-                          <StatusBadge label="С опозданием" tone="warning" />
-                        ) : null}
                       </div>
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">
@@ -153,7 +152,13 @@ export function DiaryPage() {
                     <td colSpan={5} className="px-3 py-3">
                       <WeekFiles
                         week={week}
-                        canManage={isStudentOwner && week.status === 'draft'}
+                        isStudentOwner={isStudentOwner}
+                        canManage={
+                          isStudentOwner &&
+                          week.status === 'draft' &&
+                          week.is_open_for_submission
+                        }
+                        canOpenSubmission={canManage && week.status === 'draft'}
                       />
                     </td>
                   </tr>
@@ -196,7 +201,17 @@ export function DiaryPage() {
   )
 }
 
-function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolean }) {
+function WeekFiles({
+  week,
+  isStudentOwner,
+  canManage,
+  canOpenSubmission,
+}: {
+  week: DiaryWeekItem
+  isStudentOwner: boolean
+  canManage: boolean
+  canOpenSubmission: boolean
+}) {
   const [comment, setComment] = useState(week.student_comment ?? '')
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
@@ -285,6 +300,14 @@ function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolea
         ) : null}
       </div>
 
+      {isStudentOwner && week.status === 'draft' && !week.is_open_for_submission ? (
+        <p className="text-sm text-muted-foreground">
+          {week.submission_open_until
+            ? 'Срок сдачи по продлению истёк. Обратитесь в учебную часть.'
+            : 'Срок сдачи недели истёк. Обратитесь в учебную часть.'}
+        </p>
+      ) : null}
+
       {canManage ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-2">
@@ -361,6 +384,85 @@ function WeekFiles({ week, canManage }: { week: DiaryWeekItem; canManage: boolea
           ) : null}
         </div>
       ) : null}
+
+      {canOpenSubmission ? <OpenSubmissionControl week={week} /> : null}
+    </div>
+  )
+}
+
+function defaultOpenUntil(): string {
+  const date = new Date()
+  date.setDate(date.getDate() + 7)
+
+  const pad = (value: number) => String(value).padStart(2, '0')
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
+  const [until, setUntil] = useState(defaultOpenUntil())
+  const [error, setError] = useState<string | null>(null)
+  const open = useOpenWeekSubmission()
+  const close = useCloseWeekSubmission()
+
+  const handleOpen = async () => {
+    setError(null)
+
+    try {
+      await open.mutateAsync({ weekId: week.id, until })
+      toast.success('Сдача открыта.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handleClose = async () => {
+    setError(null)
+
+    try {
+      await close.mutateAsync(week.id)
+      toast.success('Сдача закрыта.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-md border border-dashed p-3">
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      {week.submission_open_until ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>
+            Сдача открыта до {formatIsoDate(week.submission_open_until)}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={close.isPending}
+            onClick={() => void handleClose()}
+          >
+            {close.isPending ? <Spinner /> : null}
+            Закрыть сдачу
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1">
+            <Label htmlFor={`open-until-${week.id}`}>Открыть сдачу до</Label>
+            <Input
+              id={`open-until-${week.id}`}
+              type="date"
+              value={until}
+              onChange={(event) => setUntil(event.target.value)}
+            />
+          </div>
+          <Button size="sm" disabled={open.isPending} onClick={() => void handleOpen()}>
+            {open.isPending ? <Spinner /> : null}
+            Открыть сдачу
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

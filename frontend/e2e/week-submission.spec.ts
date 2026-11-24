@@ -24,17 +24,33 @@ function uniqueIin(): string {
   return `${random}${tail}`
 }
 
+function isoDate(offsetDays: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + offsetDays)
+
+  const pad = (value: number) => String(value).padStart(2, '0')
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function ruDate(iso: string): string {
+  return iso.split('-').reverse().join('.')
+}
+
 test.describe('week submission', () => {
   test.skip(
     !adminIin || !adminPassword || !studentIin || !studentPassword,
     'E2E_IIN, E2E_PASSWORD, E2E_STUDENT_IIN and E2E_STUDENT_PASSWORD must be set',
   )
 
-  test('student uploads a report and submits a week', async ({ page }) => {
+  test('admin opens a past week and the student submits a report', async ({ page }) => {
     const tag = suffix()
     const orgName = `E2E Организация ${tag}`
     const orderNumber = `E2E-W-${tag}`
     const tutorIin = uniqueIin()
+    const startsOn = isoDate(-14)
+    const endsOn = isoDate(-8)
+    const periodLabel = `${ruDate(startsOn)} — ${ruDate(endsOn)}`
 
     await login(page, adminIin!, adminPassword!)
 
@@ -46,14 +62,14 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByRole('cell', { name: orgName })).toBeVisible()
 
-    // Order with a future period, so the submission is not late
+    // Order with a period that already ended
     await page.goto('/orders')
     await page.getByRole('button', { name: 'Добавить приказ' }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Номер').fill(orderNumber)
     await dialog.getByRole('button', { name: 'Добавить период' }).click()
-    await dialog.getByLabel('С', { exact: true }).fill('2026-12-01')
-    await dialog.getByLabel('По', { exact: true }).fill('2026-12-14')
+    await dialog.getByLabel('С', { exact: true }).fill(startsOn)
+    await dialog.getByLabel('По', { exact: true }).fill(endsOn)
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByRole('cell', { name: orderNumber })).toBeVisible()
 
@@ -70,12 +86,12 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
     await expect(page.getByText('Пользователь создан. Выдайте код активации.')).toBeVisible()
 
-    // Bulk assignment for the known student only
+    // Bulk assignment for the known student
     await page.goto('/assignments')
     await page.getByRole('button', { name: 'Добавить назначение' }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
-    await dialog.getByLabel('Период из приказа').selectOption({ label: '01.12.2026 — 14.12.2026' })
+    await dialog.getByLabel('Период из приказа').selectOption({ label: periodLabel })
     await dialog.getByLabel('Организация').selectOption({ label: orgName })
     await dialog
       .getByLabel('Тьютор')
@@ -101,14 +117,23 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: /^Создать \d+$/ }).click()
     await expect(page.getByText(/Создано назначений: 1/)).toBeVisible()
 
-    // Student logs in and fills the first week
+    // The week is in the past, so the admin opens submission for it
+    await page.goto('/diaries')
+    const diaryRow = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    await expect(diaryRow).toBeVisible()
+    await diaryRow.getByRole('link', { name: 'Открыть' }).click()
+
+    await page.getByRole('button', { name: 'Открыть сдачу' }).click()
+    await expect(page.getByText('Сдача открыта.')).toBeVisible()
+
+    // Student uploads the report and submits the week
     await page.getByRole('button', { name: 'Выйти' }).click()
     await login(page, studentIin!, studentPassword!)
 
     await page.goto('/diaries')
-    const row = page.getByRole('row').filter({ hasText: orderNumber }).first()
-    await expect(row).toBeVisible()
-    await row.getByRole('link', { name: 'Открыть' }).click()
+    const studentRow = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    await expect(studentRow).toBeVisible()
+    await studentRow.getByRole('link', { name: 'Открыть' }).click()
 
     await page.locator('input[type=file]').first().setInputFiles({
       name: 'report.pdf',

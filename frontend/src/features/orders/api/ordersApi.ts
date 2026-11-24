@@ -59,9 +59,9 @@ export interface DiaryWeekItem {
   status: 'draft' | 'submitted' | 'checked'
   student_comment: string | null
   reviewer_comment: string | null
-  submitted_at: string | null
   is_overdue: boolean
-  is_late: boolean
+  is_open_for_submission: boolean
+  submission_open_until: string | null
   report: WeekFileItem | null
   explanation: WeekFileItem | null
 }
@@ -218,6 +218,26 @@ export async function uploadWeekReport(weekId: number, file: File): Promise<Diar
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/report`,
     form,
+  )
+
+  return data.data
+}
+
+export async function openWeekSubmission(
+  weekId: number,
+  until: string,
+): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/open-submission`,
+    { until },
+  )
+
+  return data.data
+}
+
+export async function closeWeekSubmission(weekId: number): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.delete<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/open-submission`,
   )
 
   return data.data

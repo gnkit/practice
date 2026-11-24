@@ -7,32 +7,43 @@ namespace App\Policies;
 use App\Enums\DiaryWeekStatus;
 use App\Models\DiaryWeek;
 use App\Models\User;
+use App\Services\Diaries\SubmissionWindow;
 
 class DiaryWeekPolicy
 {
     public function update(User $user, DiaryWeek $week): bool
     {
-        return $this->ownedDraft($user, $week);
+        return $this->ownedOpenDraft($user, $week);
     }
 
     public function submit(User $user, DiaryWeek $week): bool
     {
-        return $this->ownedDraft($user, $week);
+        return $this->ownedOpenDraft($user, $week);
     }
 
     public function uploadReport(User $user, DiaryWeek $week): bool
     {
-        return $this->ownedDraft($user, $week);
+        return $this->ownedOpenDraft($user, $week);
     }
 
     public function deleteReport(User $user, DiaryWeek $week): bool
     {
-        return $this->ownedDraft($user, $week);
+        return $this->ownedOpenDraft($user, $week);
     }
 
-    private function ownedDraft(User $user, DiaryWeek $week): bool
+    public function openSubmission(User $user, DiaryWeek $week): bool
     {
-        if (! $user->hasRole('student') || $week->status !== DiaryWeekStatus::Draft) {
+        return $user->can('diaries.manage') && $week->status === DiaryWeekStatus::Draft;
+    }
+
+    public function closeSubmission(User $user, DiaryWeek $week): bool
+    {
+        return $user->can('diaries.manage');
+    }
+
+    private function ownedOpenDraft(User $user, DiaryWeek $week): bool
+    {
+        if (! $user->hasRole('student') || ! SubmissionWindow::isOpen($week)) {
             return false;
         }
 

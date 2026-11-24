@@ -97,6 +97,8 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('diary-weeks/{week}/report', [DiaryWeekController::class, 'deleteReport']);
         Route::get('diary-weeks/{week}/report/download', [DiaryWeekController::class, 'downloadReport']);
         Route::get('diary-weeks/{week}/explanation/download', [DiaryWeekController::class, 'downloadExplanation']);
+        Route::post('diary-weeks/{week}/open-submission', [DiaryWeekController::class, 'openSubmission']);
+        Route::delete('diary-weeks/{week}/open-submission', [DiaryWeekController::class, 'closeSubmission']);
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('permissions', [RoleController::class, 'permissions']);

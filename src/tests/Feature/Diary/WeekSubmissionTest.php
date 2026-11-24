@@ -11,6 +11,7 @@ use App\Models\DiaryWeek;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -46,7 +47,7 @@ class WeekSubmissionTest extends TestCase
         $this->institution = Institution::factory()->create();
     }
 
-    private function diaryFor(User $student, string $startsOn = '2026-01-19', string $endsOn = '2026-02-01'): Diary
+    private function diaryFor(User $student, ?string $startsOn = null, ?string $endsOn = null): Diary
     {
         $assignment = Assignment::factory()->create([
             'student_id' => $student->id,
@@ -56,9 +57,18 @@ class WeekSubmissionTest extends TestCase
 
         return app(DiaryService::class)->createForAssignment(
             $assignment,
-            $startsOn,
-            $endsOn,
+            $startsOn ?? CarbonImmutable::today()->subDays(3)->toDateString(),
+            $endsOn ?? CarbonImmutable::today()->addDays(3)->toDateString(),
             $this->admin,
+        );
+    }
+
+    private function pastDiary(User $student): Diary
+    {
+        return $this->diaryFor(
+            $student,
+            CarbonImmutable::today()->subDays(14)->toDateString(),
+            CarbonImmutable::today()->subDays(8)->toDateString(),
         );
     }
 
@@ -71,7 +81,15 @@ class WeekSubmissionTest extends TestCase
         );
     }
 
-    public function test_student_uploads_a_report_to_own_draft_week(): void
+    private function openSubmission(DiaryWeek $week, ?string $until = null): TestResponse
+    {
+        return $this->actingAs($this->admin)->postJson(
+            "/api/v1/diary-weeks/{$week->id}/open-submission",
+            ['until' => $until ?? CarbonImmutable::today()->addDays(7)->toDateString()],
+        );
+    }
+
+    public function test_student_uploads_a_report_to_own_open_week(): void
     {
         $week = $this->diaryFor($this->student)->weeks->first();
 
@@ -133,6 +151,96 @@ class WeekSubmissionTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_closed_week_rejects_upload_and_submit(): void
+    {
+        $diary = $this->pastDiary($this->student);
+        $week = $diary->weeks->first();
+
+        $this->upload($week)->assertForbidden();
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
+            ->assertForbidden();
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.is_open_for_submission', false)
+            ->assertJsonPath('data.weeks.0.is_overdue', true);
+    }
+
+    public function test_admin_opens_submission_and_student_can_act(): void
+    {
+        $diary = $this->pastDiary($this->student);
+        $week = $diary->weeks->first();
+
+        $this->openSubmission($week)
+            ->assertOk()
+            ->assertJsonPath('data.is_open_for_submission', true)
+            ->assertJsonPath('data.is_overdue', false)
+            ->assertJsonPath(
+                'data.submission_open_until',
+                CarbonImmutable::today()->addDays(7)->toDateString(),
+            );
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.submission_opened']);
+
+        $this->upload($week)->assertOk();
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'submitted');
+    }
+
+    public function test_open_until_in_the_past_is_rejected(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->openSubmission($week, CarbonImmutable::today()->subDay()->toDateString())
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('until');
+    }
+
+    public function test_only_staff_with_the_permission_opens_submission(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($this->userWithRole('dean'))
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($this->userWithRole('umo'))
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+            ])
+            ->assertOk();
+    }
+
+    public function test_closing_submission_blocks_again(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->openSubmission($week)->assertOk();
+
+        $this->actingAs($this->admin)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/open-submission")
+            ->assertOk()
+            ->assertJsonPath('data.is_open_for_submission', false)
+            ->assertJsonPath('data.submission_open_until', null);
+
+        $this->upload($week)->assertForbidden();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.submission_closed']);
+    }
+
     public function test_submit_requires_a_report(): void
     {
         $week = $this->diaryFor($this->student)->weeks->first();
@@ -145,19 +253,17 @@ class WeekSubmissionTest extends TestCase
 
     public function test_submit_locks_the_week_and_audits(): void
     {
-        $week = $this->diaryFor($this->student, '2026-12-01', '2026-12-14')->weeks->first();
+        $week = $this->diaryFor($this->student)->weeks->first();
 
         $this->upload($week)->assertOk();
 
         $this->actingAs($this->student)
             ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
             ->assertOk()
-            ->assertJsonPath('data.status', 'submitted')
-            ->assertJsonPath('data.is_late', false);
+            ->assertJsonPath('data.status', 'submitted');
 
         $week->refresh();
         $this->assertSame(DiaryWeekStatus::Submitted, $week->status);
-        $this->assertNotNull($week->submitted_at);
         $this->assertDatabaseHas('audit_logs', ['action' => 'week.submitted']);
 
         $this->upload($week)->assertForbidden();
@@ -171,7 +277,7 @@ class WeekSubmissionTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_report_can_be_deleted_while_draft(): void
+    public function test_report_can_be_deleted_while_open(): void
     {
         $week = $this->diaryFor($this->student)->weeks->first();
 
@@ -190,7 +296,7 @@ class WeekSubmissionTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'week.report_deleted']);
     }
 
-    public function test_comment_is_editable_only_while_draft(): void
+    public function test_comment_is_editable_only_while_open(): void
     {
         $week = $this->diaryFor($this->student)->weeks->first();
 
@@ -228,28 +334,5 @@ class WeekSubmissionTest extends TestCase
         $this->actingAs($this->userWithRole('student'))
             ->get("/api/v1/diary-weeks/{$week->id}/report/download")
             ->assertForbidden();
-    }
-
-    public function test_overdue_and_late_flags_are_derived(): void
-    {
-        $diary = $this->diaryFor($this->student, '2020-01-06', '2020-01-19');
-        $week = $diary->weeks->first();
-
-        $this->actingAs($this->admin)
-            ->getJson("/api/v1/diaries/{$diary->id}")
-            ->assertOk()
-            ->assertJsonPath('data.weeks.0.is_overdue', true);
-
-        $week->update([
-            'status' => DiaryWeekStatus::Submitted->value,
-            'submitted_at' => '2020-01-15 10:00:00',
-            'student_comment' => 'Сдал позже',
-        ]);
-
-        $this->actingAs($this->admin)
-            ->getJson("/api/v1/diaries/{$diary->id}")
-            ->assertOk()
-            ->assertJsonPath('data.weeks.0.is_late', true)
-            ->assertJsonPath('data.weeks.0.is_overdue', false);
     }
 }

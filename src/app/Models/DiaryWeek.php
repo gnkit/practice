@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\DiaryWeekStatus;
+use Carbon\CarbonImmutable;
 use Database\Factories\DiaryWeekFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -19,12 +19,12 @@ use Illuminate\Support\Carbon;
  * @property DiaryWeekStatus $status
  * @property string|null $student_comment
  * @property string|null $reviewer_comment
- * @property Carbon|null $submitted_at
+ * @property CarbonImmutable|null $submission_open_until
  * @property string|null $report_path
  * @property string|null $explanation_path
  * @property-read Diary $diary
  */
-#[Fillable(['diary_id', 'number', 'status', 'student_comment', 'reviewer_comment', 'submitted_at', 'report_path', 'explanation_path'])]
+#[Fillable(['diary_id', 'number', 'status', 'student_comment', 'reviewer_comment', 'report_path', 'explanation_path', 'submission_open_until'])]
 class DiaryWeek extends Model
 {
     /** @use HasFactory<DiaryWeekFactory> */
@@ -35,7 +35,7 @@ class DiaryWeek extends Model
     {
         return [
             'status' => DiaryWeekStatus::class,
-            'submitted_at' => 'datetime',
+            'submission_open_until' => 'immutable_date:Y-m-d',
         ];
     }
 

@@ -8,6 +8,7 @@ use App\Enums\DiaryWeekStatus;
 use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -94,13 +95,38 @@ final class DiaryWeekService
 
         $week->update([
             'status' => DiaryWeekStatus::Submitted->value,
-            'submitted_at' => now(),
         ]);
 
         $this->audit->log($actor, 'week.submitted', $week, [], [
             'number' => $week->number,
-            'submitted_at' => $week->submitted_at?->toIso8601String(),
         ]);
+
+        return $week->refresh()->load('diary');
+    }
+
+    public function openSubmission(
+        DiaryWeek $week,
+        CarbonImmutable $until,
+        User $actor,
+    ): DiaryWeek {
+        $before = ['submission_open_until' => $week->submission_open_until?->toDateString()];
+
+        $week->update(['submission_open_until' => $until->toDateString()]);
+
+        $this->audit->log($actor, 'week.submission_opened', $week, $before, [
+            'submission_open_until' => $until->toDateString(),
+        ]);
+
+        return $week->refresh()->load('diary');
+    }
+
+    public function closeSubmission(DiaryWeek $week, User $actor): DiaryWeek
+    {
+        $before = ['submission_open_until' => $week->submission_open_until?->toDateString()];
+
+        $week->update(['submission_open_until' => null]);
+
+        $this->audit->log($actor, 'week.submission_closed', $week, $before);
 
         return $week->refresh()->load('diary');
     }

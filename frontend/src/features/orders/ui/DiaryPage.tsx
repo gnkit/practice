@@ -3,6 +3,14 @@ import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
@@ -23,13 +31,17 @@ import {
   WEEK_STATUS_TONES,
 } from '../model/labels'
 import {
+  useCheckWeek,
   useCloseWeekSubmission,
+  useDeleteWeekExplanation,
   useDeleteWeekReport,
   useDiary,
   useOpenWeekSubmission,
+  useReturnWeek,
   useSubmitWeek,
   useUpdateDiaryDates,
   useUpdateWeekComment,
+  useUploadWeekExplanation,
   useUploadWeekReport,
 } from '../model/useOrders'
 
@@ -302,6 +314,8 @@ function WeekFiles({
               {week.explanation.file_name}
             </a>
           </>
+        ) : week.can_review ? (
+          <span className="ml-3 text-muted-foreground">Объяснительная: не загружена</span>
         ) : null}
       </div>
 
@@ -393,6 +407,204 @@ function WeekFiles({
       ) : null}
 
       {canOpenSubmission ? <OpenSubmissionControl week={week} /> : null}
+
+      {week.can_review ? <ExplanationControls week={week} /> : null}
+
+      {week.status === 'submitted' && week.can_review ? (
+        <ReviewControls week={week} />
+      ) : null}
+    </div>
+  )
+}
+
+function ExplanationControls({ week }: { week: DiaryWeekItem }) {
+  const [error, setError] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement | null>(null)
+  const upload = useUploadWeekExplanation()
+  const remove = useDeleteWeekExplanation()
+
+  const hasExplanation = week.explanation !== null
+
+  const handleUpload = async (file: File) => {
+    setError(null)
+
+    try {
+      await upload.mutateAsync({ weekId: week.id, file })
+      toast.success(hasExplanation ? 'Объяснительная заменена.' : 'Объяснительная загружена.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    } finally {
+      if (fileInput.current) {
+        fileInput.current.value = ''
+      }
+    }
+  }
+
+  const handleRemove = async () => {
+    setError(null)
+
+    try {
+      await remove.mutateAsync(week.id)
+      toast.success('Объяснительная удалена.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={fileInput}
+          id={`week-explanation-${week.id}`}
+          type="file"
+          className="hidden"
+          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+
+            if (file) {
+              void handleUpload(file)
+            }
+          }}
+        />
+
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={upload.isPending}
+          onClick={() => fileInput.current?.click()}
+        >
+          {upload.isPending ? <Spinner /> : null}
+          {hasExplanation ? 'Заменить объяснительную' : 'Загрузить объяснительную'}
+        </Button>
+
+        {hasExplanation ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={remove.isPending}
+            onClick={() => void handleRemove()}
+          >
+            Удалить объяснительную
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function ReviewControls({ week }: { week: DiaryWeekItem }) {
+  const [returnOpen, setReturnOpen] = useState(false)
+  const [comment, setComment] = useState('')
+  const [until, setUntil] = useState(defaultOpenUntil())
+  const [error, setError] = useState<string | null>(null)
+  const check = useCheckWeek()
+  const returnMutation = useReturnWeek()
+
+  const handleCheck = async () => {
+    setError(null)
+
+    try {
+      await check.mutateAsync({ weekId: week.id })
+      toast.success('Неделя проверена.')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handleReturn = async () => {
+    setError(null)
+
+    if (comment.trim().length < 5) {
+      setError('Опишите, что нужно исправить (минимум 5 символов).')
+      return
+    }
+
+    try {
+      await returnMutation.mutateAsync({
+        weekId: week.id,
+        payload: { reviewer_comment: comment, until },
+      })
+      toast.success('Неделя возвращена на доработку.')
+      setReturnOpen(false)
+      setComment('')
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={check.isPending} onClick={() => void handleCheck()}>
+          {check.isPending ? <Spinner /> : null}
+          Проверить
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setError(null)
+            setReturnOpen(true)
+          }}
+        >
+          Вернуть на доработку
+        </Button>
+      </div>
+
+      <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Вернуть неделю на доработку</DialogTitle>
+            <DialogDescription>
+              Студент получит комментарий и сможет отправить неделю заново до указанной даты.
+            </DialogDescription>
+          </DialogHeader>
+
+          {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+          <div className="space-y-2">
+            <Label htmlFor={`return-comment-${week.id}`}>Что исправить</Label>
+            <textarea
+              id={`return-comment-${week.id}`}
+              rows={3}
+              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={comment}
+              onChange={(event) => setComment(event.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor={`return-until-${week.id}`}>Дедлайн возврата</Label>
+            <Input
+              id={`return-until-${week.id}`}
+              type="date"
+              value={until}
+              max={localIsoDate(30)}
+              onChange={(event) => setUntil(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">Не больше 30 дней.</p>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReturnOpen(false)}>
+              Отмена
+            </Button>
+            <Button
+              disabled={returnMutation.isPending}
+              onClick={() => void handleReturn()}
+            >
+              {returnMutation.isPending ? <Spinner /> : null}
+              Вернуть
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -158,6 +158,12 @@ test.describe('week submission', () => {
     await expect(studentPage.getByText('Неделя отправлена.')).toBeVisible()
     await expect(studentPage.getByText('Сдан').first()).toBeVisible()
 
+    // The admin checks the submitted week
+    await page.reload()
+    await page.getByRole('button', { name: 'Проверить' }).click()
+    await expect(page.getByText('Неделя проверена.')).toBeVisible()
+    await expect(page.getByText('Проверен').first()).toBeVisible()
+
     await studentContext.close()
   })
 })

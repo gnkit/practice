@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\CheckDiaryWeekRequest;
 use App\Http\Requests\Orders\OpenSubmissionRequest;
+use App\Http\Requests\Orders\ReturnDiaryWeekRequest;
 use App\Http\Requests\Orders\SubmitDiaryWeekRequest;
 use App\Http\Requests\Orders\UpdateDiaryWeekRequest;
+use App\Http\Requests\Orders\UploadExplanationRequest;
 use App\Http\Requests\Orders\UploadReportRequest;
 use App\Http\Resources\DiaryWeekResource;
 use App\Models\DiaryWeek;
@@ -86,6 +89,67 @@ class DiaryWeekController extends Controller
         $actor = $request->user();
 
         return new DiaryWeekResource($service->submit($week, $actor));
+    }
+
+    public function check(
+        CheckDiaryWeekRequest $request,
+        DiaryWeek $week,
+        DiaryWeekService $service,
+    ): DiaryWeekResource {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $comment = $request->validated('reviewer_comment');
+
+        return new DiaryWeekResource(
+            $service->check($week, $comment === null ? null : (string) $comment, $actor),
+        );
+    }
+
+    public function returnWeek(
+        ReturnDiaryWeekRequest $request,
+        DiaryWeek $week,
+        DiaryWeekService $service,
+    ): DiaryWeekResource {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $until = CarbonImmutable::parse((string) $request->validated('until'));
+
+        return new DiaryWeekResource($service->returnWeek(
+            $week,
+            (string) $request->validated('reviewer_comment'),
+            $until,
+            $actor,
+        ));
+    }
+
+    public function uploadExplanation(
+        UploadExplanationRequest $request,
+        DiaryWeek $week,
+        DiaryWeekService $service,
+    ): DiaryWeekResource {
+        $file = $request->file('file');
+
+        abort_if($file === null, Response::HTTP_UNPROCESSABLE_ENTITY);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        return new DiaryWeekResource($service->uploadExplanation($week, $file, $actor));
+    }
+
+    public function deleteExplanation(
+        Request $request,
+        DiaryWeek $week,
+        DiaryWeekService $service,
+    ): DiaryWeekResource {
+        $this->authorize('deleteExplanation', $week);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        return new DiaryWeekResource($service->deleteExplanation($week, $actor));
     }
 
     public function openSubmission(

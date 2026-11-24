@@ -1,0 +1,275 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Diary;
+
+use App\Enums\DiaryReviewerRole;
+use App\Enums\DiaryWeekStatus;
+use App\Models\Assignment;
+use App\Models\Diary;
+use App\Models\DiaryWeek;
+use App\Models\Institution;
+use App\Models\User;
+use App\Services\Diaries\DiaryService;
+use Carbon\CarbonImmutable;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class WeekReviewTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $tutor;
+
+    private User $student;
+
+    private Institution $institution;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+
+        Storage::fake('local');
+
+        $this->admin = $this->userWithRole('admin');
+        $this->tutor = $this->userWithRole('teacher');
+        $this->student = $this->userWithRole('student');
+        $this->institution = Institution::factory()->create();
+    }
+
+    private function diaryFor(?string $startsOn = null, ?string $endsOn = null): Diary
+    {
+        $assignment = Assignment::factory()->create([
+            'student_id' => $this->student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        return app(DiaryService::class)->createForAssignment(
+            $assignment,
+            $startsOn ?? CarbonImmutable::today()->subDays(3)->toDateString(),
+            $endsOn ?? CarbonImmutable::today()->addDays(3)->toDateString(),
+            $this->admin,
+        );
+    }
+
+    private function submittedWeek(?Diary $diary = null): DiaryWeek
+    {
+        $diary ??= $this->diaryFor();
+        $week = $diary->weeks()->firstOrFail();
+
+        $week->update([
+            'report_path' => 'diaries/'.$diary->id.'/weeks/'.$week->id.'/report/report.pdf',
+            'status' => DiaryWeekStatus::Submitted->value,
+        ]);
+
+        return $week->refresh();
+    }
+
+    public function test_tutor_checks_a_submitted_week(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check", [
+                'reviewer_comment' => 'Всё в порядке',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'checked')
+            ->assertJsonPath('data.can_review', true);
+
+        $week->refresh();
+
+        $this->assertSame(DiaryWeekStatus::Checked, $week->status);
+        $this->assertSame('Всё в порядке', $week->reviewer_comment);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.checked']);
+    }
+
+    public function test_staff_with_permission_checks_without_being_a_reviewer(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->userWithRole('umo'))
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'checked');
+    }
+
+    public function test_external_reviewer_cannot_check_or_return(): void
+    {
+        $week = $this->submittedWeek();
+        $external = $this->userWithRole('subject_teacher');
+
+        $week->diary->reviewers()->create([
+            'user_id' => $external->id,
+            'role' => DiaryReviewerRole::Predm->value,
+        ]);
+
+        $this->actingAs($external)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check")
+            ->assertForbidden();
+
+        $this->actingAs($external)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Нужно исправить',
+                'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_dean_cannot_check(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->userWithRole('dean'))
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check")
+            ->assertForbidden();
+    }
+
+    public function test_only_submitted_weeks_can_be_checked(): void
+    {
+        $week = $this->diaryFor()->weeks()->firstOrFail();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check")
+            ->assertForbidden();
+
+        $week->update(['status' => DiaryWeekStatus::Checked->value]);
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check")
+            ->assertForbidden();
+    }
+
+    public function test_return_requires_a_comment_and_deadline(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['reviewer_comment', 'until']);
+    }
+
+    public function test_deadline_is_limited_to_thirty_days(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Нужно исправить',
+                'until' => CarbonImmutable::today()->addDays(31)->toDateString(),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('until');
+    }
+
+    public function test_return_reopens_the_week_for_the_student(): void
+    {
+        $diary = $this->diaryFor(
+            CarbonImmutable::today()->subDays(14)->toDateString(),
+            CarbonImmutable::today()->subDays(8)->toDateString(),
+        );
+        $week = $this->submittedWeek($diary);
+
+        $until = CarbonImmutable::today()->addDays(7)->toDateString();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Не хватает приложения',
+                'until' => $until,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.submission_open_until', $until)
+            ->assertJsonPath('data.is_open_for_submission', true);
+
+        $week->refresh();
+
+        $this->assertSame(DiaryWeekStatus::Draft, $week->status);
+        $this->assertSame('Не хватает приложения', $week->reviewer_comment);
+        $this->assertSame($until, $week->submission_open_until?->toDateString());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.returned']);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'submitted');
+    }
+
+    public function test_tutor_uploads_and_deletes_an_explanation(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->tutor)
+            ->post(
+                "/api/v1/diary-weeks/{$week->id}/explanation",
+                ['file' => UploadedFile::fake()->create('note.pdf', 100, 'application/pdf')],
+                ['Accept' => 'application/json'],
+            )
+            ->assertOk();
+
+        $week->refresh();
+        $path = $week->explanation_path;
+
+        $this->assertNotNull($path);
+        Storage::disk('local')->assertExists($path);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.explanation_uploaded']);
+
+        $this->actingAs($this->tutor)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/explanation")
+            ->assertOk()
+            ->assertJsonPath('data.explanation', null);
+
+        Storage::disk('local')->assertMissing($path);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.explanation_deleted']);
+    }
+
+    public function test_student_cannot_upload_an_explanation(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->student)
+            ->post(
+                "/api/v1/diary-weeks/{$week->id}/explanation",
+                ['file' => UploadedFile::fake()->create('note.pdf', 100, 'application/pdf')],
+                ['Accept' => 'application/json'],
+            )
+            ->assertForbidden();
+    }
+
+    public function test_explanation_download_follows_the_diary_policy(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->tutor)
+            ->post(
+                "/api/v1/diary-weeks/{$week->id}/explanation",
+                ['file' => UploadedFile::fake()->create('note.pdf', 100, 'application/pdf')],
+                ['Accept' => 'application/json'],
+            )
+            ->assertOk();
+
+        $this->actingAs($this->student)
+            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
+            ->assertOk();
+
+        $this->actingAs($this->userWithRole('student'))
+            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
+            ->assertForbidden();
+    }
+}

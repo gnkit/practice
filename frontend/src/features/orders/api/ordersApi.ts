@@ -63,6 +63,7 @@ export interface DiaryWeekItem {
   is_open_for_submission: boolean
   submission_state: 'not_started' | 'open' | 'closed'
   submission_open_until: string | null
+  can_review: boolean
   report: WeekFileItem | null
   explanation: WeekFileItem | null
 }
@@ -219,6 +220,50 @@ export async function uploadWeekReport(weekId: number, file: File): Promise<Diar
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/report`,
     form,
+  )
+
+  return data.data
+}
+
+export async function checkWeek(weekId: number, comment?: string): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/check`,
+    { reviewer_comment: comment && comment !== '' ? comment : null },
+  )
+
+  return data.data
+}
+
+export async function returnWeek(
+  weekId: number,
+  payload: { reviewer_comment: string; until: string },
+): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/return`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function uploadWeekExplanation(
+  weekId: number,
+  file: File,
+): Promise<DiaryWeekItem> {
+  const form = new FormData()
+  form.append('file', file)
+
+  const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/explanation`,
+    form,
+  )
+
+  return data.data
+}
+
+export async function deleteWeekExplanation(weekId: number): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.delete<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/explanation`,
   )
 
   return data.data

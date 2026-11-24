@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
 import {
-  createBulkAssignments,
+  checkWeek,
   closeWeekSubmission,
+  createBulkAssignments,
+  deleteWeekExplanation,
   deleteWeekReport,
   openWeekSubmission,
+  returnWeek,
   submitWeek,
   updateWeekComment,
+  uploadWeekExplanation,
   uploadWeekReport,
   createResource,
   deleteResource,
@@ -161,4 +165,27 @@ export function useOpenWeekSubmission() {
 
 export function useCloseWeekSubmission() {
   return useResourceMutation<number, DiaryWeekItem>((weekId) => closeWeekSubmission(weekId))
+}
+
+export function useCheckWeek() {
+  return useResourceMutation<{ weekId: number; comment?: string }, DiaryWeekItem>(
+    ({ weekId, comment }) => checkWeek(weekId, comment),
+  )
+}
+
+export function useReturnWeek() {
+  return useResourceMutation<
+    { weekId: number; payload: { reviewer_comment: string; until: string } },
+    DiaryWeekItem
+  >(({ weekId, payload }) => returnWeek(weekId, payload))
+}
+
+export function useUploadWeekExplanation() {
+  return useResourceMutation<{ weekId: number; file: File }, DiaryWeekItem>(
+    ({ weekId, file }) => uploadWeekExplanation(weekId, file),
+  )
+}
+
+export function useDeleteWeekExplanation() {
+  return useResourceMutation<number, DiaryWeekItem>((weekId) => deleteWeekExplanation(weekId))
 }

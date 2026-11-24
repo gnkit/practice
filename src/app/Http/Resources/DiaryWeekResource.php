@@ -6,6 +6,7 @@ namespace App\Http\Resources;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\DiaryWeek;
+use App\Models\User;
 use App\Services\Diaries\SubmissionWindow;
 use App\Services\Diaries\WeekGenerator;
 use Carbon\CarbonImmutable;
@@ -31,6 +32,9 @@ class DiaryWeekResource extends JsonResource
         $isOverdue = $week->status === DiaryWeekStatus::Draft
             && CarbonImmutable::today()->gt(SubmissionWindow::deadline($week));
 
+        /** @var User|null $user */
+        $user = $request->user();
+
         return [
             'id' => $week->id,
             'number' => $week->number,
@@ -42,6 +46,7 @@ class DiaryWeekResource extends JsonResource
             'is_overdue' => $isOverdue,
             'is_open_for_submission' => SubmissionWindow::isOpen($week),
             'submission_state' => SubmissionWindow::state($week),
+            'can_review' => $user?->can('uploadExplanation', $week) ?? false,
             'submission_open_until' => $week->submission_open_until?->toDateString(),
             'report' => $this->file($week, $week->report_path, 'report'),
             'explanation' => $this->file($week, $week->explanation_path, 'explanation'),

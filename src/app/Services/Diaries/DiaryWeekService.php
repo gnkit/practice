@@ -24,31 +24,13 @@ final class DiaryWeekService
 
     public function uploadReport(DiaryWeek $week, UploadedFile $file, User $actor): DiaryWeek
     {
-        $extension = strtolower((string) $file->getClientOriginalExtension());
-
-        if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
-            throw ValidationException::withMessages([
-                'file' => 'Недопустимый тип файла.',
-            ]);
-        }
-
         $old = $week->report_path;
 
         if ($old !== null) {
             Storage::disk('local')->delete($old);
         }
 
-        $path = $file->storeAs(
-            'diaries/'.$week->diary_id.'/weeks/'.$week->id.'/report',
-            $file->hashName(),
-            'local',
-        );
-
-        if ($path === false) {
-            throw ValidationException::withMessages([
-                'file' => 'Не удалось сохранить файл.',
-            ]);
-        }
+        $path = $this->store($week, $file, 'report');
 
         $week->update(['report_path' => $path]);
 
@@ -65,16 +47,101 @@ final class DiaryWeekService
 
     public function deleteReport(DiaryWeek $week, User $actor): DiaryWeek
     {
-        if ($week->report_path === null) {
-            return $week->refresh()->load('diary');
+        if ($week->report_path !== null) {
+            $this->audit->log($actor, 'week.report_deleted', $week, [
+                'report_path' => $week->report_path,
+            ]);
+
+            Storage::disk('local')->delete($week->report_path);
+
+            $week->update(['report_path' => null]);
         }
 
-        $this->audit->log($actor, 'week.report_deleted', $week, [
-            'report_path' => $week->report_path,
+        return $week->refresh()->load('diary');
+    }
+
+    public function uploadExplanation(DiaryWeek $week, UploadedFile $file, User $actor): DiaryWeek
+    {
+        $old = $week->explanation_path;
+
+        if ($old !== null) {
+            Storage::disk('local')->delete($old);
+        }
+
+        $path = $this->store($week, $file, 'explanation');
+
+        $week->update(['explanation_path' => $path]);
+
+        $this->audit->log(
+            $actor,
+            $old === null ? 'week.explanation_uploaded' : 'week.explanation_replaced',
+            $week,
+            $old === null ? [] : ['explanation_path' => $old],
+            ['explanation_path' => $path],
+        );
+
+        return $week->refresh()->load('diary');
+    }
+
+    public function deleteExplanation(DiaryWeek $week, User $actor): DiaryWeek
+    {
+        if ($week->explanation_path !== null) {
+            $this->audit->log($actor, 'week.explanation_deleted', $week, [
+                'explanation_path' => $week->explanation_path,
+            ]);
+
+            Storage::disk('local')->delete($week->explanation_path);
+
+            $week->update(['explanation_path' => null]);
+        }
+
+        return $week->refresh()->load('diary');
+    }
+
+    public function check(DiaryWeek $week, ?string $comment, User $actor): DiaryWeek
+    {
+        if ($week->status !== DiaryWeekStatus::Submitted) {
+            throw ValidationException::withMessages([
+                'week' => 'Проверить можно только отправленную неделю.',
+            ]);
+        }
+
+        $week->update([
+            'status' => DiaryWeekStatus::Checked->value,
+            'reviewer_comment' => $comment,
         ]);
 
-        Storage::disk('local')->delete($week->report_path);
-        $week->update(['report_path' => null]);
+        $this->audit->log($actor, 'week.checked', $week, [], [
+            'number' => $week->number,
+            'reviewer_comment' => $comment,
+        ]);
+
+        return $week->refresh()->load('diary');
+    }
+
+    public function returnWeek(
+        DiaryWeek $week,
+        string $comment,
+        CarbonImmutable $until,
+        User $actor,
+    ): DiaryWeek {
+        if ($week->status !== DiaryWeekStatus::Submitted) {
+            throw ValidationException::withMessages([
+                'week' => 'Вернуть можно только отправленную неделю.',
+            ]);
+        }
+
+        $week->update([
+            'status' => DiaryWeekStatus::Draft->value,
+            'reviewer_comment' => $comment,
+            'submission_open_until' => $until->toDateString(),
+        ]);
+
+        $this->audit->log($actor, 'week.returned', $week, [], [
+            'number' => $week->number,
+            'reviewer_comment' => $comment,
+            'submission_open_until' => $until->toDateString(),
+        ]);
 
         return $week->refresh()->load('diary');
     }
@@ -142,5 +209,30 @@ final class DiaryWeekService
         ]);
 
         return $week->refresh()->load('diary');
+    }
+
+    private function store(DiaryWeek $week, UploadedFile $file, string $slot): string
+    {
+        $extension = strtolower((string) $file->getClientOriginalExtension());
+
+        if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
+            throw ValidationException::withMessages([
+                'file' => 'Недопустимый тип файла.',
+            ]);
+        }
+
+        $path = $file->storeAs(
+            'diaries/'.$week->diary_id.'/weeks/'.$week->id.'/'.$slot,
+            $file->hashName(),
+            'local',
+        );
+
+        if ($path === false) {
+            throw ValidationException::withMessages([
+                'file' => 'Не удалось сохранить файл.',
+            ]);
+        }
+
+        return $path;
     }
 }

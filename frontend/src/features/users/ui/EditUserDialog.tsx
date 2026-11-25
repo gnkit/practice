@@ -50,9 +50,6 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
       first_name: user?.first_name ?? '',
       middle_name: user?.middle_name ?? '',
       email: user?.email ?? '',
-      phone: user?.phone ?? '',
-      position: user?.position ?? '',
-      organization_name: user?.organization_name ?? '',
       faculty_id: user?.faculty ? String(user.faculty.id) : '',
       department_id: user?.department ? String(user.department.id) : '',
       group_id: user?.group ? String(user.group.id) : '',
@@ -74,7 +71,6 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
       const apiError = toApiError(error)
       const fields: Record<string, string | undefined> = {
         email: apiError.errors?.email?.[0],
-        phone: apiError.errors?.phone?.[0],
         last_name: apiError.errors?.last_name?.[0],
         first_name: apiError.errors?.first_name?.[0],
       }
@@ -121,12 +117,6 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
               <FieldError message={form.formState.errors.middle_name?.message} />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="profile-phone">Телефон</Label>
-              <Input id="profile-phone" placeholder="+77011234567" {...form.register('phone')} />
-              <FieldError message={form.formState.errors.phone?.message} />
-            </div>
-
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="profile-email">Email</Label>
               <Input id="profile-email" type="email" {...form.register('email')} />
@@ -169,15 +159,6 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
               </Select>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="profile-position">Должность</Label>
-              <Input id="profile-position" {...form.register('position')} />
-            </div>
-
-            <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="profile-organization">Организация</Label>
-              <Input id="profile-organization" {...form.register('organization_name')} />
-            </div>
           </div>
 
           <DialogFooter>

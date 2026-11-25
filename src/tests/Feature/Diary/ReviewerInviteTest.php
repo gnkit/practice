@@ -1,0 +1,242 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Diary;
+
+use App\Mail\SetPasswordMail;
+use App\Models\Assignment;
+use App\Models\Diary;
+use App\Models\Institution;
+use App\Models\User;
+use App\Services\Diaries\DiaryService;
+use Carbon\CarbonImmutable;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class ReviewerInviteTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $tutor;
+
+    private User $student;
+
+    private Institution $institution;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+
+        Mail::fake();
+
+        $this->admin = $this->userWithRole('admin');
+        $this->tutor = $this->userWithRole('teacher');
+        $this->student = $this->userWithRole('student');
+        $this->institution = Institution::factory()->create();
+    }
+
+    private function diaryFor(User $student): Diary
+    {
+        $assignment = Assignment::factory()->create([
+            'student_id' => $student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        return app(DiaryService::class)->createForAssignment(
+            $assignment,
+            CarbonImmutable::today()->subDays(3)->toDateString(),
+            CarbonImmutable::today()->addDays(3)->toDateString(),
+            $this->admin,
+        );
+    }
+
+    public function test_student_invites_an_existing_external_reviewer_by_iin(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $external = $this->userWithRole('subject_teacher');
+        $external->forceFill(['iin' => '880101300123'])->save();
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => '880101300123',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.user.id', $external->id)
+            ->assertJsonPath('meta.delivery', null);
+
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $external->id,
+        ]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.added_by_student']);
+    }
+
+    public function test_student_creates_a_new_external_reviewer_with_an_email_link(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => '880202300123',
+                'role' => 'subject_teacher',
+                'email' => 'external@example.com',
+                'last_name' => 'Сидоров',
+                'first_name' => 'Пётр',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.user.full_name', 'Сидоров Пётр')
+            ->assertJsonPath('meta.delivery', 'email');
+
+        /** @var User $external */
+        $external = User::query()->where('iin', '880202300123')->firstOrFail();
+
+        $this->assertSame('pending', $external->status);
+        $this->assertTrue($external->hasRole('subject_teacher'));
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $external->id,
+        ]);
+
+        $url = '';
+
+        Mail::assertSent(SetPasswordMail::class, function (SetPasswordMail $mail) use (&$url): bool {
+            $url = $mail->url;
+
+            return $mail->hasTo('external@example.com');
+        });
+
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+
+        $this->postJson('/api/v1/auth/set-password', [
+            'token' => $token,
+            'password' => 'External-Practice-2026',
+            'password_confirmation' => 'External-Practice-2026',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.user.status', 'active');
+
+        $this->assertSame('active', $external->refresh()->status);
+    }
+
+    public function test_student_cannot_invite_themselves(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => $this->student->iin,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('iin');
+    }
+
+    public function test_student_cannot_invite_a_staff_user(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => $this->admin->iin,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('iin');
+    }
+
+    public function test_new_user_requires_email_and_role(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => '880303300123',
+                'last_name' => 'Без',
+                'first_name' => 'Почты',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email', 'role']);
+    }
+
+    public function test_email_must_not_repeat_the_student_email(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => '880404300123',
+                'role' => 'class_teacher',
+                'email' => $this->student->email,
+                'last_name' => 'Свой',
+                'first_name' => 'Адрес',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('email');
+    }
+
+    public function test_duplicate_reviewer_is_rejected(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $external = $this->userWithRole('class_teacher');
+        $external->forceFill(['iin' => '880505300123'])->save();
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", ['iin' => '880505300123'])
+            ->assertCreated();
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", ['iin' => '880505300123'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('iin');
+    }
+
+    public function test_another_student_cannot_invite(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $stranger = $this->userWithRole('student');
+        $stranger->forceFill(['iin' => '880606300123'])->save();
+
+        $this->actingAs($stranger)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", ['iin' => '880101300123'])
+            ->assertForbidden();
+    }
+
+    public function test_lookup_reports_existing_and_missing_users(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $external = $this->userWithRole('subject_teacher');
+        $external->forceFill(['iin' => '880707300123'])->save();
+
+        $this->actingAs($this->student)
+            ->getJson("/api/v1/diaries/{$diary->id}/reviewer-lookup?iin=880707300123")
+            ->assertOk()
+            ->assertJsonPath('data.found', true)
+            ->assertJsonPath('data.can_add', true)
+            ->assertJsonPath('data.user.id', $external->id);
+
+        $this->actingAs($this->student)
+            ->getJson("/api/v1/diaries/{$diary->id}/reviewer-lookup?iin=880808300123")
+            ->assertOk()
+            ->assertJsonPath('data.found', false);
+    }
+
+    public function test_invite_is_blocked_after_publication(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->update(['final_grade' => 90]);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => '880909300123',
+            ])
+            ->assertForbidden();
+    }
+}

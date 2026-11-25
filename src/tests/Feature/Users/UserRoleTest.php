@@ -52,8 +52,6 @@ class UserRoleTest extends TestCase
         $student->refresh();
 
         $this->assertSame('teacher', $student->getRoleNames()->first());
-        $this->assertNotNull($student->role_changed_at);
-        $this->assertSame('Переведён на должность преподавателя', $student->role_change_reason);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'user.role_changed',

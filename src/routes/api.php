@@ -37,6 +37,8 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:'.config('auth.throttle'));
         Route::post('/activate', [AuthController::class, 'activate'])
             ->middleware('throttle:'.config('auth.throttle'));
+        Route::post('/set-password', [AuthController::class, 'setPassword'])
+            ->middleware('throttle:'.config('auth.throttle'));
 
         Route::middleware('auth:sanctum')->group(function (): void {
             // Always reachable: the user must be able to leave a session.
@@ -93,6 +95,10 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
         Route::post('diaries/{diary}/publish', [DiaryController::class, 'publish']);
         Route::post('diaries/{diary}/reviewers', [DiaryReviewerController::class, 'store']);
+        Route::get('diaries/{diary}/reviewer-lookup', [DiaryReviewerController::class, 'lookup'])
+            ->middleware('throttle:60,1');
+        Route::post('diaries/{diary}/reviewers/by-iin', [DiaryReviewerController::class, 'inviteByIin'])
+            ->middleware('throttle:10,1440');
 
         Route::patch('diary-reviewers/{reviewer}', [DiaryReviewerController::class, 'update']);
         Route::delete('diary-reviewers/{reviewer}', [DiaryReviewerController::class, 'destroy']);

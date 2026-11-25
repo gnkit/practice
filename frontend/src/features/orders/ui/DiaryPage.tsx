@@ -24,7 +24,12 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
-import type { DiaryItem, DiaryReviewerItem, DiaryWeekItem } from '../api/ordersApi'
+import type {
+  DiaryItem,
+  DiaryReviewerItem,
+  DiaryWeekItem,
+  ReviewerLookup,
+} from '../api/ordersApi'
 import {
   DIARY_STATUS_LABELS,
   DIARY_STATUS_TONES,
@@ -40,6 +45,8 @@ import {
   useDeleteWeekExplanation,
   useDeleteWeekReport,
   useDiary,
+  useInviteReviewerByIin,
+  useLookupReviewer,
   useOpenWeekSubmission,
   usePublishDiary,
   useRegradeReviewer,
@@ -201,10 +208,22 @@ export function DiaryPage() {
 function ReviewersSection({ diary }: { diary: DiaryItem }) {
   const [addOpen, setAddOpen] = useState(false)
   const [userId, setUserId] = useState('')
-  const [role, setRole] = useState<'predm' | 'klruk' | 'other'>('predm')
   const [error, setError] = useState<string | null>(null)
   const add = useAddDiaryReviewer()
   const publish = usePublishDiary()
+  const lookupMutation = useLookupReviewer()
+  const inviteMutation = useInviteReviewerByIin()
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [iin, setIin] = useState('')
+  const [lookup, setLookup] = useState<ReviewerLookup | null>(null)
+  const [inviteError, setInviteError] = useState<string | null>(null)
+  const [newUser, setNewUser] = useState({
+    last_name: '',
+    first_name: '',
+    middle_name: '',
+    email: '',
+    role: 'subject_teacher' as 'subject_teacher' | 'class_teacher',
+  })
   const { rows: users } = useUsers({ perPage: 100 }, { enabled: diary.can_manage_reviewers })
 
   const candidates = users.filter((user) =>
@@ -222,12 +241,11 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
     try {
       await add.mutateAsync({
         diaryId: diary.id,
-        payload: { user_id: Number(userId), role },
+        payload: { user_id: Number(userId) },
       })
       toast.success('Оценивающий добавлен.')
       setAddOpen(false)
       setUserId('')
-      setRole('predm')
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -249,18 +267,42 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Оценивающие</h2>
 
-        {diary.can_manage_reviewers ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setError(null)
-              setAddOpen(true)
-            }}
-          >
-            Добавить оценивающего
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {diary.can_manage_reviewers ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setError(null)
+                setAddOpen(true)
+              }}
+            >
+              Добавить оценивающего
+            </Button>
+          ) : null}
+
+          {diary.can_invite_reviewer ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setIin('')
+                setLookup(null)
+                setInviteError(null)
+                setNewUser({
+                  last_name: '',
+                  first_name: '',
+                  middle_name: '',
+                  email: '',
+                  role: 'subject_teacher',
+                })
+                setInviteOpen(true)
+              }}
+            >
+              Пригласить оценивающего
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
@@ -345,19 +387,6 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="reviewer-role">Роль</Label>
-            <Select
-              id="reviewer-role"
-              value={role}
-              onChange={(event) => setRole(event.target.value as 'predm' | 'klruk' | 'other')}
-            >
-              <option value="predm">Предметник</option>
-              <option value="klruk">Класрук</option>
-              <option value="other">Другое</option>
-            </Select>
-          </div>
-
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddOpen(false)}>
               Отмена
@@ -365,6 +394,187 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
             <Button disabled={add.isPending} onClick={() => void handleAdd()}>
               {add.isPending ? <Spinner /> : null}
               Добавить
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Пригласить оценивающего</DialogTitle>
+            <DialogDescription>
+              Введите ИИН. Если преподаватель уже есть в системе, он добавится сразу.
+              Если нет — заполните данные и мы отправим ссылку на email.
+            </DialogDescription>
+          </DialogHeader>
+
+          {inviteError ? <Alert variant="destructive">{inviteError}</Alert> : null}
+
+          <div className="space-y-2">
+            <Label htmlFor="reviewer-iin">ИИН</Label>
+            <div className="flex gap-2">
+              <Input
+                id="reviewer-iin"
+                inputMode="numeric"
+                maxLength={12}
+                value={iin}
+                onChange={(event) => {
+                  setIin(event.target.value)
+                  setLookup(null)
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={lookupMutation.isPending || iin.length !== 12}
+                onClick={() => {
+                  setInviteError(null)
+
+                  lookupMutation
+                    .mutateAsync({ diaryId: diary.id, iin })
+                    .then(setLookup)
+                    .catch((failure) => setInviteError(toApiError(failure).message))
+                }}
+              >
+                {lookupMutation.isPending ? <Spinner /> : null}
+                Найти
+              </Button>
+            </div>
+          </div>
+
+          {lookup?.found ? (
+            <div className="space-y-2 rounded-md border p-3 text-sm">
+              <p className="font-medium">{lookup.user?.full_name}</p>
+              <p className="text-muted-foreground">{lookup.user?.role_label}</p>
+
+              {lookup.already_reviewer ? (
+                <Alert>Пользователь уже добавлен в оценивающие.</Alert>
+              ) : lookup.can_add ? (
+                <Button
+                  disabled={inviteMutation.isPending}
+                  onClick={() => {
+                    setInviteError(null)
+
+                    inviteMutation
+                      .mutateAsync({ diaryId: diary.id, payload: { iin } })
+                      .then(() => {
+                        toast.success('Оценивающий добавлен.')
+                        setInviteOpen(false)
+                      })
+                      .catch((failure) => setInviteError(toApiError(failure).message))
+                  }}
+                >
+                  {inviteMutation.isPending ? <Spinner /> : null}
+                  Добавить
+                </Button>
+              ) : (
+                <Alert>Пользователь не может быть внешним оценивающим.</Alert>
+              )}
+            </div>
+          ) : lookup !== null ? (
+            <div className="space-y-3 rounded-md border p-3">
+              <p className="text-sm text-muted-foreground">
+                Пользователь не найден. Заполните данные преподавателя.
+              </p>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="reviewer-last-name">Фамилия</Label>
+                  <Input
+                    id="reviewer-last-name"
+                    value={newUser.last_name}
+                    onChange={(event) =>
+                      setNewUser((current) => ({ ...current, last_name: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="reviewer-first-name">Имя</Label>
+                  <Input
+                    id="reviewer-first-name"
+                    value={newUser.first_name}
+                    onChange={(event) =>
+                      setNewUser((current) => ({ ...current, first_name: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="reviewer-middle-name">Отчество</Label>
+                  <Input
+                    id="reviewer-middle-name"
+                    value={newUser.middle_name}
+                    onChange={(event) =>
+                      setNewUser((current) => ({ ...current, middle_name: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="reviewer-email">Email</Label>
+                  <Input
+                    id="reviewer-email"
+                    type="email"
+                    value={newUser.email}
+                    onChange={(event) =>
+                      setNewUser((current) => ({ ...current, email: event.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="reviewer-new-role">Роль</Label>
+                  <Select
+                    id="reviewer-new-role"
+                    value={newUser.role}
+                    onChange={(event) =>
+                      setNewUser((current) => ({
+                        ...current,
+                        role: event.target.value as 'subject_teacher' | 'class_teacher',
+                      }))
+                    }
+                  >
+                    <option value="subject_teacher">Предметник</option>
+                    <option value="class_teacher">Классрук</option>
+                  </Select>
+                </div>
+              </div>
+
+              <Button
+                disabled={inviteMutation.isPending}
+                onClick={() => {
+                  setInviteError(null)
+
+                  inviteMutation
+                    .mutateAsync({
+                      diaryId: diary.id,
+                      payload: {
+                        iin,
+                        role: newUser.role,
+                        email: newUser.email,
+                        last_name: newUser.last_name,
+                        first_name: newUser.first_name,
+                        middle_name: newUser.middle_name,
+                      },
+                    })
+                    .then((result) => {
+                      toast.success(
+                        result.delivery === 'email'
+                          ? 'Ссылка для установки пароля отправлена на email.'
+                          : 'Оценивающий добавлен.',
+                      )
+                      setInviteOpen(false)
+                    })
+                    .catch((failure) => setInviteError(toApiError(failure).message))
+                }}
+              >
+                {inviteMutation.isPending ? <Spinner /> : null}
+                Создать и пригласить
+              </Button>
+            </div>
+          ) : null}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setInviteOpen(false)}>
+              Закрыть
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -452,7 +662,7 @@ function ReviewerRow({
     <>
       <tr className="border-t align-top">
         <td className="px-3 py-2">
-          {REVIEWER_ROLE_LABELS[reviewer.role] ?? reviewer.role}
+          {reviewer.role_label || REVIEWER_ROLE_LABELS[reviewer.role] || reviewer.role}
         </td>
         <td className="px-3 py-2">{reviewer.user?.full_name ?? '—'}</td>
         <td className="px-3 py-2">

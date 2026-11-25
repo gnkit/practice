@@ -102,7 +102,7 @@ export function useUpdateUserScopes() {
 export function useUpdateOwnProfile() {
   const queryClient = useQueryClient()
 
-  return useMutation<AdminUser, ApiError, { email?: string | null; phone?: string | null }>({
+  return useMutation<AdminUser, ApiError, { email?: string | null }>({
     mutationFn: async (payload) => {
       try {
         return await updateOwnProfile(payload)

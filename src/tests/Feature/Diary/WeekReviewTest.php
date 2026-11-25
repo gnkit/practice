@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Diary;
 
-use App\Enums\DiaryReviewerRole;
 use App\Enums\DiaryWeekStatus;
 use App\Models\Assignment;
 use App\Models\Diary;
@@ -112,7 +111,6 @@ class WeekReviewTest extends TestCase
 
         $week->diary->reviewers()->create([
             'user_id' => $external->id,
-            'role' => DiaryReviewerRole::Predm->value,
         ]);
 
         $this->actingAs($external)

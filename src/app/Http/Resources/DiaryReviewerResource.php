@@ -6,6 +6,7 @@ namespace App\Http\Resources;
 
 use App\Models\DiaryReviewer;
 use App\Models\User;
+use App\Support\DiaryReviewerRoles;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -26,17 +27,20 @@ class DiaryReviewerResource extends JsonResource
 
         $isOwn = $user !== null && $reviewer->user_id === $user->id;
 
+        $role = $reviewer->user !== null
+            ? DiaryReviewerRoles::forUser($reviewer->user)
+            : 'other';
+
         return [
             'id' => $reviewer->id,
-            'role' => $reviewer->role->value,
+            'role' => $role,
+            'role_label' => DiaryReviewerRoles::label($role),
             'grade' => $seesAll || $isOwn ? $reviewer->grade : null,
             'can_grade' => $user?->can('grade', $reviewer) ?? false,
             'can_regrade' => $user?->can('regrade', $reviewer) ?? false,
             'user' => $this->whenLoaded('user', fn (): array => [
                 'id' => $reviewer->user->id,
-                'full_name' => $reviewer->user->fullName() !== ''
-                    ? $reviewer->user->fullName()
-                    : (string) $reviewer->user->name,
+                'full_name' => $reviewer->user->full_name,
                 'iin' => $reviewer->user->iin,
             ]),
         ];

@@ -37,7 +37,6 @@ class StoreDiaryReviewerRequest extends FormRequest
                     }
                 },
             ],
-            'role' => ['required', 'string', 'in:predm,klruk,other'],
         ];
     }
 }

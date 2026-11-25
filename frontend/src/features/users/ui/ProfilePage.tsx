@@ -23,7 +23,7 @@ export function ProfilePage() {
 
   const form = useForm<OwnProfileValues>({
     resolver: zodResolver(ownProfileSchema),
-    defaultValues: { email: user?.email ?? '', phone: user?.phone ?? '' },
+    defaultValues: { email: user?.email ?? '' },
   })
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -32,7 +32,6 @@ export function ProfilePage() {
     try {
       await mutation.mutateAsync({
         email: values.email ? values.email : null,
-        phone: values.phone ? values.phone : null,
       })
       toast.success('Контактные данные обновлены.')
     } catch (submitError) {
@@ -82,7 +81,7 @@ export function ProfilePage() {
       <Card>
         <CardHeader>
           <CardTitle>Контакты</CardTitle>
-          <CardDescription>Email и телефон для связи и уведомлений.</CardDescription>
+          <CardDescription>Email для связи и уведомлений.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="max-w-md space-y-4" noValidate onSubmit={onSubmit}>
@@ -92,12 +91,6 @@ export function ProfilePage() {
               <Label htmlFor="profile-email">Email</Label>
               <Input id="profile-email" type="email" {...form.register('email')} />
               <FieldError message={form.formState.errors.email?.message} />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="profile-phone">Телефон</Label>
-              <Input id="profile-phone" placeholder="+77011234567" {...form.register('phone')} />
-              <FieldError message={form.formState.errors.phone?.message} />
             </div>
 
             <Button type="submit" disabled={form.formState.isSubmitting}>

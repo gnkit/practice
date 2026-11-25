@@ -39,7 +39,6 @@ class CreateAdminCommand extends Command
                 'password' => Hash::make($password),
                 'status' => 'active',
                 'must_change_password' => true,
-                'password_set_at' => null,
                 'auth_provider' => 'local',
             ],
         );

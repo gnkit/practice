@@ -167,11 +167,10 @@ class UserIndexTest extends TestCase
             ->patchJson("/api/v1/users/{$student->id}", [
                 'last_name' => 'Петров',
                 'first_name' => 'Пётр',
-                'position' => 'Староста',
             ])
             ->assertOk()
             ->assertJsonPath('data.last_name', 'Петров')
-            ->assertJsonPath('data.position', 'Староста');
+            ->assertJsonPath('data.full_name', 'Петров Пётр');
     }
 
     public function test_unknown_group_is_rejected(): void

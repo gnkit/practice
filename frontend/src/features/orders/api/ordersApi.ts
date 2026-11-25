@@ -72,6 +72,7 @@ export interface DiaryWeekItem {
 export interface DiaryReviewerItem {
   id: number
   role: 'tutor' | 'predm' | 'klruk' | 'other'
+  role_label: string
   grade: number | null
   can_grade: boolean
   can_regrade: boolean
@@ -93,9 +94,22 @@ export interface DiaryItem {
   weeks: DiaryWeekItem[]
   reviewers: DiaryReviewerItem[]
   can_manage_reviewers: boolean
+  can_invite_reviewer: boolean
   can_publish: boolean
   publish_blockers: string[]
   created_at: string | null
+}
+
+export interface ReviewerLookup {
+  found: boolean
+  can_add?: boolean
+  already_reviewer?: boolean
+  user?: {
+    id: number
+    full_name: string
+    role: 'tutor' | 'predm' | 'klruk' | 'other'
+    role_label: string
+  }
 }
 
 export interface BulkPayload {
@@ -233,7 +247,7 @@ export async function uploadWeekReport(weekId: number, file: File): Promise<Diar
 
 export async function addDiaryReviewer(
   diaryId: number,
-  payload: { user_id: number; role: 'predm' | 'klruk' | 'other' },
+  payload: { user_id: number },
 ): Promise<DiaryReviewerItem> {
   const { data } = await axiosApi.post<{ data: DiaryReviewerItem }>(
     `/api/v1/diaries/${diaryId}/reviewers`,
@@ -241,6 +255,34 @@ export async function addDiaryReviewer(
   )
 
   return data.data
+}
+
+export async function lookupReviewer(diaryId: number, iin: string): Promise<ReviewerLookup> {
+  const { data } = await axiosApi.get<{ data: ReviewerLookup }>(
+    `/api/v1/diaries/${diaryId}/reviewer-lookup`,
+    { params: { iin } },
+  )
+
+  return data.data
+}
+
+export async function inviteReviewerByIin(
+  diaryId: number,
+  payload: {
+    iin: string
+    role?: 'subject_teacher' | 'class_teacher'
+    email?: string
+    last_name?: string
+    first_name?: string
+    middle_name?: string
+  },
+): Promise<{ reviewer: DiaryReviewerItem; delivery: string | null }> {
+  const { data } = await axiosApi.post<{
+    data: DiaryReviewerItem
+    meta?: { delivery?: string | null }
+  }>(`/api/v1/diaries/${diaryId}/reviewers/by-iin`, payload)
+
+  return { reviewer: data.data, delivery: data.meta?.delivery ?? null }
 }
 
 export async function deleteDiaryReviewer(reviewerId: number): Promise<void> {

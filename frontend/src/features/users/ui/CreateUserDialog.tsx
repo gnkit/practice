@@ -37,9 +37,6 @@ const emptyValues: CreateUserValues = {
   middle_name: '',
   role: 'student',
   email: '',
-  phone: '',
-  position: '',
-  organization_name: '',
   faculty_id: '',
   department_id: '',
   group_id: '',
@@ -64,7 +61,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
   })
 
   const role = useWatch({ control: form.control, name: 'role' })
-  const isExternal = role === 'subject_teacher' || role === 'class_teacher'
   const isStudent = role === 'student'
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -83,7 +79,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
         last_name: apiError.errors?.last_name?.[0],
         first_name: apiError.errors?.first_name?.[0],
         role: apiError.errors?.role?.[0],
-        organization_name: apiError.errors?.organization_name?.[0],
       }
 
       for (const [field, message] of Object.entries(fields)) {
@@ -151,12 +146,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
               <Input id="create-middle-name" {...form.register('middle_name')} />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="create-phone">Телефон</Label>
-              <Input id="create-phone" placeholder="+77011234567" {...form.register('phone')} />
-              <FieldError message={form.formState.errors.phone?.message} />
-            </div>
-
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="create-email">Email</Label>
               <Input id="create-email" type="email" {...form.register('email')} />
@@ -204,22 +193,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
               </div>
             ) : null}
 
-            <div className="space-y-2">
-              <Label htmlFor="create-position">Должность</Label>
-              <Input id="create-position" {...form.register('position')} />
-            </div>
-
-            {isExternal ? (
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="create-organization">Организация</Label>
-                <Input
-                  id="create-organization"
-                  placeholder="ТОО «Ромашка»"
-                  {...form.register('organization_name')}
-                />
-                <FieldError message={form.formState.errors.organization_name?.message} />
-              </div>
-            ) : null}
           </div>
 
           <DialogFooter>

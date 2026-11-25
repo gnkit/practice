@@ -30,25 +30,28 @@ test.describe('profile editing', () => {
     await expect(dialog).toHaveCount(0)
   })
 
-  test('user updates own phone and restores it', async ({ page }) => {
+  test('user updates own email and restores it', async ({ page }) => {
     await login(page)
     await page.goto('/profile')
 
-    await page.getByLabel('Телефон').fill('+77019998877')
+    const field = page.getByLabel('Email')
+    const original = await field.inputValue()
+
+    await field.fill('e2e-admin@example.com')
     await page.getByRole('button', { name: 'Сохранить' }).click()
 
     // Reload instead of trusting the toast: two saves in a row would
     // otherwise match the same notification.
     await page.waitForTimeout(300)
     await page.reload()
-    await expect(page.getByLabel('Телефон')).toHaveValue('+77019998877')
+    await expect(page.getByLabel('Email')).toHaveValue('e2e-admin@example.com')
 
-    await page.getByLabel('Телефон').fill('')
+    await page.getByLabel('Email').fill(original)
     await page.getByRole('button', { name: 'Сохранить' }).click()
 
     await page.waitForTimeout(300)
     await page.reload()
-    await expect(page.getByLabel('Телефон')).toHaveValue('')
+    await expect(page.getByLabel('Email')).toHaveValue(original)
   })
 
   test('profile page shows read-only identity', async ({ page }) => {

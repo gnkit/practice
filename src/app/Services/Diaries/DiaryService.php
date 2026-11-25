@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Diaries;
 
-use App\Enums\DiaryReviewerRole;
 use App\Enums\DiaryWeekStatus;
 use App\Models\Assignment;
 use App\Models\Diary;
@@ -50,10 +49,9 @@ final class DiaryService
 
         $this->syncWeeks($diary);
 
-        $diary->reviewers()->firstOrCreate(
-            ['user_id' => $assignment->tutor_id],
-            ['role' => DiaryReviewerRole::Tutor->value],
-        );
+        $diary->reviewers()->firstOrCreate([
+            'user_id' => $assignment->tutor_id,
+        ]);
 
         $this->audit->log($actor, 'diary.created', $diary, [], [
             'assignment_id' => $assignment->id,

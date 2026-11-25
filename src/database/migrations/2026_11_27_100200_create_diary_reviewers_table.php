@@ -14,7 +14,6 @@ return new class extends Migration
             $table->id();
             $table->foreignId('diary_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->restrictOnDelete();
-            $table->string('role', 20);
             $table->unsignedTinyInteger('grade')->nullable();
             $table->timestamps();
 

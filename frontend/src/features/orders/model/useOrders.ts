@@ -3,11 +3,13 @@ import { toApiError, type ApiError } from '@/lib/api-error'
 import {
   addDiaryReviewer,
   checkWeek,
+  inviteReviewerByIin,
   deleteDiaryReviewer,
   closeWeekSubmission,
   createBulkAssignments,
   deleteWeekExplanation,
   deleteWeekReport,
+  lookupReviewer,
   openWeekSubmission,
   publishDiary,
   regradeReviewer,
@@ -30,6 +32,7 @@ import {
   type DiaryItem,
   type DiaryReviewerItem,
   type DiaryWeekItem,
+  type ReviewerLookup,
   type ListResource,
   type OrdersQuery,
   type OrdersResource,
@@ -198,7 +201,7 @@ export function useDeleteWeekExplanation() {
 
 export function useAddDiaryReviewer() {
   return useResourceMutation<
-    { diaryId: number; payload: { user_id: number; role: 'predm' | 'klruk' | 'other' } },
+    { diaryId: number; payload: { user_id: number } },
     DiaryReviewerItem
   >(({ diaryId, payload }) => addDiaryReviewer(diaryId, payload))
 }
@@ -222,4 +225,33 @@ export function useRegradeReviewer() {
 
 export function usePublishDiary() {
   return useResourceMutation<number, DiaryItem>((diaryId) => publishDiary(diaryId))
+}
+
+export function useLookupReviewer() {
+  return useMutation<ReviewerLookup, ApiError, { diaryId: number; iin: string }>({
+    mutationFn: async ({ diaryId, iin }) => {
+      try {
+        return await lookupReviewer(diaryId, iin)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+  })
+}
+
+export function useInviteReviewerByIin() {
+  return useResourceMutation<
+    {
+      diaryId: number
+      payload: {
+        iin: string
+        role?: 'subject_teacher' | 'class_teacher'
+        email?: string
+        last_name?: string
+        first_name?: string
+        middle_name?: string
+      }
+    },
+    { reviewer: DiaryReviewerItem; delivery: string | null }
+  >(({ diaryId, payload }) => inviteReviewerByIin(diaryId, payload))
 }

@@ -8,7 +8,6 @@ describe('buildProfilePayload', () => {
         last_name: '',
         first_name: 'Иван',
         email: '',
-        phone: '',
         faculty_id: '',
         department_id: '',
         group_id: '',
@@ -17,7 +16,6 @@ describe('buildProfilePayload', () => {
       last_name: null,
       first_name: 'Иван',
       email: null,
-      phone: null,
       faculty_id: null,
       department_id: null,
       group_id: null,
@@ -46,8 +44,8 @@ describe('userProfileSchema', () => {
 })
 
 describe('ownProfileSchema', () => {
-  it('accepts a phone only', () => {
-    expect(ownProfileSchema.safeParse({ email: '', phone: '+77011234567' }).success).toBe(true)
+  it('accepts an empty email', () => {
+    expect(ownProfileSchema.safeParse({ email: '' }).success).toBe(true)
   })
 
   it('rejects a broken email', () => {

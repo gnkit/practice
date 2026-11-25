@@ -95,7 +95,7 @@ class StudentImportTest extends TestCase
 
         $this->assertSame('pending', $student->status);
         $this->assertSame($this->group->id, $student->group_id);
-        $this->assertSame('Иванов Иван Иванович', $student->fullName());
+        $this->assertSame('Иванов Иван Иванович', $student->full_name);
         $this->assertTrue($student->hasRole('student'));
         $this->assertNull($student->password);
     }

@@ -35,7 +35,11 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
     try {
       const issued = await mutation.mutateAsync(user.id)
       setInvitation(issued)
-      toast.success('Код создан. Передайте его пользователю лично.')
+      toast.success(
+        issued.delivery === 'email'
+          ? 'Ссылка отправлена на email.'
+          : 'Код создан. Передайте его пользователю лично.',
+      )
     } catch (issueError) {
       setError(toApiError(issueError).message)
     }
@@ -49,6 +53,10 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
 
   const copy = async () => {
     if (!invitation) {
+      return
+    }
+
+    if (invitation.code === null) {
       return
     }
 
@@ -76,14 +84,22 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
 
         {invitation ? (
           <div className="space-y-3">
-            <Alert variant="warning">
-              Передайте код лично или через WhatsApp/Telegram. Студент не должен видеть код
-              другого пользователя.
-            </Alert>
-            <div className="rounded-lg border bg-muted px-4 py-4 text-center">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Код</p>
-              <p className="font-mono text-2xl tracking-[0.3em]">{invitation.code}</p>
-            </div>
+            {invitation.delivery === 'email' ? (
+              <Alert>
+                Ссылка для установки пароля отправлена на {user?.email ?? 'email пользователя'}.
+              </Alert>
+            ) : (
+              <>
+                <Alert variant="warning">
+                  Передайте код лично или через WhatsApp/Telegram. Студент не должен видеть код
+                  другого пользователя.
+                </Alert>
+                <div className="rounded-lg border bg-muted px-4 py-4 text-center">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Код</p>
+                  <p className="font-mono text-2xl tracking-[0.3em]">{invitation.code}</p>
+                </div>
+              </>
+            )}
             <p className="text-sm text-muted-foreground">
               Действует до{' '}
               {invitation.expires_at
@@ -93,7 +109,7 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Новый код отменит предыдущий неактивированный код этого пользователя.
+            Новое приглашение отменит предыдущее неактивированное.
           </p>
         )}
 
@@ -101,14 +117,14 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
           <Button variant="outline" onClick={close}>
             Закрыть
           </Button>
-          {invitation ? (
+          {invitation && invitation.code !== null ? (
             <Button onClick={() => void copy()}>Скопировать код</Button>
-          ) : (
+          ) : invitation === null ? (
             <Button disabled={mutation.isPending} onClick={() => void issue()}>
               {mutation.isPending ? <Spinner /> : null}
-              Сгенерировать код
+              {user?.email ? 'Отправить ссылку' : 'Сгенерировать код'}
             </Button>
-          )}
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

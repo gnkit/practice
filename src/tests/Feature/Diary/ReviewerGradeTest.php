@@ -71,12 +71,11 @@ class ReviewerGradeTest extends TestCase
         return $diary->reviewers()->where('user_id', $this->tutor->id)->firstOrFail();
     }
 
-    private function addReviewer(Diary $diary, User $user, string $role = 'predm'): DiaryReviewer
+    private function addReviewer(Diary $diary, User $user): DiaryReviewer
     {
         $id = $this->actingAs($this->admin)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
                 'user_id' => $user->id,
-                'role' => $role,
             ])
             ->assertCreated()
             ->json('data.id');
@@ -94,14 +93,12 @@ class ReviewerGradeTest extends TestCase
         $this->assertDatabaseHas('diary_reviewers', [
             'id' => $reviewer->id,
             'user_id' => $external->id,
-            'role' => 'predm',
         ]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.added']);
 
         $this->actingAs($this->admin)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
                 'user_id' => $external->id,
-                'role' => 'predm',
             ])
             ->assertStatus(422);
 
@@ -120,7 +117,6 @@ class ReviewerGradeTest extends TestCase
         $this->actingAs($this->admin)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
                 'user_id' => $this->student->id,
-                'role' => 'predm',
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('user_id');
@@ -143,7 +139,7 @@ class ReviewerGradeTest extends TestCase
     {
         $diary = $this->diaryFor();
         $external = $this->userWithRole('class_teacher');
-        $externalReviewer = $this->addReviewer($diary, $external, 'klruk');
+        $externalReviewer = $this->addReviewer($diary, $external);
         $tutorReviewer = $this->tutorReviewer($diary);
 
         $this->actingAs($this->tutor)

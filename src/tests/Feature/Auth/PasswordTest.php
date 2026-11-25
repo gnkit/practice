@@ -38,7 +38,6 @@ class PasswordTest extends TestCase
         $user->refresh();
 
         $this->assertFalse((bool) $user->must_change_password);
-        $this->assertNotNull($user->password_set_at);
         $this->assertTrue(Hash::check('permanent-password', (string) $user->password));
     }
 

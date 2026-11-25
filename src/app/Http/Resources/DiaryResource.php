@@ -39,9 +39,7 @@ class DiaryResource extends JsonResource
                 ],
                 'student' => [
                     'id' => $diary->assignment->student->id,
-                    'full_name' => $diary->assignment->student->fullName() !== ''
-                        ? $diary->assignment->student->fullName()
-                        : (string) $diary->assignment->student->name,
+                    'full_name' => $diary->assignment->student->full_name,
                     'iin' => $diary->assignment->student->iin,
                 ],
                 'institution' => [
@@ -52,6 +50,7 @@ class DiaryResource extends JsonResource
             'weeks' => $this->weeks($diary),
             'reviewers' => $this->reviewers($diary),
             'can_manage_reviewers' => $canManageReviewers,
+            'can_invite_reviewer' => $user?->can('inviteReviewer', $diary) ?? false,
             'can_publish' => $user?->can('publish', $diary) ?? false,
             'publish_blockers' => $canManageReviewers ? FinalGradeService::blockersFor($diary) : [],
             'created_at' => $diary->created_at?->toIso8601String(),

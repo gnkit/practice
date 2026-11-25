@@ -25,7 +25,7 @@ class ImportBatchResource extends JsonResource
             'counts' => $batch->counts,
             'rows' => $batch->rows,
             'created_at' => $batch->created_at?->toIso8601String(),
-            'created_by' => $batch->creator?->fullName(),
+            'created_by' => $batch->creator?->full_name,
         ];
     }
 }

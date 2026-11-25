@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\User;
-use App\Models\UserInvitation;
+use App\Services\Auth\AccountInvitationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
@@ -13,13 +13,11 @@ class IssueInvitationCommand extends Command
 {
     protected $signature = 'practice:invite
         {iin : 12-digit IIN}
-        {--channel=staff_code : staff_code, whatsapp or telegram}
-        {--destination= : Phone, Telegram username or recipient note}
         {--days=14 : Code lifetime in days}';
 
-    protected $description = 'Issue a one-time activation code for a pending user';
+    protected $description = 'Issue a one-time activation code or email link for a pending user';
 
-    public function handle(): int
+    public function handle(AccountInvitationService $service): int
     {
         $iin = (string) $this->argument('iin');
 
@@ -38,26 +36,21 @@ class IssueInvitationCommand extends Command
             return self::FAILURE;
         }
 
-        $code = (string) random_int(100000, 999999);
-        $days = max(1, (int) $this->option('days'));
-
-        $invitation = UserInvitation::query()->create([
-            'user_id' => $user->id,
-            'channel' => (string) $this->option('channel'),
-            'destination' => (string) $this->option('destination') ?: null,
-            'token_hash' => hash('sha256', $code),
-            'expires_at' => now()->addDays($days),
-            'sent_at' => now(),
-        ]);
+        $result = $service->issue($user, null, max(1, (int) $this->option('days')));
 
         /** @var Carbon|null $expiresAt */
-        $expiresAt = $invitation->expires_at;
+        $expiresAt = $result['invitation']->expires_at;
 
         $this->info('Invitation created.');
         $this->line('IIN: '.$iin);
-        $this->line('Code: '.$code);
         $this->line('Expires: '.($expiresAt?->format('Y-m-d H:i:s') ?? ''));
-        $this->warn('The code is shown only once. Deliver it to the user, never to a student.');
+
+        if ($result['code'] !== null) {
+            $this->line('Code: '.$result['code']);
+            $this->warn('The code is shown only once. Deliver it to the user, never to a student.');
+        } else {
+            $this->info('A password link was sent to '.$user->email.'.');
+        }
 
         return self::SUCCESS;
     }

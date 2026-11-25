@@ -10,7 +10,6 @@ export interface AuthUser {
   middle_name: string | null
   full_name: string
   email: string | null
-  phone: string | null
   status: UserStatus
   auth_provider: string
   must_change_password: boolean
@@ -68,6 +67,17 @@ export async function activate(payload: ActivatePayload): Promise<AuthUser> {
 
 export async function fetchMe(): Promise<AuthUser> {
   const { data } = await axiosApi.get<UserEnvelope>('/api/v1/auth/me')
+
+  return readUser(data)
+}
+
+export async function setPasswordByToken(payload: {
+  token: string
+  password: string
+  password_confirmation: string
+}): Promise<AuthUser> {
+  await initCsrf()
+  const { data } = await axiosApi.post<UserEnvelope>('/api/v1/auth/set-password', payload)
 
   return readUser(data)
 }

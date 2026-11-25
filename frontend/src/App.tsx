@@ -7,6 +7,7 @@ import { ProtectedRoute, RequireAuth } from '@/features/auth/components/AuthGate
 import { ActivatePage } from '@/features/auth/ui/ActivatePage'
 import { ChangePasswordPage } from '@/features/auth/ui/ChangePasswordPage'
 import { LoginPage } from '@/features/auth/ui/LoginPage'
+import { SetPasswordPage } from '@/features/auth/ui/SetPasswordPage'
 import { DepartmentPage } from '@/features/reference-data/ui/DepartmentPage'
 import { FacultyPage } from '@/features/reference-data/ui/FacultyPage'
 import { GroupPage } from '@/features/reference-data/ui/GroupPage'
@@ -28,6 +29,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/activate" element={<ActivatePage />} />
+        <Route path="/set-password/:token" element={<SetPasswordPage />} />
 
         <Route element={<RequireAuth />}>
           <Route path="/password" element={<ChangePasswordPage />} />

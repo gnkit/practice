@@ -37,7 +37,6 @@ class UserCreateTest extends TestCase
             'first_name' => 'Иван',
             'middle_name' => 'Иванович',
             'role' => 'student',
-            'phone' => '+77011234567',
         ], $overrides);
     }
 
@@ -141,26 +140,15 @@ class UserCreateTest extends TestCase
                 'iin' => '880101300123',
                 'role' => 'teacher',
                 'department_id' => $department->id,
-                'position' => 'Доцент',
             ]))
             ->assertCreated()
             ->assertJsonPath('data.roles.0', 'teacher');
     }
 
-    public function test_external_teacher_requires_organization(): void
+    public function test_external_teacher_can_be_created_without_organization(): void
     {
-        $admin = $this->userWithRole('admin');
-
-        $this->actingAs($admin)
+        $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/users', $this->payload(['role' => 'subject_teacher']))
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('organization_name');
-
-        $this->actingAs($admin)
-            ->postJson('/api/v1/users', $this->payload([
-                'role' => 'class_teacher',
-                'organization_name' => 'ТОО «Ромашка»',
-            ]))
             ->assertCreated();
     }
 

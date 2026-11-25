@@ -33,7 +33,6 @@ class UserProfileTest extends TestCase
                 'last_name' => 'Петров',
                 'first_name' => 'Пётр',
                 'middle_name' => 'Сергеевич',
-                'phone' => '+77011234567',
             ])
             ->assertOk()
             ->assertJsonPath('data.last_name', 'Петров');
@@ -41,7 +40,6 @@ class UserProfileTest extends TestCase
         $student->refresh();
 
         $this->assertSame('Петров Пётр Сергеевич', $student->name);
-        $this->assertSame('+77011234567', $student->phone);
     }
 
     public function test_email_must_be_unique(): void
@@ -64,7 +62,6 @@ class UserProfileTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->patchJson("/api/v1/users/{$student->id}", [
                 'email' => 'own@example.com',
-                'phone' => '+77010000000',
             ])
             ->assertOk();
     }
@@ -92,17 +89,15 @@ class UserProfileTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_user_updates_own_phone_and_email(): void
+    public function test_user_updates_own_email(): void
     {
         $student = $this->userWithRole('student');
 
         $this->actingAs($student)
             ->patchJson('/api/v1/auth/me', [
-                'phone' => '+77015550000',
                 'email' => 'student@example.com',
             ])
             ->assertOk()
-            ->assertJsonPath('data.phone', '+77015550000')
             ->assertJsonPath('data.email', 'student@example.com');
     }
 
@@ -112,7 +107,6 @@ class UserProfileTest extends TestCase
 
         $this->actingAs($student)
             ->patchJson('/api/v1/auth/me', [
-                'phone' => '+77015550000',
                 'roles' => ['admin'],
                 'status' => 'blocked',
             ])
@@ -138,7 +132,7 @@ class UserProfileTest extends TestCase
 
     public function test_guest_cannot_update_own_profile(): void
     {
-        $this->patchJson('/api/v1/auth/me', ['phone' => '+77015550000'])->assertUnauthorized();
+        $this->patchJson('/api/v1/auth/me', ['email' => 'new@example.com'])->assertUnauthorized();
     }
 
     public function test_admin_replaces_scopes_of_a_dean(): void

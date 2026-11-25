@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Enums\DiaryReviewerRole;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
@@ -23,7 +22,6 @@ class DiaryReviewerFactory extends Factory
         return [
             'diary_id' => Diary::factory(),
             'user_id' => User::factory(),
-            'role' => DiaryReviewerRole::Tutor->value,
             'grade' => null,
         ];
     }

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Users;
 
+use App\Mail\SetPasswordMail;
 use App\Models\User;
 use App\Models\UserInvitation;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -21,11 +23,13 @@ class UserInvitationTest extends TestCase
         parent::setUp();
 
         $this->seed(RoleSeeder::class);
+
+        Mail::fake();
     }
 
     public function test_admin_issues_a_code_once(): void
     {
-        $student = User::factory()->pending()->create();
+        $student = User::factory()->pending()->create(['email' => null]);
         $student->assignRole('student');
 
         $response = $this->actingAs($this->userWithRole('admin'))
@@ -46,7 +50,7 @@ class UserInvitationTest extends TestCase
 
     public function test_new_code_revokes_the_previous_one(): void
     {
-        $student = User::factory()->pending()->create();
+        $student = User::factory()->pending()->create(['email' => null]);
         $student->assignRole('student');
         $admin = $this->userWithRole('admin');
 
@@ -58,13 +62,14 @@ class UserInvitationTest extends TestCase
             ->postJson("/api/v1/users/{$student->id}/invitations/resend")
             ->assertCreated();
 
-        $this->assertNotNull($first->fresh()->revoked_at);
-        $this->assertSame(2, UserInvitation::query()->where('user_id', $student->id)->count());
+        $this->assertDatabaseMissing('user_invitations', ['id' => $first->id]);
+        $this->assertSame(1, UserInvitation::query()->where('user_id', $student->id)->count());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'invitation.revoked']);
     }
 
     public function test_issued_code_activates_the_account(): void
     {
-        $student = User::factory()->pending()->create();
+        $student = User::factory()->pending()->create(['email' => null]);
         $student->assignRole('student');
 
         $code = $this->actingAs($this->userWithRole('admin'))
@@ -88,7 +93,7 @@ class UserInvitationTest extends TestCase
 
     public function test_admin_revokes_an_invitation(): void
     {
-        $student = User::factory()->pending()->create();
+        $student = User::factory()->pending()->create(['email' => null]);
         $student->assignRole('student');
         $admin = $this->userWithRole('admin');
 
@@ -100,12 +105,13 @@ class UserInvitationTest extends TestCase
             ->deleteJson("/api/v1/invitations/{$invitation->id}")
             ->assertNoContent();
 
-        $this->assertNotNull($invitation->fresh()->revoked_at);
+        $this->assertDatabaseMissing('user_invitations', ['id' => $invitation->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'invitation.revoked']);
     }
 
     public function test_umo_cannot_issue_codes(): void
     {
-        $student = User::factory()->pending()->create();
+        $student = User::factory()->pending()->create(['email' => null]);
         $student->assignRole('student');
 
         $this->actingAs($this->userWithRole('umo'))
@@ -113,9 +119,43 @@ class UserInvitationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_email_user_gets_a_password_link_instead_of_a_code(): void
+    {
+        $student = User::factory()->pending()->create(['email' => 'teacher@example.com']);
+        $student->assignRole('student');
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$student->id}/invitations")
+            ->assertCreated()
+            ->assertJsonPath('data.delivery', 'email')
+            ->assertJsonPath('data.code', null);
+
+        $url = '';
+
+        Mail::assertSent(SetPasswordMail::class, function (SetPasswordMail $mail) use ($student, &$url): bool {
+            $url = $mail->url;
+
+            return $mail->hasTo((string) $student->email);
+        });
+
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+
+        $this->postJson('/api/v1/auth/set-password', [
+            'token' => $token,
+            'password' => 'Autumn-Practice-2026',
+            'password_confirmation' => 'Autumn-Practice-2026',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.user.status', 'active');
+
+        $this->assertNotNull(
+            UserInvitation::query()->where('user_id', $student->id)->firstOrFail()->used_at,
+        );
+    }
+
     public function test_invitation_issue_is_audited(): void
     {
-        $student = User::factory()->pending()->create();
+        $student = User::factory()->pending()->create(['email' => null]);
         $student->assignRole('student');
 
         $this->actingAs($this->userWithRole('admin'))

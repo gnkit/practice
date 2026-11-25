@@ -98,7 +98,6 @@ test.describe('week submission', () => {
     await dialog.getByLabel('Роль').selectOption({ label: 'Внешний преподаватель (предмет)' })
     await dialog.getByLabel('Фамилия').fill('E2E')
     await dialog.getByLabel('Имя').fill(`Предметник ${tag}`)
-    await dialog.getByLabel('Организация', { exact: true }).fill(`E2E Организация ${tag}`)
     await dialog.getByRole('button', { name: 'Создать' }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()

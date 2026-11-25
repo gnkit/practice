@@ -83,7 +83,6 @@ class BulkAssignmentTest extends TestCase
         $this->assertDatabaseCount('diary_weeks', 4);
         $this->assertDatabaseHas('diary_reviewers', [
             'user_id' => $this->tutor->id,
-            'role' => 'tutor',
         ]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.created']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'diary.created']);

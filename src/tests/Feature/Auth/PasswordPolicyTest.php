@@ -27,10 +27,8 @@ class PasswordPolicyTest extends TestCase
     {
         UserInvitation::query()->create([
             'user_id' => $user->id,
-            'channel' => 'staff_code',
             'token_hash' => hash('sha256', $code),
             'expires_at' => now()->addDays(14),
-            'sent_at' => now(),
         ]);
     }
 

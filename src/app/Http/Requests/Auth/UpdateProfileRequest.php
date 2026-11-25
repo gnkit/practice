@@ -18,7 +18,6 @@ class UpdateProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'phone' => ['sometimes', 'nullable', 'string', 'max:32'],
             'email' => [
                 'sometimes',
                 'nullable',

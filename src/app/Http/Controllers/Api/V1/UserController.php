@@ -33,12 +33,9 @@ class UserController extends Controller
         'first_name',
         'middle_name',
         'email',
-        'phone',
         'faculty_id',
         'department_id',
         'group_id',
-        'position',
-        'organization_name',
     ];
 
     public function index(UserIndexRequest $request): AnonymousResourceCollection
@@ -227,10 +224,6 @@ class UserController extends Controller
         }
 
         $user->syncRoles([$newRole]);
-        $user->forceFill([
-            'role_changed_at' => now(),
-            'role_change_reason' => (string) $data['reason'],
-        ])->save();
 
         $this->revokeSessions($user);
 
@@ -276,7 +269,7 @@ class UserController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
-        $status = $user->password_set_at === null ? 'pending' : 'active';
+        $status = $user->password === null ? 'pending' : 'active';
         $user->forceFill(['status' => $status])->save();
 
         $audit->log(request()->user(), 'user.unblocked', $user, ['status' => 'blocked'], ['status' => $status]);

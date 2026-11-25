@@ -8,6 +8,7 @@ use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\DiaryReviewerRoles;
 use Illuminate\Validation\ValidationException;
 
 final class DiaryReviewerService
@@ -17,7 +18,7 @@ final class DiaryReviewerService
         private readonly FinalGradeService $grades,
     ) {}
 
-    public function add(Diary $diary, User $user, string $role, User $actor): DiaryReviewer
+    public function add(Diary $diary, User $user, User $actor): DiaryReviewer
     {
         $this->guardNotPublished($diary);
 
@@ -32,13 +33,12 @@ final class DiaryReviewerService
         /** @var DiaryReviewer $reviewer */
         $reviewer = $diary->reviewers()->create([
             'user_id' => $user->id,
-            'role' => $role,
         ]);
 
         $this->audit->log($actor, 'reviewer.added', $reviewer, [], [
             'diary_id' => $diary->id,
             'user_id' => $user->id,
-            'role' => $role,
+            'role' => DiaryReviewerRoles::forUser($user),
         ]);
 
         return $reviewer->load(['user', 'diary']);
@@ -51,7 +51,10 @@ final class DiaryReviewerService
         $this->audit->log($actor, 'reviewer.removed', $reviewer, [
             'diary_id' => $reviewer->diary_id,
             'user_id' => $reviewer->user_id,
-            'role' => $reviewer->role->value,
+            'role' => $reviewer->user !== null
+                ? DiaryReviewerRoles::forUser($reviewer->user)
+                : null,
+            'grade' => $reviewer->grade,
         ]);
 
         $reviewer->delete();

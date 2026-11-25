@@ -6,7 +6,6 @@ namespace App\Http\Requests\Users;
 
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class IssueInvitationRequest extends FormRequest
 {
@@ -22,8 +21,6 @@ class IssueInvitationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'channel' => ['nullable', 'string', Rule::in(['staff_code', 'whatsapp', 'telegram'])],
-            'destination' => ['nullable', 'string', 'max:255'],
             'days' => ['nullable', 'integer', 'min:1', 'max:90'],
         ];
     }

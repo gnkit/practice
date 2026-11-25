@@ -11,13 +11,8 @@ export interface AdminUser {
   middle_name: string | null
   full_name: string
   email: string | null
-  phone: string | null
   status: UserStatus
   must_change_password: boolean
-  position: string | null
-  organization_name: string | null
-  role_changed_at: string | null
-  role_change_reason: string | null
   created_at: string | null
   roles: string[]
   role_labels?: Record<string, string>
@@ -38,8 +33,8 @@ export interface UsersQuery {
 
 export interface IssuedInvitation {
   id: number
-  code: string
-  channel: string
+  code: string | null
+  delivery: 'email' | 'staff_code'
   expires_at: string | null
 }
 
@@ -114,12 +109,9 @@ export interface UserProfilePayload {
   first_name?: string | null
   middle_name?: string | null
   email?: string | null
-  phone?: string | null
   faculty_id?: number | null
   department_id?: number | null
   group_id?: number | null
-  position?: string | null
-  organization_name?: string | null
 }
 
 export async function updateUser(id: number, payload: UserProfilePayload): Promise<AdminUser> {
@@ -141,7 +133,6 @@ export async function updateUserScopes(
 
 export async function updateOwnProfile(payload: {
   email?: string | null
-  phone?: string | null
 }): Promise<AdminUser> {
   const { data } = await axiosApi.patch<{ data: AdminUser }>('/api/v1/auth/me', payload)
 

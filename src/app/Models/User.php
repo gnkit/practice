@@ -8,6 +8,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -24,27 +25,17 @@ use Spatie\Permission\Traits\HasRoles;
     'last_name',
     'first_name',
     'middle_name',
-    'phone',
-    'whatsapp',
-    'telegram_username',
-    'preferred_channel',
     'status',
     'auth_provider',
     'external_id',
     'must_change_password',
-    'password_set_at',
     'faculty_id',
     'department_id',
     'group_id',
-    'position',
-    'academic_degree',
-    'academic_title',
-    'organization_name',
-    'phone_verified_at',
-    'telegram_verified_at',
-    'role_changed_at',
-    'role_change_reason',
 ])]
+/**
+ * @property-read string $full_name
+ */
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -60,13 +51,14 @@ class User extends Authenticatable
         return 'web';
     }
 
-    public function fullName(): string
+    /** @return Attribute<string, string> */
+    protected function fullName(): Attribute
     {
-        return trim(implode(' ', array_filter([
+        return Attribute::get(fn (): string => trim(implode(' ', array_filter([
             $this->last_name,
             $this->first_name,
             $this->middle_name,
-        ])));
+        ]))) ?: (string) $this->name);
     }
 
     /** @return HasMany<UserInvitation, $this> */
@@ -110,10 +102,6 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
-            'password_set_at' => 'datetime',
-            'phone_verified_at' => 'datetime',
-            'telegram_verified_at' => 'datetime',
-            'role_changed_at' => 'datetime',
         ];
     }
 }

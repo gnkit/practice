@@ -229,7 +229,7 @@ final class BulkAssignmentService
     {
         return [
             'id' => $student->id,
-            'full_name' => $student->fullName() !== '' ? $student->fullName() : (string) $student->name,
+            'full_name' => $student->full_name,
             'iin' => $student->iin,
         ];
     }

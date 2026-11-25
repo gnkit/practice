@@ -52,4 +52,11 @@ class DiaryPolicy
             && $diary->final_grade === null
             && $this->grades->blockers($diary) === [];
     }
+
+    public function inviteReviewer(User $user, Diary $diary): bool
+    {
+        return $diary->final_grade === null
+            && $user->hasRole('student')
+            && $diary->assignment()->where('student_id', $user->id)->exists();
+    }
 }

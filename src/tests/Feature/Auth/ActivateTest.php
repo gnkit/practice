@@ -29,11 +29,8 @@ class ActivateTest extends TestCase
     {
         return UserInvitation::query()->create(array_merge([
             'user_id' => $user->id,
-            'channel' => 'staff_code',
-            'destination' => 'лично',
             'token_hash' => hash('sha256', $code),
             'expires_at' => now()->addDays(14),
-            'sent_at' => now(),
         ], $overrides));
     }
 
@@ -57,7 +54,6 @@ class ActivateTest extends TestCase
 
         $this->assertSame('active', $user->status);
         $this->assertFalse((bool) $user->must_change_password);
-        $this->assertNotNull($user->password_set_at);
         $this->assertTrue(Hash::check('brand-new-password', (string) $user->password));
 
         $this->assertNotNull($invitation->fresh()->used_at);
@@ -104,10 +100,10 @@ class ActivateTest extends TestCase
         $this->assertSame('pending', $user->fresh()->status);
     }
 
-    public function test_revoked_code_is_rejected(): void
+    public function test_used_code_is_rejected(): void
     {
         $user = User::factory()->pending()->create();
-        $this->invitation($user, overrides: ['revoked_at' => now()]);
+        $this->invitation($user, overrides: ['used_at' => now()]);
 
         $this->postJson('/api/v1/auth/activate', [
             'iin' => $user->iin,

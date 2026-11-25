@@ -25,9 +25,7 @@ class AssignmentResource extends JsonResource
             ]),
             'student' => $this->whenLoaded('student', fn (): array => [
                 'id' => $assignment->student->id,
-                'full_name' => $assignment->student->fullName() !== ''
-                    ? $assignment->student->fullName()
-                    : (string) $assignment->student->name,
+                'full_name' => $assignment->student->full_name,
                 'iin' => $assignment->student->iin,
             ]),
             'institution' => $this->whenLoaded('institution', fn (): array => [
@@ -36,9 +34,7 @@ class AssignmentResource extends JsonResource
             ]),
             'tutor' => $this->whenLoaded('tutor', fn (): array => [
                 'id' => $assignment->tutor->id,
-                'full_name' => $assignment->tutor->fullName() !== ''
-                    ? $assignment->tutor->fullName()
-                    : (string) $assignment->tutor->name,
+                'full_name' => $assignment->tutor->full_name,
                 'iin' => $assignment->tutor->iin,
             ]),
             'created_at' => $assignment->created_at?->toIso8601String(),

@@ -30,18 +30,6 @@ describe('createUserSchema', () => {
     expect(createUserSchema.safeParse({ ...base, email: 'x@' }).success).toBe(false)
   })
 
-  it('requires an organization for external teachers', () => {
-    const external = { ...base, role: 'subject_teacher', organization_name: '' }
-
-    expect(createUserSchema.safeParse(external).success).toBe(false)
-    expect(
-      createUserSchema.safeParse({ ...external, organization_name: 'ТОО «Ромашка»' }).success,
-    ).toBe(true)
-  })
-
-  it('does not require an organization for university teachers', () => {
-    expect(createUserSchema.safeParse({ ...base, role: 'teacher' }).success).toBe(true)
-  })
 })
 
 describe('buildCreateUserPayload', () => {
@@ -51,20 +39,15 @@ describe('buildCreateUserPayload', () => {
         ...base,
         middle_name: '',
         email: '',
-        phone: '',
         faculty_id: '',
         department_id: '',
         group_id: '7',
-        position: '',
-        organization_name: '',
       }),
     ).toMatchObject({
       iin: '990101300123',
       role: 'student',
       group_id: 7,
       email: null,
-      phone: null,
-      organization_name: null,
     })
   })
 })

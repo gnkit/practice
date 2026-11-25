@@ -8,13 +8,16 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ActivateRequest;
 use App\Http\Requests\Auth\ChangePasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\SetPasswordRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\AuditLogger;
+use App\Services\Auth\AccountInvitationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
@@ -116,7 +119,6 @@ class AuthController extends Controller
             ->where('user_id', $user->id)
             ->where('token_hash', hash('sha256', $data['code']))
             ->whereNull('used_at')
-            ->whereNull('revoked_at')
             ->where('expires_at', '>', now())
             ->latest('id')
             ->first();
@@ -134,7 +136,6 @@ class AuthController extends Controller
             'password' => Hash::make($data['password']),
             'status' => 'active',
             'must_change_password' => false,
-            'password_set_at' => now(),
         ])->save();
 
         $invitation->forceFill([
@@ -144,6 +145,53 @@ class AuthController extends Controller
         Auth::guard('web')->login($user);
 
         $audit->log($user, 'auth.activated', $user, [], ['invitation_id' => $invitation->id]);
+
+        return response()->json([
+            'data' => [
+                'user' => new UserResource($user->load('roles.permissions')),
+            ],
+        ]);
+    }
+
+    public function setPassword(
+        SetPasswordRequest $request,
+        AuditLogger $audit,
+        AccountInvitationService $invitations,
+    ): JsonResponse {
+        $data = $request->validated();
+
+        $invitation = $invitations->consumeToken((string) $data['token']);
+
+        if ($invitation === null || $invitation->user === null) {
+            return response()->json([
+                'message' => 'Ссылка недействительна или истекла.',
+                'code' => 'invalid_invitation',
+            ], 422);
+        }
+
+        $user = $invitation->user;
+
+        if ($user->status !== 'pending') {
+            return response()->json([
+                'message' => 'Аккаунт уже активирован.',
+                'code' => 'already_activated',
+            ], 422);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make((string) $data['password']),
+            'status' => 'active',
+            'must_change_password' => false,
+        ])->save();
+
+        $invitation->forceFill(['used_at' => now()])->save();
+
+        Auth::guard('web')->login($user);
+
+        $audit->log($user, 'auth.activated', $user, [], [
+            'invitation_id' => $invitation->id,
+            'channel' => 'email',
+        ]);
 
         return response()->json([
             'data' => [
@@ -184,8 +232,14 @@ class AuthController extends Controller
         $user->forceFill([
             'password' => Hash::make($data['password']),
             'must_change_password' => false,
-            'password_set_at' => now(),
         ])->save();
+
+        $currentSession = $request->session()->getId();
+
+        DB::table('sessions')
+            ->where('user_id', $user->id)
+            ->where('id', '!=', $currentSession)
+            ->delete();
 
         $audit->log($user, 'auth.password_changed', $user);
 

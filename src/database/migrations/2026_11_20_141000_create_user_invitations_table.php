@@ -13,14 +13,9 @@ return new class extends Migration
         Schema::create('user_invitations', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->string('channel')->default('staff_code');
-            $table->string('destination')->nullable();
             $table->string('token_hash');
             $table->timestamp('expires_at');
-            $table->foreignId('sent_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->timestamp('sent_at')->nullable();
             $table->timestamp('used_at')->nullable();
-            $table->timestamp('revoked_at')->nullable();
             $table->timestamps();
 
             $table->index(['user_id', 'used_at']);

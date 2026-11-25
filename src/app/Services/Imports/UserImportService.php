@@ -38,7 +38,6 @@ final class UserImportService
             'last_name' => ['фамилия', 'тегі', 'last name', 'lastname'],
             'first_name' => ['имя', 'аты', 'first name', 'firstname'],
             'middle_name' => ['отчество', 'әкесінің аты', 'middle name'],
-            'phone' => ['телефон', 'phone', 'телефон номері', 'номер телефона'],
             'email' => ['email', 'e mail', 'почта'],
             'group' => ['группа', 'топ', 'group'],
             'faculty' => ['факультет', 'faculty'],
@@ -49,13 +48,9 @@ final class UserImportService
             'last_name' => ['фамилия', 'тегі', 'last name', 'lastname'],
             'first_name' => ['имя', 'аты', 'first name', 'firstname'],
             'middle_name' => ['отчество', 'әкесінің аты', 'middle name'],
-            'phone' => ['телефон', 'phone', 'телефон номері', 'номер телефона'],
             'email' => ['email', 'e mail', 'почта'],
             'faculty' => ['факультет', 'faculty'],
             'department' => ['кафедра', 'department'],
-            'position' => ['должность', 'лауазымы', 'position'],
-            'academic_degree' => ['ученая степень', 'учёная степень', 'degree'],
-            'academic_title' => ['ученое звание', 'учёное звание', 'title'],
         ],
     ];
 
@@ -177,13 +172,9 @@ final class UserImportService
             'first_name' => $data['first_name'] ?? null,
             'middle_name' => $data['middle_name'] ?? null,
             'email' => $data['email'] ?? null,
-            'phone' => $data['phone'] ?? null,
             'faculty_id' => $data['faculty_id'] ?? null,
             'department_id' => $data['department_id'] ?? null,
             'group_id' => $data['group_id'] ?? null,
-            'position' => $data['position'] ?? null,
-            'academic_degree' => $data['academic_degree'] ?? null,
-            'academic_title' => $data['academic_title'] ?? null,
             'status' => 'pending',
             'auth_provider' => 'local',
             'must_change_password' => false,
@@ -205,7 +196,7 @@ final class UserImportService
             'middle_name' => $data['middle_name'] ?? null,
         ];
 
-        foreach (['phone', 'email', 'faculty_id', 'department_id', 'group_id', 'position', 'academic_degree', 'academic_title'] as $field) {
+        foreach (['email', 'faculty_id', 'department_id', 'group_id'] as $field) {
             if (($data[$field] ?? null) !== null) {
                 $payload[$field] = $data[$field];
             }
@@ -261,14 +252,10 @@ final class UserImportService
             'last_name' => $values['last_name'] ?? '',
             'first_name' => $values['first_name'] ?? '',
             'middle_name' => ($values['middle_name'] ?? '') !== '' ? $values['middle_name'] : null,
-            'phone' => ($values['phone'] ?? '') !== '' ? $values['phone'] : null,
             'email' => $email !== '' ? $email : null,
             'faculty_id' => $facultyId,
             'department_id' => $departmentId,
             'group_id' => $groupId,
-            'position' => ($values['position'] ?? '') !== '' ? $values['position'] : null,
-            'academic_degree' => ($values['academic_degree'] ?? '') !== '' ? $values['academic_degree'] : null,
-            'academic_title' => ($values['academic_title'] ?? '') !== '' ? $values['academic_title'] : null,
         ];
 
         $exists = preg_match('/^\d{12}$/', $iin) === 1

@@ -81,8 +81,6 @@ class TeacherImportTest extends TestCase
 
         $this->assertSame('teacher', $teacher->getRoleNames()->first());
         $this->assertSame($this->department->id, $teacher->department_id);
-        $this->assertSame('Доцент', $teacher->position);
-        $this->assertSame('к.т.н.', $teacher->academic_degree);
         $this->assertSame('pending', $teacher->status);
     }
 

@@ -36,7 +36,6 @@ class UserFactory extends Factory
             'status' => 'active',
             'auth_provider' => 'local',
             'must_change_password' => false,
-            'password_set_at' => now(),
         ];
     }
 
@@ -58,7 +57,6 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'status' => 'pending',
             'password' => null,
-            'password_set_at' => null,
         ]);
     }
 
@@ -79,7 +77,6 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'must_change_password' => true,
-            'password_set_at' => null,
         ]);
     }
 }

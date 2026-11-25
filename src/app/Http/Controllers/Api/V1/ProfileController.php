@@ -17,10 +17,10 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $before = $user->only(['email', 'phone']);
+        $before = $user->only(['email']);
         $user->forceFill($request->validated())->save();
 
-        $audit->log($user, 'user.profile_updated', $user, $before, $user->only(['email', 'phone']));
+        $audit->log($user, 'user.profile_updated', $user, $before, $user->only(['email']));
 
         return new UserResource($user->refresh()->load('roles'));
     }

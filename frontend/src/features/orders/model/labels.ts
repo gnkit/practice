@@ -13,9 +13,9 @@ export const WEEK_STATUS_LABELS: Record<string, string> = {
 }
 
 export const REVIEWER_ROLE_LABELS: Record<string, string> = {
-  tutor: 'Тьютор',
+  tutor: 'Руководитель',
   predm: 'Предметник',
-  klruk: 'Класрук',
+  klruk: 'Классрук',
   other: 'Другое',
 }
 

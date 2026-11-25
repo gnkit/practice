@@ -35,12 +35,9 @@ class UpdateUserRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'email')->ignore($ignore),
             ],
-            'phone' => ['sometimes', 'nullable', 'string', 'max:32'],
             'faculty_id' => ['sometimes', 'nullable', 'integer', 'exists:faculties,id'],
             'department_id' => ['sometimes', 'nullable', 'integer', 'exists:departments,id'],
             'group_id' => ['sometimes', 'nullable', 'integer', 'exists:groups,id'],
-            'position' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'organization_name' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
     }
 }

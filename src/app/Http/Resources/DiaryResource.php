@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
-use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
 use App\Models\User;
 use App\Services\Grades\FinalGradeService;
+use App\Support\DiaryStatus;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -31,7 +31,7 @@ class DiaryResource extends JsonResource
             'starts_on' => $diary->starts_on->toDateString(),
             'ends_on' => $diary->ends_on->toDateString(),
             'final_grade' => $diary->final_grade,
-            'status' => $this->status($diary),
+            'status' => DiaryStatus::for($diary),
             'assignment' => $this->whenLoaded('assignment', fn (): array => [
                 'id' => $diary->assignment->id,
                 'order' => [
@@ -58,37 +58,6 @@ class DiaryResource extends JsonResource
             'publish_blockers' => $publishBlockers,
             'created_at' => $diary->created_at?->toIso8601String(),
         ];
-    }
-
-    private function status(Diary $diary): string
-    {
-        if ($diary->final_grade !== null) {
-            return 'graded';
-        }
-
-        $diary->loadMissing('weeks');
-
-        $statuses = $diary->weeks->pluck('status');
-
-        if ($statuses->isEmpty()) {
-            return 'draft';
-        }
-
-        if ($statuses->every(fn (DiaryWeekStatus $status): bool => $status === DiaryWeekStatus::Checked)) {
-            return 'checked';
-        }
-
-        $done = [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked];
-
-        if ($statuses->every(fn (DiaryWeekStatus $status): bool => in_array($status, $done, true))) {
-            return 'submitted';
-        }
-
-        if ($statuses->contains(fn (DiaryWeekStatus $status): bool => in_array($status, $done, true))) {
-            return 'in_progress';
-        }
-
-        return 'draft';
     }
 
     /**

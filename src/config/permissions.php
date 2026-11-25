@@ -48,6 +48,13 @@ return [
                 'diaries.regrade' => 'Переоценка после публикации итога',
             ],
         ],
+        'reports' => [
+            'label' => 'Отчёты',
+            'permissions' => [
+                'reports.view' => 'Просмотр отчётов',
+                'reports.export' => 'Экспорт отчётов в Excel',
+            ],
+        ],
         'roles' => [
             'label' => 'Роли и права',
             'permissions' => [
@@ -86,19 +93,41 @@ return [
                 'assignments.manage',
                 'diaries.view',
                 'diaries.manage',
+                'reports.view',
+                'reports.export',
             ],
         ],
         'dean' => [
             'label' => 'Декан',
-            'permissions' => ['reference.view', 'users.view', 'orders.view', 'diaries.view'],
+            'permissions' => [
+                'reference.view',
+                'users.view',
+                'orders.view',
+                'diaries.view',
+                'reports.view',
+                'reports.export',
+            ],
         ],
         'department_head' => [
             'label' => 'Заведующий кафедрой',
-            'permissions' => ['reference.view', 'users.view', 'orders.view', 'diaries.view'],
+            'permissions' => [
+                'reference.view',
+                'users.view',
+                'orders.view',
+                'diaries.view',
+                'reports.view',
+                'reports.export',
+            ],
         ],
         'ccibp' => [
             'label' => 'Специалист ЦКиБП',
-            'permissions' => ['reference.view', 'orders.view', 'diaries.view'],
+            'permissions' => [
+                'reference.view',
+                'orders.view',
+                'diaries.view',
+                'reports.view',
+                'reports.export',
+            ],
         ],
         'teacher' => [
             'label' => 'Преподаватель',

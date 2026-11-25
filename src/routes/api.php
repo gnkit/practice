@@ -16,6 +16,10 @@ use App\Http\Controllers\Api\V1\Reference\DepartmentController;
 use App\Http\Controllers\Api\V1\Reference\FacultyController;
 use App\Http\Controllers\Api\V1\Reference\GroupController;
 use App\Http\Controllers\Api\V1\Reference\ProgramController;
+use App\Http\Controllers\Api\V1\Reports\FacultyProgressController;
+use App\Http\Controllers\Api\V1\Reports\GradeSheetController;
+use App\Http\Controllers\Api\V1\Reports\PerformanceReportController;
+use App\Http\Controllers\Api\V1\Reports\ReportFilterController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserInvitationController;
@@ -116,6 +120,16 @@ Route::prefix('v1')->group(function (): void {
         Route::get('diary-weeks/{week}/explanation/download', [DiaryWeekController::class, 'downloadExplanation']);
         Route::post('diary-weeks/{week}/open-submission', [DiaryWeekController::class, 'openSubmission']);
         Route::delete('diary-weeks/{week}/open-submission', [DiaryWeekController::class, 'closeSubmission']);
+
+        Route::prefix('reports')->group(function (): void {
+            Route::get('filters', [ReportFilterController::class, 'index']);
+            Route::get('performance', [PerformanceReportController::class, 'index']);
+            Route::get('performance/export', [PerformanceReportController::class, 'export']);
+            Route::get('grade-sheet', [GradeSheetController::class, 'index']);
+            Route::get('grade-sheet/export', [GradeSheetController::class, 'export']);
+            Route::get('faculty-progress', [FacultyProgressController::class, 'index']);
+            Route::get('faculty-progress/export', [FacultyProgressController::class, 'export']);
+        });
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('permissions', [RoleController::class, 'permissions']);

@@ -18,6 +18,9 @@ import { DiariesPage } from '@/features/orders/ui/DiariesPage'
 import { DiaryPage } from '@/features/orders/ui/DiaryPage'
 import { InstitutionsPage } from '@/features/orders/ui/InstitutionsPage'
 import { OrdersPage } from '@/features/orders/ui/OrdersPage'
+import { FacultyProgressPage } from '@/features/reports/ui/FacultyProgressPage'
+import { GradeSheetPage } from '@/features/reports/ui/GradeSheetPage'
+import { PerformancePage } from '@/features/reports/ui/PerformancePage'
 import { RolesPage } from '@/features/roles/ui/RolesPage'
 import { ProfilePage } from '@/features/users/ui/ProfilePage'
 import { UsersPage } from '@/features/users/ui/UsersPage'
@@ -46,6 +49,9 @@ export default function App() {
             <Route path="institutions" element={<InstitutionsPage />} />
             <Route path="diaries" element={<DiariesPage />} />
             <Route path="diaries/:id" element={<DiaryPage />} />
+            <Route path="reports/performance" element={<PerformancePage />} />
+            <Route path="reports/grade-sheet" element={<GradeSheetPage />} />
+            <Route path="reports/faculty-progress" element={<FacultyProgressPage />} />
             <Route path="roles" element={<RolesPage />} />
             <Route path="reference/faculties" element={<FacultyPage />} />
             <Route path="reference/departments" element={<DepartmentPage />} />

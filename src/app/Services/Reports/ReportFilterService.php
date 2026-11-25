@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Reports;
+
+use App\Models\Department;
+use App\Models\Faculty;
+use App\Models\Group;
+use App\Models\Institution;
+use App\Models\Order;
+use App\Models\Program;
+use App\Models\User;
+use App\Support\DiaryStatus;
+
+/**
+ * Filter options for the report screens. Reference endpoints require
+ * reference.view, which CCiBP does not have, so reports expose their own
+ * scoped option lists.
+ */
+final class ReportFilterService
+{
+    /**
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    public function options(User $user): array
+    {
+        $scoped = ReportScope::isScoped($user);
+        $facultyScope = $scoped ? ReportScope::scopeIds($user, 'faculty') : [];
+        $departmentScope = $scoped ? ReportScope::scopeIds($user, 'department') : [];
+
+        if ($scoped && $facultyScope === [] && $departmentScope === []) {
+            return [
+                'faculties' => [],
+                'departments' => [],
+                'programs' => [],
+                'groups' => [],
+                'orders' => [],
+                'institutions' => [],
+                'tutors' => [],
+                'statuses' => $this->statuses(),
+            ];
+        }
+
+        $facultyIds = $facultyScope;
+        $departmentIds = $departmentScope;
+
+        if ($scoped) {
+            if ($departmentScope !== []) {
+                $facultyIds = array_merge(
+                    $facultyIds,
+                    Department::query()
+                        ->whereIn('id', $departmentScope)
+                        ->pluck('faculty_id')
+                        ->map(static fn (mixed $id): int => (int) $id)
+                        ->all(),
+                );
+            }
+
+            if ($facultyScope !== []) {
+                $departmentIds = array_merge(
+                    $departmentIds,
+                    Department::query()
+                        ->whereIn('faculty_id', $facultyScope)
+                        ->pluck('id')
+                        ->map(static fn (mixed $id): int => (int) $id)
+                        ->all(),
+                );
+            }
+
+            $facultyIds = array_values(array_unique($facultyIds));
+            $departmentIds = array_values(array_unique($departmentIds));
+        }
+
+        $programIds = $scoped
+            ? Program::query()
+                ->whereIn('department_id', $departmentIds)
+                ->pluck('id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all()
+            : [];
+
+        $faculties = Faculty::query()
+            ->when($scoped, fn ($query) => $query->whereIn('id', $facultyIds))
+            ->orderBy('name_ru')
+            ->get(['id', 'name_ru'])
+            ->map(static fn (Faculty $faculty): array => [
+                'id' => $faculty->id,
+                'name' => $faculty->name_ru,
+            ])
+            ->all();
+
+        $departments = Department::query()
+            ->when($scoped, fn ($query) => $query->whereIn('id', $departmentIds))
+            ->orderBy('name_ru')
+            ->get(['id', 'faculty_id', 'name_ru'])
+            ->map(static fn (Department $department): array => [
+                'id' => $department->id,
+                'faculty_id' => $department->faculty_id,
+                'name' => $department->name_ru,
+            ])
+            ->all();
+
+        $programs = Program::query()
+            ->when($scoped, fn ($query) => $query->whereIn('id', $programIds))
+            ->orderBy('name_ru')
+            ->get(['id', 'department_id', 'code', 'name_ru'])
+            ->map(static fn (Program $program): array => [
+                'id' => $program->id,
+                'department_id' => $program->department_id,
+                'code' => $program->code,
+                'name' => $program->name_ru,
+            ])
+            ->all();
+
+        $groups = Group::query()
+            ->when($scoped, fn ($query) => $query->whereIn('program_id', $programIds))
+            ->orderBy('name_ru')
+            ->get(['id', 'program_id', 'code', 'name_ru', 'course'])
+            ->map(static fn (Group $group): array => [
+                'id' => $group->id,
+                'program_id' => $group->program_id,
+                'code' => $group->code,
+                'name' => $group->name_ru,
+                'course' => $group->course,
+            ])
+            ->all();
+
+        return [
+            'faculties' => $faculties,
+            'departments' => $departments,
+            'programs' => $programs,
+            'groups' => $groups,
+            'orders' => Order::query()
+                ->orderByDesc('id')
+                ->get(['id', 'number'])
+                ->map(static fn (Order $order): array => [
+                    'id' => $order->id,
+                    'number' => $order->number,
+                ])
+                ->all(),
+            'institutions' => Institution::query()
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(static fn (Institution $institution): array => [
+                    'id' => $institution->id,
+                    'name' => $institution->name,
+                ])
+                ->all(),
+            'tutors' => User::query()
+                ->role('teacher')
+                ->orderBy('last_name')
+                ->orderBy('first_name')
+                ->get()
+                ->map(static fn (User $tutor): array => [
+                    'id' => $tutor->id,
+                    'full_name' => $tutor->full_name,
+                ])
+                ->all(),
+            'statuses' => $this->statuses(),
+        ];
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function statuses(): array
+    {
+        return [
+            ['value' => DiaryStatus::DRAFT, 'label' => 'Черновик'],
+            ['value' => DiaryStatus::IN_PROGRESS, 'label' => 'В работе'],
+            ['value' => DiaryStatus::SUBMITTED, 'label' => 'Сдан'],
+            ['value' => DiaryStatus::CHECKED, 'label' => 'Проверен'],
+            ['value' => DiaryStatus::GRADED, 'label' => 'Оценён'],
+        ];
+    }
+}

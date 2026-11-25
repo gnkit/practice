@@ -15,6 +15,8 @@ const adminPermissions = [
   'assignments.manage',
   'diaries.view',
   'diaries.manage',
+  'reports.view',
+  'reports.export',
 ]
 
 const umoPermissions = [
@@ -29,14 +31,24 @@ const umoPermissions = [
   'assignments.manage',
   'diaries.view',
   'diaries.manage',
+  'reports.view',
+  'reports.export',
 ]
 
-const deanPermissions = ['reference.view', 'users.view', 'orders.view', 'diaries.view']
+const deanPermissions = [
+  'reference.view',
+  'users.view',
+  'orders.view',
+  'diaries.view',
+  'reports.view',
+  'reports.export',
+]
 
 const ordersPages = ['Приказы', 'Назначения', 'Организации']
 const diaryPages = ['Дневники']
 
 const referencePages = ['Факультеты', 'Кафедры', 'Программы', 'Группы']
+const reportPages = ['Успеваемость', 'Ведомость', 'Прогресс факультетов']
 
 function labels(permissions: string[]): string[] {
   return navigationFor(permissions).flatMap((group) => group.items.map((item) => item.label))
@@ -52,6 +64,7 @@ describe('navigationFor', () => {
       ...diaryPages,
       'Роли и права',
       ...referencePages,
+      ...reportPages,
     ])
   })
 
@@ -64,6 +77,7 @@ describe('navigationFor', () => {
       ...diaryPages,
       'Роли и права',
       ...referencePages,
+      ...reportPages,
     ])
   })
 
@@ -74,6 +88,7 @@ describe('navigationFor', () => {
       ...ordersPages,
       ...diaryPages,
       ...referencePages,
+      ...reportPages,
     ])
   })
 
@@ -86,6 +101,7 @@ describe('navigationFor', () => {
     expect(labels(['roles.view'])).toEqual(['Рабочий стол', 'Роли и права'])
     expect(labels(['orders.view'])).toEqual(['Рабочий стол', ...ordersPages])
     expect(labels(['diaries.view'])).toEqual(['Рабочий стол', ...diaryPages])
+    expect(labels(['reports.view'])).toEqual(['Рабочий стол', ...reportPages])
   })
 
   it('groups reference pages under one heading', () => {
@@ -93,5 +109,13 @@ describe('navigationFor', () => {
 
     expect(groups).toHaveLength(2)
     expect(groups[1]?.label).toBe('Справочники')
+  })
+
+  it('groups report pages under one heading', () => {
+    const groups = navigationFor(['reports.view'])
+
+    expect(groups).toHaveLength(2)
+    expect(groups[1]?.label).toBe('Отчёты')
+    expect(groups[1]?.items.map((item) => item.label)).toEqual(reportPages)
   })
 })

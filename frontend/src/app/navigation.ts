@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   BookOpen,
   Building2,
   ClipboardList,
@@ -7,6 +8,7 @@ import {
   LayoutDashboard,
   School,
   ShieldCheck,
+  TrendingUp,
   Upload,
   Users,
   type LucideIcon,
@@ -67,6 +69,17 @@ export function navigationFor(permissions: string[]): NavGroup[] {
         { to: '/reference/departments', label: 'Кафедры', icon: Building2 },
         { to: '/reference/programs', label: 'Программы', icon: GraduationCap },
         { to: '/reference/groups', label: 'Группы', icon: Users },
+      ],
+    })
+  }
+
+  if (can(permissions, PERMISSIONS.reportsView)) {
+    groups.push({
+      label: 'Отчёты',
+      items: [
+        { to: '/reports/performance', label: 'Успеваемость', icon: BarChart3 },
+        { to: '/reports/grade-sheet', label: 'Ведомость', icon: ClipboardList },
+        { to: '/reports/faculty-progress', label: 'Прогресс факультетов', icon: TrendingUp },
       ],
     })
   }

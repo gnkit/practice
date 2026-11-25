@@ -6,9 +6,9 @@ namespace App\Services\Reports;
 
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
-use App\Models\Program;
 use App\Models\User;
 use App\Support\DiaryReviewerRoles;
+use App\Support\UserPlacement;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -28,11 +28,26 @@ final class ReportQuery
     ];
 
     /**
+     * Faculty progress only needs the final grade, so reviewers are not loaded.
+     *
+     * @var list<string>
+     */
+    public const FACULTY_RELATIONS = [
+        'assignment.order',
+        'assignment.institution',
+        'assignment.student.faculty',
+        'assignment.student.department',
+        'assignment.student.group.program.department.faculty',
+        'weeks',
+    ];
+
+    /**
+     * @param  list<string>|null  $relations
      * @return Builder<Diary>
      */
-    public static function base(User $viewer): Builder
+    public static function base(User $viewer, ?array $relations = null): Builder
     {
-        $query = Diary::query()->with(self::RELATIONS);
+        $query = Diary::query()->with($relations ?? self::RELATIONS);
 
         ReportScope::apply($query, $viewer);
 
@@ -83,7 +98,7 @@ final class ReportQuery
         if ($facultyId > 0) {
             $query->whereHas(
                 'assignment.student',
-                fn (Builder $student) => ReportScope::whereFaculty($student, [$facultyId]),
+                fn (Builder $student) => UserPlacement::whereFaculty($student, [$facultyId]),
             );
         }
 
@@ -91,7 +106,7 @@ final class ReportQuery
         if ($departmentId > 0) {
             $query->whereHas(
                 'assignment.student',
-                fn (Builder $student) => ReportScope::whereDepartment($student, [$departmentId]),
+                fn (Builder $student) => UserPlacement::whereDepartment($student, [$departmentId]),
             );
         }
     }
@@ -112,11 +127,11 @@ final class ReportQuery
     public static function context(Diary $diary): array
     {
         $student = $diary->assignment->student;
-        $group = $student->group;
-        /** @var Program|null $program */
-        $program = $group?->program;
-        $department = $student->department ?? $program?->department;
-        $faculty = $student->faculty ?? $department?->faculty;
+        $placement = UserPlacement::context($student);
+        $group = $placement['group'];
+        $program = $placement['program'];
+        $department = $placement['department'];
+        $faculty = $placement['faculty'];
 
         return [
             'student' => [

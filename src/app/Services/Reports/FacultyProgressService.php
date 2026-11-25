@@ -19,7 +19,7 @@ final class FacultyProgressService
      */
     public function build(User $viewer, array $filters): array
     {
-        $query = ReportQuery::base($viewer);
+        $query = ReportQuery::base($viewer, ReportQuery::FACULTY_RELATIONS);
         ReportQuery::applyFilters($query, $filters);
 
         /** @var array<int, array<string, mixed>> $groups */

@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace App\Exports\Reports;
 
+use App\Exports\Concerns\SanitizesFormulaCells;
 use App\Support\DiaryStatus;
 use Illuminate\Support\Enumerable;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-class PerformanceReportExport implements FromCollection, ShouldAutoSize, WithHeadings, WithTitle
+class PerformanceReportExport implements FromCollection, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithTitle
 {
+    use SanitizesFormulaCells;
+
     /**
      * @param  list<array<string, mixed>>  $rows
      */

@@ -66,6 +66,22 @@ class FacultyProgressReportTest extends TestCase
             ->assertJsonPath('data.1.progress', 0);
     }
 
+    public function test_unpublished_grades_are_not_counted_as_success(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
+        $tutor = $this->userWithRole('teacher');
+        $diary = $this->reportDiary($this->reportStudent($faculty, $department, $group), $tutor);
+        $this->reportWeek($diary, 1, 'checked');
+        $this->reportReviewer($diary, $tutor, 90);
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/reports/faculty-progress')
+            ->assertOk()
+            ->assertJsonPath('data.0.published', 0)
+            ->assertJsonPath('data.0.average', null)
+            ->assertJsonPath('data.0.success', 0);
+    }
+
     public function test_faculty_progress_honours_faculty_filter_and_scope(): void
     {
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');

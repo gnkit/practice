@@ -82,7 +82,7 @@ export function FacultyProgressPage() {
     },
     {
       key: 'success',
-      header: 'Успешно (> 70)',
+      header: 'Успешно опубликованных (> 70)',
       render: (row) => row.success,
     },
   ]

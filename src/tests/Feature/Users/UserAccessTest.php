@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Users;
 
+use App\Models\Department;
 use App\Models\Faculty;
+use App\Models\Group;
+use App\Models\Program;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -81,6 +84,45 @@ class UserAccessTest extends TestCase
 
         $this->actingAs($dean)->getJson("/api/v1/users/{$ownUser->id}")->assertOk();
         $this->actingAs($dean)->getJson("/api/v1/users/{$otherUser->id}")->assertForbidden();
+    }
+
+    public function test_dean_can_view_a_user_through_the_group_faculty(): void
+    {
+        $faculty = Faculty::factory()->create();
+        $department = Department::factory()->create(['faculty_id' => $faculty->id]);
+        $program = Program::factory()->create(['department_id' => $department->id]);
+        $group = Group::factory()->create(['program_id' => $program->id]);
+
+        $student = User::factory()->create(['group_id' => $group->id]);
+
+        $dean = $this->userWithRole('dean');
+        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $faculty->id]);
+
+        $this->actingAs($dean)->getJson("/api/v1/users/{$student->id}")->assertOk();
+    }
+
+    public function test_dean_cannot_view_a_user_whose_group_is_in_another_faculty(): void
+    {
+        $facultyA = Faculty::factory()->create();
+        $facultyB = Faculty::factory()->create();
+        $departmentB = Department::factory()->create(['faculty_id' => $facultyB->id]);
+        $programB = Program::factory()->create(['department_id' => $departmentB->id]);
+        $groupB = Group::factory()->create(['program_id' => $programB->id]);
+
+        $student = User::factory()->create([
+            'faculty_id' => $facultyA->id,
+            'group_id' => $groupB->id,
+        ]);
+
+        $deanA = $this->userWithRole('dean');
+        $deanA->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $facultyA->id]);
+
+        $this->actingAs($deanA)->getJson("/api/v1/users/{$student->id}")->assertForbidden();
+
+        $deanB = $this->userWithRole('dean');
+        $deanB->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $facultyB->id]);
+
+        $this->actingAs($deanB)->getJson("/api/v1/users/{$student->id}")->assertOk();
     }
 
     public function test_dean_without_scope_cannot_view_any_user(): void

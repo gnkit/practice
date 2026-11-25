@@ -86,6 +86,55 @@ class ReportFilterTest extends TestCase
             ->assertJsonCount(0, 'data.tutors');
     }
 
+    public function test_dean_tutor_options_are_scoped(): void
+    {
+        [$facultyA] = $this->academicUnit('Факультет А');
+        [$facultyB] = $this->academicUnit('Факультет Б');
+
+        $ownTutor = $this->userWithRole('teacher');
+        $ownTutor->forceFill(['faculty_id' => $facultyA->id, 'last_name' => 'Свой'])->save();
+
+        $otherTutor = $this->userWithRole('teacher');
+        $otherTutor->forceFill(['faculty_id' => $facultyB->id, 'last_name' => 'Чужой'])->save();
+
+        $dean = $this->userWithRole('dean');
+        UserScope::query()->create([
+            'user_id' => $dean->id,
+            'scope_type' => 'faculty',
+            'scope_id' => $facultyA->id,
+        ]);
+
+        $this->actingAs($dean)
+            ->getJson('/api/v1/reports/filters')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.tutors')
+            ->assertJsonPath('data.tutors.0.id', $ownTutor->id);
+    }
+
+    public function test_admin_with_scope_gets_all_filter_options(): void
+    {
+        [$facultyA] = $this->academicUnit('Факультет А');
+        $this->academicUnit('Факультет Б');
+
+        UserScope::query()->create([
+            'user_id' => $this->admin->id,
+            'scope_type' => 'faculty',
+            'scope_id' => $facultyA->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/reports/filters')
+            ->assertOk()
+            ->assertJsonCount(2, 'data.faculties');
+    }
+
+    public function test_teacher_cannot_read_filter_options(): void
+    {
+        $this->actingAs($this->userWithRole('teacher'))
+            ->getJson('/api/v1/reports/filters')
+            ->assertForbidden();
+    }
+
     public function test_department_head_options_follow_department_scope(): void
     {
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');

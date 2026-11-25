@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Support\UserAccess;
+use App\Support\UserPlacement;
 
 class UserPolicy
 {
@@ -24,11 +25,21 @@ class UserPolicy
             return true;
         }
 
-        $facultyIds = $user->scopes()->where('scope_type', 'faculty')->pluck('scope_id');
-        $departmentIds = $user->scopes()->where('scope_type', 'department')->pluck('scope_id');
+        $placement = UserPlacement::context($target);
 
-        return ($target->faculty_id !== null && $facultyIds->contains($target->faculty_id))
-            || ($target->department_id !== null && $departmentIds->contains($target->department_id));
+        $facultyIds = $user->scopes()
+            ->where('scope_type', 'faculty')
+            ->pluck('scope_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+        $departmentIds = $user->scopes()
+            ->where('scope_type', 'department')
+            ->pluck('scope_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        return ($placement['faculty'] !== null && in_array($placement['faculty']->id, $facultyIds, true))
+            || ($placement['department'] !== null && in_array($placement['department']->id, $departmentIds, true));
     }
 
     public function create(User $user): bool

@@ -25,6 +25,14 @@ test.describe('reports', () => {
     await expect(page.getByLabel('Мин. просрочено')).toHaveValue('1')
     await expect(page.getByRole('link', { name: 'Экспорт в Excel' })).toBeVisible()
 
+    await page.getByLabel('Статус').selectOption('graded')
+    await expect(page.getByLabel('Мин. просрочено')).toHaveValue('0')
+
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('link', { name: 'Экспорт в Excel' }).click()
+    const download = await downloadPromise
+    expect(download.suggestedFilename()).toMatch(/\.xlsx$/)
+
     await page.getByRole('link', { name: 'Ведомость' }).click()
     await expect(page).toHaveURL(/\/reports\/grade-sheet$/)
     await expect(page.getByRole('heading', { name: 'Ведомость оценок' })).toBeVisible()

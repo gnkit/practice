@@ -83,6 +83,33 @@ class GradeSheetReportTest extends TestCase
             ->assertJsonPath('data.0.student.full_name', 'Черновой Иван');
     }
 
+    public function test_grade_sheet_honours_dean_scope(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $diaryA = $this->reportDiary($this->reportStudent($facultyA, $departmentA, $groupA, 'Студент А'), $tutor);
+        $this->reportWeek($diaryA, 1, 'checked');
+        $this->reportReviewer($diaryA, $tutor, 80);
+
+        $diaryB = $this->reportDiary($this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б'), $tutor);
+        $this->reportWeek($diaryB, 1, 'checked');
+        $this->reportReviewer($diaryB, $tutor, 90);
+
+        $dean = $this->userWithRole('dean');
+        $dean->scopes()->create([
+            'scope_type' => 'faculty',
+            'scope_id' => $facultyA->id,
+        ]);
+
+        $this->actingAs($dean)
+            ->getJson('/api/v1/reports/grade-sheet')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.student.full_name', 'Студент А Иван');
+    }
+
     public function test_grade_sheet_export_is_a_spreadsheet(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Инженерия');

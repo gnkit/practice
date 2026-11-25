@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Exports\Reports;
 
+use App\Exports\Concerns\SanitizesFormulaCells;
 use Illuminate\Support\Enumerable;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-class FacultyProgressExport implements FromCollection, ShouldAutoSize, WithHeadings, WithTitle
+class FacultyProgressExport implements FromCollection, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithTitle
 {
+    use SanitizesFormulaCells;
+
     /**
      * @param  list<array<string, mixed>>  $rows
      */
@@ -57,7 +61,7 @@ class FacultyProgressExport implements FromCollection, ShouldAutoSize, WithHeadi
             'Прогресс, %',
             'Опубликовано итогов',
             'Средний итог',
-            'Успешно (> 70)',
+            'Успешно опубликованных (> 70)',
         ];
     }
 

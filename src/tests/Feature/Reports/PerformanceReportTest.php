@@ -179,6 +179,137 @@ class PerformanceReportTest extends TestCase
             ->assertJsonPath('data.0.student.full_name', 'Студент Б Иван');
     }
 
+    public function test_admin_with_scope_still_sees_everything(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
+        $diary = $this->reportDiary($this->reportStudent($faculty, $department, $group), $this->userWithRole('teacher'));
+        $this->reportWeek($diary, 1, 'draft');
+
+        UserScope::query()->create([
+            'user_id' => $this->admin->id,
+            'scope_type' => 'faculty',
+            'scope_id' => $faculty->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/reports/performance?min_overdue=0')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1);
+    }
+
+    public function test_group_chain_wins_over_explicit_faculty(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $student = $this->reportStudent($facultyA, $departmentA, $groupA, 'Смешанный');
+        $student->forceFill(['group_id' => $groupB->id])->save();
+
+        $diary = $this->reportDiary($student, $tutor);
+        $this->reportWeek($diary, 1, 'draft');
+
+        $deanA = $this->userWithRole('dean');
+        UserScope::query()->create([
+            'user_id' => $deanA->id,
+            'scope_type' => 'faculty',
+            'scope_id' => $facultyA->id,
+        ]);
+
+        $this->actingAs($deanA)
+            ->getJson('/api/v1/reports/performance?min_overdue=0')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 0);
+
+        $deanB = $this->userWithRole('dean');
+        UserScope::query()->create([
+            'user_id' => $deanB->id,
+            'scope_type' => 'faculty',
+            'scope_id' => $facultyB->id,
+        ]);
+
+        $this->actingAs($deanB)
+            ->getJson('/api/v1/reports/performance?min_overdue=0')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.faculty.name', 'Факультет Б')
+            ->assertJsonPath('data.0.department.name', 'Кафедра Факультет Б');
+    }
+
+    public function test_group_chain_is_used_when_explicit_fields_are_missing(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
+        $tutor = $this->userWithRole('teacher');
+
+        $student = $this->userWithRole('student');
+        $student->forceFill([
+            'last_name' => 'Безфакультетный',
+            'first_name' => 'Иван',
+            'group_id' => $group->id,
+        ])->save();
+
+        $diary = $this->reportDiary($student, $tutor);
+        $this->reportWeek($diary, 1, 'draft');
+
+        $dean = $this->userWithRole('dean');
+        UserScope::query()->create([
+            'user_id' => $dean->id,
+            'scope_type' => 'faculty',
+            'scope_id' => $faculty->id,
+        ]);
+
+        $this->actingAs($dean)
+            ->getJson('/api/v1/reports/performance?min_overdue=0')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.faculty.name', 'Инженерия')
+            ->assertJsonPath('data.0.department.name', 'Кафедра Инженерия');
+    }
+
+    public function test_status_filter_does_not_hide_completed_diaries(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
+        $diary = $this->reportDiary($this->reportStudent($faculty, $department, $group), $this->userWithRole('teacher'));
+        $this->reportWeek($diary, 1, 'checked');
+        $this->reportWeek($diary, 2, 'checked');
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/reports/performance?status=checked')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.status', 'checked');
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/reports/performance?status=checked&min_overdue=1')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 0);
+    }
+
+    public function test_performance_is_paginated(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
+        $tutor = $this->userWithRole('teacher');
+
+        foreach (['Один', 'Два', 'Три'] as $name) {
+            $diary = $this->reportDiary($this->reportStudent($faculty, $department, $group, $name), $tutor);
+            $this->reportWeek($diary, 1, 'draft');
+        }
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/reports/performance?min_overdue=0&per_page=2')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonCount(2, 'data');
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/reports/performance?min_overdue=0&per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonCount(1, 'data');
+    }
+
     public function test_custom_role_with_scope_is_also_restricted(): void
     {
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');

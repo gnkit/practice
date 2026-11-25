@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\Program;
 use App\Models\User;
 use App\Support\DiaryStatus;
+use App\Support\UserPlacement;
 
 /**
  * Filter options for the report screens. Reference endpoints require
@@ -126,6 +127,22 @@ final class ReportFilterService
             ])
             ->all();
 
+        $tutors = User::query()->role('teacher');
+
+        if ($scoped) {
+            UserPlacement::applyScope($tutors, $facultyIds, $departmentIds);
+        }
+
+        $tutors = $tutors
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get()
+            ->map(static fn (User $tutor): array => [
+                'id' => $tutor->id,
+                'full_name' => $tutor->full_name,
+            ])
+            ->all();
+
         return [
             'faculties' => $faculties,
             'departments' => $departments,
@@ -147,16 +164,7 @@ final class ReportFilterService
                     'name' => $institution->name,
                 ])
                 ->all(),
-            'tutors' => User::query()
-                ->role('teacher')
-                ->orderBy('last_name')
-                ->orderBy('first_name')
-                ->get()
-                ->map(static fn (User $tutor): array => [
-                    'id' => $tutor->id,
-                    'full_name' => $tutor->full_name,
-                ])
-                ->all(),
+            'tutors' => $tutors,
             'statuses' => $this->statuses(),
         ];
     }
@@ -166,12 +174,20 @@ final class ReportFilterService
      */
     private function statuses(): array
     {
-        return [
-            ['value' => DiaryStatus::DRAFT, 'label' => 'Черновик'],
-            ['value' => DiaryStatus::IN_PROGRESS, 'label' => 'В работе'],
-            ['value' => DiaryStatus::SUBMITTED, 'label' => 'Сдан'],
-            ['value' => DiaryStatus::CHECKED, 'label' => 'Проверен'],
-            ['value' => DiaryStatus::GRADED, 'label' => 'Оценён'],
+        $statuses = [
+            DiaryStatus::DRAFT,
+            DiaryStatus::IN_PROGRESS,
+            DiaryStatus::SUBMITTED,
+            DiaryStatus::CHECKED,
+            DiaryStatus::GRADED,
         ];
+
+        return array_map(
+            static fn (string $status): array => [
+                'value' => $status,
+                'label' => DiaryStatus::label($status),
+            ],
+            $statuses,
+        );
     }
 }

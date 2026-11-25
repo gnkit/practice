@@ -19,6 +19,7 @@ class ReportPolicy
 
     public function export(User $user): bool
     {
-        return $user->can('reports.export');
+        return $user->can('reports.view')
+            && $user->can('reports.export');
     }
 }

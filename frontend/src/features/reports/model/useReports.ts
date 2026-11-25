@@ -44,38 +44,58 @@ function useReport<T>(path: ReportPath, filters: ReportFilters, page: number) {
   }
 }
 
-export function useReportFilterState(initial: ReportFilters) {
+export interface ReportFilterStateOptions {
+  resetMinOverdueOnStatus?: boolean
+}
+
+export function applyReportFilterChange(
+  previous: ReportFilters,
+  key: ReportFilterKey,
+  value: string,
+  options: ReportFilterStateOptions = {},
+): ReportFilters {
+  const next: ReportFilters = { ...previous }
+
+  if (value === '') {
+    delete next[key]
+  } else {
+    next[key] = value
+  }
+
+  if (key === 'faculty_id') {
+    delete next.department_id
+    delete next.program_id
+    delete next.group_id
+  }
+
+  if (key === 'department_id') {
+    delete next.program_id
+    delete next.group_id
+  }
+
+  if (key === 'program_id') {
+    delete next.group_id
+  }
+
+  // Completed statuses almost never have overdue weeks, so the default
+  // laggards threshold would hide them. Select "all" when a status is picked.
+  if (options.resetMinOverdueOnStatus && key === 'status' && value !== '') {
+    next.min_overdue = '0'
+  }
+
+  return next
+}
+
+export function useReportFilterState(
+  initial: ReportFilters,
+  options: ReportFilterStateOptions = {},
+) {
   const [filters, setFilters] = useState<ReportFilters>(initial)
   const [page, setPage] = useState(1)
 
   const update = (key: ReportFilterKey, value: string) => {
     setPage(1)
-    setFilters((previous) => {
-      const next: ReportFilters = { ...previous }
-
-      if (value === '') {
-        delete next[key]
-      } else {
-        next[key] = value
-      }
-
-      if (key === 'faculty_id') {
-        delete next.department_id
-        delete next.program_id
-        delete next.group_id
-      }
-
-      if (key === 'department_id') {
-        delete next.program_id
-        delete next.group_id
-      }
-
-      if (key === 'program_id') {
-        delete next.group_id
-      }
-
-      return next
-    })
+    setFilters((previous) => applyReportFilterChange(previous, key, value, options))
   }
 
   return { filters, page, setPage, update }

@@ -124,11 +124,14 @@ Route::prefix('v1')->group(function (): void {
         Route::prefix('reports')->group(function (): void {
             Route::get('filters', [ReportFilterController::class, 'index']);
             Route::get('performance', [PerformanceReportController::class, 'index']);
-            Route::get('performance/export', [PerformanceReportController::class, 'export']);
+            Route::get('performance/export', [PerformanceReportController::class, 'export'])
+                ->middleware('throttle:10,1');
             Route::get('grade-sheet', [GradeSheetController::class, 'index']);
-            Route::get('grade-sheet/export', [GradeSheetController::class, 'export']);
+            Route::get('grade-sheet/export', [GradeSheetController::class, 'export'])
+                ->middleware('throttle:10,1');
             Route::get('faculty-progress', [FacultyProgressController::class, 'index']);
-            Route::get('faculty-progress/export', [FacultyProgressController::class, 'export']);
+            Route::get('faculty-progress/export', [FacultyProgressController::class, 'export'])
+                ->middleware('throttle:10,1');
         });
 
         Route::get('roles', [RoleController::class, 'index']);

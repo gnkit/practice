@@ -6,6 +6,7 @@ import type {
   ReportFilterOptions,
   ReportFilters,
 } from '../api/reportsApi'
+import { filterReportOptions } from '../model/filterOptions'
 
 const LABELS: Record<ReportFilterKey, string> = {
   order_id: 'Приказ',
@@ -27,27 +28,7 @@ export interface ReportFilterBarProps {
 }
 
 export function ReportFilterBar({ values, options, keys, onChange }: ReportFilterBarProps) {
-  const facultyId = values.faculty_id ? Number(values.faculty_id) : null
-  const departmentId = values.department_id ? Number(values.department_id) : null
-
-  const departments = (options?.departments ?? []).filter(
-    (department) => facultyId === null || department.faculty_id === facultyId,
-  )
-  const programs = (options?.programs ?? []).filter(
-    (program) => departmentId === null || program.department_id === departmentId,
-  )
-  const programIds = new Set(programs.map((program) => program.id))
-  const groups = (options?.groups ?? []).filter((group) => {
-    if (values.program_id) {
-      return group.program_id === Number(values.program_id)
-    }
-
-    if (departmentId !== null) {
-      return programIds.has(group.program_id)
-    }
-
-    return true
-  })
+  const { departments, programs, groups } = filterReportOptions(options, values)
 
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

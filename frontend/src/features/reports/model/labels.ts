@@ -1,21 +1,3 @@
-import type { StatusToneName } from '@/features/orders/model/labels'
-
-export const REPORT_STATUS_LABELS: Record<string, string> = {
-  draft: 'Черновик',
-  in_progress: 'В работе',
-  submitted: 'Сдан',
-  checked: 'Проверен',
-  graded: 'Оценён',
-}
-
-export const REPORT_STATUS_TONES: Record<string, StatusToneName> = {
-  draft: 'neutral',
-  in_progress: 'info',
-  submitted: 'info',
-  checked: 'success',
-  graded: 'success',
-}
-
 export function reviewersText(
   reviewers: { full_name: string; role_label: string; grade: number | null }[],
 ): string {

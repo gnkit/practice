@@ -23,7 +23,10 @@ export function PerformancePage() {
   const { user } = useUser()
   const canExport = can(user?.permissions ?? [], PERMISSIONS.reportsExport)
   const { options } = useReportFilters()
-  const { filters, page, setPage, update } = useReportFilterState({ min_overdue: '1' })
+  const { filters, page, setPage, update } = useReportFilterState(
+    { min_overdue: '1' },
+    { resetMinOverdueOnStatus: true },
+  )
   const { rows, meta, isLoading, error, refetch } = usePerformanceReport(filters, page)
 
   const columns: DataColumn<PerformanceRow>[] = [
@@ -154,6 +157,10 @@ export function PerformancePage() {
         ]}
         onChange={update}
       />
+      <p className="text-xs text-muted-foreground">
+        Для статусов «Сдан», «Проверен» и «Оценён» порог просрочек автоматически
+        сбрасывается на 0, иначе такие строки скрываются.
+      </p>
 
       <div className="overflow-x-auto">
         <DataTable<PerformanceRow>

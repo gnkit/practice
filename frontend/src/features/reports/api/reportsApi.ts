@@ -162,7 +162,7 @@ export function reportExportUrl(path: ReportPath, filters: ReportFilters): strin
   }
 
   const query = params.toString()
-  const base = import.meta.env.VITE_API_URL || ''
+  const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
   return `${base}/api/v1/reports/${path}/export${query ? `?${query}` : ''}`
 }

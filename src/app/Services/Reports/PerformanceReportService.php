@@ -23,8 +23,12 @@ final class PerformanceReportService
         $query = ReportQuery::base($viewer);
         ReportQuery::applyFilters($query, $filters);
 
-        $minOverdue = max(0, (int) ($filters['min_overdue'] ?? 1));
         $status = (string) ($filters['status'] ?? '');
+
+        // Statuses submitted/checked/graded normally have no overdue weeks, so
+        // the laggards threshold must not hide them unless it was set explicitly.
+        $defaultMinOverdue = $status === '' ? 1 : 0;
+        $minOverdue = max(0, (int) ($filters['min_overdue'] ?? $defaultMinOverdue));
 
         $rows = [];
 

@@ -66,16 +66,19 @@ abstract class ReportController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        $response = Excel::download(
+            $export,
+            $prefix.'-'.now()->format('Y-m-d').'.xlsx',
+            ExcelWriter::XLSX,
+        );
+
+        // Audit only after the file was generated successfully.
         $audit->record($user, 'report.exported', null, null, [], [
             'report' => $report,
             'filters' => $filters,
             'rows' => count($rows),
         ]);
 
-        return Excel::download(
-            $export,
-            $prefix.'-'.now()->format('Y-m-d').'.xlsx',
-            ExcelWriter::XLSX,
-        );
+        return $response;
     }
 }

@@ -17,6 +17,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\UserAccess;
+use App\Support\UserPlacement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -25,7 +26,13 @@ use Illuminate\Support\Facades\DB;
 class UserController extends Controller
 {
     /** @var list<string> */
-    private const RELATIONS = ['roles.permissions', 'group', 'department', 'faculty', 'scopes'];
+    private const RELATIONS = [
+        'roles.permissions',
+        'group.program.department.faculty',
+        'department.faculty',
+        'faculty',
+        'scopes',
+    ];
 
     /** @var list<string> */
     private const PROFILE_FIELDS = [
@@ -67,11 +74,19 @@ class UserController extends Controller
             $query->where('status', $status);
         }
 
-        foreach (['faculty_id', 'department_id', 'group_id'] as $filter) {
-            $value = $request->integer("filter.{$filter}");
-            if ($value > 0) {
-                $query->where($filter, $value);
-            }
+        $facultyFilter = $request->integer('filter.faculty_id');
+        if ($facultyFilter > 0) {
+            UserPlacement::whereFaculty($query, [$facultyFilter]);
+        }
+
+        $departmentFilter = $request->integer('filter.department_id');
+        if ($departmentFilter > 0) {
+            UserPlacement::whereDepartment($query, [$departmentFilter]);
+        }
+
+        $groupFilter = $request->integer('filter.group_id');
+        if ($groupFilter > 0) {
+            $query->where('group_id', $groupFilter);
         }
 
         $sort = $request->string('sort')->toString();

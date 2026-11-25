@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Access matrix and visibility scope for the users slice.
+ *
+ * Placement is shared with reports: a student's group defines the faculty and
+ * department, with the explicit fields as a fallback.
  */
 final class UserAccess
 {
@@ -23,43 +26,10 @@ final class UserAccess
             return;
         }
 
-        /** @var list<int> $facultyIds */
-        $facultyIds = $viewer->scopes()
-            ->where('scope_type', 'faculty')
-            ->pluck('scope_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
+        $facultyIds = self::scopeIds($viewer, 'faculty');
+        $departmentIds = self::scopeIds($viewer, 'department');
 
-        /** @var list<int> $departmentIds */
-        $departmentIds = $viewer->scopes()
-            ->where('scope_type', 'department')
-            ->pluck('scope_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-
-        if ($facultyIds === [] && $departmentIds === []) {
-            // A scoped user without a scope sees nothing at all.
-            $query->whereRaw('1 = 0');
-
-            return;
-        }
-
-        $query->where(function (Builder $inner) use ($facultyIds, $departmentIds): void {
-            if ($facultyIds !== [] && $departmentIds !== []) {
-                $inner->whereIn('users.faculty_id', $facultyIds)
-                    ->orWhereIn('users.department_id', $departmentIds);
-
-                return;
-            }
-
-            if ($facultyIds !== []) {
-                $inner->whereIn('users.faculty_id', $facultyIds);
-
-                return;
-            }
-
-            $inner->whereIn('users.department_id', $departmentIds);
-        });
+        UserPlacement::applyScope($query, $facultyIds, $departmentIds);
     }
 
     public static function seesEveryone(User $user): bool
@@ -75,5 +45,17 @@ final class UserAccess
     public static function canWrite(User $user): bool
     {
         return $user->can('users.manage');
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function scopeIds(User $user, string $type): array
+    {
+        return array_values($user->scopes()
+            ->where('scope_type', $type)
+            ->pluck('scope_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all());
     }
 }

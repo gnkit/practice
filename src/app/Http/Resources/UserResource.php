@@ -6,6 +6,7 @@ namespace App\Http\Resources;
 
 use App\Models\User;
 use App\Support\Rbac\RoleCatalog;
+use App\Support\UserPlacement;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,6 +20,15 @@ class UserResource extends JsonResource
     {
         /** @var User $user */
         $user = $this->resource;
+
+        $placement = ['group' => null, 'department' => null, 'faculty' => null];
+        $hasPlacement = $user->relationLoaded('group')
+            || $user->relationLoaded('department')
+            || $user->relationLoaded('faculty');
+
+        if ($hasPlacement) {
+            $placement = UserPlacement::context($user);
+        }
 
         return [
             'id' => $user->id,
@@ -47,19 +57,25 @@ class UserResource extends JsonResource
                 ->sort()
                 ->values()
                 ->all(),
-            'group' => $this->whenLoaded('group', fn (): ?array => $user->group === null ? null : [
-                'id' => $user->group->id,
-                'name' => $user->group->name_ru,
-                'code' => $user->group->code,
-            ]),
-            'department' => $this->whenLoaded('department', fn (): ?array => $user->department === null ? null : [
-                'id' => $user->department->id,
-                'name' => $user->department->name_ru,
-            ]),
-            'faculty' => $this->whenLoaded('faculty', fn (): ?array => $user->faculty === null ? null : [
-                'id' => $user->faculty->id,
-                'name' => $user->faculty->name_ru,
-            ]),
+            'group' => $hasPlacement
+                ? ($placement['group'] === null ? null : [
+                    'id' => $placement['group']->id,
+                    'name' => $placement['group']->name_ru,
+                    'code' => $placement['group']->code,
+                ])
+                : $this->whenLoaded('group'),
+            'department' => $hasPlacement
+                ? ($placement['department'] === null ? null : [
+                    'id' => $placement['department']->id,
+                    'name' => $placement['department']->name_ru,
+                ])
+                : $this->whenLoaded('department'),
+            'faculty' => $hasPlacement
+                ? ($placement['faculty'] === null ? null : [
+                    'id' => $placement['faculty']->id,
+                    'name' => $placement['faculty']->name_ru,
+                ])
+                : $this->whenLoaded('faculty'),
             'scopes' => $this->whenLoaded('scopes', fn (): array => $user->scopes
                 ->map(static fn ($scope): array => [
                     'id' => $scope->id,

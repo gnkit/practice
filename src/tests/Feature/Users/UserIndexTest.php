@@ -7,6 +7,7 @@ namespace Tests\Feature\Users;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Group;
+use App\Models\Program;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -114,6 +115,41 @@ class UserIndexTest extends TestCase
         $this->assertContains('Свой', $names);
         $this->assertNotContains('Чужой', $names);
         $this->assertNotContains($dean->last_name, $names);
+    }
+
+    public function test_dean_sees_users_through_the_group_faculty(): void
+    {
+        $faculty = Faculty::factory()->create();
+        $department = Department::factory()->create(['faculty_id' => $faculty->id]);
+        $program = Program::factory()->create(['department_id' => $department->id]);
+        $group = Group::factory()->create(['program_id' => $program->id]);
+
+        $student = User::factory()->create([
+            'group_id' => $group->id,
+            'last_name' => 'Из группы',
+        ]);
+
+        $dean = $this->userWithRole('dean');
+        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $faculty->id]);
+
+        $response = $this->actingAs($dean)
+            ->getJson('/api/v1/users')
+            ->assertOk();
+
+        $names = array_column($response->json('data'), 'last_name');
+
+        $this->assertContains('Из группы', $names);
+
+        $row = collect($response->json('data'))->firstWhere('id', $student->id);
+
+        $this->assertNotNull($row);
+        $this->assertSame($faculty->id, $row['faculty']['id']);
+
+        $this->actingAs($dean)
+            ->getJson('/api/v1/users?filter[faculty_id]='.$faculty->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $student->id);
     }
 
     public function test_dean_without_scope_sees_nothing(): void

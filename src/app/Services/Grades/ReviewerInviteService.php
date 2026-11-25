@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Auth\AccountInvitationService;
 use App\Support\DiaryReviewerRoles;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -67,50 +68,52 @@ final class ReviewerInviteService
             ]);
         }
 
-        /** @var User $user */
-        $user = User::query()->create([
-            'iin' => $iin,
-            'name' => trim(implode(' ', array_filter([
-                $data['last_name'] ?? null,
-                $data['first_name'] ?? null,
-                $data['middle_name'] ?? null,
-            ]))),
-            'last_name' => $data['last_name'],
-            'first_name' => $data['first_name'],
-            'middle_name' => $data['middle_name'] ?? null,
-            'email' => $email,
-            'status' => 'pending',
-            'auth_provider' => 'local',
-            'must_change_password' => false,
-        ]);
+        return DB::transaction(function () use ($diary, $data, $actor, $iin, $email): array {
+            /** @var User $user */
+            $user = User::query()->create([
+                'iin' => $iin,
+                'name' => trim(implode(' ', array_filter([
+                    $data['last_name'] ?? null,
+                    $data['first_name'] ?? null,
+                    $data['middle_name'] ?? null,
+                ]))),
+                'last_name' => $data['last_name'],
+                'first_name' => $data['first_name'],
+                'middle_name' => $data['middle_name'] ?? null,
+                'email' => $email,
+                'status' => 'pending',
+                'auth_provider' => 'local',
+                'must_change_password' => false,
+            ]);
 
-        /** @var string $role */
-        $role = $data['role'];
-        $user->assignRole($role);
+            /** @var string $role */
+            $role = $data['role'];
+            $user->assignRole($role);
 
-        $this->audit->log($actor, 'user.created', $user, [], [
-            'role' => $role,
-            'iin' => $iin,
-            'source' => 'student_reviewer_invite',
-        ]);
+            $this->audit->log($actor, 'user.created', $user, [], [
+                'role' => $role,
+                'iin' => $iin,
+                'source' => 'student_reviewer_invite',
+            ]);
 
-        /** @var DiaryReviewer $reviewer */
-        $reviewer = $diary->reviewers()->create([
-            'user_id' => $user->id,
-        ]);
+            /** @var DiaryReviewer $reviewer */
+            $reviewer = $diary->reviewers()->create([
+                'user_id' => $user->id,
+            ]);
 
-        $this->audit->log($actor, 'reviewer.added_by_student', $reviewer, [], [
-            'diary_id' => $diary->id,
-            'user_id' => $user->id,
-            'role' => DiaryReviewerRoles::forUser($user),
-        ]);
+            $this->audit->log($actor, 'reviewer.added_by_student', $reviewer, [], [
+                'diary_id' => $diary->id,
+                'user_id' => $user->id,
+                'role' => DiaryReviewerRoles::forUser($user),
+            ]);
 
-        $issued = $this->invitations->issue($user, $actor);
+            $issued = $this->invitations->issue($user, $actor);
 
-        return [
-            'reviewer' => $reviewer->load('user'),
-            'delivery' => $issued['delivery'],
-        ];
+            return [
+                'reviewer' => $reviewer->load('user'),
+                'delivery' => $issued['delivery'],
+            ];
+        });
     }
 
     private function attachExisting(Diary $diary, User $user, User $actor): DiaryReviewer

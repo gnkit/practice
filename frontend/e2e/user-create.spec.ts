@@ -44,7 +44,7 @@ test.describe('manual user creation', () => {
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Код активации' })).toBeVisible()
 
-    await dialog.getByRole('button', { name: 'Сгенерировать код' }).click()
+    await dialog.getByRole('button', { name: 'Выдать код' }).click()
     await expect(dialog.getByText(/^\d{6}$/)).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()

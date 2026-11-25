@@ -24,6 +24,7 @@ class DiaryResource extends JsonResource
         $user = $request->user();
 
         $canManageReviewers = $user?->can('manageReviewers', $diary) ?? false;
+        $publishBlockers = $canManageReviewers ? FinalGradeService::blockersFor($diary) : [];
 
         return [
             'id' => $diary->id,
@@ -51,8 +52,10 @@ class DiaryResource extends JsonResource
             'reviewers' => $this->reviewers($diary),
             'can_manage_reviewers' => $canManageReviewers,
             'can_invite_reviewer' => $user?->can('inviteReviewer', $diary) ?? false,
-            'can_publish' => $user?->can('publish', $diary) ?? false,
-            'publish_blockers' => $canManageReviewers ? FinalGradeService::blockersFor($diary) : [],
+            'can_publish' => $canManageReviewers
+                && $diary->final_grade === null
+                && $publishBlockers === [],
+            'publish_blockers' => $publishBlockers,
             'created_at' => $diary->created_at?->toIso8601String(),
         ];
     }

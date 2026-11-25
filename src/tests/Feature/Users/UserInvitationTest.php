@@ -153,6 +153,20 @@ class UserInvitationTest extends TestCase
         );
     }
 
+    public function test_staff_can_force_a_code_even_when_email_exists(): void
+    {
+        $student = User::factory()->pending()->create(['email' => 'teacher@example.com']);
+        $student->assignRole('student');
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$student->id}/invitations", ['delivery' => 'code'])
+            ->assertCreated()
+            ->assertJsonPath('data.delivery', 'staff_code');
+
+        $this->assertMatchesRegularExpression('/^\d{6}$/', (string) $response->json('data.code'));
+        Mail::assertNothingSent();
+    }
+
     public function test_invitation_issue_is_audited(): void
     {
         $student = User::factory()->pending()->create(['email' => null]);

@@ -198,21 +198,26 @@ test.describe('week submission', () => {
     await expect(page.getByText('Неделя проверена.')).toBeVisible()
     await expect(page.getByText('Проверен').first()).toBeVisible()
 
-    // Reviewer management and publication blockers
-    await page.getByRole('button', { name: 'Добавить оценивающего' }).click()
+    // The student invites an existing external reviewer by IIN
+    await studentPage.reload()
+    await studentPage.getByRole('button', { name: 'Пригласить оценивающего' }).click()
 
-    const reviewerDialog = page.getByRole('dialog')
-    await reviewerDialog
-      .getByLabel('Пользователь')
-      .selectOption({ label: `${reviewerName} · subject_teacher` })
-    await reviewerDialog.getByRole('button', { name: 'Добавить' }).click()
-    await expect(page.getByText('Оценивающий добавлен.')).toBeVisible()
+    const inviteDialog = studentPage.getByRole('dialog')
+    await inviteDialog.getByLabel('ИИН').fill(reviewerIin)
+    await inviteDialog.getByRole('button', { name: 'Найти' }).click()
+    await expect(inviteDialog.getByText(reviewerName)).toBeVisible()
+    await inviteDialog.getByRole('button', { name: 'Добавить' }).click()
+    await expect(studentPage.getByText('Оценивающий добавлен.')).toBeVisible()
 
-    const reviewerRow = page.getByRole('row').filter({ hasText: reviewerName }).first()
+    const reviewerRow = studentPage.getByRole('row').filter({ hasText: reviewerName }).first()
     await expect(reviewerRow).toBeVisible()
+
+    // Staff sees the publication blocker and can remove the reviewer
+    await page.reload()
     await expect(page.getByText('Не все оценивающие выставили оценки.')).toBeVisible()
 
-    await reviewerRow.getByRole('button', { name: 'Удалить' }).click()
+    const adminReviewerRow = page.getByRole('row').filter({ hasText: reviewerName }).first()
+    await adminReviewerRow.getByRole('button', { name: 'Удалить' }).click()
     await expect(page.getByText('Оценивающий удалён.')).toBeVisible()
 
     await studentContext.close()

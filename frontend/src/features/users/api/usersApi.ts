@@ -81,17 +81,25 @@ export async function unblockUser(id: number): Promise<AdminUser> {
   return data.data
 }
 
-export async function issueInvitation(id: number): Promise<IssuedInvitation> {
+export async function issueInvitation(
+  id: number,
+  delivery?: 'email' | 'code',
+): Promise<IssuedInvitation> {
   const { data } = await axiosApi.post<{ data: IssuedInvitation }>(
     `/api/v1/users/${id}/invitations`,
+    delivery ? { delivery } : {},
   )
 
   return data.data
 }
 
-export async function resendInvitation(id: number): Promise<IssuedInvitation> {
+export async function resendInvitation(
+  id: number,
+  delivery?: 'email' | 'code',
+): Promise<IssuedInvitation> {
   const { data } = await axiosApi.post<{ data: IssuedInvitation }>(
     `/api/v1/users/${id}/invitations/resend`,
+    delivery ? { delivery } : {},
   )
 
   return data.data

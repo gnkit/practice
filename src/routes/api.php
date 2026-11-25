@@ -96,7 +96,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('diaries/{diary}/publish', [DiaryController::class, 'publish']);
         Route::post('diaries/{diary}/reviewers', [DiaryReviewerController::class, 'store']);
         Route::get('diaries/{diary}/reviewer-lookup', [DiaryReviewerController::class, 'lookup'])
-            ->middleware('throttle:60,1');
+            ->middleware('throttle:20,1');
         Route::post('diaries/{diary}/reviewers/by-iin', [DiaryReviewerController::class, 'inviteByIin'])
             ->middleware('throttle:10,1440');
 

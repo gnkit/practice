@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -8,11 +9,13 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
 import { setPasswordByToken } from '../api/authApi'
+import { authKeys } from '../model/useUser'
 import { AuthCard } from './AuthCard'
 
 export function SetPasswordPage() {
   const { token = '' } = useParams()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -35,11 +38,12 @@ export function SetPasswordPage() {
     setPending(true)
 
     try {
-      await setPasswordByToken({
+      const user = await setPasswordByToken({
         token,
         password,
         password_confirmation: confirmation,
       })
+      queryClient.setQueryData(authKeys.me, user)
       toast.success('Пароль установлен.')
       navigate('/', { replace: true })
     } catch (failure) {

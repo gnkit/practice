@@ -24,6 +24,8 @@ class UserInvitationController extends Controller
             $user,
             $request->user(),
             (int) ($request->validated('days') ?? 14),
+            'invitation.issued',
+            $request->validated('delivery') === 'code',
         ));
     }
 
@@ -37,6 +39,7 @@ class UserInvitationController extends Controller
             $request->user(),
             (int) ($request->validated('days') ?? 14),
             'invitation.resent',
+            $request->validated('delivery') === 'code',
         ));
     }
 

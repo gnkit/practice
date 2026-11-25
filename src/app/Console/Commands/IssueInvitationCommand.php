@@ -13,7 +13,8 @@ class IssueInvitationCommand extends Command
 {
     protected $signature = 'practice:invite
         {iin : 12-digit IIN}
-        {--days=14 : Code lifetime in days}';
+        {--days=14 : Code lifetime in days}
+        {--code : Force a six-digit staff code even when an email exists}';
 
     protected $description = 'Issue a one-time activation code or email link for a pending user';
 
@@ -36,7 +37,13 @@ class IssueInvitationCommand extends Command
             return self::FAILURE;
         }
 
-        $result = $service->issue($user, null, max(1, (int) $this->option('days')));
+        $result = $service->issue(
+            $user,
+            null,
+            max(1, (int) $this->option('days')),
+            'invitation.issued',
+            (bool) $this->option('code'),
+        );
 
         /** @var Carbon|null $expiresAt */
         $expiresAt = $result['invitation']->expires_at;

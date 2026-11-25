@@ -25,7 +25,7 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
   const [invitation, setInvitation] = useState<IssuedInvitation | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const issue = async () => {
+  const issue = async (delivery: 'email' | 'code' = 'email') => {
     if (!user) {
       return
     }
@@ -33,7 +33,7 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
     setError(null)
 
     try {
-      const issued = await mutation.mutateAsync(user.id)
+      const issued = await mutation.mutateAsync({ id: user.id, delivery })
       setInvitation(issued)
       toast.success(
         issued.delivery === 'email'
@@ -120,10 +120,22 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
           {invitation && invitation.code !== null ? (
             <Button onClick={() => void copy()}>Скопировать код</Button>
           ) : invitation === null ? (
-            <Button disabled={mutation.isPending} onClick={() => void issue()}>
-              {mutation.isPending ? <Spinner /> : null}
-              {user?.email ? 'Отправить ссылку' : 'Сгенерировать код'}
-            </Button>
+            <>
+              {user?.email ? (
+                <Button disabled={mutation.isPending} onClick={() => void issue('email')}>
+                  {mutation.isPending ? <Spinner /> : null}
+                  Отправить ссылку
+                </Button>
+              ) : null}
+              <Button
+                variant={user?.email ? 'outline' : 'default'}
+                disabled={mutation.isPending}
+                onClick={() => void issue('code')}
+              >
+                {mutation.isPending ? <Spinner /> : null}
+                Выдать код
+              </Button>
+            </>
           ) : null}
         </DialogFooter>
       </DialogContent>

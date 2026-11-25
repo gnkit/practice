@@ -72,7 +72,9 @@ export function useUnblockUser() {
 }
 
 export function useIssueInvitation() {
-  return useUserMutation<number, IssuedInvitation>(issueInvitation)
+  return useUserMutation<{ id: number; delivery?: 'email' | 'code' }, IssuedInvitation>(
+    ({ id, delivery }) => issueInvitation(id, delivery),
+  )
 }
 
 export function useRoleOptions() {

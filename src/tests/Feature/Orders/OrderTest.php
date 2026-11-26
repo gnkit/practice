@@ -186,6 +186,36 @@ class OrderTest extends TestCase
             ->assertOk();
     }
 
+    public function test_uploading_a_new_document_replaces_the_old_one(): void
+    {
+        Storage::fake('local');
+
+        $order = Order::factory()->create();
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->post("/api/v1/orders/{$order->id}/document", [
+                'file' => UploadedFile::fake()->create('first.pdf', 20, 'application/pdf'),
+            ], ['Accept' => 'application/json'])
+            ->assertOk();
+
+        $oldPath = $order->refresh()->document_path;
+        Storage::disk('local')->assertExists($oldPath);
+
+        $this->actingAs($admin)
+            ->post("/api/v1/orders/{$order->id}/document", [
+                'file' => UploadedFile::fake()->create('second.pdf', 20, 'application/pdf'),
+            ], ['Accept' => 'application/json'])
+            ->assertOk();
+
+        $newPath = $order->refresh()->document_path;
+
+        $this->assertNotSame($oldPath, $newPath);
+        Storage::disk('local')->assertMissing($oldPath);
+        Storage::disk('local')->assertExists($newPath);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'document_path' => $newPath]);
+    }
+
     public function test_document_rejects_wrong_extension(): void
     {
         Storage::fake('local');

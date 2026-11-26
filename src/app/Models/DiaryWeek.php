@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * @property int $id
@@ -29,6 +30,19 @@ class DiaryWeek extends Model
 {
     /** @use HasFactory<DiaryWeekFactory> */
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        // A week can be deleted on its own when the diary period shrinks, so
+        // its private files must go with it (database cascade skips events).
+        static::deleting(function (DiaryWeek $week): void {
+            foreach ([$week->report_path, $week->explanation_path] as $path) {
+                if ($path !== null) {
+                    Storage::disk('local')->delete($path);
+                }
+            }
+        });
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

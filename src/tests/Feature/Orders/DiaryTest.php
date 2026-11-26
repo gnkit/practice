@@ -11,8 +11,11 @@ use App\Models\Institution;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
+use App\Services\Diaries\DiaryWeekService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -196,6 +199,38 @@ class DiaryTest extends TestCase
 
         $this->assertSame('2026-02-01', $diary->ends_on->toDateString());
         $this->assertSame(2, $diary->weeks()->count());
+    }
+
+    public function test_shortening_the_period_deletes_trailing_week_files(): void
+    {
+        Storage::fake('local');
+
+        $diary = $this->diaryFor($this->student);
+        $first = $diary->weeks->firstWhere('number', 1);
+        $second = $diary->weeks->firstWhere('number', 2);
+
+        $service = app(DiaryWeekService::class);
+        $service->uploadReport($first, UploadedFile::fake()->create('first.pdf', 20, 'application/pdf'), $this->student);
+        $service->uploadReport($second, UploadedFile::fake()->create('second.pdf', 20, 'application/pdf'), $this->student);
+
+        $firstPath = $first->refresh()->report_path;
+        $secondPath = $second->refresh()->report_path;
+
+        Storage::disk('local')->assertExists($firstPath);
+        Storage::disk('local')->assertExists($secondPath);
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-01-25',
+            ])
+            ->assertOk()
+            ->assertJsonCount(1, 'data.weeks');
+
+        $this->assertDatabaseCount('diary_weeks', 1);
+        Storage::disk('local')->assertMissing($secondPath);
+        Storage::disk('local')->assertExists($firstPath);
+        $this->assertSame($firstPath, $first->fresh()->report_path);
     }
 
     public function test_deleting_an_assignment_removes_its_diary(): void

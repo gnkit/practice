@@ -129,9 +129,7 @@ class OrderController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        if ($order->document_path !== null) {
-            Storage::disk('local')->delete($order->document_path);
-        }
+        $old = $order->document_path;
 
         $path = $file->storeAs('orders/'.$order->id, $file->hashName(), 'local');
 
@@ -143,6 +141,11 @@ class OrderController extends Controller
         }
 
         $order->update(['document_path' => $path]);
+
+        // The old document is removed only after the new one is saved.
+        if ($old !== null && $old !== $path) {
+            Storage::disk('local')->delete($old);
+        }
 
         $audit->log($request->user(), 'order.document_uploaded', $order);
 

@@ -282,6 +282,38 @@ class WeekReviewTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'week.explanation_deleted']);
     }
 
+    public function test_uploading_a_new_explanation_replaces_the_old_one(): void
+    {
+        $week = $this->submittedWeek();
+
+        $this->actingAs($this->tutor)
+            ->post(
+                "/api/v1/diary-weeks/{$week->id}/explanation",
+                ['file' => UploadedFile::fake()->create('first.pdf', 100, 'application/pdf')],
+                ['Accept' => 'application/json'],
+            )
+            ->assertOk();
+
+        $oldPath = $week->refresh()->explanation_path;
+        Storage::disk('local')->assertExists($oldPath);
+
+        $this->actingAs($this->tutor)
+            ->post(
+                "/api/v1/diary-weeks/{$week->id}/explanation",
+                ['file' => UploadedFile::fake()->create('second.pdf', 100, 'application/pdf')],
+                ['Accept' => 'application/json'],
+            )
+            ->assertOk();
+
+        $newPath = $week->refresh()->explanation_path;
+
+        $this->assertNotSame($oldPath, $newPath);
+        Storage::disk('local')->assertMissing($oldPath);
+        Storage::disk('local')->assertExists($newPath);
+        $this->assertDatabaseHas('diary_weeks', ['id' => $week->id, 'explanation_path' => $newPath]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.explanation_replaced']);
+    }
+
     public function test_student_cannot_upload_an_explanation(): void
     {
         $week = $this->submittedWeek();

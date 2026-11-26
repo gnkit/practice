@@ -26,13 +26,14 @@ final class DiaryWeekService
     {
         $old = $week->report_path;
 
-        if ($old !== null) {
-            Storage::disk('local')->delete($old);
-        }
-
+        // Keep the old file until the new one is stored and the row is updated.
         $path = $this->store($week, $file, 'report');
 
         $week->update(['report_path' => $path]);
+
+        if ($old !== null && $old !== $path) {
+            Storage::disk('local')->delete($old);
+        }
 
         $this->audit->log(
             $actor,
@@ -64,13 +65,14 @@ final class DiaryWeekService
     {
         $old = $week->explanation_path;
 
-        if ($old !== null) {
-            Storage::disk('local')->delete($old);
-        }
-
+        // Keep the old file until the new one is stored and the row is updated.
         $path = $this->store($week, $file, 'explanation');
 
         $week->update(['explanation_path' => $path]);
+
+        if ($old !== null && $old !== $path) {
+            Storage::disk('local')->delete($old);
+        }
 
         $this->audit->log(
             $actor,

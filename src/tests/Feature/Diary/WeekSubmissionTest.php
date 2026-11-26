@@ -11,12 +11,15 @@ use App\Models\DiaryWeek;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
+use App\Services\Diaries\DiaryWeekService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
+use Mockery;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -120,7 +123,33 @@ class WeekSubmissionTest extends TestCase
         $this->assertNotSame($oldPath, $week->report_path);
         Storage::disk('local')->assertMissing($oldPath);
         Storage::disk('local')->assertExists($week->report_path);
+        $this->assertDatabaseHas('diary_weeks', ['id' => $week->id, 'report_path' => $week->report_path]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'week.report_replaced']);
+    }
+
+    public function test_failed_store_keeps_the_old_report(): void
+    {
+        $week = $this->diaryFor($this->student)->weeks->first();
+
+        $this->upload($week, 'first.pdf')->assertOk();
+        $oldPath = $week->refresh()->report_path;
+
+        Storage::disk('local')->assertExists($oldPath);
+
+        $brokenFile = Mockery::mock(UploadedFile::class);
+        $brokenFile->shouldReceive('getClientOriginalExtension')->once()->andReturn('pdf');
+        $brokenFile->shouldReceive('hashName')->once()->andReturn('never-stored.pdf');
+        $brokenFile->shouldReceive('storeAs')->once()->andReturn(false);
+
+        try {
+            app(DiaryWeekService::class)->uploadReport($week, $brokenFile, $this->student);
+            $this->fail('Ожидалось исключение при ошибке сохранения файла.');
+        } catch (ValidationException) {
+            // Ожидаемое поведение: старый файл должен остаться нетронутым.
+        }
+
+        Storage::disk('local')->assertExists($oldPath);
+        $this->assertDatabaseHas('diary_weeks', ['id' => $week->id, 'report_path' => $oldPath]);
     }
 
     public function test_wrong_extension_is_rejected(): void

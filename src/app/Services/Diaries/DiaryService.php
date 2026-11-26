@@ -114,7 +114,11 @@ final class DiaryService
             ]);
         }
 
-        $diary->weeks()->where('number', '>', $count)->delete();
+        $diary->weeks()
+            ->where('number', '>', $count)
+            ->get()
+            ->each
+            ->delete();
 
         for ($number = 1; $number <= $count; $number++) {
             if (! in_array($number, $existing, true)) {

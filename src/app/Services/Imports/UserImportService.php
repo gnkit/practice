@@ -151,15 +151,19 @@ final class UserImportService
         ])->save();
 
         $filePath = $batch->file_path;
+        $fileRemoved = false;
 
         if ($filePath !== null) {
-            Storage::disk('local')->delete($filePath);
-            $batch->forceFill(['file_path' => null])->save();
+            $fileRemoved = Storage::disk('local')->delete($filePath);
+
+            if ($fileRemoved) {
+                $batch->forceFill(['file_path' => null])->save();
+            }
         }
 
         $this->audit->log($actor, 'import.committed', $batch, [], [
             ...$counts,
-            'file_removed' => $filePath !== null,
+            'file_removed' => $fileRemoved,
         ]);
 
         return $batch->refresh();

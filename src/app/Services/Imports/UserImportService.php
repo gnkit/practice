@@ -150,7 +150,17 @@ final class UserImportService
             'counts' => $counts,
         ])->save();
 
-        $this->audit->log($actor, 'import.committed', $batch, [], $counts);
+        $filePath = $batch->file_path;
+
+        if ($filePath !== null) {
+            Storage::disk('local')->delete($filePath);
+            $batch->forceFill(['file_path' => null])->save();
+        }
+
+        $this->audit->log($actor, 'import.committed', $batch, [], [
+            ...$counts,
+            'file_removed' => $filePath !== null,
+        ]);
 
         return $batch->refresh();
     }

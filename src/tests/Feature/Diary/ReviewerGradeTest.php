@@ -215,6 +215,62 @@ class ReviewerGradeTest extends TestCase
             ->assertJsonPath('data.can_publish', true);
     }
 
+    public function test_publish_with_blockers_returns_422_with_reasons(): void
+    {
+        $diary = $this->diaryFor(
+            CarbonImmutable::today()->subDays(3)->toDateString(),
+            CarbonImmutable::today()->addDays(3)->toDateString(),
+        );
+
+        $response = $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/publish")
+            ->assertStatus(422);
+
+        $this->assertContains(
+            'Практика ещё не закончилась.',
+            $response->json('errors.publication'),
+        );
+
+        $finished = $this->finishedAndCheckedDiary();
+
+        $response = $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$finished->id}/publish")
+            ->assertStatus(422);
+
+        $this->assertContains(
+            'Не все оценивающие выставили оценки.',
+            $response->json('errors.publication'),
+        );
+    }
+
+    public function test_external_reviewer_sees_only_own_grade_after_publication(): void
+    {
+        $diary = $this->finishedAndCheckedDiary();
+        $external = $this->userWithRole('subject_teacher');
+        $externalReviewer = $this->addReviewer($diary, $external);
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}", ['grade' => 80])
+            ->assertOk();
+
+        $this->actingAs($external)
+            ->patchJson("/api/v1/diary-reviewers/{$externalReviewer->id}", ['grade' => 90])
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/publish")
+            ->assertOk();
+
+        $response = $this->actingAs($external)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk();
+
+        $reviewers = collect($response->json('data.reviewers'));
+
+        $this->assertSame(90, $reviewers->firstWhere('id', $externalReviewer->id)['grade']);
+        $this->assertNull($reviewers->firstWhere('id', $this->tutorReviewer($diary)->id)['grade']);
+    }
+
     public function test_publish_sets_the_average_and_locks_the_composition(): void
     {
         $diary = $this->finishedAndCheckedDiary();

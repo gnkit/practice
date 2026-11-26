@@ -100,6 +100,37 @@ class StudentImportTest extends TestCase
         $this->assertNull($student->password);
     }
 
+    public function test_commit_removes_the_preview_file(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->findOrFail($batchId);
+        $path = $batch->file_path;
+
+        $this->assertNotNull($path);
+        Storage::disk('local')->assertExists($path);
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk();
+
+        $batch->refresh();
+
+        $this->assertNull($batch->file_path);
+        Storage::disk('local')->assertMissing($path);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'import.committed',
+        ]);
+    }
+
     public function test_reimport_updates_profile_without_touching_role_or_password(): void
     {
         $admin = $this->userWithRole('admin');

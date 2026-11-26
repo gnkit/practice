@@ -10,7 +10,6 @@ use App\Http\Resources\ImportBatchResource;
 use App\Models\ImportBatch;
 use App\Models\User;
 use App\Services\Imports\UserImportService;
-use App\Support\ImportAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -21,10 +20,17 @@ class ImportController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        abort_unless(ImportAccess::canManage($request->user()), Response::HTTP_FORBIDDEN);
+        $this->authorize('viewAny', ImportBatch::class);
+
+        /** @var User $user */
+        $user = $request->user();
 
         $batches = ImportBatch::query()
             ->with('creator')
+            ->when(
+                ! $user->can('users.view_all'),
+                fn ($query) => $query->where('created_by', $user->id),
+            )
             ->latest('id')
             ->paginate(20);
 
@@ -64,7 +70,7 @@ class ImportController extends Controller
 
     public function show(Request $request, ImportBatch $batch): ImportBatchResource
     {
-        abort_unless(ImportAccess::canManage($request->user()), Response::HTTP_FORBIDDEN);
+        $this->authorize('view', $batch);
 
         return new ImportBatchResource($batch->load('creator'));
     }
@@ -74,6 +80,8 @@ class ImportController extends Controller
         ImportBatch $batch,
         UserImportService $service,
     ): ImportBatchResource|JsonResponse {
+        $this->authorize('commit', $batch);
+
         $actor = $request->user();
         abort_unless($actor instanceof User, Response::HTTP_FORBIDDEN);
 

@@ -62,7 +62,7 @@ export async function listUsers(query: UsersQuery): Promise<Paginated<AdminUser>
 
 export async function changeUserRole(
   id: number,
-  payload: { role: string; reason: string },
+  payload: { role: string; reason: string; confirm?: boolean },
 ): Promise<AdminUser> {
   const { data } = await axiosApi.post<{ data: AdminUser }>(`/api/v1/users/${id}/role`, payload)
 

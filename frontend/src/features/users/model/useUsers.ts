@@ -58,9 +58,10 @@ function useUserMutation<TArgs, TResult>(mutationFn: (args: TArgs) => Promise<TR
 }
 
 export function useChangeUserRole() {
-  return useUserMutation<{ id: number; role: string; reason: string }, AdminUser>(({ id, role, reason }) =>
-    changeUserRole(id, { role, reason }),
-  )
+  return useUserMutation<
+    { id: number; role: string; reason: string; confirm?: boolean },
+    AdminUser
+  >(({ id, role, reason, confirm }) => changeUserRole(id, { role, reason, confirm }))
 }
 
 export function useBlockUser() {

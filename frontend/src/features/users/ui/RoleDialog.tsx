@@ -31,6 +31,8 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
   const mutation = useChangeUserRole()
   const roleOptions = useRoleOptions()
   const [formError, setFormError] = useState<string | null>(null)
+  const [needsConfirmation, setNeedsConfirmation] = useState(false)
+  const [confirmed, setConfirmed] = useState(false)
 
   const form = useForm<RoleChangeValues>({
     resolver: zodResolver(roleChangeSchema),
@@ -44,12 +46,30 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
 
     setFormError(null)
 
+    if (needsConfirmation && ! confirmed) {
+      setFormError('Подтвердите смену роли при незавершённых практиках.')
+
+      return
+    }
+
     try {
-      await mutation.mutateAsync({ id: user.id, ...values })
+      await mutation.mutateAsync({
+        id: user.id,
+        ...values,
+        confirm: needsConfirmation ? confirmed : undefined,
+      })
       toast.success('Роль изменена. Сессии пользователя завершены.')
       onClose()
     } catch (error) {
       const apiError = toApiError(error)
+
+      if (apiError.code === 'active_practices') {
+        setNeedsConfirmation(true)
+        setConfirmed(false)
+        setFormError(apiError.message)
+
+        return
+      }
 
       if (apiError.code === 'role_unchanged') {
         setFormError(apiError.message)
@@ -80,6 +100,23 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
 
         <form className="space-y-4" noValidate onSubmit={onSubmit}>
           {formError ? <Alert variant="destructive">{formError}</Alert> : null}
+
+          {needsConfirmation ? (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={confirmed}
+                onChange={(event) => {
+                  setConfirmed(event.target.checked)
+                  if (event.target.checked) {
+                    setFormError(null)
+                  }
+                }}
+              />
+              <span>Подтверждаю смену роли при незавершённых практиках</span>
+            </label>
+          ) : null}
 
           <div className="space-y-2">
             <Label htmlFor="role-select">Новая роль</Label>

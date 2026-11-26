@@ -24,6 +24,7 @@ class ChangeUserRoleRequest extends FormRequest
         return [
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
             'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'confirm' => ['nullable', 'boolean'],
         ];
     }
 }

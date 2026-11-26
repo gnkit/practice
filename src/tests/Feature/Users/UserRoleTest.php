@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Users;
 
+use App\Models\AuditLog;
+use App\Models\Group;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 class UserRoleTest extends TestCase
 {
+    use CreatesReportData;
     use CreatesUsers;
     use RefreshDatabase;
 
@@ -188,5 +192,112 @@ class UserRoleTest extends TestCase
         $this->actingAs($admin)
             ->postJson("/api/v1/users/{$admin->id}/block")
             ->assertForbidden();
+    }
+
+    private function studentWithGroup(): User
+    {
+        $student = $this->userWithRole('student');
+        $student->forceFill(['group_id' => Group::factory()->create()->id])->save();
+
+        return $student;
+    }
+
+    public function test_active_practices_block_role_change_without_confirm(): void
+    {
+        $student = $this->studentWithGroup();
+        $groupId = $student->group_id;
+        $this->reportDiary($student, $this->userWithRole('teacher'));
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$student->id}/role", [
+                'role' => 'subject_teacher',
+                'reason' => 'Перевод на должность предметника',
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'active_practices')
+            ->assertJsonPath('active_assignments', 1);
+
+        $student->refresh();
+        $this->assertSame('student', $student->getRoleNames()->first());
+        $this->assertSame($groupId, $student->group_id);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'user.role_changed',
+            'entity_id' => $student->id,
+        ]);
+    }
+
+    public function test_confirmed_role_change_clears_group_and_writes_audit(): void
+    {
+        $student = $this->studentWithGroup();
+        $this->reportDiary($student, $this->userWithRole('teacher'));
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$student->id}/role", [
+                'role' => 'subject_teacher',
+                'reason' => 'Перевод на должность предметника',
+                'confirm' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.roles.0', 'subject_teacher');
+
+        $student->refresh();
+        $this->assertSame('subject_teacher', $student->getRoleNames()->first());
+        $this->assertNull($student->group_id);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'user.role_changed')
+            ->where('entity_id', $student->id)
+            ->firstOrFail();
+        $this->assertSame(1, $audit->after['active_assignments']);
+        $this->assertTrue($audit->after['confirmed']);
+    }
+
+    public function test_published_diary_does_not_require_confirm(): void
+    {
+        $student = $this->studentWithGroup();
+        $diary = $this->reportDiary($student, $this->userWithRole('teacher'));
+        $diary->update(['final_grade' => 75]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$student->id}/role", [
+                'role' => 'subject_teacher',
+                'reason' => 'Практика завершена, перевод на должность',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.roles.0', 'subject_teacher');
+    }
+
+    public function test_teacher_to_student_does_not_require_confirm(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+        $teacher->forceFill(['group_id' => Group::factory()->create()->id])->save();
+        $groupId = $teacher->group_id;
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$teacher->id}/role", [
+                'role' => 'student',
+                'reason' => 'Возврат к обучению',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.roles.0', 'student');
+
+        $teacher->refresh();
+        $this->assertSame('student', $teacher->getRoleNames()->first());
+        $this->assertSame($groupId, $teacher->group_id);
+    }
+
+    public function test_confirm_must_be_boolean(): void
+    {
+        $student = $this->userWithRole('student');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$student->id}/role", [
+                'role' => 'teacher',
+                'reason' => 'Проверка некорректного подтверждения',
+                'confirm' => 'yes',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('confirm');
     }
 }

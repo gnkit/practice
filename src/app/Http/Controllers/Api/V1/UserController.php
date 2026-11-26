@@ -11,6 +11,7 @@ use App\Http\Requests\Users\UpdateUserRequest;
 use App\Http\Requests\Users\UpdateUserScopesRequest;
 use App\Http\Requests\Users\UserIndexRequest;
 use App\Http\Resources\UserResource;
+use App\Models\Assignment;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Role;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\UserAccess;
 use App\Support\UserPlacement;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -238,7 +240,31 @@ class UserController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
+        $activeAssignments = 0;
+
+        if ($currentRole === 'student' && $newRole !== 'student') {
+            $activeAssignments = Assignment::query()
+                ->where('student_id', $user->id)
+                ->where(function (Builder $query): void {
+                    $query->whereDoesntHave('diary')
+                        ->orWhereHas('diary', fn (Builder $diary) => $diary->whereNull('final_grade'));
+                })
+                ->count();
+
+            if ($activeAssignments > 0 && ! $request->boolean('confirm')) {
+                return response()->json([
+                    'message' => 'У студента есть незавершённые практики. Подтвердите смену роли.',
+                    'code' => 'active_practices',
+                    'active_assignments' => $activeAssignments,
+                ], Response::HTTP_CONFLICT);
+            }
+        }
+
         $user->syncRoles([$newRole]);
+
+        if ($newRole !== 'student') {
+            $user->forceFill(['group_id' => null])->save();
+        }
 
         $this->revokeSessions($user);
 
@@ -247,7 +273,12 @@ class UserController extends Controller
             'user.role_changed',
             $user,
             ['role' => $currentRole],
-            ['role' => $newRole, 'reason' => $data['reason']],
+            [
+                'role' => $newRole,
+                'reason' => $data['reason'],
+                'active_assignments' => $activeAssignments,
+                'confirmed' => $request->boolean('confirm'),
+            ],
         );
 
         return new UserResource($user->refresh()->load(self::RELATIONS));

@@ -10,6 +10,7 @@ use App\Http\Requests\Reference\StoreGroupRequest;
 use App\Http\Requests\Reference\UpdateGroupRequest;
 use App\Http\Resources\GroupResource;
 use App\Models\Group;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -69,6 +70,13 @@ class GroupController extends Controller
     public function destroy(Group $group): Response|JsonResponse
     {
         $this->authorize('delete', $group);
+
+        if (User::query()->where('group_id', $group->id)->exists()) {
+            return response()->json([
+                'message' => 'Нельзя удалить группу: в ней есть пользователи.',
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
 
         $group->delete();
 

@@ -6,6 +6,7 @@ namespace Tests\Feature\Reference;
 
 use App\Models\Group;
 use App\Models\Program;
+use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesUsers;
@@ -104,6 +105,33 @@ class GroupTest extends TestCase
     public function test_admin_can_delete_a_group(): void
     {
         $group = Group::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/groups/{$group->id}")
+            ->assertNoContent();
+
+        $this->assertSoftDeleted('groups', ['id' => $group->id]);
+    }
+
+    public function test_group_with_users_cannot_be_deleted(): void
+    {
+        $group = Group::factory()->create();
+        User::factory()->create(['group_id' => $group->id]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/groups/{$group->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'reference_in_use');
+
+        $this->assertNotSoftDeleted('groups', ['id' => $group->id]);
+    }
+
+    public function test_group_can_be_deleted_after_users_are_unlinked(): void
+    {
+        $group = Group::factory()->create();
+        $student = User::factory()->create(['group_id' => $group->id]);
+
+        $student->forceFill(['group_id' => null])->save();
 
         $this->actingAs($this->userWithRole('admin'))
             ->deleteJson("/api/v1/groups/{$group->id}")

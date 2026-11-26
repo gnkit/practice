@@ -23,4 +23,19 @@ describe('buildUserParams', () => {
   it('skips empty filters', () => {
     expect(buildUserParams({ role: '', status: '' })).toEqual({ page: 1, per_page: 20 })
   })
+
+  it('sends placement filters in bracket notation', () => {
+    expect(
+      buildUserParams({
+        role: 'student',
+        status: 'active',
+        filter: { group_id: 4, faculty_id: '', department_id: '7' },
+      }),
+    ).toMatchObject({
+      'filter[role]': 'student',
+      'filter[status]': 'active',
+      'filter[group_id]': 4,
+      'filter[department_id]': '7',
+    })
+  })
 })

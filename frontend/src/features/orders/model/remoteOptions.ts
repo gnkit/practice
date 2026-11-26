@@ -1,0 +1,78 @@
+import {
+  listReference,
+  type Department,
+  type Faculty,
+  type Group,
+} from '@/features/reference-data/api/referenceApi'
+import { listUsers } from '@/features/users/api/usersApi'
+import type { RemoteOption } from '@/shared/ui/RemoteSelect'
+import { listResource, type InstitutionItem, type OrderItem } from '../api/ordersApi'
+
+export async function loadOrderOptions(search: string): Promise<RemoteOption[]> {
+  const result = await listResource<OrderItem>('orders', {
+    perPage: 50,
+    q: search || undefined,
+  })
+
+  return result.data.map((order) => ({ id: order.id, label: order.number }))
+}
+
+export async function loadInstitutionOptions(search: string): Promise<RemoteOption[]> {
+  const result = await listResource<InstitutionItem>('institutions', {
+    perPage: 50,
+    q: search || undefined,
+  })
+
+  return result.data.map((institution) => ({ id: institution.id, label: institution.name }))
+}
+
+export async function loadTeacherOptions(search: string): Promise<RemoteOption[]> {
+  const result = await listUsers({
+    page: 1,
+    perPage: 50,
+    q: search || undefined,
+    role: 'teacher',
+  })
+
+  return result.data.map((teacher) => ({
+    id: teacher.id,
+    label: `${teacher.full_name} · ${teacher.iin ?? ''}`,
+  }))
+}
+
+export async function loadGroupOptions(search: string): Promise<RemoteOption[]> {
+  const result = await listReference<Group>('groups', {
+    perPage: 50,
+    q: search || undefined,
+  })
+
+  return result.data.map((group) => ({ id: group.id, label: group.code }))
+}
+
+export async function loadFacultyOptions(search: string): Promise<RemoteOption[]> {
+  const result = await listReference<Faculty>('faculties', {
+    perPage: 50,
+    q: search || undefined,
+  })
+
+  return result.data.map((faculty) => ({
+    id: faculty.id,
+    label: faculty.name_ru || faculty.name,
+  }))
+}
+
+export async function loadDepartmentOptions(
+  search: string,
+  facultyId?: string,
+): Promise<RemoteOption[]> {
+  const result = await listReference<Department>('departments', {
+    perPage: 50,
+    q: search || undefined,
+    filter: { faculty_id: facultyId || undefined },
+  })
+
+  return result.data.map((department) => ({
+    id: department.id,
+    label: department.name_ru || department.name,
+  }))
+}

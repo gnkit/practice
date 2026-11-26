@@ -7,6 +7,7 @@ namespace App\Services\Assignments;
 use App\Exceptions\OverlapsRequireConfirmation;
 use App\Models\Assignment;
 use App\Models\Diary;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryService;
@@ -54,6 +55,9 @@ final class BulkAssignmentService
         $warnings = 0;
 
         DB::transaction(function () use ($data, $actor, $confirmOverlaps, &$created, &$skipped, &$warnings): void {
+            // Serialise concurrent creates for the same order.
+            Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
+
             $rows = $this->evaluateMany($data);
 
             $warnings = count(array_filter(

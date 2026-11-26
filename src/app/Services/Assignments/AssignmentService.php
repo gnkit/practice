@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Assignments;
 
 use App\Models\Assignment;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Diaries\DiaryService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -15,33 +17,49 @@ final class AssignmentService
     /** @var list<string> */
     private const RELATIONS = ['order', 'student', 'institution', 'tutor'];
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly DiaryService $diaries,
+        private readonly AuditLogger $audit,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
      */
     public function create(array $data, User $actor): Assignment
     {
-        $this->guardStudent($data['student_id']);
-        $this->guardTutor($data['tutor_id']);
-        $this->guardDuplicate((int) $data['order_id'], (int) $data['student_id']);
+        return DB::transaction(function () use ($data, $actor): Assignment {
+            // Serialise concurrent creates for the same order: the duplicate
+            // guard and the insert must not interleave.
+            Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
 
-        /** @var Assignment $assignment */
-        $assignment = Assignment::query()->create([
-            'order_id' => $data['order_id'],
-            'student_id' => $data['student_id'],
-            'institution_id' => $data['institution_id'],
-            'tutor_id' => $data['tutor_id'],
-        ]);
+            $this->guardStudent($data['student_id']);
+            $this->guardTutor($data['tutor_id']);
+            $this->guardDuplicate((int) $data['order_id'], (int) $data['student_id']);
 
-        $this->audit->log($actor, 'assignment.created', $assignment, [], [
-            'order_id' => $assignment->order_id,
-            'student_id' => $assignment->student_id,
-            'institution_id' => $assignment->institution_id,
-            'tutor_id' => $assignment->tutor_id,
-        ]);
+            /** @var Assignment $assignment */
+            $assignment = Assignment::query()->create([
+                'order_id' => $data['order_id'],
+                'student_id' => $data['student_id'],
+                'institution_id' => $data['institution_id'],
+                'tutor_id' => $data['tutor_id'],
+            ]);
 
-        return $assignment->load(self::RELATIONS);
+            $this->diaries->createForAssignment(
+                $assignment,
+                (string) $data['starts_on'],
+                (string) $data['ends_on'],
+                $actor,
+            );
+
+            $this->audit->log($actor, 'assignment.created', $assignment, [], [
+                'order_id' => $assignment->order_id,
+                'student_id' => $assignment->student_id,
+                'institution_id' => $assignment->institution_id,
+                'tutor_id' => $assignment->tutor_id,
+            ]);
+
+            return $assignment->load(self::RELATIONS);
+        });
     }
 
     /**

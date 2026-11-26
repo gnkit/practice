@@ -71,7 +71,7 @@ async function openBulkAssignment(
   data: { orderNumber: string; orgName: string; tutorLabel: string },
 ) {
   await page.goto('/assignments')
-  await page.getByRole('button', { name: 'Добавить назначение' }).click()
+  await page.getByRole('button', { name: 'Массовое назначение' }).click()
 
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: data.orderNumber })
@@ -95,6 +95,41 @@ async function createFromPreview(dialog: Locator) {
 
 test.describe('orders and assignments', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
+
+  test('admin creates a single assignment with a diary', async ({ page }) => {
+    const tag = suffix()
+    const orgName = `E2E Организация ${tag}`
+    const orderNumber = `E2E-S-${tag}`
+
+    await login(page)
+
+    await createInstitution(page, orgName)
+    await createOrder(page, orderNumber)
+    const tutor = await createTutor(page, tag)
+
+    await page.goto('/assignments')
+    await page.getByRole('button', { name: 'Одно назначение' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'Одно назначение' })).toBeVisible()
+    await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
+    await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
+    await dialog.getByLabel('Организация').selectOption({ label: orgName })
+    await dialog.getByLabel('Тьютор').selectOption({ label: tutor.label })
+    await dialog.getByRole('radio').first().check()
+    await dialog.getByRole('button', { name: 'Создать назначение' }).click()
+
+    await expect(page.getByText('Назначение создано вместе с дневником.')).toBeVisible()
+
+    const row = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    await expect(row).toBeVisible()
+    await expect(row).toContainText(orgName)
+
+    await page.goto('/diaries')
+    await expect(
+      page.getByRole('row').filter({ hasText: orderNumber }).first(),
+    ).toBeVisible()
+  })
 
   test('admin creates an order with a period and a bulk assignment', async ({ page }) => {
     const tag = suffix()

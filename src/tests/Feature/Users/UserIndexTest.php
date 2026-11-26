@@ -82,6 +82,23 @@ class UserIndexTest extends TestCase
             ->assertJsonPath('data.0.status', 'pending');
     }
 
+    public function test_user_search_finds_a_user_beyond_the_first_hundred(): void
+    {
+        User::factory()->count(101)->create();
+
+        $target = User::factory()->create([
+            'last_name' => 'Уникальный',
+            'first_name' => 'Студент',
+            'iin' => '990101399999',
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/users?q=Уникальный&per_page=20')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $target->id);
+    }
+
     public function test_users_can_be_filtered_by_group(): void
     {
         $group = Group::factory()->create();

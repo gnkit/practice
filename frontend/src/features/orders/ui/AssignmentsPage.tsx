@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -27,20 +27,29 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
+import { RemoteSelect } from '@/shared/ui/RemoteSelect'
 import type {
   AssignmentItem,
   BulkPreviewResult,
   InstitutionItem,
   OrderItem,
 } from '../api/ordersApi'
+import {
+  loadInstitutionOptions,
+  loadOrderOptions,
+  loadTeacherOptions,
+} from '../model/remoteOptions'
 import { assignmentSchema, type AssignmentValues } from '../model/schemas'
 import {
   useBulkCreate,
   useBulkPreview,
   useDeleteResource,
+  useOrderDetails,
   useResourceList,
   useUpdateResource,
 } from '../model/useOrders'
+import { CreateAssignmentDialog } from './CreateAssignmentDialog'
+import { StudentPicker } from './StudentPicker'
 
 const SKIP_REASONS: Record<string, string> = {
   already_assigned: 'уже назначен по этому приказу',
@@ -60,6 +69,7 @@ export function AssignmentsPage() {
   const [page, setPage] = useState(1)
   const [orderFilter, setOrderFilter] = useState(initialOrder)
 
+  const [singleOpen, setSingleOpen] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [orderId, setOrderId] = useState(initialOrder)
   const [periodId, setPeriodId] = useState('')
@@ -67,8 +77,6 @@ export function AssignmentsPage() {
   const [endsOn, setEndsOn] = useState('')
   const [institutionId, setInstitutionId] = useState('')
   const [tutorId, setTutorId] = useState('')
-  const [groupFilter, setGroupFilter] = useState('')
-  const [studentSearch, setStudentSearch] = useState('')
   const [selectedStudents, setSelectedStudents] = useState<number[]>([])
   const [preview, setPreview] = useState<BulkPreviewResult | null>(null)
   const [confirmOverlaps, setConfirmOverlaps] = useState(false)
@@ -92,7 +100,10 @@ export function AssignmentsPage() {
   const { rows: institutions } = useResourceList<InstitutionItem>('institutions', {
     perPage: 100,
   })
-  const { rows: students } = useUsers({ perPage: 100, role: 'student' })
+  const { rows: students } = useUsers(
+    { perPage: 100, role: 'student' },
+    { enabled: editOpen },
+  )
   const { rows: teachers } = useUsers({ perPage: 100, role: 'teacher' })
 
   const updateMutation = useUpdateResource<AssignmentItem>('assignments')
@@ -100,43 +111,8 @@ export function AssignmentsPage() {
   const previewMutation = useBulkPreview()
   const bulkCreateMutation = useBulkCreate()
 
-  const selectedOrder = orders.find((order) => String(order.id) === orderId)
-  const availablePeriods = selectedOrder?.periods ?? []
-
-  const groups = useMemo(() => {
-    const map = new Map<number, string>()
-
-    for (const student of students) {
-      if (student.group && student.status === 'active') {
-        map.set(student.group.id, student.group.code)
-      }
-    }
-
-    return [...map.entries()].map(([id, code]) => ({ id, code }))
-  }, [students])
-
-  const visibleStudents = useMemo(() => {
-    const query = studentSearch.trim().toLowerCase()
-
-    return students.filter((student) => {
-      if (student.status !== 'active') {
-        return false
-      }
-
-      if (groupFilter !== '' && String(student.group?.id ?? '') !== groupFilter) {
-        return false
-      }
-
-      if (query === '') {
-        return true
-      }
-
-      return (
-        student.full_name.toLowerCase().includes(query) ||
-        (student.iin ?? '').includes(query)
-      )
-    })
-  }, [students, groupFilter, studentSearch])
+  const { order: selectedBulkOrder } = useOrderDetails(Number(orderId))
+  const availablePeriods = selectedBulkOrder?.periods ?? []
 
   const resetPreview = () => {
     setPreview(null)
@@ -151,8 +127,6 @@ export function AssignmentsPage() {
     setEndsOn('')
     setInstitutionId('')
     setTutorId('')
-    setGroupFilter('')
-    setStudentSearch('')
     setSelectedStudents([])
     resetPreview()
     setFormError(null)
@@ -288,13 +262,6 @@ export function AssignmentsPage() {
     }
   }
 
-  const toggleStudent = (id: number) => {
-    resetPreview()
-    setSelectedStudents((current) =>
-      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
-    )
-  }
-
   const columns: DataColumn<AssignmentItem>[] = [
     {
       key: 'student',
@@ -355,7 +322,14 @@ export function AssignmentsPage() {
         title="Назначения"
         description="Приказ, период практики, организация, тьютор и студенты."
         actions={
-          canManage ? <Button onClick={openBulk}>Добавить назначение</Button> : null
+          canManage ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setSingleOpen(true)}>
+                Одно назначение
+              </Button>
+              <Button onClick={openBulk}>Массовое назначение</Button>
+            </div>
+          ) : null
         }
       />
 
@@ -393,6 +367,10 @@ export function AssignmentsPage() {
         emptyDescription="Создайте назначение для группы или студента."
       />
 
+      {singleOpen ? (
+        <CreateAssignmentDialog open={singleOpen} onOpenChange={setSingleOpen} />
+      ) : null}
+
       <Dialog
         open={bulkOpen}
         onOpenChange={(next) => {
@@ -403,7 +381,7 @@ export function AssignmentsPage() {
       >
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Новое назначение</DialogTitle>
+            <DialogTitle>Массовое назначение</DialogTitle>
             <DialogDescription>
               Период вводится один раз для всей группы. Даты можно переопределить.
             </DialogDescription>
@@ -413,27 +391,21 @@ export function AssignmentsPage() {
             {bulkError ? <Alert variant="destructive">{bulkError}</Alert> : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="bulk-order">Приказ</Label>
-                <Select
-                  id="bulk-order"
-                  value={orderId}
-                  onChange={(event) => {
-                    setOrderId(event.target.value)
-                    setPeriodId('')
-                    setStartsOn('')
-                    setEndsOn('')
-                    resetPreview()
-                  }}
-                >
-                  <option value="">Выберите</option>
-                  {orders.map((order) => (
-                    <option key={order.id} value={order.id}>
-                      {order.number}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              <RemoteSelect
+                id="bulk-order"
+                label="Приказ"
+                value={orderId}
+                placeholder="Выберите приказ"
+                queryKey="orders"
+                load={loadOrderOptions}
+                onChange={(value) => {
+                  setOrderId(value)
+                  setPeriodId('')
+                  setStartsOn('')
+                  setEndsOn('')
+                  resetPreview()
+                }}
+              />
 
               <div className="space-y-2">
                 <Label htmlFor="bulk-period">Период из приказа</Label>
@@ -494,122 +466,44 @@ export function AssignmentsPage() {
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="bulk-institution">Организация</Label>
-                <Select
-                  id="bulk-institution"
-                  value={institutionId}
-                  onChange={(event) => {
-                    setInstitutionId(event.target.value)
-                    resetPreview()
-                  }}
-                >
-                  <option value="">Выберите</option>
-                  {institutions.map((institution) => (
-                    <option key={institution.id} value={institution.id}>
-                      {institution.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              <RemoteSelect
+                id="bulk-institution"
+                label="Организация"
+                value={institutionId}
+                placeholder="Выберите организацию"
+                queryKey="institutions"
+                load={loadInstitutionOptions}
+                onChange={(value) => {
+                  setInstitutionId(value)
+                  resetPreview()
+                }}
+              />
 
-              <div className="space-y-2">
-                <Label htmlFor="bulk-tutor">Тьютор</Label>
-                <Select
-                  id="bulk-tutor"
-                  value={tutorId}
-                  onChange={(event) => {
-                    setTutorId(event.target.value)
-                    resetPreview()
-                  }}
-                >
-                  <option value="">Выберите</option>
-                  {teachers.map((teacher) => (
-                    <option key={teacher.id} value={teacher.id}>
-                      {teacher.full_name} · {teacher.iin}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              <RemoteSelect
+                id="bulk-tutor"
+                label="Тьютор"
+                value={tutorId}
+                placeholder="Выберите тьютора"
+                queryKey="teachers"
+                load={loadTeacherOptions}
+                onChange={(value) => {
+                  setTutorId(value)
+                  resetPreview()
+                }}
+              />
             </div>
 
             <div className="space-y-2">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <p className="text-sm font-medium">
-                  Студенты <span className="text-muted-foreground">({selectedStudents.length})</span>
-                </p>
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="bulk-group">Группа</Label>
-                    <Select
-                      id="bulk-group"
-                      value={groupFilter}
-                      onChange={(event) => setGroupFilter(event.target.value)}
-                    >
-                      <option value="">Все</option>
-                      {groups.map((group) => (
-                        <option key={group.id} value={group.id}>
-                          {group.code}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="bulk-search">Поиск</Label>
-                    <Input
-                      id="bulk-search"
-                      value={studentSearch}
-                      onChange={(event) => setStudentSearch(event.target.value)}
-                      placeholder="ФИО или ИИН"
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      resetPreview()
-                      setSelectedStudents((current) => [
-                        ...new Set([...current, ...visibleStudents.map((student) => student.id)]),
-                      ])
-                    }}
-                  >
-                    Выбрать всех
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      resetPreview()
-                      setSelectedStudents([])
-                    }}
-                  >
-                    Снять
-                  </Button>
-                </div>
-              </div>
-
-              <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-2">
-                {visibleStudents.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Студентов нет.</p>
-                ) : null}
-
-                {visibleStudents.map((student) => (
-                  <label key={student.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={selectedStudents.includes(student.id)}
-                      onChange={() => toggleStudent(student.id)}
-                    />
-                    <span>
-                      {student.full_name}
-                      {student.group ? ` · ${student.group.code}` : ''}
-                      {student.iin ? ` · ${student.iin}` : ''}
-                    </span>
-                  </label>
-                ))}
-              </div>
+              <p className="text-sm font-medium">Студенты</p>
+              <StudentPicker
+                multiple
+                selectedIds={selectedStudents}
+                onChange={(ids) => {
+                  resetPreview()
+                  setSelectedStudents(ids)
+                }}
+                disabled={bulkCreateMutation.isPending}
+              />
             </div>
 
             {preview ? (

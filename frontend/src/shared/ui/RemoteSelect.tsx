@@ -1,0 +1,107 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
+import { Spinner } from '@/components/ui/spinner'
+
+export interface RemoteOption {
+  id: number
+  label: string
+}
+
+export interface RemoteSelectProps {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  load: (search: string) => Promise<RemoteOption[]>
+  queryKey: string
+  placeholder: string
+  disabled?: boolean
+}
+
+/**
+ * Native select backed by a debounced server search. The first page is enough
+ * for the common case; typing narrows the server query instead of loading the
+ * whole reference table.
+ */
+export function RemoteSelect({
+  id,
+  label,
+  value,
+  onChange,
+  load,
+  queryKey,
+  placeholder,
+  disabled = false,
+}: RemoteSelectProps) {
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300)
+
+    return () => clearTimeout(timer)
+  }, [search])
+
+  const result = useQuery({
+    queryKey: ['remote-select', queryKey, query],
+    queryFn: () => load(query),
+    placeholderData: (previous) => previous,
+    retry: false,
+    enabled: !disabled,
+  })
+
+  const options = result.data ?? []
+  const selectedIsVisible = options.some((option) => String(option.id) === value)
+
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={`${id}-select`}>{label}</Label>
+
+      <Input
+        id={`${id}-search`}
+        value={search}
+        disabled={disabled}
+        placeholder="Поиск…"
+        onChange={(event) => setSearch(event.target.value)}
+      />
+
+      <div className="relative">
+        <Select
+          id={`${id}-select`}
+          value={value}
+          disabled={disabled}
+          onChange={(event) => {
+            const next = event.target.value
+            const selected = options.find((option) => String(option.id) === next)
+            setSelectedLabel(selected?.label ?? null)
+            onChange(next)
+          }}
+        >
+          <option value="">{placeholder}</option>
+          {!selectedIsVisible && value !== '' && selectedLabel !== null ? (
+            <option value={value}>{selectedLabel}</option>
+          ) : null}
+          {options.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+
+        {result.isPending ? (
+          <span className="pointer-events-none absolute right-8 top-2.5">
+            <Spinner />
+          </span>
+        ) : null}
+      </div>
+
+      {!result.isPending && result.isError ? (
+        <p className="text-xs text-destructive">Не удалось загрузить список.</p>
+      ) : null}
+    </div>
+  )
+}

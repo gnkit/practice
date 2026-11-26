@@ -105,7 +105,7 @@ test.describe('week submission', () => {
 
     // Bulk assignment for the known student
     await page.goto('/assignments')
-    await page.getByRole('button', { name: 'Добавить назначение' }).click()
+    await page.getByRole('button', { name: 'Массовое назначение' }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
     await dialog.getByLabel('Период из приказа').selectOption({ label: periodLabel })

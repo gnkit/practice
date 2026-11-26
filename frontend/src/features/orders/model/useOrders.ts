@@ -22,6 +22,7 @@ import {
   createResource,
   deleteResource,
   getDiary,
+  getOrder,
   listResource,
   previewBulkAssignments,
   updateDiaryDates,
@@ -61,6 +62,21 @@ export function useResourceList<T>(
     isLoading: result.isPending,
     error: result.error ? toApiError(result.error) : null,
     refetch: result.refetch,
+  }
+}
+
+export function useOrderDetails(id: number) {
+  const result = useQuery({
+    queryKey: [...ordersKeys.all, 'order', id],
+    queryFn: () => getOrder(id),
+    enabled: id > 0,
+    retry: false,
+  })
+
+  return {
+    order: result.data,
+    isLoading: result.isPending,
+    error: result.error ? toApiError(result.error) : null,
   }
 }
 

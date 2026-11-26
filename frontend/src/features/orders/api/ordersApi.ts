@@ -186,6 +186,12 @@ export async function createResource<T>(
   return data.data
 }
 
+export async function getOrder(id: number): Promise<OrderItem> {
+  const { data } = await axiosApi.get<{ data: OrderItem }>(`/api/v1/orders/${id}`)
+
+  return data.data
+}
+
 export async function updateResource<T>(
   resource: OrdersResource,
   id: number,

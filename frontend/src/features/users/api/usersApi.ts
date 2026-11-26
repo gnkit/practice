@@ -29,6 +29,11 @@ export interface UsersQuery {
   sort?: string
   role?: string
   status?: string
+  filter?: {
+    group_id?: number | string
+    faculty_id?: number | string
+    department_id?: number | string
+  }
 }
 
 export interface IssuedInvitation {
@@ -48,6 +53,12 @@ export function buildUserParams(query: UsersQuery): Record<string, string | numb
   if (query.sort) params.sort = query.sort
   if (query.role) params['filter[role]'] = query.role
   if (query.status) params['filter[status]'] = query.status
+
+  for (const [key, value] of Object.entries(query.filter ?? {})) {
+    if (value !== undefined && value !== '') {
+      params[`filter[${key}]`] = value
+    }
+  }
 
   return params
 }

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Orders;
 
 use App\Models\Assignment;
+use App\Models\Diary;
 use App\Models\Institution;
 use App\Models\Order;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -50,6 +52,8 @@ class AssignmentTest extends TestCase
             'student_id' => $this->student->id,
             'institution_id' => $this->institution->id,
             'tutor_id' => $this->tutor->id,
+            'starts_on' => '2026-01-19',
+            'ends_on' => '2026-02-01',
         ], $overrides);
     }
 
@@ -62,6 +66,63 @@ class AssignmentTest extends TestCase
             ->assertJsonPath('data.institution.name', $this->institution->name)
             ->assertJsonPath('data.student.iin', $this->student->iin)
             ->assertJsonPath('data.tutor.full_name', 'Иванов Иван');
+    }
+
+    public function test_single_create_builds_a_diary_with_weeks_and_tutor_reviewer(): void
+    {
+        $id = $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        /** @var Assignment $assignment */
+        $assignment = Assignment::query()->findOrFail($id);
+        $diary = $assignment->diary()->first();
+
+        $this->assertNotNull($diary);
+        $this->assertSame('2026-01-19', $diary->starts_on->toDateString());
+        $this->assertSame('2026-02-01', $diary->ends_on->toDateString());
+        $this->assertCount(2, $diary->weeks);
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $this->tutor->id,
+        ]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'diary.created']);
+    }
+
+    public function test_single_create_requires_dates(): void
+    {
+        $payload = $this->payload();
+        unset($payload['starts_on'], $payload['ends_on']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['starts_on', 'ends_on']);
+
+        $this->assertDatabaseCount('assignments', 0);
+        $this->assertDatabaseCount('diaries', 0);
+    }
+
+    public function test_single_create_rejects_reversed_dates(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload([
+                'starts_on' => '2026-02-10',
+                'ends_on' => '2026-02-01',
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('ends_on');
+
+        $this->assertDatabaseCount('assignments', 0);
+    }
+
+    public function test_single_create_rejects_malformed_dates(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload(['starts_on' => '19.01.2026']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('starts_on');
     }
 
     public function test_student_must_have_the_student_role(): void
@@ -89,7 +150,13 @@ class AssignmentTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments', ['student_id' => $this->student->id])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['order_id', 'institution_id', 'tutor_id']);
+            ->assertJsonValidationErrors([
+                'order_id',
+                'institution_id',
+                'tutor_id',
+                'starts_on',
+                'ends_on',
+            ]);
     }
 
     public function test_assignments_can_be_filtered(): void
@@ -167,6 +234,37 @@ class AssignmentTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.deleted']);
 
         $this->actingAs($admin)->getJson('/api/v1/assignments')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_delete_removes_the_diary_weeks_and_files(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        /** @var Assignment $assignment */
+        $assignment = Assignment::query()->findOrFail($id);
+        /** @var Diary $diary */
+        $diary = $assignment->diary()->firstOrFail();
+        $week = $diary->weeks()->firstOrFail();
+
+        $path = "diaries/{$diary->id}/week-{$week->number}.pdf";
+        Storage::disk('local')->put($path, 'report');
+        $week->update(['report_path' => $path]);
+
+        $this->actingAs($admin)
+            ->deleteJson("/api/v1/assignments/{$id}")
+            ->assertNoContent();
+
+        $this->assertDatabaseMissing('diaries', ['id' => $diary->id]);
+        $this->assertDatabaseMissing('diary_weeks', ['diary_id' => $diary->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'diary.deleted']);
+        Storage::disk('local')->assertMissing($path);
     }
 
     public function test_deleted_assignment_is_not_listed_for_the_order(): void

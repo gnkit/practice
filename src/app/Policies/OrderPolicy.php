@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Models\Order;
 use App\Models\User;
+use App\Support\DataScope;
 use App\Support\OrdersAccess;
 
 class OrderPolicy
@@ -17,7 +18,15 @@ class OrderPolicy
 
     public function view(User $user, Order $model): bool
     {
-        return OrdersAccess::canView($user);
+        if (! OrdersAccess::canView($user)) {
+            return false;
+        }
+
+        if (DataScope::isGlobal($user)) {
+            return true;
+        }
+
+        return DataScope::canViewOrder($user, $model);
     }
 
     public function create(User $user): bool

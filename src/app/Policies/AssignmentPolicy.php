@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Models\Assignment;
 use App\Models\User;
+use App\Support\DataScope;
 use App\Support\OrdersAccess;
 
 class AssignmentPolicy
@@ -17,7 +18,15 @@ class AssignmentPolicy
 
     public function view(User $user, Assignment $assignment): bool
     {
-        return OrdersAccess::canView($user);
+        if (! OrdersAccess::canView($user)) {
+            return false;
+        }
+
+        if (DataScope::isGlobal($user)) {
+            return true;
+        }
+
+        return DataScope::canViewAssignment($user, $assignment);
     }
 
     public function create(User $user): bool

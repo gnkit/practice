@@ -12,6 +12,7 @@ use App\Http\Resources\AssignmentResource;
 use App\Models\Assignment;
 use App\Models\User;
 use App\Services\Assignments\AssignmentService;
+use App\Support\DataScope;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -27,7 +28,12 @@ class AssignmentController extends Controller
     {
         $this->authorize('viewAny', Assignment::class);
 
+        /** @var User $user */
+        $user = $request->user();
+
         $query = Assignment::query()->with(self::RELATIONS);
+
+        DataScope::applyToAssignments($query, $user);
 
         foreach (['order_id', 'student_id'] as $filter) {
             $value = $request->integer("filter.{$filter}");

@@ -10,8 +10,12 @@ use App\Http\Requests\Orders\StoreOrderRequest;
 use App\Http\Requests\Orders\UpdateOrderRequest;
 use App\Http\Requests\Orders\UploadOrderDocumentRequest;
 use App\Http\Resources\OrderResource;
+use App\Models\Assignment;
 use App\Models\Order;
+use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\DataScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -28,7 +32,14 @@ class OrderController extends Controller
     {
         $this->authorize('viewAny', Order::class);
 
-        $query = Order::query()->with('periods')->withCount('assignments');
+        /** @var User $user */
+        $user = $request->user();
+
+        $query = Order::query()
+            ->with('periods')
+            ->withCount(['assignments' => $this->assignmentsCountScope($user)]);
+
+        DataScope::applyToOrders($query, $user);
 
         $search = $request->string('q')->toString();
         if ($search !== '') {
@@ -40,6 +51,19 @@ class OrderController extends Controller
             ->paginate($this->perPage($request));
 
         return OrderResource::collection($orders);
+    }
+
+    /**
+     * Builds the scoped `assignments_count` relationship so a scoped viewer
+     * never learns about assignments outside their own faculties/departments.
+     *
+     * @return \Closure(Builder<Assignment>): void
+     */
+    private function assignmentsCountScope(User $user): \Closure
+    {
+        return static function (Builder $query) use ($user): void {
+            DataScope::applyToAssignments($query, $user);
+        };
     }
 
     public function store(StoreOrderRequest $request): JsonResponse
@@ -59,16 +83,22 @@ class OrderController extends Controller
             return $order;
         });
 
-        return (new OrderResource($order->load('periods')->loadCount('assignments')))
+        /** @var User $user */
+        $user = $request->user();
+
+        return (new OrderResource($order->load('periods')->loadCount(['assignments' => $this->assignmentsCountScope($user)])))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }
 
-    public function show(Order $order): OrderResource
+    public function show(Request $request, Order $order): OrderResource
     {
         $this->authorize('view', $order);
 
-        return new OrderResource($order->load('periods')->loadCount('assignments'));
+        /** @var User $user */
+        $user = $request->user();
+
+        return new OrderResource($order->load('periods')->loadCount(['assignments' => $this->assignmentsCountScope($user)]));
     }
 
     public function update(UpdateOrderRequest $request, Order $order): OrderResource
@@ -92,7 +122,10 @@ class OrderController extends Controller
             }
         });
 
-        return new OrderResource($order->refresh()->load('periods')->loadCount('assignments'));
+        /** @var User $user */
+        $user = $request->user();
+
+        return new OrderResource($order->refresh()->load('periods')->loadCount(['assignments' => $this->assignmentsCountScope($user)]));
     }
 
     public function destroy(Order $order): Response|JsonResponse

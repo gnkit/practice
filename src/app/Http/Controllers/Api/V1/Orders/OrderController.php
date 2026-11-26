@@ -149,12 +149,17 @@ class OrderController extends Controller
         return new OrderResource($order->refresh()->load('periods')->loadCount('assignments'));
     }
 
-    public function downloadDocument(Order $order): StreamedResponse
-    {
+    public function downloadDocument(
+        Request $request,
+        Order $order,
+        AuditLogger $audit,
+    ): StreamedResponse {
         $this->authorize('view', $order);
 
         abort_if($order->document_path === null, Response::HTTP_NOT_FOUND);
         abort_unless(Storage::disk('local')->exists($order->document_path), Response::HTTP_NOT_FOUND);
+
+        $audit->log($request->user(), 'order.document_downloaded', $order);
 
         return Storage::disk('local')->download($order->document_path);
     }

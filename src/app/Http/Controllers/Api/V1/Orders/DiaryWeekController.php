@@ -15,6 +15,7 @@ use App\Http\Requests\Orders\UploadReportRequest;
 use App\Http\Resources\DiaryWeekResource;
 use App\Models\DiaryWeek;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryWeekService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -52,22 +53,36 @@ class DiaryWeekController extends Controller
         return new DiaryWeekResource($service->deleteReport($week, $actor));
     }
 
-    public function downloadReport(DiaryWeek $week): StreamedResponse
-    {
+    public function downloadReport(
+        Request $request,
+        DiaryWeek $week,
+        AuditLogger $audit,
+    ): StreamedResponse {
         abort_if($week->diary === null, Response::HTTP_NOT_FOUND);
 
         $this->authorize('view', $week->diary);
 
-        return $this->fileResponse($week->report_path, 'report');
+        $path = $this->existingPath($week->report_path);
+
+        $audit->log($request->user(), 'week.report_downloaded', $week);
+
+        return $this->fileResponse($path, 'report');
     }
 
-    public function downloadExplanation(DiaryWeek $week): StreamedResponse
-    {
+    public function downloadExplanation(
+        Request $request,
+        DiaryWeek $week,
+        AuditLogger $audit,
+    ): StreamedResponse {
         abort_if($week->diary === null, Response::HTTP_NOT_FOUND);
 
         $this->authorize('view', $week->diary);
 
-        return $this->fileResponse($week->explanation_path, 'explanation');
+        $path = $this->existingPath($week->explanation_path);
+
+        $audit->log($request->user(), 'week.explanation_downloaded', $week);
+
+        return $this->fileResponse($path, 'explanation');
     }
 
     public function update(
@@ -182,14 +197,19 @@ class DiaryWeekController extends Controller
         return new DiaryWeekResource($service->closeSubmission($week, $actor));
     }
 
-    private function fileResponse(?string $path, string $name): StreamedResponse
+    private function existingPath(?string $path): string
     {
         abort_if($path === null, Response::HTTP_NOT_FOUND);
+        abort_unless(Storage::disk('local')->exists($path), Response::HTTP_NOT_FOUND);
 
-        $disk = Storage::disk('local');
+        return $path;
+    }
 
-        abort_unless($disk->exists($path), Response::HTTP_NOT_FOUND);
-
-        return $disk->download($path, $name.'.'.pathinfo($path, PATHINFO_EXTENSION));
+    private function fileResponse(string $path, string $name): StreamedResponse
+    {
+        return Storage::disk('local')->download(
+            $path,
+            $name.'.'.pathinfo($path, PATHINFO_EXTENSION),
+        );
     }
 }

@@ -218,4 +218,22 @@ class UserIndexTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('group_id');
     }
+
+    public function test_soft_deleted_group_is_rejected_on_update(): void
+    {
+        $student = User::factory()->create(['group_id' => Group::factory()->create()->id]);
+        $activeGroupId = $student->group_id;
+        $deletedGroup = Group::factory()->create();
+        $deletedGroup->delete();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/users/{$student->id}", ['group_id' => $deletedGroup->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('group_id');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'group_id' => $activeGroupId,
+        ]);
+    }
 }

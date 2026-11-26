@@ -131,6 +131,19 @@ class UserCreateTest extends TestCase
             ->assertJsonValidationErrors('group_id');
     }
 
+    public function test_soft_deleted_group_is_rejected_on_create(): void
+    {
+        $group = Group::factory()->create();
+        $group->delete();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/users', $this->payload(['group_id' => $group->id]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('group_id');
+
+        $this->assertDatabaseMissing('users', ['iin' => '990101300123']);
+    }
+
     public function test_teacher_gets_department(): void
     {
         $department = Department::factory()->create();

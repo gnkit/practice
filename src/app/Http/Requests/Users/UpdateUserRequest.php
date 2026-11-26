@@ -37,7 +37,7 @@ class UpdateUserRequest extends FormRequest
             ],
             'faculty_id' => ['sometimes', 'nullable', 'integer', 'exists:faculties,id'],
             'department_id' => ['sometimes', 'nullable', 'integer', 'exists:departments,id'],
-            'group_id' => ['sometimes', 'nullable', 'integer', 'exists:groups,id'],
+            'group_id' => ['sometimes', 'nullable', 'integer', Rule::exists('groups', 'id')->whereNull('deleted_at')],
         ];
     }
 }

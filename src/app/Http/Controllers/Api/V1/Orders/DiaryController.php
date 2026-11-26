@@ -14,6 +14,7 @@ use App\Models\Diary;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
 use App\Services\Grades\FinalGradeService;
+use App\Support\DataScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -113,15 +114,27 @@ class DiaryController extends Controller
     private function scope(Builder $query, User $user): void
     {
         if ($user->can('orders.view')) {
+            if (DataScope::isGlobal($user)) {
+                return;
+            }
+
+            DataScope::applyToDiaries($query, $user);
+
             return;
         }
 
         if ($user->hasRole('student')) {
-            $query->whereHas('assignment', fn (Builder $builder) => $builder->where('student_id', $user->id));
+            $query->whereHas(
+                'assignment',
+                fn (Builder $builder) => $builder->where('student_id', $user->id),
+            );
 
             return;
         }
 
-        $query->whereHas('reviewers', fn (Builder $builder) => $builder->where('user_id', $user->id));
+        $query->whereHas(
+            'reviewers',
+            fn (Builder $builder) => $builder->where('user_id', $user->id),
+        );
     }
 }

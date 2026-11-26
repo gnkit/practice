@@ -110,12 +110,12 @@ class DiaryTest extends TestCase
             ->assertJsonPath('data.0.id', $own->id);
     }
 
-    public function test_dean_sees_all_diaries(): void
+    public function test_global_staff_sees_all_diaries(): void
     {
         $this->diaryFor($this->student);
         $this->diaryFor($this->userWithRole('student'));
 
-        $this->actingAs($this->userWithRole('dean'))
+        $this->actingAs($this->userWithRole('umo'))
             ->getJson('/api/v1/diaries')
             ->assertOk()
             ->assertJsonCount(2, 'data');

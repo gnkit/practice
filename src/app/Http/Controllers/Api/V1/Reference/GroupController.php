@@ -11,6 +11,7 @@ use App\Http\Requests\Reference\UpdateGroupRequest;
 use App\Http\Resources\GroupResource;
 use App\Models\Group;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -31,6 +32,22 @@ class GroupController extends Controller
         $programId = $request->integer('filter.program_id');
         if ($programId > 0) {
             $query->where('program_id', $programId);
+        }
+
+        $departmentId = $request->integer('filter.department_id');
+        if ($departmentId > 0) {
+            $query->whereHas(
+                'program',
+                fn (Builder $program) => $program->where('department_id', $departmentId),
+            );
+        }
+
+        $facultyId = $request->integer('filter.faculty_id');
+        if ($facultyId > 0) {
+            $query->whereHas(
+                'program.department',
+                fn (Builder $department) => $department->where('faculty_id', $facultyId),
+            );
         }
 
         $sort = $request->string('sort')->toString();

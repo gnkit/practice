@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Reference;
 
+use App\Models\Department;
+use App\Models\Faculty;
 use App\Models\Group;
 use App\Models\Program;
 use App\Models\User;
@@ -100,6 +102,28 @@ class GroupTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.program_id', $program->id);
+    }
+
+    public function test_groups_can_be_filtered_by_department_and_faculty(): void
+    {
+        $faculty = Faculty::factory()->create();
+        $department = Department::factory()->create(['faculty_id' => $faculty->id]);
+        $program = Program::factory()->create(['department_id' => $department->id]);
+        $group = Group::factory()->create(['program_id' => $program->id]);
+
+        Group::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/groups?filter[department_id]='.$department->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $group->id);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/groups?filter[faculty_id]='.$faculty->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $group->id);
     }
 
     public function test_admin_can_delete_a_group(): void

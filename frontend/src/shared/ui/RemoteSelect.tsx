@@ -19,6 +19,7 @@ export interface RemoteSelectProps {
   queryKey: string
   placeholder: string
   disabled?: boolean
+  initialLabel?: string
 }
 
 /**
@@ -35,10 +36,11 @@ export function RemoteSelect({
   queryKey,
   placeholder,
   disabled = false,
+  initialLabel,
 }: RemoteSelectProps) {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
-  const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(initialLabel ?? null)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300)

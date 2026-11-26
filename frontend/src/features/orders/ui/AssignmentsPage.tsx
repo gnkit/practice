@@ -31,7 +31,6 @@ import { RemoteSelect } from '@/shared/ui/RemoteSelect'
 import type {
   AssignmentItem,
   BulkPreviewResult,
-  InstitutionItem,
   OrderItem,
 } from '../api/ordersApi'
 import {
@@ -97,14 +96,10 @@ export function AssignmentsPage() {
   )
 
   const { rows: orders } = useResourceList<OrderItem>('orders', { perPage: 100 })
-  const { rows: institutions } = useResourceList<InstitutionItem>('institutions', {
-    perPage: 100,
-  })
   const { rows: students } = useUsers(
     { perPage: 100, role: 'student' },
     { enabled: editOpen },
   )
-  const { rows: teachers } = useUsers({ perPage: 100, role: 'teacher' })
 
   const updateMutation = useUpdateResource<AssignmentItem>('assignments')
   const deleteMutation = useDeleteResource('assignments')
@@ -333,23 +328,19 @@ export function AssignmentsPage() {
         }
       />
 
-      <div className="w-full max-w-xs space-y-2">
-        <Label htmlFor="assignments-order">Приказ</Label>
-        <Select
+      <div className="w-full max-w-xs">
+        <RemoteSelect
           id="assignments-order"
+          label="Приказ"
           value={orderFilter}
-          onChange={(event) => {
-            setOrderFilter(event.target.value)
+          placeholder="Все приказы"
+          queryKey="orders"
+          load={loadOrderOptions}
+          onChange={(value) => {
+            setOrderFilter(value)
             setPage(1)
           }}
-        >
-          <option value="">Все</option>
-          {orders.map((order) => (
-            <option key={order.id} value={order.id}>
-              {order.number}
-            </option>
-          ))}
-        </Select>
+        />
       </div>
 
       <DataTable<AssignmentItem>
@@ -642,40 +633,40 @@ export function AssignmentsPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="edit-institution">Организация</Label>
-                <Select id="edit-institution" {...editForm.register('institution_id')}>
-                  <option value="">Выберите</option>
-                  {editInstitutionValue &&
-                  editing?.institution &&
-                  !institutions.some((item) => String(item.id) === editInstitutionValue) ? (
-                    <option value={editInstitutionValue}>{editing.institution.name}</option>
-                  ) : null}
-                  {institutions.map((institution) => (
-                    <option key={institution.id} value={institution.id}>
-                      {institution.name}
-                    </option>
-                  ))}
-                </Select>
+                <RemoteSelect
+                  key={`edit-institution-${editing?.id ?? 'none'}`}
+                  id="edit-institution"
+                  label="Организация"
+                  value={editInstitutionValue ?? ''}
+                  placeholder="Выберите организацию"
+                  queryKey="institutions"
+                  load={loadInstitutionOptions}
+                  initialLabel={editing?.institution?.name}
+                  onChange={(value) => {
+                    editForm.setValue('institution_id', value, { shouldValidate: true })
+                  }}
+                />
                 <FieldError message={editForm.formState.errors.institution_id?.message} />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="edit-tutor">Тьютор</Label>
-                <Select id="edit-tutor" {...editForm.register('tutor_id')}>
-                  <option value="">Выберите</option>
-                  {editTutorValue &&
-                  editing?.tutor &&
-                  !teachers.some((teacher) => String(teacher.id) === editTutorValue) ? (
-                    <option value={editTutorValue}>
-                      {editing.tutor.full_name} · {editing.tutor.iin}
-                    </option>
-                  ) : null}
-                  {teachers.map((teacher) => (
-                    <option key={teacher.id} value={teacher.id}>
-                      {teacher.full_name} · {teacher.iin}
-                    </option>
-                  ))}
-                </Select>
+                <RemoteSelect
+                  key={`edit-tutor-${editing?.id ?? 'none'}`}
+                  id="edit-tutor"
+                  label="Тьютор"
+                  value={editTutorValue ?? ''}
+                  placeholder="Выберите тьютора"
+                  queryKey="teachers"
+                  load={loadTeacherOptions}
+                  initialLabel={
+                    editing?.tutor
+                      ? `${editing.tutor.full_name} · ${editing.tutor.iin}`
+                      : undefined
+                  }
+                  onChange={(value) => {
+                    editForm.setValue('tutor_id', value, { shouldValidate: true })
+                  }}
+                />
                 <FieldError message={editForm.formState.errors.tutor_id?.message} />
               </div>
             </div>

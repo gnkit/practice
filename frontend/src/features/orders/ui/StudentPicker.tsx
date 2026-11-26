@@ -114,8 +114,8 @@ export function StudentPicker({
           label="Группа"
           value={groupId}
           placeholder="Все группы"
-          queryKey="groups"
-          load={loadGroupOptions}
+          queryKey={`groups-${facultyId}-${departmentId}`}
+          load={(search) => loadGroupOptions(search, facultyId, departmentId)}
           disabled={disabled}
           onChange={(value) => {
             setGroupId(value)

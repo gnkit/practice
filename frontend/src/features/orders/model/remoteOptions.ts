@@ -40,10 +40,18 @@ export async function loadTeacherOptions(search: string): Promise<RemoteOption[]
   }))
 }
 
-export async function loadGroupOptions(search: string): Promise<RemoteOption[]> {
+export async function loadGroupOptions(
+  search: string,
+  facultyId?: string,
+  departmentId?: string,
+): Promise<RemoteOption[]> {
   const result = await listReference<Group>('groups', {
     perPage: 50,
     q: search || undefined,
+    filter: {
+      faculty_id: facultyId || undefined,
+      department_id: departmentId || undefined,
+    },
   })
 
   return result.data.map((group) => ({ id: group.id, label: group.code }))

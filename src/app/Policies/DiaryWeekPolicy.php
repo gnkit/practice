@@ -34,6 +34,7 @@ class DiaryWeekPolicy
     public function openSubmission(User $user, DiaryWeek $week): bool
     {
         return $user->can('diaries.manage')
+            && $week->diary?->final_grade === null
             && $week->status === DiaryWeekStatus::Draft
             && SubmissionWindow::canBeOpened($week);
     }
@@ -46,12 +47,17 @@ class DiaryWeekPolicy
     public function check(User $user, DiaryWeek $week): bool
     {
         return $this->canReview($user, $week)
+            && $week->diary?->final_grade === null
             && $week->status === DiaryWeekStatus::Submitted;
     }
 
     public function returnWeek(User $user, DiaryWeek $week): bool
     {
         if (! $this->canReview($user, $week)) {
+            return false;
+        }
+
+        if ($week->diary?->final_grade !== null) {
             return false;
         }
 

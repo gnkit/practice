@@ -168,6 +168,63 @@ class DiaryTest extends TestCase
             ->assertOk();
     }
 
+    public function test_published_diary_dates_cannot_be_changed(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->update(['final_grade' => 85]);
+
+        foreach ([$this->userWithRole('umo'), $this->admin] as $actor) {
+            $this->actingAs($actor)
+                ->patchJson("/api/v1/diaries/{$diary->id}", [
+                    'starts_on' => '2026-01-19',
+                    'ends_on' => '2026-02-02',
+                ])
+                ->assertForbidden();
+        }
+
+        $diary->refresh();
+
+        $this->assertSame('2026-01-19', $diary->starts_on->toDateString());
+        $this->assertSame('2026-02-01', $diary->ends_on->toDateString());
+        $this->assertSame(85.0, $diary->final_grade);
+    }
+
+    public function test_diary_service_rejects_date_changes_after_publication(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->update(['final_grade' => 85]);
+
+        try {
+            app(DiaryService::class)->updateDates($diary, '2026-01-19', '2026-02-02', $this->admin);
+            $this->fail('Ожидалось исключение ValidationException.');
+        } catch (ValidationException $exception) {
+            $this->assertContains(
+                'Нельзя менять даты после публикации итога.',
+                $exception->validator->errors()->get('diary'),
+            );
+        }
+
+        $diary->refresh();
+
+        $this->assertSame('2026-02-01', $diary->ends_on->toDateString());
+        $this->assertSame(85.0, $diary->final_grade);
+    }
+
+    public function test_unpublished_diary_dates_can_still_be_changed(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->actingAs($this->userWithRole('umo'))
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-02',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.ends_on', '2026-02-02');
+
+        $this->assertSame('2026-02-02', $diary->fresh()->ends_on->toDateString());
+    }
+
     public function test_shortening_cannot_drop_a_submitted_week(): void
     {
         $diary = $this->diaryFor($this->student);

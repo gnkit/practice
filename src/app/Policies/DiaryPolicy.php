@@ -38,7 +38,7 @@ class DiaryPolicy
 
     public function update(User $user, Diary $diary): bool
     {
-        return $user->can('diaries.manage');
+        return $user->can('diaries.manage') && $diary->final_grade === null;
     }
 
     public function manageReviewers(User $user, Diary $diary): bool

@@ -68,6 +68,12 @@ final class DiaryService
         string $endsOn,
         User $actor,
     ): Diary {
+        if ($diary->final_grade !== null) {
+            throw ValidationException::withMessages([
+                'diary' => 'Нельзя менять даты после публикации итога.',
+            ]);
+        }
+
         $before = [
             'starts_on' => $diary->starts_on->toDateString(),
             'ends_on' => $diary->ends_on->toDateString(),

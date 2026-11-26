@@ -11,6 +11,7 @@ use App\Models\DiaryWeek;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
+use App\Services\Diaries\SubmissionWindow;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -73,6 +74,18 @@ class WeekReviewTest extends TestCase
         ]);
 
         return $week->refresh();
+    }
+
+    private function publishedDiary(): Diary
+    {
+        $diary = $this->diaryFor(
+            CarbonImmutable::today()->subDays(14)->toDateString(),
+            CarbonImmutable::today()->subDays(8)->toDateString(),
+        );
+
+        $diary->update(['final_grade' => 85]);
+
+        return $diary->refresh();
     }
 
     public function test_tutor_checks_a_submitted_week(): void
@@ -252,6 +265,78 @@ class WeekReviewTest extends TestCase
                 'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
             ])
             ->assertForbidden();
+    }
+
+    public function test_published_diary_cannot_return_a_checked_week(): void
+    {
+        $diary = $this->publishedDiary();
+        $week = $diary->weeks()->firstOrFail();
+        $week->update(['status' => DiaryWeekStatus::Checked->value]);
+
+        foreach ([$this->userWithRole('umo'), $this->admin] as $actor) {
+            $this->actingAs($actor)
+                ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                    'reviewer_comment' => 'Нашли ошибку после публикации',
+                    'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
+                ])
+                ->assertForbidden();
+        }
+
+        $week->refresh();
+
+        $this->assertSame(DiaryWeekStatus::Checked, $week->status);
+        $this->assertSame(85.0, $diary->fresh()->final_grade);
+    }
+
+    public function test_published_diary_cannot_check_a_week(): void
+    {
+        $week = $this->submittedWeek($this->publishedDiary());
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check", [
+                'reviewer_comment' => 'Всё в порядке',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(DiaryWeekStatus::Submitted, $week->fresh()->status);
+    }
+
+    public function test_published_diary_cannot_open_submission(): void
+    {
+        $week = $this->publishedDiary()->weeks()->firstOrFail();
+
+        $this->assertTrue(SubmissionWindow::canBeOpened($week));
+
+        $this->actingAs($this->userWithRole('umo'))
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
+            ])
+            ->assertForbidden();
+
+        $this->assertNull($week->fresh()->submission_open_until);
+    }
+
+    public function test_unpublished_diary_still_allows_reopening_a_checked_week(): void
+    {
+        $diary = $this->diaryFor(
+            CarbonImmutable::today()->subDays(14)->toDateString(),
+            CarbonImmutable::today()->subDays(8)->toDateString(),
+        );
+        $week = $this->submittedWeek($diary);
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check")
+            ->assertOk();
+
+        $this->actingAs($this->userWithRole('umo'))
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Нашли ошибку после проверки',
+                'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft');
+
+        $this->assertNull($diary->fresh()->final_grade);
     }
 
     public function test_tutor_uploads_and_deletes_an_explanation(): void

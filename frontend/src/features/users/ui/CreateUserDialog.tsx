@@ -149,7 +149,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
             </div>
 
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="create-email">Email</Label>
+              <Label htmlFor="create-email">{t('common.email')}</Label>
               <Input id="create-email" type="email" {...form.register('email')} />
               <FieldError message={form.formState.errors.email?.message} />
             </div>

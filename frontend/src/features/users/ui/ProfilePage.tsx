@@ -91,7 +91,7 @@ export function ProfilePage() {
             {error ? <Alert variant="destructive">{error}</Alert> : null}
 
             <div className="space-y-2">
-              <Label htmlFor="profile-email">Email</Label>
+              <Label htmlFor="profile-email">{t('common.email')}</Label>
               <Input id="profile-email" type="email" {...form.register('email')} />
               <FieldError message={form.formState.errors.email?.message} />
             </div>

@@ -43,6 +43,30 @@ test.describe('language switching', () => {
   })
 })
 
+test.describe('public language switching', () => {
+  test('login screen switches ru → kk → ru and keeps <html lang> in sync', async ({ page }) => {
+    await page.goto('/login')
+
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+
+    await page.getByLabel('Язык').selectOption('kk')
+    await expect(page.getByRole('heading', { name: 'Кіру' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Кіру' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'kk')
+
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Кіру' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'kk')
+
+    await page.getByLabel('Тіл').selectOption('ru')
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+  })
+})
+
 test.describe('persisted locale', () => {
   test('login screen uses the stored kk locale', async ({ page }) => {
     await page.addInitScript(() => {

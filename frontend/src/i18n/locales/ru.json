@@ -1,6 +1,7 @@
 {
   "common": {
     "language": "Язык",
+    "email": "Email",
     "cancel": "Отмена",
     "save": "Сохранить",
     "create": "Создать",

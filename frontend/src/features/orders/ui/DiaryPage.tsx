@@ -511,7 +511,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="reviewer-email">Email</Label>
+                  <Label htmlFor="reviewer-email">{t('common.email')}</Label>
                   <Input
                     id="reviewer-email"
                     type="email"

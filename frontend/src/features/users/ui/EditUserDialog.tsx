@@ -125,7 +125,7 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
             </div>
 
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="profile-email">Email</Label>
+              <Label htmlFor="profile-email">{t('common.email')}</Label>
               <Input id="profile-email" type="email" {...form.register('email')} />
               <FieldError message={form.formState.errors.email?.message} />
             </div>

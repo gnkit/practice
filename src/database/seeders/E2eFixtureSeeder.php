@@ -18,6 +18,12 @@ final class E2eFixtureSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            $this->command?->warn('E2eFixtureSeeder is allowed only in local/testing.');
+
+            return;
+        }
+
         $this->seedUser(
             iinVariable: 'E2E_IIN',
             passwordVariable: 'E2E_PASSWORD',

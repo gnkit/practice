@@ -222,6 +222,22 @@ class StudentImportTest extends TestCase
             ->assertJsonPath('data.counts.created', 1);
     }
 
+    public function test_kazakh_iin_header_is_accepted(): void
+    {
+        $rows = [
+            ['ЖСН', 'Тегі', 'Аты'],
+            ['990101300778', 'Ахметов', 'Али'],
+        ];
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.counts.created', 1)
+            ->assertJsonPath('data.counts.errors', 0);
+    }
+
     public function test_committed_batch_cannot_be_reapplied(): void
     {
         $admin = $this->userWithRole('admin');

@@ -197,7 +197,7 @@
       "user": "User",
       "noName": "No name",
       "role": "Role",
-      "unit": "Department",
+      "unit": "Unit",
       "status": "Status",
       "groupUnit": "Group {{code}}",
       "edit": "Edit",
@@ -209,7 +209,7 @@
       "unblockTitle": "Unblock?",
       "unblockDescription": "The user will be able to sign in again.",
       "blockTitle": "Block?",
-      "blockDescription": "The user will lose access and all their sessions will be ended.",
+      "blockDescription": "The user will lose access and all their sessions will be terminated.",
       "unblockedToast": "User unblocked.",
       "blockedToast": "User blocked, sessions ended.",
       "emptyTitle": "No users",
@@ -233,7 +233,7 @@
       "description": "Contact details. Name, IIN and role are changed by an administrator.",
       "credentials": "Account details",
       "readOnly": "Read only",
-      "fullName": "Name",
+      "fullName": "Full name",
       "iin": "IIN",
       "role": "Role",
       "status": "Status",
@@ -348,7 +348,7 @@
       "programCode": "Program code",
       "groupCode": "Group code",
       "level": "Level",
-      "course": "Course",
+      "course": "Year",
       "language": "Language",
       "instructionLanguage": "Language of instruction",
       "group": "Group"
@@ -675,7 +675,7 @@
       "withoutReport": "Without report",
       "progress": "Progress",
       "published": "Published",
-      "average": "Average final",
+      "average": "Average final grade",
       "success": "Successfully published (> 70)",
       "emptyTitle": "No data"
     }
@@ -705,7 +705,7 @@
     "counts": "Create: {{created}} · Update: {{updated}} · Errors: {{errors}}",
     "table": {
       "line": "Row",
-      "fullName": "Name",
+      "fullName": "Full name",
       "iin": "IIN",
       "action": "Action",
       "errors": "Errors"

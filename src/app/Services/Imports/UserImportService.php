@@ -34,7 +34,7 @@ final class UserImportService
      */
     private const ALIASES = [
         'students' => [
-            'iin' => ['иин', 'iin'],
+            'iin' => ['иин', 'iin', 'жсн'],
             'last_name' => ['фамилия', 'тегі', 'last name', 'lastname'],
             'first_name' => ['имя', 'аты', 'first name', 'firstname'],
             'middle_name' => ['отчество', 'әкесінің аты', 'middle name'],
@@ -44,7 +44,7 @@ final class UserImportService
             'department' => ['кафедра', 'department'],
         ],
         'teachers' => [
-            'iin' => ['иин', 'iin'],
+            'iin' => ['иин', 'iin', 'жсн'],
             'last_name' => ['фамилия', 'тегі', 'last name', 'lastname'],
             'first_name' => ['имя', 'аты', 'first name', 'firstname'],
             'middle_name' => ['отчество', 'әкесінің аты', 'middle name'],

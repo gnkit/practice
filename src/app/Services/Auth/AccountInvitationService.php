@@ -57,7 +57,7 @@ final class AccountInvitationService
                     ));
                 } catch (Throwable) {
                     throw ValidationException::withMessages([
-                        'email' => 'Не удалось отправить письмо. Проверьте адрес или выдайте код сотруднику.',
+                        'email' => __('messages.invitations.email_failed'),
                     ]);
                 }
 

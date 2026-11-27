@@ -45,13 +45,13 @@ final class PasswordPolicy implements ValidationRule
         $password = mb_strtolower((string) $value);
 
         if ($this->matchesIdentity($password)) {
-            $fail('Пароль не должен совпадать с ИИН, email или ФИО.');
+            $fail(__('messages.validation.password.identity'));
 
             return;
         }
 
         if (in_array($password, self::WEAK, true)) {
-            $fail('Пароль слишком простой. Выберите другой.');
+            $fail(__('messages.validation.password.weak'));
         }
     }
 

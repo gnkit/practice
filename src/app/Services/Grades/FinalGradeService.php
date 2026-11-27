@@ -33,26 +33,26 @@ final class FinalGradeService
         $blockers = [];
 
         if ($diary->final_grade !== null) {
-            $blockers[] = 'Итог уже опубликован.';
+            $blockers[] = __('messages.grades.blocker.published');
         }
 
         if (CarbonImmutable::today()->lte($diary->ends_on)) {
-            $blockers[] = 'Практика ещё не закончилась.';
+            $blockers[] = __('messages.grades.blocker.practice_not_ended');
         }
 
         if ($diary->weeks->isEmpty()
             || $diary->weeks->contains(
                 fn ($week): bool => $week->status !== DiaryWeekStatus::Checked,
             )) {
-            $blockers[] = 'Не все недели проверены.';
+            $blockers[] = __('messages.grades.blocker.weeks_unchecked');
         }
 
         if ($diary->reviewers->isEmpty()) {
-            $blockers[] = 'Нет оценивающих.';
+            $blockers[] = __('messages.grades.blocker.no_reviewers');
         }
 
         if ($diary->reviewers->contains(fn ($reviewer): bool => $reviewer->grade === null)) {
-            $blockers[] = 'Не все оценивающие выставили оценки.';
+            $blockers[] = __('messages.grades.grades_missing');
         }
 
         return $blockers;
@@ -92,7 +92,7 @@ final class FinalGradeService
 
         if ($average === null) {
             throw ValidationException::withMessages([
-                'publication' => 'Не удалось вычислить итог.',
+                'publication' => __('messages.grades.average_failed'),
             ]);
         }
 
@@ -111,7 +111,7 @@ final class FinalGradeService
 
         if ($average === null) {
             throw ValidationException::withMessages([
-                'grade' => 'Не все оценивающие выставили оценки.',
+                'grade' => __('messages.grades.grades_missing'),
             ]);
         }
 

@@ -128,7 +128,7 @@ final class AssignmentService
 
         if ($student === null || ! $student->hasRole('student') || $student->status !== 'active') {
             throw ValidationException::withMessages([
-                'student_id' => 'Пользователь не является активным студентом.',
+                'student_id' => __('messages.assignments.student_not_active'),
             ]);
         }
     }
@@ -143,7 +143,7 @@ final class AssignmentService
 
         if ($exists) {
             throw ValidationException::withMessages([
-                'student_id' => 'Студент уже назначен по этому приказу.',
+                'student_id' => __('messages.assignments.duplicate'),
             ]);
         }
     }
@@ -155,7 +155,7 @@ final class AssignmentService
 
         if ($tutor === null || ! $tutor->hasRole('teacher')) {
             throw ValidationException::withMessages([
-                'tutor_id' => 'Пользователь не является преподавателем.',
+                'tutor_id' => __('messages.assignments.tutor_not_teacher'),
             ]);
         }
     }

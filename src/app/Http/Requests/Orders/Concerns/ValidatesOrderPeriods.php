@@ -20,7 +20,7 @@ trait ValidatesOrderPeriods
             'periods.*' => [
                 function (string $attribute, mixed $value, Closure $fail): void {
                     if (! is_array($value)) {
-                        $fail('Некорректный период практики.');
+                        $fail(__('messages.validation.order.period_invalid'));
 
                         return;
                     }
@@ -29,7 +29,7 @@ trait ValidatesOrderPeriods
                     $end = $value['ends_on'] ?? null;
 
                     if (is_string($start) && is_string($end) && $end < $start) {
-                        $fail('Дата окончания периода раньше даты начала.');
+                        $fail(__('messages.validation.order.period_reversed'));
                     }
                 },
             ],

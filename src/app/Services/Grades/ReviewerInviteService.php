@@ -33,7 +33,7 @@ final class ReviewerInviteService
 
         if ($iin === $diary->assignment->student?->iin) {
             throw ValidationException::withMessages([
-                'iin' => 'Нельзя добавить себя в оценивающие.',
+                'iin' => __('messages.grades.self_invite'),
             ]);
         }
 
@@ -64,7 +64,7 @@ final class ReviewerInviteService
 
         if ($email === $actor->email) {
             throw ValidationException::withMessages([
-                'email' => 'Нельзя использовать свою почту.',
+                'email' => __('messages.grades.own_email'),
             ]);
         }
 
@@ -120,13 +120,13 @@ final class ReviewerInviteService
     {
         if (! $user->hasAnyRole(['subject_teacher', 'class_teacher'])) {
             throw ValidationException::withMessages([
-                'iin' => 'Пользователь не может быть внешним оценивающим.',
+                'iin' => __('messages.grades.external_role_invalid'),
             ]);
         }
 
         if ($diary->reviewers()->where('user_id', $user->id)->exists()) {
             throw ValidationException::withMessages([
-                'iin' => 'Пользователь уже добавлен в оценивающие.',
+                'iin' => __('messages.grades.reviewer_duplicate'),
             ]);
         }
 

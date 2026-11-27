@@ -44,7 +44,7 @@ class DiaryReviewerController extends Controller
 
         if (preg_match('/^\d{12}$/', $iin) !== 1) {
             return response()->json([
-                'message' => 'ИИН должен содержать 12 цифр.',
+                'message' => __('messages.common.invalid_iin'),
                 'code' => 'invalid_iin',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }

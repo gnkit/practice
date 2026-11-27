@@ -34,11 +34,11 @@ class ReturnDiaryWeekRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'reviewer_comment.required' => 'Опишите, что нужно исправить.',
-            'reviewer_comment.min' => 'Комментарий: минимум 5 символов.',
-            'until.required' => 'Укажите дедлайн возврата.',
-            'until.after_or_equal' => 'Дедлайн не может быть в прошлом.',
-            'until.before_or_equal' => 'Дедлайн — не больше 30 дней.',
+            'reviewer_comment.required' => __('messages.validation.return.comment_required'),
+            'reviewer_comment.min' => __('messages.validation.return.comment_min'),
+            'until.required' => __('messages.validation.return.until_required'),
+            'until.after_or_equal' => __('messages.validation.return.until_past'),
+            'until.before_or_equal' => __('messages.validation.return.too_long'),
         ];
     }
 }

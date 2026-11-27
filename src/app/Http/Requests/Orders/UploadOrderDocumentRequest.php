@@ -31,8 +31,8 @@ class UploadOrderDocumentRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'file.extensions' => 'Документ приказа: pdf, doc или docx.',
-            'file.max' => 'Файл больше 10 МБ.',
+            'file.extensions' => __('messages.validation.order.document_extensions'),
+            'file.max' => __('messages.validation.file.too_large'),
         ];
     }
 }

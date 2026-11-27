@@ -40,8 +40,8 @@ class UpdateRoleRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.regex' => 'Название: буквы, цифры, пробел, дефис или подчёркивание.',
-            'name.unique' => 'Роль с таким названием уже существует.',
+            'name.regex' => __('messages.validation.role.name_format'),
+            'name.unique' => __('messages.validation.role.name_taken'),
         ];
     }
 }

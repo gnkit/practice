@@ -96,7 +96,7 @@ class RoleController extends Controller
     {
         if (RoleCatalog::isSystem($role->name)) {
             return response()->json([
-                'message' => 'Системную роль переименовать нельзя: её имя используется в коде.',
+                'message' => __('messages.roles.system_rename_forbidden'),
                 'code' => 'system_role',
             ], Response::HTTP_FORBIDDEN);
         }
@@ -119,14 +119,14 @@ class RoleController extends Controller
 
         if (RoleCatalog::isSystem($role->name)) {
             return response()->json([
-                'message' => 'Системную роль удалить нельзя.',
+                'message' => __('messages.roles.system_delete_forbidden'),
                 'code' => 'system_role',
             ], Response::HTTP_FORBIDDEN);
         }
 
         if ($this->userCount($role) > 0) {
             return response()->json([
-                'message' => 'У роли есть пользователи. Сначала назначьте им другую роль.',
+                'message' => __('messages.roles.in_use'),
                 'code' => 'role_in_use',
             ], Response::HTTP_CONFLICT);
         }
@@ -187,7 +187,7 @@ class RoleController extends Controller
 
             if (! in_array('roles.manage', $matrix[$actorRole], true)) {
                 return response()->json([
-                    'message' => 'Нельзя лишить себя права управлять ролями.',
+                    'message' => __('messages.roles.self_lockout'),
                     'code' => 'self_lockout',
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
@@ -196,7 +196,7 @@ class RoleController extends Controller
         foreach (array_keys($matrix) as $roleName) {
             if (! Role::query()->where('name', $roleName)->exists()) {
                 return response()->json([
-                    'message' => 'Роль не найдена: '.$roleName,
+                    'message' => __('messages.roles.unknown', ['name' => $roleName]),
                     'code' => 'unknown_role',
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
@@ -256,7 +256,7 @@ class RoleController extends Controller
                 app(PermissionRegistrar::class)->forgetCachedPermissions();
 
                 return response()->json([
-                    'message' => 'В системе не останется ни одного пользователя с правом управлять ролями.',
+                    'message' => __('messages.roles.no_manager'),
                     'code' => 'no_role_manager',
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
@@ -266,6 +266,6 @@ class RoleController extends Controller
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        return response()->json(['message' => 'Матрица прав сохранена.']);
+        return response()->json(['message' => __('messages.roles.matrix_saved')]);
     }
 }

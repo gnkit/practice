@@ -134,7 +134,7 @@ class OrderController extends Controller
 
         if ($order->assignments()->exists()) {
             return response()->json([
-                'message' => 'У приказа есть назначения. Сначала удалите их.',
+                'message' => __('messages.orders.in_use'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }
@@ -157,7 +157,7 @@ class OrderController extends Controller
 
         if ($file === null) {
             return response()->json([
-                'message' => 'Файл не получен.',
+                'message' => __('messages.common.file_missing'),
                 'code' => 'file_missing',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -168,7 +168,7 @@ class OrderController extends Controller
 
         if ($path === false) {
             return response()->json([
-                'message' => 'Не удалось сохранить файл.',
+                'message' => __('messages.common.file_save_failed'),
                 'code' => 'file_save_failed',
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }

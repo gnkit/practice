@@ -66,7 +66,7 @@ class InstitutionController extends Controller
 
         if ($institution->assignments()->exists()) {
             return response()->json([
-                'message' => 'Организация используется в назначениях.',
+                'message' => __('messages.reference.institution_in_use'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

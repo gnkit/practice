@@ -72,7 +72,7 @@ class DepartmentController extends Controller
 
         if ($department->programs()->exists()) {
             return response()->json([
-                'message' => 'Нельзя удалить кафедру: сначала удалите или перенесите программы.',
+                'message' => __('messages.reference.department_in_use'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

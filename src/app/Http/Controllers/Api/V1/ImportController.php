@@ -49,7 +49,7 @@ class ImportController extends Controller
 
         if ($file === null) {
             return response()->json([
-                'message' => 'Файл не получен.',
+                'message' => __('messages.common.file_missing'),
                 'code' => 'file_missing',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }

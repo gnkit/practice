@@ -88,7 +88,7 @@ class DiaryController extends Controller
             ->exists();
 
         if ($hasSubmitted && ! $user->can('diaries.manage_past_submission')) {
-            abort(Response::HTTP_FORBIDDEN, 'После первой сдачи даты может менять только администратор.');
+            abort(Response::HTTP_FORBIDDEN, __('messages.orders.dates_locked_after_submission'));
         }
 
         $startsOn = (string) $request->validated('starts_on');

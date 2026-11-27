@@ -23,7 +23,7 @@ class EnsurePasswordIsChanged
 
         if ($user instanceof User && (bool) $user->must_change_password) {
             return response()->json([
-                'message' => 'Необходимо сменить пароль.',
+                'message' => __('messages.auth.password_change_required'),
                 'code' => 'password_change_required',
             ], Response::HTTP_FORBIDDEN);
         }

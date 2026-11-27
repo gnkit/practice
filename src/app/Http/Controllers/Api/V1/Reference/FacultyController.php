@@ -66,7 +66,7 @@ class FacultyController extends Controller
 
         if ($faculty->departments()->exists()) {
             return response()->json([
-                'message' => 'Нельзя удалить факультет: сначала удалите или перенесите кафедры.',
+                'message' => __('messages.reference.faculty_in_use'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

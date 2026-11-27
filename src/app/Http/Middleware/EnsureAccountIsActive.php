@@ -21,14 +21,14 @@ class EnsureAccountIsActive
         if ($user instanceof User) {
             if ($user->status === 'pending') {
                 return response()->json([
-                    'message' => 'Аккаунт не активирован. Введите одноразовый код.',
+                    'message' => __('messages.auth.activation_required'),
                     'code' => 'activation_required',
                 ], Response::HTTP_FORBIDDEN);
             }
 
             if ($user->status === 'blocked') {
                 return response()->json([
-                    'message' => 'Аккаунт заблокирован.',
+                    'message' => __('messages.auth.account_blocked'),
                     'code' => 'account_blocked',
                 ], Response::HTTP_FORBIDDEN);
             }

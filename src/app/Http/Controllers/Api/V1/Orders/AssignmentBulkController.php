@@ -39,7 +39,7 @@ class AssignmentBulkController extends Controller
             );
         } catch (OverlapsRequireConfirmation $exception) {
             return response()->json([
-                'message' => 'Есть пересечения по датам в других организациях. Подтвердите создание.',
+                'message' => __('messages.orders.overlaps_confirmation'),
                 'code' => 'overlaps_require_confirmation',
                 'warnings' => $exception->warnings,
             ], Response::HTTP_CONFLICT);

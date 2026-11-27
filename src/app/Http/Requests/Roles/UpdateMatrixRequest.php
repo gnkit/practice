@@ -29,8 +29,8 @@ class UpdateMatrixRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'matrix.required' => 'Матрица не передана.',
-            'matrix.*.*.exists' => 'Неизвестное право.',
+            'matrix.required' => __('messages.validation.role.matrix_required'),
+            'matrix.*.*.exists' => __('messages.validation.role.permission_unknown'),
         ];
     }
 }

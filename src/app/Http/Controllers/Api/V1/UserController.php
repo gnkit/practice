@@ -171,7 +171,7 @@ class UserController extends Controller
     ): UserResource|JsonResponse {
         if (! $this->roleCanBeScoped($user)) {
             return response()->json([
-                'message' => 'Области видимости доступны роли, которая видит пользователей только в своей области.',
+                'message' => __('messages.users.scopes_not_applicable'),
                 'code' => 'scopes_not_applicable',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -190,8 +190,8 @@ class UserController extends Controller
 
             if (! $exists) {
                 return response()->json([
-                    'message' => 'Запись области видимости не найдена.',
-                    'errors' => ['scopes' => ['Запись области видимости не найдена.']],
+                    'message' => __('messages.users.scope_not_found'),
+                    'errors' => ['scopes' => [__('messages.users.scope_not_found')]],
                     'code' => 'validation_error',
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
@@ -235,7 +235,7 @@ class UserController extends Controller
 
         if ($currentRole === $newRole) {
             return response()->json([
-                'message' => 'У пользователя уже эта роль.',
+                'message' => __('messages.users.role_unchanged'),
                 'code' => 'role_unchanged',
             ], Response::HTTP_CONFLICT);
         }
@@ -253,7 +253,7 @@ class UserController extends Controller
 
             if ($activeAssignments > 0 && ! $request->boolean('confirm')) {
                 return response()->json([
-                    'message' => 'У студента есть незавершённые практики. Подтвердите смену роли.',
+                    'message' => __('messages.users.active_practices'),
                     'code' => 'active_practices',
                     'active_assignments' => $activeAssignments,
                 ], Response::HTTP_CONFLICT);
@@ -290,7 +290,7 @@ class UserController extends Controller
 
         if ($user->status === 'blocked') {
             return response()->json([
-                'message' => 'Пользователь уже заблокирован.',
+                'message' => __('messages.users.already_blocked'),
                 'code' => 'already_blocked',
             ], Response::HTTP_CONFLICT);
         }
@@ -310,7 +310,7 @@ class UserController extends Controller
 
         if ($user->status !== 'blocked') {
             return response()->json([
-                'message' => 'Пользователь не заблокирован.',
+                'message' => __('messages.users.not_blocked'),
                 'code' => 'not_blocked',
             ], Response::HTTP_CONFLICT);
         }

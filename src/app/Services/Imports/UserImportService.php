@@ -67,7 +67,7 @@ final class UserImportService
         $path = $file->store('imports', 'local');
 
         if ($path === false) {
-            throw new RuntimeException('Не удалось сохранить файл.');
+            throw new RuntimeException(__('messages.common.file_save_failed'));
         }
 
         $absolute = Storage::disk('local')->path($path);
@@ -80,7 +80,9 @@ final class UserImportService
             Storage::disk('local')->delete($path);
 
             throw new RuntimeException(
-                'В файле нет обязательных колонок: '.implode(', ', $this->humanHeaders($missing)).'.',
+                __('messages.imports.missing_columns', [
+                    'columns' => implode(', ', $this->humanHeaders($missing)),
+                ]),
             );
         }
 
@@ -114,7 +116,7 @@ final class UserImportService
     public function commit(ImportBatch $batch, User $actor): ImportBatch
     {
         if ($batch->status === 'committed') {
-            throw new RuntimeException('Этот импорт уже применён.');
+            throw new RuntimeException(__('messages.imports.already_committed'));
         }
 
         $role = $batch->type === 'students' ? 'student' : 'teacher';
@@ -237,28 +239,45 @@ final class UserImportService
         $iin = preg_replace('/\D+/', '', $values['iin'] ?? '') ?? '';
 
         if (preg_match('/^\d{12}$/', $iin) !== 1) {
-            $errors[] = 'ИИН должен содержать 12 цифр.';
+            $errors[] = __('messages.common.invalid_iin');
         } elseif (isset($seen[$iin])) {
-            $errors[] = 'ИИН повторяется в файле (строка '.$seen[$iin].').';
+            $errors[] = __('messages.imports.iin_duplicate', ['line' => $seen[$iin]]);
         } else {
             $seen[$iin] = $line;
         }
 
-        foreach (['last_name' => 'Фамилия', 'first_name' => 'Имя'] as $field => $label) {
+        foreach (['last_name', 'first_name'] as $field) {
             if (($values[$field] ?? '') === '') {
-                $errors[] = $label.' не заполнено.';
+                $errors[] = __('messages.imports.field_required', [
+                    'field' => $this->fieldLabel($field),
+                ]);
             }
         }
 
         $email = $values['email'] ?? '';
         if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            $errors[] = 'Некорректный email.';
+            $errors[] = __('messages.imports.email_invalid');
         }
 
-        $facultyId = $this->matchLookup($values['faculty'] ?? '', $lookups['faculties'], 'Факультет', $errors);
-        $departmentId = $this->matchLookup($values['department'] ?? '', $lookups['departments'], 'Кафедра', $errors);
+        $facultyId = $this->matchLookup(
+            $values['faculty'] ?? '',
+            $lookups['faculties'],
+            __('messages.imports.lookup.faculty'),
+            $errors,
+        );
+        $departmentId = $this->matchLookup(
+            $values['department'] ?? '',
+            $lookups['departments'],
+            __('messages.imports.lookup.department'),
+            $errors,
+        );
         $groupId = $type === 'students'
-            ? $this->matchLookup($values['group'] ?? '', $lookups['groups'], 'Группа', $errors)
+            ? $this->matchLookup(
+                $values['group'] ?? '',
+                $lookups['groups'],
+                __('messages.imports.lookup.group'),
+                $errors,
+            )
             : null;
 
         $data = [
@@ -305,7 +324,10 @@ final class UserImportService
             return $map[$normalized];
         }
 
-        $errors[] = $label.' «'.$value.'» не найдена в справочнике.';
+        $errors[] = (string) __('messages.imports.lookup_not_found', [
+            'field' => $label,
+            'value' => $value,
+        ]);
 
         return null;
     }
@@ -397,15 +419,19 @@ final class UserImportService
      */
     private function humanHeaders(array $fields): array
     {
-        $labels = [
-            'iin' => 'ИИН',
-            'last_name' => 'Фамилия',
-            'first_name' => 'Имя',
-        ];
-
         return array_values(array_map(
-            static fn (string $field): string => $labels[$field] ?? $field,
+            fn (string $field): string => $this->fieldLabel($field),
             $fields,
         ));
+    }
+
+    private function fieldLabel(string $field): string
+    {
+        return match ($field) {
+            'iin' => __('messages.imports.field.iin'),
+            'last_name' => __('messages.imports.field.last_name'),
+            'first_name' => __('messages.imports.field.first_name'),
+            default => $field,
+        };
     }
 }

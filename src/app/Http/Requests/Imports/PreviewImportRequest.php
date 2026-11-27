@@ -34,9 +34,9 @@ class PreviewImportRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'file.required' => 'Выберите файл.',
-            'file.extensions' => 'Поддерживаются только xls, xlsx и csv.',
-            'file.max' => 'Файл больше 10 МБ.',
+            'file.required' => __('messages.validation.import.file_required'),
+            'file.extensions' => __('messages.validation.import.file_extensions'),
+            'file.max' => __('messages.validation.file.too_large'),
         ];
     }
 }

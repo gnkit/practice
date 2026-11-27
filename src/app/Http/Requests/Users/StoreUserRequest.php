@@ -35,8 +35,8 @@ class StoreUserRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'iin.unique' => 'Пользователь с таким ИИН уже существует.',
-            'email.unique' => 'Этот email уже занят.',
+            'iin.unique' => __('messages.validation.user.iin_taken'),
+            'email.unique' => __('messages.validation.user.email_taken'),
         ];
     }
 }

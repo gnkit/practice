@@ -49,7 +49,7 @@ class UserInvitationController extends Controller
 
         if ($invitation->used_at !== null) {
             return response()->json([
-                'message' => 'Код уже использован.',
+                'message' => __('messages.users.invitation_used'),
                 'code' => 'invitation_used',
             ], Response::HTTP_CONFLICT);
         }

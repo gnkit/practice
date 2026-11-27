@@ -72,7 +72,7 @@ class ProgramController extends Controller
 
         if ($program->groups()->exists()) {
             return response()->json([
-                'message' => 'Нельзя удалить программу: сначала удалите или перенесите группы.',
+                'message' => __('messages.reference.program_in_use'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

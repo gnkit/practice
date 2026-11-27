@@ -104,7 +104,7 @@ final class DiaryWeekService
     {
         if ($week->status !== DiaryWeekStatus::Submitted) {
             throw ValidationException::withMessages([
-                'week' => 'Проверить можно только отправленную неделю.',
+                'week' => __('messages.weeks.check_draft_only'),
             ]);
         }
 
@@ -129,7 +129,7 @@ final class DiaryWeekService
     ): DiaryWeek {
         if (! in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
             throw ValidationException::withMessages([
-                'week' => 'Вернуть можно только отправленную или проверенную неделю.',
+                'week' => __('messages.weeks.return_state'),
             ]);
         }
 
@@ -154,13 +154,13 @@ final class DiaryWeekService
     {
         if ($week->status !== DiaryWeekStatus::Draft) {
             throw ValidationException::withMessages([
-                'week' => 'Неделя уже отправлена.',
+                'week' => __('messages.weeks.already_submitted'),
             ]);
         }
 
         if ($week->report_path === null) {
             throw ValidationException::withMessages([
-                'report' => 'Приложите отчёт перед отправкой недели.',
+                'report' => __('messages.weeks.report_required'),
             ]);
         }
 
@@ -221,7 +221,7 @@ final class DiaryWeekService
 
         if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
             throw ValidationException::withMessages([
-                'file' => 'Недопустимый тип файла.',
+                'file' => __('messages.weeks.file_type'),
             ]);
         }
 
@@ -233,7 +233,7 @@ final class DiaryWeekService
 
         if ($path === false) {
             throw ValidationException::withMessages([
-                'file' => 'Не удалось сохранить файл.',
+                'file' => __('messages.common.file_save_failed'),
             ]);
         }
 

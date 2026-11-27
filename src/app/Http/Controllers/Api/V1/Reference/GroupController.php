@@ -90,7 +90,7 @@ class GroupController extends Controller
 
         if (User::query()->where('group_id', $group->id)->exists()) {
             return response()->json([
-                'message' => 'Нельзя удалить группу: в ней есть пользователи.',
+                'message' => __('messages.reference.group_in_use'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

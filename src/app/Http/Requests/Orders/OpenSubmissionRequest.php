@@ -33,9 +33,9 @@ class OpenSubmissionRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'until.required' => 'Укажите дату.',
-            'until.after_or_equal' => 'Дата не может быть в прошлом.',
-            'until.before_or_equal' => 'Продление — не больше 30 дней.',
+            'until.required' => __('messages.validation.submission.until_required'),
+            'until.after_or_equal' => __('messages.validation.submission.until_past'),
+            'until.before_or_equal' => __('messages.validation.submission.too_long'),
         ];
     }
 }

@@ -26,7 +26,7 @@ final class DiaryReviewerService
 
         if ($exists) {
             throw ValidationException::withMessages([
-                'user_id' => 'Пользователь уже добавлен в оценивающие.',
+                'user_id' => __('messages.grades.reviewer_duplicate'),
             ]);
         }
 
@@ -83,7 +83,7 @@ final class DiaryReviewerService
     ): DiaryReviewer {
         if ($reviewer->diary?->final_grade === null) {
             throw ValidationException::withMessages([
-                'grade' => 'Итог ещё не опубликован.',
+                'grade' => __('messages.grades.not_published'),
             ]);
         }
 
@@ -105,7 +105,7 @@ final class DiaryReviewerService
     {
         if ($diary !== null && $diary->final_grade !== null) {
             throw ValidationException::withMessages([
-                'diary' => 'Итог опубликован: состав и оценки заблокированы.',
+                'diary' => __('messages.grades.published_locked'),
             ]);
         }
     }

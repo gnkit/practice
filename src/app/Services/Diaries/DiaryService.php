@@ -36,7 +36,7 @@ final class DiaryService
     ): Diary {
         if ($assignment->diary()->exists()) {
             throw ValidationException::withMessages([
-                'assignment_id' => 'Дневник для этого назначения уже создан.',
+                'assignment_id' => __('messages.diaries.duplicate'),
             ]);
         }
 
@@ -70,7 +70,7 @@ final class DiaryService
     ): Diary {
         if ($diary->final_grade !== null) {
             throw ValidationException::withMessages([
-                'diary' => 'Нельзя менять даты после публикации итога.',
+                'diary' => __('messages.diaries.published_dates_locked'),
             ]);
         }
 
@@ -116,7 +116,7 @@ final class DiaryService
 
         if ($blocked) {
             throw ValidationException::withMessages([
-                'ends_on' => 'Нельзя сократить период: за его пределами есть отправленные недели.',
+                'ends_on' => __('messages.diaries.shorten_blocked'),
             ]);
         }
 

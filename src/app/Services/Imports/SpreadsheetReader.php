@@ -41,7 +41,7 @@ final class SpreadsheetReader
         }
 
         if ($headerRow === null) {
-            throw new RuntimeException('Файл пуст: не найдена строка заголовков.');
+            throw new RuntimeException(__('messages.imports.sheet_empty'));
         }
 
         $rows = [];

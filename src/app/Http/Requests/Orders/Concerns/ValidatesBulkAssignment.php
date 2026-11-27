@@ -26,7 +26,7 @@ trait ValidatesBulkAssignment
                     $tutor = User::query()->find($value);
 
                     if ($tutor === null || ! $tutor->hasRole('teacher')) {
-                        $fail('Тьютор должен иметь роль преподавателя.');
+                        $fail(__('messages.validation.assignment.tutor_role'));
                     }
                 },
             ],

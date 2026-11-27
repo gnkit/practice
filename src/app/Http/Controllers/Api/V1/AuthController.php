@@ -39,7 +39,7 @@ class AuthController extends Controller
                 ]);
 
                 return response()->json([
-                    'message' => 'Аккаунт не активирован. Введите одноразовый код.',
+                    'message' => __('messages.auth.activation_required'),
                     'code' => 'activation_required',
                 ], 403);
             }
@@ -50,7 +50,7 @@ class AuthController extends Controller
             ]);
 
             return response()->json([
-                'message' => 'Неверный ИИН или пароль.',
+                'message' => __('messages.auth.invalid_credentials'),
                 'code' => 'invalid_credentials',
             ], 422);
         }
@@ -65,7 +65,7 @@ class AuthController extends Controller
             ]);
 
             return response()->json([
-                'message' => 'Аккаунт не активирован. Введите одноразовый код.',
+                'message' => __('messages.auth.activation_required'),
                 'code' => 'activation_required',
             ], 403);
         }
@@ -77,7 +77,7 @@ class AuthController extends Controller
             ]);
 
             return response()->json([
-                'message' => 'Аккаунт заблокирован.',
+                'message' => __('messages.auth.account_blocked'),
                 'code' => 'account_blocked',
             ], 403);
         }
@@ -86,7 +86,7 @@ class AuthController extends Controller
             $audit->log($user, 'auth.login', $user, [], ['reason' => 'password_change_required']);
 
             return response()->json([
-                'message' => 'Необходимо сменить пароль.',
+                'message' => __('messages.auth.password_change_required'),
                 'code' => 'password_change_required',
                 'user' => new UserResource($user->load('roles.permissions')),
             ], 403);
@@ -110,7 +110,7 @@ class AuthController extends Controller
 
         if ($user === null) {
             return response()->json([
-                'message' => 'Пользователь не найден.',
+                'message' => __('messages.auth.user_not_found'),
                 'code' => 'user_not_found',
             ], 404);
         }
@@ -127,7 +127,7 @@ class AuthController extends Controller
             $audit->log($user, 'auth.activation_failed', $user);
 
             return response()->json([
-                'message' => 'Код недействителен или истёк.',
+                'message' => __('messages.auth.invalid_activation_code'),
                 'code' => 'invalid_activation_code',
             ], 422);
         }
@@ -164,7 +164,7 @@ class AuthController extends Controller
 
         if ($invitation === null || $invitation->user === null) {
             return response()->json([
-                'message' => 'Ссылка недействительна или истекла.',
+                'message' => __('messages.auth.invalid_invitation'),
                 'code' => 'invalid_invitation',
             ], 422);
         }
@@ -173,7 +173,7 @@ class AuthController extends Controller
 
         if ($user->status !== 'pending') {
             return response()->json([
-                'message' => 'Аккаунт уже активирован.',
+                'message' => __('messages.auth.already_activated'),
                 'code' => 'already_activated',
             ], 422);
         }
@@ -224,7 +224,7 @@ class AuthController extends Controller
             $audit->log($user, 'auth.password_change_failed', $user);
 
             return response()->json([
-                'message' => 'Текущий пароль неверен.',
+                'message' => __('messages.auth.invalid_current_password'),
                 'code' => 'invalid_current_password',
             ], 422);
         }
@@ -244,7 +244,7 @@ class AuthController extends Controller
         $audit->log($user, 'auth.password_changed', $user);
 
         return response()->json([
-            'message' => 'Пароль изменён.',
+            'message' => __('messages.auth.password_changed'),
         ]);
     }
 
@@ -263,7 +263,7 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return response()->json([
-            'message' => 'Выход выполнен.',
+            'message' => __('messages.auth.logout'),
         ]);
     }
 }

@@ -25,7 +25,7 @@ class SetPasswordMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Практика: установка пароля',
+            subject: __('mail.set_password.subject'),
         );
     }
 

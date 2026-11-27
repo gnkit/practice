@@ -34,10 +34,10 @@ class UpdateGroupRequest extends FormRequest
                 Rule::unique('groups', 'code')->ignore($ignore),
             ],
             'name_ru' => ['sometimes', 'required', 'string', 'max:255'],
-            'name_kz' => ['nullable', 'string', 'max:255'],
+            'name_kk' => ['nullable', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'course' => ['sometimes', 'required', 'integer', 'min:1', 'max:6'],
-            'language' => ['sometimes', 'required', 'string', Rule::in(['kz', 'ru', 'en'])],
+            'language' => ['sometimes', 'required', 'string', Rule::in(['kk', 'ru', 'en'])],
         ];
     }
 }

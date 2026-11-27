@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\User;
+use App\Support\LocalizedName;
 use App\Support\Rbac\RoleCatalog;
 use App\Support\UserPlacement;
 use Illuminate\Http\Request;
@@ -60,20 +61,32 @@ class UserResource extends JsonResource
             'group' => $hasPlacement
                 ? ($placement['group'] === null ? null : [
                     'id' => $placement['group']->id,
-                    'name' => $placement['group']->name_ru,
+                    'name' => LocalizedName::resolve(
+                        $placement['group']->name_ru,
+                        $placement['group']->name_kk,
+                        $placement['group']->name_en,
+                    ),
                     'code' => $placement['group']->code,
                 ])
                 : $this->whenLoaded('group'),
             'department' => $hasPlacement
                 ? ($placement['department'] === null ? null : [
                     'id' => $placement['department']->id,
-                    'name' => $placement['department']->name_ru,
+                    'name' => LocalizedName::resolve(
+                        $placement['department']->name_ru,
+                        $placement['department']->name_kk,
+                        $placement['department']->name_en,
+                    ),
                 ])
                 : $this->whenLoaded('department'),
             'faculty' => $hasPlacement
                 ? ($placement['faculty'] === null ? null : [
                     'id' => $placement['faculty']->id,
-                    'name' => $placement['faculty']->name_ru,
+                    'name' => LocalizedName::resolve(
+                        $placement['faculty']->name_ru,
+                        $placement['faculty']->name_kk,
+                        $placement['faculty']->name_en,
+                    ),
                 ])
                 : $this->whenLoaded('faculty'),
             'scopes' => $this->whenLoaded('scopes', fn (): array => $user->scopes

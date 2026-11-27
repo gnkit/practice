@@ -18,7 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $department_id
  * @property string $code
  * @property string $name_ru
- * @property string|null $name_kz
+ * @property string|null $name_kk
  * @property string|null $name_en
  * @property string|null $level
  * @property Carbon|null $created_at
@@ -26,7 +26,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $deleted_at
  * @property-read Department $department
  */
-#[Fillable(['department_id', 'code', 'name_ru', 'name_kz', 'name_en', 'level'])]
+#[Fillable(['department_id', 'code', 'name_ru', 'name_kk', 'name_en', 'level'])]
 class Program extends Model
 {
     /** @use HasFactory<ProgramFactory> */

@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -23,6 +24,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
 
   const form = useForm<LoginValues>({
@@ -35,7 +37,7 @@ export function LoginPage() {
 
     switch (apiError.code) {
       case 'activation_required':
-        toast.info('Аккаунт не активирован. Введите одноразовый код.')
+        toast.info(t('auth.login.notActivated'))
         navigate('/activate', {
           replace: true,
           state: { iin: form.getValues('iin') },
@@ -82,13 +84,13 @@ export function LoginPage() {
 
   return (
     <AuthCard
-      title="Вход"
-      description="Введите ИИН и пароль, выданные при активации аккаунта."
+      title={t('auth.login.title')}
+      description={t('auth.login.description')}
       footer={
         <span>
-          Получили код активации?{' '}
+          {t('auth.login.footerQuestion')}{' '}
           <Link className="font-medium text-foreground underline" to="/activate">
-            Активировать аккаунт
+            {t('auth.login.activateLink')}
           </Link>
         </span>
       }
@@ -97,7 +99,7 @@ export function LoginPage() {
         {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
         <div className="space-y-2">
-          <Label htmlFor="iin">ИИН</Label>
+          <Label htmlFor="iin">{t('auth.login.iin')}</Label>
           <Input
             id="iin"
             inputMode="numeric"
@@ -111,7 +113,7 @@ export function LoginPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Пароль</Label>
+          <Label htmlFor="password">{t('auth.login.password')}</Label>
           <Input
             id="password"
             type="password"
@@ -124,7 +126,7 @@ export function LoginPage() {
 
         <Button className="w-full" type="submit" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? <Spinner /> : null}
-          Войти
+          {t('auth.login.submit')}
         </Button>
       </form>
     </AuthCard>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { buttonVariants } from '@/components/ui/button'
 import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
@@ -14,6 +15,7 @@ import {
 import { ReportFilterBar } from './ReportFilterBar'
 
 export function FacultyProgressPage() {
+  const { t } = useTranslation()
   const { user } = useUser()
   const canExport = can(user?.permissions ?? [], PERMISSIONS.reportsExport)
   const { options } = useReportFilters()
@@ -23,37 +25,37 @@ export function FacultyProgressPage() {
   const columns: DataColumn<FacultyProgressRow>[] = [
     {
       key: 'faculty',
-      header: 'Факультет',
-      render: (row) => row.faculty?.name ?? 'Не указан',
+      header: t('reference.field.faculty'),
+      render: (row) => row.faculty?.name ?? t('reports.faculty.notSpecified'),
     },
     {
       key: 'students',
-      header: 'Студентов',
+      header: t('reports.faculty.students'),
       render: (row) => row.students,
     },
     {
       key: 'diaries',
-      header: 'Дневников',
+      header: t('reports.faculty.diaries'),
       render: (row) => row.diaries,
     },
     {
       key: 'weeks',
-      header: 'Недель (прошло / всего)',
+      header: t('reports.faculty.weeks'),
       render: (row) => `${row.past_weeks} / ${row.weeks}`,
     },
     {
       key: 'submitted',
-      header: 'Сдано',
+      header: t('reports.faculty.submitted'),
       render: (row) => row.submitted,
     },
     {
       key: 'checked',
-      header: 'Проверено',
+      header: t('reports.faculty.checked'),
       render: (row) => row.checked,
     },
     {
       key: 'overdue',
-      header: 'Просрочено',
+      header: t('reports.faculty.overdue'),
       render: (row) => (
         <span className={row.overdue > 0 ? 'font-medium text-destructive' : ''}>
           {row.overdue}
@@ -62,27 +64,27 @@ export function FacultyProgressPage() {
     },
     {
       key: 'without_report',
-      header: 'Без отчёта',
+      header: t('reports.faculty.withoutReport'),
       render: (row) => row.without_report,
     },
     {
       key: 'progress',
-      header: 'Прогресс',
+      header: t('reports.faculty.progress'),
       render: (row) => `${row.progress}%`,
     },
     {
       key: 'published',
-      header: 'Опубликовано',
+      header: t('reports.faculty.published'),
       render: (row) => row.published,
     },
     {
       key: 'average',
-      header: 'Средний итог',
+      header: t('reports.faculty.average'),
       render: (row) => numberOrDash(row.average),
     },
     {
       key: 'success',
-      header: 'Успешно опубликованных (> 70)',
+      header: t('reports.faculty.success'),
       render: (row) => row.success,
     },
   ]
@@ -90,15 +92,15 @@ export function FacultyProgressPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Прогресс по факультетам"
-        description="Недели, сдачи, проверки и итоговые баллы в разрезе факультетов."
+        title={t('reports.faculty.title')}
+        description={t('reports.faculty.description')}
         actions={
           canExport ? (
             <a
               className={buttonVariants({ variant: 'outline' })}
               href={reportExportUrl('faculty-progress', filters)}
             >
-              Экспорт в Excel
+              {t('reports.export.excel')}
             </a>
           ) : null
         }
@@ -123,8 +125,8 @@ export function FacultyProgressPage() {
           onRetry={() => {
             void refetch()
           }}
-          emptyTitle="Данных нет"
-          emptyDescription="По выбранным фильтрам дневников не найдено."
+          emptyTitle={t('reports.faculty.emptyTitle')}
+          emptyDescription={t('reports.gradeSheet.emptyDescription')}
         />
       </div>
     </div>

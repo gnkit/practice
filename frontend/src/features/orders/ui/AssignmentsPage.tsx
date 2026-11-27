@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -49,16 +50,9 @@ import {
 import { CreateAssignmentDialog } from './CreateAssignmentDialog'
 import { StudentPicker } from './StudentPicker'
 
-const SKIP_REASONS: Record<string, string> = {
-  already_assigned: 'уже назначен по этому приказу',
-  overlap_same_institution: 'пересечение дат в этой организации',
-  overlap_other_institution: 'пересечение дат в другой организации',
-  not_a_student: 'пользователь не студент',
-  inactive_student: 'учётная запись не активирована',
-}
-
 export function AssignmentsPage() {
   const { user } = useUser()
+  const { t } = useTranslation()
   const canManage = can(user?.permissions ?? [], PERMISSIONS.assignmentsManage)
   const [searchParams] = useSearchParams()
 
@@ -161,7 +155,7 @@ export function AssignmentsPage() {
           tutor_id: Number(values.tutor_id),
         },
       })
-      toast.success('Назначение обновлено.')
+      toast.success(t('orders.assignment.updatedToast'))
       setEditOpen(false)
       setEditing(null)
     } catch (failure) {
@@ -181,12 +175,12 @@ export function AssignmentsPage() {
   })
 
   const bulkValidation = (): string | null => {
-    if (!orderId) return 'Выберите приказ.'
-    if (!startsOn || !endsOn) return 'Укажите период практики.'
-    if (endsOn < startsOn) return 'Дата окончания раньше даты начала.'
-    if (!institutionId) return 'Выберите организацию.'
-    if (!tutorId) return 'Выберите тьютора.'
-    if (selectedStudents.length === 0) return 'Отметьте хотя бы одного студента.'
+    if (!orderId) return t('orders.validation.chooseOrder')
+    if (!startsOn || !endsOn) return t('orders.validation.choosePeriod')
+    if (endsOn < startsOn) return t('orders.validation.endBeforeStart')
+    if (!institutionId) return t('orders.validation.chooseInstitution')
+    if (!tutorId) return t('orders.validation.chooseTutor')
+    if (selectedStudents.length === 0) return t('orders.validation.chooseAtLeastOneStudent')
 
     return null
   }
@@ -216,7 +210,7 @@ export function AssignmentsPage() {
     }
 
     if (preview.summary.warning > 0 && !confirmOverlaps) {
-      setBulkError('Подтвердите создание с пересечениями.')
+      setBulkError(t('orders.validation.confirmOverlaps'))
       return
     }
 
@@ -225,7 +219,10 @@ export function AssignmentsPage() {
     try {
       const result = await bulkCreateMutation.mutateAsync(bulkPayload())
       toast.success(
-        `Создано назначений: ${result.created.length}. Пропущено: ${result.skipped.length}.`,
+        t('orders.assignment.bulkCreatedToast', {
+          created: result.created.length,
+          skipped: result.skipped.length,
+        }),
       )
       setBulkOpen(false)
       await refetch()
@@ -243,7 +240,7 @@ export function AssignmentsPage() {
 
     try {
       await deleteMutation.mutateAsync(deleting.id)
-      toast.success('Назначение удалено.')
+      toast.success(t('orders.assignment.deletedToast'))
       setDeleting(null)
       await refetch()
     } catch (failure) {
@@ -254,7 +251,7 @@ export function AssignmentsPage() {
   const columns: DataColumn<AssignmentItem>[] = [
     {
       key: 'student',
-      header: 'Студент',
+      header: t('orders.label.student'),
       render: (row) => (
         <div>
           <p className="font-medium">{row.student?.full_name ?? '—'}</p>
@@ -262,15 +259,15 @@ export function AssignmentsPage() {
         </div>
       ),
     },
-    { key: 'order', header: 'Приказ', render: (row) => row.order?.number ?? '—' },
+    { key: 'order', header: t('orders.label.order'), render: (row) => row.order?.number ?? '—' },
     {
       key: 'institution',
-      header: 'Организация',
+      header: t('orders.label.institution'),
       render: (row) => row.institution?.name ?? '—',
     },
     {
       key: 'tutor',
-      header: 'Тьютор',
+      header: t('orders.label.tutor'),
       render: (row) => (
         <div>
           <p className="font-medium">{row.tutor?.full_name ?? '—'}</p>
@@ -288,7 +285,7 @@ export function AssignmentsPage() {
       render: (row) => (
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
-            Изменить
+            {t('common.edit')}
           </Button>
           <Button
             variant="ghost"
@@ -298,7 +295,7 @@ export function AssignmentsPage() {
               setDeleting(row)
             }}
           >
-            Удалить
+            {t('common.delete')}
           </Button>
         </div>
       ),
@@ -308,15 +305,15 @@ export function AssignmentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Назначения"
-        description="Приказ, период практики, организация, тьютор и студенты."
+        title={t('nav.assignments')}
+        description={t('orders.assignment.description')}
         actions={
           canManage ? (
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setSingleOpen(true)}>
-                Одно назначение
+                {t('orders.assignment.single')}
               </Button>
-              <Button onClick={openBulk}>Массовое назначение</Button>
+              <Button onClick={openBulk}>{t('orders.assignment.bulk')}</Button>
             </div>
           ) : null
         }
@@ -325,9 +322,9 @@ export function AssignmentsPage() {
       <div className="w-full max-w-xs">
         <RemoteSelect
           id="assignments-order"
-          label="Приказ"
+          label={t('orders.label.order')}
           value={orderFilter}
-          placeholder="Все приказы"
+          placeholder={t('orders.label.allOrders')}
           queryKey="orders"
           load={loadOrderOptions}
           onChange={(value) => {
@@ -348,8 +345,8 @@ export function AssignmentsPage() {
         onRetry={() => {
           void refetch()
         }}
-        emptyTitle="Назначений нет"
-        emptyDescription="Создайте назначение для группы или студента."
+        emptyTitle={t('orders.assignment.emptyTitle')}
+        emptyDescription={t('orders.assignment.emptyDescription')}
       />
 
       {singleOpen ? (
@@ -366,9 +363,9 @@ export function AssignmentsPage() {
       >
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Массовое назначение</DialogTitle>
+            <DialogTitle>{t('orders.assignment.bulk')}</DialogTitle>
             <DialogDescription>
-              Период вводится один раз для всей группы. Даты можно переопределить.
+              {t('orders.assignment.bulkDescription')}
             </DialogDescription>
           </DialogHeader>
 
@@ -378,9 +375,9 @@ export function AssignmentsPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <RemoteSelect
                 id="bulk-order"
-                label="Приказ"
+                label={t('orders.label.order')}
                 value={orderId}
-                placeholder="Выберите приказ"
+                placeholder={t('orders.validation.chooseOrder')}
                 queryKey="orders"
                 load={loadOrderOptions}
                 onChange={(value) => {
@@ -393,7 +390,7 @@ export function AssignmentsPage() {
               />
 
               <div className="space-y-2">
-                <Label htmlFor="bulk-period">Период из приказа</Label>
+                <Label htmlFor="bulk-period">{t('orders.label.periodFromOrder')}</Label>
                 <Select
                   id="bulk-period"
                   value={periodId}
@@ -415,7 +412,9 @@ export function AssignmentsPage() {
                   }}
                 >
                   <option value="">
-                    {availablePeriods.length === 0 ? 'Периодов нет' : 'Выберите'}
+                    {availablePeriods.length === 0
+                      ? t('orders.label.noPeriods')
+                      : t('orders.label.choose')}
                   </option>
                   {availablePeriods.map((period) => (
                     <option key={period.id} value={period.id}>
@@ -426,7 +425,7 @@ export function AssignmentsPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="bulk-starts">С</Label>
+                <Label htmlFor="bulk-starts">{t('orders.label.from')}</Label>
                 <Input
                   id="bulk-starts"
                   type="date"
@@ -439,7 +438,7 @@ export function AssignmentsPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="bulk-ends">По</Label>
+                <Label htmlFor="bulk-ends">{t('orders.label.to')}</Label>
                 <Input
                   id="bulk-ends"
                   type="date"
@@ -453,9 +452,9 @@ export function AssignmentsPage() {
 
               <RemoteSelect
                 id="bulk-institution"
-                label="Организация"
+                label={t('orders.label.institution')}
                 value={institutionId}
-                placeholder="Выберите организацию"
+                placeholder={t('orders.validation.chooseInstitution')}
                 queryKey="institutions"
                 load={loadInstitutionOptions}
                 onChange={(value) => {
@@ -466,9 +465,9 @@ export function AssignmentsPage() {
 
               <RemoteSelect
                 id="bulk-tutor"
-                label="Тьютор"
+                label={t('orders.label.tutor')}
                 value={tutorId}
-                placeholder="Выберите тьютора"
+                placeholder={t('orders.validation.chooseTutor')}
                 queryKey="teachers"
                 load={loadTeacherOptions}
                 onChange={(value) => {
@@ -479,7 +478,7 @@ export function AssignmentsPage() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-medium">Студенты</p>
+              <p className="text-sm font-medium">{t('orders.label.students')}</p>
               <StudentPicker
                 multiple
                 selectedIds={selectedStudents}
@@ -494,18 +493,21 @@ export function AssignmentsPage() {
             {preview ? (
               <div className="space-y-2 rounded-md border p-3">
                 <p className="text-sm font-medium">
-                  К созданию: {preview.summary.create + preview.summary.warning} · пропущено:{' '}
-                  {preview.summary.skip} · предупреждений: {preview.summary.warning} · недель:{' '}
-                  {preview.summary.weeks}
+                  {t('orders.assignment.previewSummary', {
+                    create: preview.summary.create + preview.summary.warning,
+                    skip: preview.summary.skip,
+                    warning: preview.summary.warning,
+                    weeks: preview.summary.weeks,
+                  })}
                 </p>
 
                 <div className="max-h-56 overflow-y-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="text-left text-muted-foreground">
-                        <th className="py-1">Студент</th>
-                        <th className="py-1">Статус</th>
-                        <th className="py-1">Недель</th>
+                        <th className="py-1">{t('orders.label.student')}</th>
+                        <th className="py-1">{t('orders.label.status')}</th>
+                        <th className="py-1">{t('orders.label.weeks')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -514,8 +516,10 @@ export function AssignmentsPage() {
                           <td className="py-1">{row.student?.full_name ?? '—'}</td>
                           <td className="py-1">
                             {row.status === 'create'
-                              ? 'создать'
-                              : SKIP_REASONS[row.reason ?? ''] ?? row.reason}
+                              ? t('orders.assignment.previewStatusCreate')
+                              : t(`orders.assignment.skip.${row.reason ?? ''}`, {
+                                  defaultValue: row.reason,
+                                })}
                           </td>
                           <td className="py-1">{row.weeks}</td>
                         </tr>
@@ -531,7 +535,7 @@ export function AssignmentsPage() {
                       checked={confirmOverlaps}
                       onChange={(event) => setConfirmOverlaps(event.target.checked)}
                     />
-                    Создать несмотря на пересечения по датам
+                    {t('orders.assignment.confirmOverlapsCheckbox')}
                   </label>
                 ) : null}
               </div>
@@ -539,7 +543,7 @@ export function AssignmentsPage() {
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setBulkOpen(false)}>
-                Отмена
+                {t('common.cancel')}
               </Button>
               {preview === null ? (
                 <Button
@@ -549,7 +553,7 @@ export function AssignmentsPage() {
                   onClick={() => void runPreview()}
                 >
                   {previewMutation.isPending ? <Spinner /> : null}
-                  Проверить
+                  {t('orders.assignment.check')}
                 </Button>
               ) : null}
               {preview !== null && preview.summary.create + preview.summary.warning > 0 ? (
@@ -559,7 +563,9 @@ export function AssignmentsPage() {
                   onClick={() => void runCreate()}
                 >
                   {bulkCreateMutation.isPending ? <Spinner /> : null}
-                  Создать {preview.summary.create + preview.summary.warning}
+                  {t('orders.assignment.createCount', {
+                    count: preview.summary.create + preview.summary.warning,
+                  })}
                 </Button>
               ) : null}
             </DialogFooter>
@@ -578,9 +584,9 @@ export function AssignmentsPage() {
       >
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Изменить назначение</DialogTitle>
+            <DialogTitle>{t('orders.assignment.editTitle')}</DialogTitle>
             <DialogDescription>
-              Приказ, студент, организация и тьютор от университета.
+              {t('orders.assignment.editDescription')}
             </DialogDescription>
           </DialogHeader>
 
@@ -592,9 +598,9 @@ export function AssignmentsPage() {
                 <RemoteSelect
                   key={`edit-order-${editing?.id ?? 'none'}`}
                   id="edit-order"
-                  label="Приказ"
+                  label={t('orders.label.order')}
                   value={editOrderValue ?? ''}
-                  placeholder="Выберите приказ"
+                  placeholder={t('orders.validation.chooseOrder')}
                   queryKey="orders"
                   load={loadOrderOptions}
                   initialLabel={editing?.order?.number}
@@ -609,9 +615,9 @@ export function AssignmentsPage() {
                 <RemoteSelect
                   key={`edit-student-${editing?.id ?? 'none'}`}
                   id="edit-student"
-                  label="Студент"
+                  label={t('orders.label.student')}
                   value={editStudentValue ?? ''}
-                  placeholder="Выберите студента"
+                  placeholder={t('orders.validation.chooseStudent')}
                   queryKey="students"
                   load={loadStudentOptions}
                   initialLabel={
@@ -630,9 +636,9 @@ export function AssignmentsPage() {
                 <RemoteSelect
                   key={`edit-institution-${editing?.id ?? 'none'}`}
                   id="edit-institution"
-                  label="Организация"
+                  label={t('orders.label.institution')}
                   value={editInstitutionValue ?? ''}
-                  placeholder="Выберите организацию"
+                  placeholder={t('orders.validation.chooseInstitution')}
                   queryKey="institutions"
                   load={loadInstitutionOptions}
                   initialLabel={editing?.institution?.name}
@@ -647,9 +653,9 @@ export function AssignmentsPage() {
                 <RemoteSelect
                   key={`edit-tutor-${editing?.id ?? 'none'}`}
                   id="edit-tutor"
-                  label="Тьютор"
+                  label={t('orders.label.tutor')}
                   value={editTutorValue ?? ''}
-                  placeholder="Выберите тьютора"
+                  placeholder={t('orders.validation.chooseTutor')}
                   queryKey="teachers"
                   load={loadTeacherOptions}
                   initialLabel={
@@ -667,11 +673,11 @@ export function AssignmentsPage() {
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
-                Отмена
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={editForm.formState.isSubmitting}>
                 {editForm.formState.isSubmitting ? <Spinner /> : null}
-                Сохранить
+                {t('common.save')}
               </Button>
             </DialogFooter>
           </form>
@@ -686,10 +692,11 @@ export function AssignmentsPage() {
             setDeleteError(null)
           }
         }}
-        title="Удалить назначение?"
-        description={`${deleting?.student?.full_name ?? ''} · ${
-          deleting?.order?.number ?? ''
-        }. Запись исчезнет из списков.`}
+        title={t('orders.assignment.deleteTitle')}
+        description={t('orders.assignment.deleteDescription', {
+          student: deleting?.student?.full_name ?? '',
+          order: deleting?.order?.number ?? '',
+        })}
         isPending={deleteMutation.isPending}
         errorMessage={deleteError ?? undefined}
         onConfirm={() => {

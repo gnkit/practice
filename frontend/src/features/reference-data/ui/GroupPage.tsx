@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useUser } from '@/features/auth/model/useUser'
 import type { DataColumn } from '@/shared/ui/DataTable'
 import type { Group, Program } from '../api/referenceApi'
@@ -6,21 +7,11 @@ import { courseOptions, groupLanguages, groupSchema } from '../model/schemas'
 import { useReferenceList } from '../model/useReference'
 import { ReferencePage } from './ReferencePage'
 
-const columns: DataColumn<Group>[] = [
-  { key: 'code', header: 'Код', render: (row) => row.code },
-  { key: 'name_ru', header: 'Название (ru)', render: (row) => row.name_ru },
-  { key: 'program', header: 'Программа', render: (row) => row.program?.name ?? '—' },
-  { key: 'course', header: 'Курс', render: (row) => row.course },
-  {
-    key: 'language',
-    header: 'Язык',
-    render: (row) => groupLanguages.find((item) => item.value === row.language)?.label ?? row.language,
-  },
-]
-
 export function GroupPage() {
   const { user } = useUser()
+  const { t } = useTranslation()
   const canWrite = canManageReference(user?.permissions ?? [])
+  const languages = groupLanguages()
 
   const { rows: programs } = useReferenceList<Program>('programs', { perPage: 100 })
   const programOptions = programs.map((program) => ({
@@ -28,32 +19,59 @@ export function GroupPage() {
     label: `${program.code} · ${program.name}`,
   }))
 
+  const columns: DataColumn<Group>[] = [
+    { key: 'code', header: t('reference.field.code'), render: (row) => row.code },
+    { key: 'name_ru', header: t('reference.name.ru'), render: (row) => row.name_ru },
+    {
+      key: 'program',
+      header: t('reference.field.program'),
+      render: (row) => row.program?.name ?? '—',
+    },
+    { key: 'course', header: t('reference.field.course'), render: (row) => row.course },
+    {
+      key: 'language',
+      header: t('reference.field.language'),
+      render: (row) => languages.find((item) => item.value === row.language)?.label ?? row.language,
+    },
+  ]
+
   return (
     <ReferencePage<Group>
       resource="groups"
-      title="Группы"
-      description="Учебные группы программ."
-      entityLabel="Группа"
-      createLabel="Добавить группу"
+      title={t('reference.group.title')}
+      description={t('reference.group.description')}
+      entityLabel={t('reference.group.entity')}
+      createLabel={t('reference.group.create')}
       columns={columns}
       fields={[
         {
           name: 'program_id',
-          label: 'Программа',
+          label: t('reference.field.program'),
           type: 'select',
           options: programOptions,
           required: true,
         },
-        { name: 'code', label: 'Код группы', required: true, placeholder: 'ПИ-21-1' },
-        { name: 'name_ru', label: 'Название (ru)', required: true },
-        { name: 'name_kz', label: 'Название (kz)' },
-        { name: 'name_en', label: 'Название (en)' },
-        { name: 'course', label: 'Курс', type: 'select', options: courseOptions, required: true },
+        {
+          name: 'code',
+          label: t('reference.field.groupCode'),
+          required: true,
+          placeholder: 'ПИ-21-1',
+        },
+        { name: 'name_ru', label: t('reference.name.ru'), required: true },
+        { name: 'name_kk', label: t('reference.name.kk') },
+        { name: 'name_en', label: t('reference.name.en') },
+        {
+          name: 'course',
+          label: t('reference.field.course'),
+          type: 'select',
+          options: courseOptions(),
+          required: true,
+        },
         {
           name: 'language',
-          label: 'Язык обучения',
+          label: t('reference.field.instructionLanguage'),
           type: 'select',
-          options: groupLanguages,
+          options: languages,
           required: true,
         },
       ]}
@@ -62,7 +80,7 @@ export function GroupPage() {
         program_id: '',
         code: '',
         name_ru: '',
-        name_kz: '',
+        name_kk: '',
         name_en: '',
         course: '1',
         language: 'ru',
@@ -71,14 +89,18 @@ export function GroupPage() {
         program_id: String(row.program_id),
         code: row.code,
         name_ru: row.name_ru,
-        name_kz: row.name_kz ?? '',
+        name_kk: row.name_kk ?? '',
         name_en: row.name_en ?? '',
         course: String(row.course),
         language: row.language,
       })}
       canWrite={canWrite}
-      parentFilter={{ key: 'program_id', label: 'Программа', options: programOptions }}
-      emptyDescription="Сначала создайте программу, затем добавьте группу."
+      parentFilter={{
+        key: 'program_id',
+        label: t('reference.field.program'),
+        options: programOptions,
+      }}
+      emptyDescription={t('reference.group.emptyDescription')}
     />
   )
 }

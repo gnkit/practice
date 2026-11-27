@@ -1,6 +1,7 @@
+import { useTranslation } from 'react-i18next'
 import { buttonVariants } from '@/components/ui/button'
 import { useUser } from '@/features/auth/model/useUser'
-import { DIARY_STATUS_LABELS, DIARY_STATUS_TONES } from '@/features/orders/model/labels'
+import { DIARY_STATUS_TONES, diaryStatusLabels } from '@/features/orders/model/labels'
 import { can } from '@/lib/access'
 import { formatIsoDate } from '@/lib/dates'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -17,6 +18,7 @@ import {
 import { ReportFilterBar } from './ReportFilterBar'
 
 export function GradeSheetPage() {
+  const { t } = useTranslation()
   const { user } = useUser()
   const canExport = can(user?.permissions ?? [], PERMISSIONS.reportsExport)
   const { options } = useReportFilters()
@@ -26,7 +28,7 @@ export function GradeSheetPage() {
   const columns: DataColumn<GradeSheetRow>[] = [
     {
       key: 'student',
-      header: 'Студент',
+      header: t('orders.label.student'),
       render: (row) => (
         <div>
           <p className="font-medium">{row.student.full_name}</p>
@@ -36,32 +38,32 @@ export function GradeSheetPage() {
     },
     {
       key: 'group',
-      header: 'Группа',
+      header: t('reference.field.group'),
       render: (row) => row.group?.name ?? '—',
     },
     {
       key: 'faculty',
-      header: 'Факультет',
+      header: t('reference.field.faculty'),
       render: (row) => row.faculty?.name ?? '—',
     },
     {
       key: 'order',
-      header: 'Приказ',
+      header: t('orders.label.order'),
       render: (row) => row.order.number,
     },
     {
       key: 'institution',
-      header: 'Организация',
+      header: t('orders.label.institution'),
       render: (row) => row.institution.name,
     },
     {
       key: 'period',
-      header: 'Период',
+      header: t('orders.label.period'),
       render: (row) => `${formatIsoDate(row.period.starts_on)} — ${formatIsoDate(row.period.ends_on)}`,
     },
     {
       key: 'reviewers',
-      header: 'Оценивающие',
+      header: t('orders.diary.reviewers'),
       className: 'min-w-[300px]',
       render: (row) => (
         <span className="text-xs text-muted-foreground">{reviewersText(row.reviewers)}</span>
@@ -69,43 +71,43 @@ export function GradeSheetPage() {
     },
     {
       key: 'average',
-      header: 'Средний балл',
+      header: t('reports.gradeSheet.average'),
       render: (row) => numberOrDash(row.average),
     },
     {
       key: 'final_grade',
-      header: 'Итог',
+      header: t('orders.diary.result'),
       render: (row) => numberOrDash(row.final_grade),
     },
     {
       key: 'status',
-      header: 'Статус',
+      header: t('orders.label.status'),
       render: (row) => (
         <StatusBadge
-          label={DIARY_STATUS_LABELS[row.status] ?? row.status}
+          label={diaryStatusLabels()[row.status] ?? row.status}
           tone={DIARY_STATUS_TONES[row.status] ?? 'neutral'}
         />
       ),
     },
     {
       key: 'published',
-      header: 'Опубликован',
-      render: (row) => (row.published ? 'Да' : 'Нет'),
+      header: t('reports.gradeSheet.published'),
+      render: (row) => (row.published ? t('common.yes') : t('common.no')),
     },
   ]
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Ведомость оценок"
-        description="Все оценивающие по дневнику, средний балл и опубликованный итог."
+        title={t('reports.gradeSheet.title')}
+        description={t('reports.gradeSheet.description')}
         actions={
           canExport ? (
             <a
               className={buttonVariants({ variant: 'outline' })}
               href={reportExportUrl('grade-sheet', filters)}
             >
-              Экспорт в Excel
+              {t('reports.export.excel')}
             </a>
           ) : null
         }
@@ -138,8 +140,8 @@ export function GradeSheetPage() {
           onRetry={() => {
             void refetch()
           }}
-          emptyTitle="Строк нет"
-          emptyDescription="По выбранным фильтрам дневников не найдено."
+          emptyTitle={t('reports.performance.emptyTitle')}
+          emptyDescription={t('reports.gradeSheet.emptyDescription')}
         />
       </div>
     </div>

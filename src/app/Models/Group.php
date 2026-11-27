@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
  * @property int $program_id
  * @property string $code
  * @property string $name_ru
- * @property string|null $name_kz
+ * @property string|null $name_kk
  * @property string|null $name_en
  * @property int $course
  * @property string $language
@@ -26,7 +26,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $deleted_at
  * @property-read Program $program
  */
-#[Fillable(['program_id', 'code', 'name_ru', 'name_kz', 'name_en', 'course', 'language'])]
+#[Fillable(['program_id', 'code', 'name_ru', 'name_kk', 'name_en', 'course', 'language'])]
 class Group extends Model
 {
     /** @use HasFactory<GroupFactory> */

@@ -43,11 +43,22 @@ return [
     'unique' => 'Такое значение поля :attribute уже занято.',
     'uploaded' => 'Не удалось загрузить файл :attribute.',
     'url' => 'Поле :attribute должно быть корректной ссылкой.',
+    'between' => [
+        'array' => 'Поле :attribute должно содержать от :min до :max элементов.',
+        'file' => 'Файл :attribute должен быть от :min до :max КБ.',
+        'numeric' => 'Поле :attribute должно быть от :min до :max.',
+        'string' => 'Поле :attribute должно содержать от :min до :max символов.',
+    ],
+    'after_or_equal' => 'Поле :attribute должно быть датой не раньше :date.',
+    'before_or_equal' => 'Поле :attribute должно быть датой не позже :date.',
 
     'custom' => [],
 
     'attributes' => [
         'name' => 'название',
+        'name_ru' => 'название (ru)',
+        'name_kk' => 'название (kk)',
+        'name_en' => 'название (en)',
         'number' => 'номер',
         'email' => 'email',
         'password' => 'пароль',

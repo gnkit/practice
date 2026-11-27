@@ -22,7 +22,7 @@ class ProgramFactory extends Factory
             'department_id' => Department::factory(),
             'code' => 'P'.fake()->unique()->numerify('#####'),
             'name_ru' => 'Программа '.fake()->unique()->numerify('####'),
-            'name_kz' => null,
+            'name_kk' => null,
             'name_en' => null,
             'level' => 'bachelor',
         ];

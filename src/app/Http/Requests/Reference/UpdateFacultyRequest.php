@@ -32,7 +32,7 @@ class UpdateFacultyRequest extends FormRequest
                 'max:255',
                 Rule::unique('faculties', 'name_ru')->ignore($ignore),
             ],
-            'name_kz' => ['nullable', 'string', 'max:255'],
+            'name_kk' => ['nullable', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
         ];
     }

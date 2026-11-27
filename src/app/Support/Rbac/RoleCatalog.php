@@ -30,6 +30,13 @@ final class RoleCatalog
 
     public static function label(string $name): string
     {
+        $key = 'roles.'.$name;
+        $label = __($key);
+
+        if (is_string($label) && $label !== $key) {
+            return $label;
+        }
+
         $role = self::roles()[$name] ?? null;
 
         return is_array($role) ? (string) $role['label'] : $name;
@@ -50,8 +57,8 @@ final class RoleCatalog
     {
         $labels = [];
 
-        foreach (self::roles() as $name => $definition) {
-            $labels[$name] = (string) $definition['label'];
+        foreach (array_keys(self::roles()) as $name) {
+            $labels[$name] = self::label($name);
         }
 
         return $labels;

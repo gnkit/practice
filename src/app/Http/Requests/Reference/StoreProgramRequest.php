@@ -22,7 +22,7 @@ class StoreProgramRequest extends FormRequest
             'department_id' => ['required', 'integer', 'exists:departments,id'],
             'code' => ['required', 'string', 'max:32', Rule::unique('programs', 'code')],
             'name_ru' => ['required', 'string', 'max:255'],
-            'name_kz' => ['nullable', 'string', 'max:255'],
+            'name_kk' => ['nullable', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'level' => ['nullable', 'string', Rule::in(['bachelor', 'master', 'phd'])],
         ];

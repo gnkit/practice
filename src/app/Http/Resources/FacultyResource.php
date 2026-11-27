@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\Faculty;
+use App\Support\LocalizedName;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,9 +20,9 @@ class FacultyResource extends JsonResource
 
         return [
             'id' => $faculty->id,
-            'name' => $faculty->name_en ?: $faculty->name_kz ?: $faculty->name_ru,
+            'name' => LocalizedName::resolve($faculty->name_ru, $faculty->name_kk, $faculty->name_en),
             'name_ru' => $faculty->name_ru,
-            'name_kz' => $faculty->name_kz,
+            'name_kk' => $faculty->name_kk,
             'name_en' => $faculty->name_en,
             'created_at' => $faculty->created_at?->toIso8601String(),
             'updated_at' => $faculty->updated_at?->toIso8601String(),

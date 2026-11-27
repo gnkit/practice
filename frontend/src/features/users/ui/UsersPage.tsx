@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -36,9 +37,9 @@ function statusBadge(status: string): string {
   }
 }
 
-function unitOf(user: AdminUser): string {
+function unitOf(user: AdminUser, t: (key: string, options: { code: string }) => string): string {
   if (user.group) {
-    return `Группа ${user.group.code}`
+    return t('users.list.groupUnit', { code: user.group.code })
   }
 
   if (user.department) {
@@ -56,6 +57,7 @@ export function UsersPage() {
   const { user } = useUser()
   const canWrite = canManageUsers(user?.permissions ?? [])
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
 
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -95,17 +97,17 @@ export function UsersPage() {
   const columns: DataColumn<AdminUser>[] = [
     {
       key: 'name',
-      header: 'Пользователь',
+      header: t('users.list.user'),
       render: (row) => (
         <div>
-          <p className="font-medium">{row.full_name || 'Без имени'}</p>
+          <p className="font-medium">{row.full_name || t('users.list.noName')}</p>
           <p className="text-xs text-muted-foreground">{row.iin ?? '—'}</p>
         </div>
       ),
     },
     {
       key: 'role',
-      header: 'Роль',
+      header: t('users.list.role'),
       render: (row) => {
         const role = row.roles[0]
 
@@ -114,14 +116,14 @@ export function UsersPage() {
     },
     {
       key: 'unit',
-      header: 'Подразделение',
-      render: (row) => unitOf(row),
+      header: t('users.list.unit'),
+      render: (row) => unitOf(row, t),
     },
     {
       key: 'status',
-      header: 'Статус',
+      header: t('users.list.status'),
       render: (row) => (
-        <span className={statusBadge(row.status)}>{statusLabels[row.status] ?? row.status}</span>
+        <span className={statusBadge(row.status)}>{statusLabels(t)[row.status] ?? row.status}</span>
       ),
     },
   ]
@@ -134,18 +136,18 @@ export function UsersPage() {
       render: (row) => (
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" size="sm" onClick={() => setEditTarget(row)}>
-            Изменить
+            {t('users.list.edit')}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setRoleTarget(row)}>
-            Роль
+            {t('users.list.roleAction')}
           </Button>
           {row.roles[0] === 'dean' || row.roles[0] === 'department_head' ? (
             <Button variant="outline" size="sm" onClick={() => setScopesTarget(row)}>
-              Области
+              {t('users.list.scopesAction')}
             </Button>
           ) : null}
           <Button variant="outline" size="sm" onClick={() => setInviteTarget(row)}>
-            Код
+            {t('users.list.codeAction')}
           </Button>
           {row.status === 'blocked' ? (
             <Button
@@ -156,7 +158,7 @@ export function UsersPage() {
                 setBlockTarget(row)
               }}
             >
-              Разблокировать
+              {t('users.list.unblock')}
             </Button>
           ) : (
             <Button
@@ -167,7 +169,7 @@ export function UsersPage() {
                 setBlockTarget(row)
               }}
             >
-              Блокировать
+              {t('users.list.block')}
             </Button>
           )}
         </div>
@@ -186,10 +188,10 @@ export function UsersPage() {
     try {
       if (blocked) {
         await unblockMutation.mutateAsync(blockTarget.id)
-        toast.success('Пользователь разблокирован.')
+        toast.success(t('users.list.unblockedToast'))
       } else {
         await blockMutation.mutateAsync(blockTarget.id)
-        toast.success('Пользователь заблокирован, сессии завершены.')
+        toast.success(t('users.list.blockedToast'))
       }
 
       setBlockTarget(null)
@@ -202,28 +204,28 @@ export function UsersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Пользователи"
-        description="Роли, статусы и коды активации."
+        title={t('users.list.title')}
+        description={t('users.list.description')}
         actions={
           canWrite ? (
-            <Button onClick={() => setCreateOpen(true)}>Добавить пользователя</Button>
+            <Button onClick={() => setCreateOpen(true)}>{t('users.list.add')}</Button>
           ) : null
         }
       />
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full max-w-xs space-y-2">
-          <Label htmlFor="users-search">Поиск</Label>
+          <Label htmlFor="users-search">{t('users.list.searchLabel')}</Label>
           <Input
             id="users-search"
             value={search}
-            placeholder="ФИО, ИИН или email"
+            placeholder={t('users.list.searchPlaceholder')}
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
 
         <div className="w-full max-w-48 space-y-2">
-          <Label htmlFor="users-role">Роль</Label>
+          <Label htmlFor="users-role">{t('users.field.role')}</Label>
           <Select
             id="users-role"
             value={role}
@@ -232,7 +234,7 @@ export function UsersPage() {
               setPage(1)
             }}
           >
-            <option value="">Все</option>
+            <option value="">{t('common.all')}</option>
             {roleOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -242,7 +244,7 @@ export function UsersPage() {
         </div>
 
         <div className="w-full max-w-48 space-y-2">
-          <Label htmlFor="users-status">Статус</Label>
+          <Label htmlFor="users-status">{t('users.list.status')}</Label>
           <Select
             id="users-status"
             value={status}
@@ -251,8 +253,8 @@ export function UsersPage() {
               setPage(1)
             }}
           >
-            <option value="">Все</option>
-            {Object.entries(statusLabels).map(([value, label]) => (
+            <option value="">{t('common.all')}</option>
+            {Object.entries(statusLabels(t)).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -272,8 +274,8 @@ export function UsersPage() {
         onRetry={() => {
           void refetch()
         }}
-        emptyTitle="Пользователей нет"
-        emptyDescription="Измените фильтры или добавьте пользователей через импорт."
+        emptyTitle={t('users.list.emptyTitle')}
+        emptyDescription={t('users.list.emptyDescription')}
       />
 
       <CreateUserDialog
@@ -313,13 +315,13 @@ export function UsersPage() {
             setBlockError(null)
           }
         }}
-        title={blockTarget?.status === 'blocked' ? 'Разблокировать?' : 'Заблокировать?'}
+        title={blockTarget?.status === 'blocked' ? t('users.list.unblockTitle') : t('users.list.blockTitle')}
         description={
           blockTarget?.status === 'blocked'
-            ? 'Пользователь снова сможет войти в систему.'
-            : 'Пользователь потеряет доступ, все его сессии будут завершены.'
+            ? t('users.list.unblockDescription')
+            : t('users.list.blockDescription')
         }
-        confirmLabel={blockTarget?.status === 'blocked' ? 'Разблокировать' : 'Заблокировать'}
+        confirmLabel={blockTarget?.status === 'blocked' ? t('users.list.unblock') : t('users.list.block')}
         isPending={blockMutation.isPending || unblockMutation.isPending}
         errorMessage={blockError ?? undefined}
         onConfirm={() => {

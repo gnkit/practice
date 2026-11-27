@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
@@ -38,6 +39,7 @@ export function RemoteSelect({
   disabled = false,
   initialLabel,
 }: RemoteSelectProps) {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [selectedLabel, setSelectedLabel] = useState<string | null>(initialLabel ?? null)
@@ -67,7 +69,7 @@ export function RemoteSelect({
         id={`${id}-search`}
         value={search}
         disabled={disabled}
-        placeholder="Поиск…"
+        placeholder={t('common.searchPlaceholder')}
         onChange={(event) => setSearch(event.target.value)}
       />
 
@@ -102,7 +104,7 @@ export function RemoteSelect({
       </div>
 
       {!result.isPending && result.isError ? (
-        <p className="text-xs text-destructive">Не удалось загрузить список.</p>
+        <p className="text-xs text-destructive">{t('common.loadListFailed')}</p>
       ) : null}
     </div>
   )

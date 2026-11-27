@@ -1,22 +1,30 @@
-export const DIARY_STATUS_LABELS: Record<string, string> = {
-  draft: 'Черновик',
-  in_progress: 'В работе',
-  submitted: 'Сдан',
-  checked: 'Проверен',
-  graded: 'Оценён',
+import i18n from '@/i18n'
+
+export function diaryStatusLabels(): Record<string, string> {
+  return {
+    draft: i18n.t('orders.status.diary.draft'),
+    in_progress: i18n.t('orders.status.diary.in_progress'),
+    submitted: i18n.t('orders.status.diary.submitted'),
+    checked: i18n.t('orders.status.diary.checked'),
+    graded: i18n.t('orders.status.diary.graded'),
+  }
 }
 
-export const WEEK_STATUS_LABELS: Record<string, string> = {
-  draft: 'Черновик',
-  submitted: 'Сдан',
-  checked: 'Проверен',
+export function weekStatusLabels(): Record<string, string> {
+  return {
+    draft: i18n.t('orders.status.week.draft'),
+    submitted: i18n.t('orders.status.week.submitted'),
+    checked: i18n.t('orders.status.week.checked'),
+  }
 }
 
-export const REVIEWER_ROLE_LABELS: Record<string, string> = {
-  tutor: 'Руководитель',
-  predm: 'Предметник',
-  klruk: 'Классрук',
-  other: 'Другое',
+export function reviewerRoleLabels(): Record<string, string> {
+  return {
+    tutor: i18n.t('orders.status.reviewer.tutor'),
+    predm: i18n.t('orders.status.reviewer.predm'),
+    klruk: i18n.t('orders.status.reviewer.klruk'),
+    other: i18n.t('orders.status.reviewer.other'),
+  }
 }
 
 export type StatusToneName = 'neutral' | 'info' | 'success' | 'warning' | 'danger'

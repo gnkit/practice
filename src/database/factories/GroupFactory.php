@@ -22,10 +22,10 @@ class GroupFactory extends Factory
             'program_id' => Program::factory(),
             'code' => 'G-'.fake()->unique()->numerify('####'),
             'name_ru' => 'Группа '.fake()->unique()->numerify('####'),
-            'name_kz' => null,
+            'name_kk' => null,
             'name_en' => null,
             'course' => 2,
-            'language' => 'ru',
+            'language' => 'kk',
         ];
     }
 }

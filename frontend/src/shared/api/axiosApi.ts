@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { currentLocale } from '@/i18n'
 import { toApiError, type ApiError } from '@/lib/api-error'
 
 export type ApiResponse<T> = { data: T }
@@ -26,6 +27,13 @@ export const axiosApi = axios.create({
 export async function initCsrf() {
   await axiosApi.get('/sanctum/csrf-cookie')
 }
+
+// The locale can change at runtime, so the header is set per request.
+axiosApi.interceptors.request.use((config) => {
+  config.headers.set('Accept-Language', currentLocale())
+
+  return config
+})
 
 type AuthErrorHandler = (error: ApiError) => void
 

@@ -34,7 +34,7 @@ class UpdateProgramRequest extends FormRequest
                 Rule::unique('programs', 'code')->ignore($ignore),
             ],
             'name_ru' => ['sometimes', 'required', 'string', 'max:255'],
-            'name_kz' => ['nullable', 'string', 'max:255'],
+            'name_kk' => ['nullable', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'level' => ['nullable', 'string', Rule::in(['bachelor', 'master', 'phd'])],
         ];

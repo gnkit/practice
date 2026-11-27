@@ -1,4 +1,5 @@
 import axios from 'axios'
+import i18n from '@/i18n'
 
 export interface ApiErrorBody {
   message?: string
@@ -29,8 +30,9 @@ export class ApiError extends Error {
   }
 }
 
-const NETWORK_MESSAGE = 'Нет связи с сервером. Проверьте подключение.'
-const DEFAULT_MESSAGE = 'Не удалось выполнить запрос.'
+const networkMessage = () => i18n.t('errors.network')
+const defaultMessage = () => i18n.t('errors.requestFailed')
+const sessionExpiredMessage = () => i18n.t('errors.sessionExpired')
 
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) {
@@ -43,10 +45,10 @@ export function toApiError(error: unknown): ApiError {
     const message =
       body?.message ??
       (status === 0
-        ? NETWORK_MESSAGE
+        ? networkMessage()
         : status === 419
-          ? 'Сессия истекла. Обновите страницу и войдите снова.'
-          : DEFAULT_MESSAGE)
+          ? sessionExpiredMessage()
+          : defaultMessage())
 
     return new ApiError(message, status, body?.code, body?.errors, body)
   }
@@ -55,5 +57,5 @@ export function toApiError(error: unknown): ApiError {
     return new ApiError(error.message, 0)
   }
 
-  return new ApiError(DEFAULT_MESSAGE, 0)
+  return new ApiError(defaultMessage(), 0)
 }

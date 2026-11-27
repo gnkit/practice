@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -23,6 +24,7 @@ export function ChangePasswordPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { user } = useUser()
+  const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
 
   const form = useForm<ChangePasswordValues>({
@@ -38,7 +40,7 @@ export function ChangePasswordPage() {
       queryClient.setQueryData<AuthUser | null>(authKeys.me, (previous) =>
         previous ? { ...previous, must_change_password: false } : previous,
       )
-      toast.success('Пароль изменён.')
+      toast.success(t('auth.changePassword.success'))
       navigate('/', { replace: true })
     } catch (error) {
       const apiError = toApiError(error)
@@ -65,15 +67,15 @@ export function ChangePasswordPage() {
 
   return (
     <AuthCard
-      title="Смена пароля"
+      title={t('auth.changePassword.title')}
       description={
         user
-          ? `${user.full_name}, смените временный пароль, чтобы продолжить работу.`
-          : 'Смените временный пароль, чтобы продолжить работу.'
+          ? t('auth.changePassword.descriptionWithName', { name: user.full_name })
+          : t('auth.changePassword.description')
       }
       footer={
         <button className="underline" type="button" onClick={() => void handleLogout()}>
-          Выйти из аккаунта
+          {t('auth.changePassword.logout')}
         </button>
       }
     >
@@ -81,7 +83,7 @@ export function ChangePasswordPage() {
         {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
         <div className="space-y-2">
-          <Label htmlFor="current_password">Текущий пароль</Label>
+          <Label htmlFor="current_password">{t('auth.changePassword.currentPassword')}</Label>
           <Input
             id="current_password"
             type="password"
@@ -93,7 +95,7 @@ export function ChangePasswordPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Новый пароль</Label>
+          <Label htmlFor="password">{t('auth.changePassword.password')}</Label>
           <Input
             id="password"
             type="password"
@@ -101,12 +103,12 @@ export function ChangePasswordPage() {
             aria-invalid={Boolean(form.formState.errors.password)}
             {...form.register('password')}
           />
-          <p className="text-xs text-muted-foreground">Минимум 10 символов.</p>
+          <p className="text-xs text-muted-foreground">{t('auth.changePassword.passwordHint')}</p>
           <FieldError message={form.formState.errors.password?.message} />
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password_confirmation">Повторите пароль</Label>
+          <Label htmlFor="password_confirmation">{t('auth.changePassword.confirmPassword')}</Label>
           <Input
             id="password_confirmation"
             type="password"
@@ -119,7 +121,7 @@ export function ChangePasswordPage() {
 
         <Button className="w-full" type="submit" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? <Spinner /> : null}
-          Сохранить пароль
+          {t('auth.changePassword.submit')}
         </Button>
       </form>
     </AuthCard>

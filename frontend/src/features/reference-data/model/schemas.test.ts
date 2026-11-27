@@ -82,4 +82,9 @@ describe('groupSchema', () => {
   it('rejects an unsupported language', () => {
     expect(groupSchema.safeParse({ ...base, course: '1', language: 'tr' }).success).toBe(false)
   })
+
+  it('accepts kk and rejects the legacy kz language', () => {
+    expect(groupSchema.safeParse({ ...base, course: '1', language: 'kk' }).success).toBe(true)
+    expect(groupSchema.safeParse({ ...base, course: '1', language: 'kz' }).success).toBe(false)
+  })
 })

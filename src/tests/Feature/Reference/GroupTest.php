@@ -91,6 +91,33 @@ class GroupTest extends TestCase
             ->assertJsonValidationErrors('language');
     }
 
+    public function test_kazakh_language_is_supported_and_legacy_kz_is_rejected(): void
+    {
+        $program = Program::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/groups', [
+                'program_id' => $program->id,
+                'code' => 'G-KK',
+                'name_ru' => 'Группа',
+                'course' => 1,
+                'language' => 'kk',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.language', 'kk');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/groups', [
+                'program_id' => $program->id,
+                'code' => 'G-KZ',
+                'name_ru' => 'Группа',
+                'course' => 1,
+                'language' => 'kz',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('language');
+    }
+
     public function test_groups_can_be_filtered_by_program(): void
     {
         $program = Program::factory()->create();

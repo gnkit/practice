@@ -1,23 +1,22 @@
-import { Link } from 'react-router-dom'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { Label } from '@/components/ui/label'
 import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
+import { formatIsoDate } from '@/lib/dates'
 import { PERMISSIONS } from '@/lib/permissions'
 import { Select } from '@/components/ui/select'
-import { formatIsoDate } from '@/lib/dates'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
 import type { DiaryItem, OrderItem } from '../api/ordersApi'
-import {
-  DIARY_STATUS_LABELS,
-  DIARY_STATUS_TONES,
-} from '../model/labels'
+import { DIARY_STATUS_TONES, diaryStatusLabels } from '../model/labels'
 import { useResourceList } from '../model/useOrders'
 
 export function DiariesPage() {
   const { user } = useUser()
+  const { t } = useTranslation()
   const canSeeOrders = can(user?.permissions ?? [], PERMISSIONS.ordersView)
   const [page, setPage] = useState(1)
   const [orderFilter, setOrderFilter] = useState('')
@@ -36,7 +35,7 @@ export function DiariesPage() {
   const columns: DataColumn<DiaryItem>[] = [
     {
       key: 'student',
-      header: 'Студент',
+      header: t('orders.label.student'),
       render: (row) => (
         <div>
           <p className="font-medium">{row.assignment?.student.full_name ?? '—'}</p>
@@ -48,25 +47,25 @@ export function DiariesPage() {
     },
     {
       key: 'order',
-      header: 'Приказ',
+      header: t('orders.label.order'),
       render: (row) => row.assignment?.order.number ?? '—',
     },
     {
       key: 'period',
-      header: 'Период',
+      header: t('orders.label.period'),
       render: (row) => `${formatIsoDate(row.starts_on)} — ${formatIsoDate(row.ends_on)}`,
     },
     {
       key: 'weeks',
-      header: 'Недель',
+      header: t('orders.label.weeks'),
       render: (row) => row.weeks.length,
     },
     {
       key: 'status',
-      header: 'Статус',
+      header: t('orders.label.status'),
       render: (row) => (
         <StatusBadge
-          label={DIARY_STATUS_LABELS[row.status] ?? row.status}
+          label={diaryStatusLabels()[row.status] ?? row.status}
           tone={DIARY_STATUS_TONES[row.status] ?? 'neutral'}
         />
       ),
@@ -77,7 +76,7 @@ export function DiariesPage() {
       className: 'text-right',
       render: (row) => (
         <Link className="text-sm underline" to={`/diaries/${row.id}`}>
-          Открыть
+          {t('orders.diaryList.open')}
         </Link>
       ),
     },
@@ -85,14 +84,11 @@ export function DiariesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Дневники"
-        description="Практика студентов: период, недели и оценивающие."
-      />
+      <PageHeader title={t('nav.diaries')} description={t('orders.diaryList.description')} />
 
       {canSeeOrders ? (
         <div className="w-full max-w-xs space-y-2">
-          <Label htmlFor="diaries-order">Приказ</Label>
+          <Label htmlFor="diaries-order">{t('orders.label.order')}</Label>
           <Select
             id="diaries-order"
             value={orderFilter}
@@ -101,7 +97,7 @@ export function DiariesPage() {
               setPage(1)
             }}
           >
-            <option value="">Все</option>
+            <option value="">{t('common.all')}</option>
             {orders.map((order) => (
               <option key={order.id} value={order.id}>
                 {order.number}
@@ -122,8 +118,8 @@ export function DiariesPage() {
         onRetry={() => {
           void refetch()
         }}
-        emptyTitle="Дневников нет"
-        emptyDescription="Дневники создаются вместе с назначением."
+        emptyTitle={t('orders.diaryList.emptyTitle')}
+        emptyDescription={t('orders.diaryList.emptyDescription')}
       />
     </div>
   )

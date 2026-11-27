@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -35,6 +36,7 @@ export function CreateAssignmentDialog({
   open,
   onOpenChange,
 }: CreateAssignmentDialogProps) {
+  const { t } = useTranslation()
   const fieldId = useId()
   const [orderId, setOrderId] = useState('')
   const [periodId, setPeriodId] = useState('')
@@ -50,12 +52,12 @@ export function CreateAssignmentDialog({
   const availablePeriods = selectedOrder?.periods ?? []
 
   const validate = (): string | null => {
-    if (!orderId) return 'Выберите приказ.'
-    if (!startsOn || !endsOn) return 'Укажите период практики.'
-    if (endsOn < startsOn) return 'Дата окончания раньше даты начала.'
-    if (!institutionId) return 'Выберите организацию.'
-    if (!tutorId) return 'Выберите тьютора.'
-    if (studentIds.length === 0) return 'Выберите студента.'
+    if (!orderId) return t('orders.validation.chooseOrder')
+    if (!startsOn || !endsOn) return t('orders.validation.choosePeriod')
+    if (endsOn < startsOn) return t('orders.validation.endBeforeStart')
+    if (!institutionId) return t('orders.validation.chooseInstitution')
+    if (!tutorId) return t('orders.validation.chooseTutor')
+    if (studentIds.length === 0) return t('orders.validation.chooseStudent')
 
     return null
   }
@@ -79,7 +81,7 @@ export function CreateAssignmentDialog({
         starts_on: startsOn,
         ends_on: endsOn,
       })
-      toast.success('Назначение создано вместе с дневником.')
+      toast.success(t('orders.assignment.createdToast'))
       onOpenChange(false)
     } catch (failure) {
       setError(toApiError(failure).message)
@@ -90,11 +92,8 @@ export function CreateAssignmentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Одно назначение</DialogTitle>
-          <DialogDescription>
-            Дневник и недели создаются сразу. Период можно взять из приказа или
-            указать вручную.
-          </DialogDescription>
+          <DialogTitle>{t('orders.assignment.single')}</DialogTitle>
+          <DialogDescription>{t('orders.assignment.singleDescription')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -103,9 +102,9 @@ export function CreateAssignmentDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <RemoteSelect
               id={`${fieldId}-order`}
-              label="Приказ"
+              label={t('orders.label.order')}
               value={orderId}
-              placeholder="Выберите приказ"
+              placeholder={t('orders.validation.chooseOrder')}
               queryKey="orders"
               load={loadOrderOptions}
               onChange={(value) => {
@@ -117,7 +116,7 @@ export function CreateAssignmentDialog({
             />
 
             <div className="space-y-2">
-              <Label htmlFor={`${fieldId}-period`}>Период из приказа</Label>
+              <Label htmlFor={`${fieldId}-period`}>{t('orders.label.periodFromOrder')}</Label>
               <Select
                 id={`${fieldId}-period`}
                 value={periodId}
@@ -137,7 +136,9 @@ export function CreateAssignmentDialog({
                 }}
               >
                 <option value="">
-                  {availablePeriods.length === 0 ? 'Периодов нет' : 'Выберите'}
+                  {availablePeriods.length === 0
+                    ? t('orders.label.noPeriods')
+                    : t('orders.label.choose')}
                 </option>
                 {availablePeriods.map((period) => (
                   <option key={period.id} value={period.id}>
@@ -148,7 +149,7 @@ export function CreateAssignmentDialog({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor={`${fieldId}-starts`}>С</Label>
+              <Label htmlFor={`${fieldId}-starts`}>{t('orders.label.from')}</Label>
               <Input
                 id={`${fieldId}-starts`}
                 type="date"
@@ -158,7 +159,7 @@ export function CreateAssignmentDialog({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor={`${fieldId}-ends`}>По</Label>
+              <Label htmlFor={`${fieldId}-ends`}>{t('orders.label.to')}</Label>
               <Input
                 id={`${fieldId}-ends`}
                 type="date"
@@ -169,9 +170,9 @@ export function CreateAssignmentDialog({
 
             <RemoteSelect
               id={`${fieldId}-institution`}
-              label="Организация"
+              label={t('orders.label.institution')}
               value={institutionId}
-              placeholder="Выберите организацию"
+              placeholder={t('orders.validation.chooseInstitution')}
               queryKey="institutions"
               load={loadInstitutionOptions}
               onChange={setInstitutionId}
@@ -179,9 +180,9 @@ export function CreateAssignmentDialog({
 
             <RemoteSelect
               id={`${fieldId}-tutor`}
-              label="Тьютор"
+              label={t('orders.label.tutor')}
               value={tutorId}
-              placeholder="Выберите тьютора"
+              placeholder={t('orders.validation.chooseTutor')}
               queryKey="teachers"
               load={loadTeacherOptions}
               onChange={setTutorId}
@@ -189,7 +190,7 @@ export function CreateAssignmentDialog({
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm font-medium">Студент</p>
+            <p className="text-sm font-medium">{t('orders.label.student')}</p>
             <StudentPicker
               multiple={false}
               selectedIds={studentIds}
@@ -200,7 +201,7 @@ export function CreateAssignmentDialog({
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -208,7 +209,7 @@ export function CreateAssignmentDialog({
               onClick={() => void submit()}
             >
               {createMutation.isPending ? <Spinner /> : null}
-              Создать назначение
+              {t('orders.assignment.createSingle')}
             </Button>
           </DialogFooter>
         </div>

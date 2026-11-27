@@ -20,7 +20,7 @@ class StoreFacultyRequest extends FormRequest
     {
         return [
             'name_ru' => ['required', 'string', 'max:255', Rule::unique('faculties', 'name_ru')],
-            'name_kz' => ['nullable', 'string', 'max:255'],
+            'name_kk' => ['nullable', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
         ];
     }

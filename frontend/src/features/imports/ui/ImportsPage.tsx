@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -31,6 +32,7 @@ function actionClass(action: ImportRowAction): string {
 }
 
 export function ImportsPage() {
+  const { t } = useTranslation()
   const [type, setType] = useState<ImportType>('students')
   const [file, setFile] = useState<File | null>(null)
   const [batch, setBatch] = useState<ImportBatch | null>(null)
@@ -41,7 +43,7 @@ export function ImportsPage() {
 
   const handlePreview = async () => {
     if (!file) {
-      setError('Выберите файл.')
+      setError(t('imports.chooseFile'))
       return
     }
 
@@ -50,7 +52,7 @@ export function ImportsPage() {
     try {
       const result = await preview.mutateAsync({ type, file })
       setBatch(result)
-      toast.success('Файл проверен. Проверьте отчёт перед применением.')
+      toast.success(t('imports.previewToast'))
     } catch (previewError) {
       setBatch(null)
       setError(toApiError(previewError).message)
@@ -67,7 +69,7 @@ export function ImportsPage() {
     try {
       const result = await commit.mutateAsync(batch.id)
       setBatch(result)
-      toast.success('Импорт применён.')
+      toast.success(t('imports.committedToast'))
     } catch (commitError) {
       setError(toApiError(commitError).message)
     }
@@ -78,25 +80,19 @@ export function ImportsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Импорт"
-        description="Студенты и преподаватели из Excel. Сначала проверка, потом применение."
-      />
+      <PageHeader title={t('nav.imports')} description={t('imports.description')} />
 
       <Card>
         <CardHeader>
-          <CardTitle>Загрузка файла</CardTitle>
-          <CardDescription>
-            Колонки ищутся по заголовкам: ИИН, Фамилия, Имя, Отчество, Телефон, Группа,
-            Кафедра, Факультет, Должность.
-          </CardDescription>
+          <CardTitle>{t('imports.upload.title')}</CardTitle>
+          <CardDescription>{t('imports.upload.columnsHint')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {error ? <Alert variant="destructive">{error}</Alert> : null}
 
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-full max-w-48 space-y-2">
-              <Label htmlFor="import-type">Тип</Label>
+              <Label htmlFor="import-type">{t('imports.upload.type')}</Label>
               <Select
                 id="import-type"
                 value={type}
@@ -105,7 +101,7 @@ export function ImportsPage() {
                   setBatch(null)
                 }}
               >
-                {Object.entries(importTypeLabels).map(([value, label]) => (
+                {Object.entries(importTypeLabels()).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
@@ -114,7 +110,7 @@ export function ImportsPage() {
             </div>
 
             <div className="w-full max-w-sm space-y-2">
-              <Label htmlFor="import-file">Файл</Label>
+              <Label htmlFor="import-file">{t('imports.upload.file')}</Label>
               <Input
                 id="import-file"
                 type="file"
@@ -128,7 +124,7 @@ export function ImportsPage() {
 
             <Button disabled={preview.isPending || !file} onClick={() => void handlePreview()}>
               {preview.isPending ? <Spinner /> : null}
-              Проверить файл
+              {t('imports.upload.check')}
             </Button>
           </div>
         </CardContent>
@@ -138,10 +134,17 @@ export function ImportsPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              {batch.file_name} · {batch.status === 'committed' ? 'применён' : 'предпросмотр'}
+              {batch.file_name} ·{' '}
+              {batch.status === 'committed'
+                ? t('imports.status.committed')
+                : t('imports.status.preview')}
             </CardTitle>
             <CardDescription>
-              Создать: {counts.created} · Обновить: {counts.updated} · Ошибки: {counts.errors}
+              {t('imports.counts', {
+                created: counts.created,
+                updated: counts.updated,
+                errors: counts.errors,
+              })}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -149,11 +152,11 @@ export function ImportsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Строка</TableHead>
-                    <TableHead>ФИО</TableHead>
-                    <TableHead>ИИН</TableHead>
-                    <TableHead>Действие</TableHead>
-                    <TableHead>Ошибки</TableHead>
+                    <TableHead>{t('imports.table.line')}</TableHead>
+                    <TableHead>{t('imports.table.fullName')}</TableHead>
+                    <TableHead>{t('imports.table.iin')}</TableHead>
+                    <TableHead>{t('imports.table.action')}</TableHead>
+                    <TableHead>{t('imports.table.errors')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -163,7 +166,7 @@ export function ImportsPage() {
                       <TableCell>{row.full_name || '—'}</TableCell>
                       <TableCell className="font-mono text-xs">{row.iin || '—'}</TableCell>
                       <TableCell className={actionClass(row.action)}>
-                        {actionLabels[row.action]}
+                        {actionLabels()[row.action]}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {row.errors.length > 0 ? row.errors.join(' ') : '—'}
@@ -180,12 +183,9 @@ export function ImportsPage() {
                 onClick={() => void handleCommit()}
               >
                 {commit.isPending ? <Spinner /> : null}
-                {batch.status === 'committed' ? 'Импорт применён' : 'Применить импорт'}
+                {batch.status === 'committed' ? t('imports.committedTitle') : t('imports.apply')}
               </Button>
-              <p className="text-xs text-muted-foreground">
-                Строки с ошибками пропускаются. Существующие пользователи обновляются по ИИН;
-                роль и пароль не меняются.
-              </p>
+              <p className="text-xs text-muted-foreground">{t('imports.note')}</p>
             </div>
           </CardContent>
         </Card>

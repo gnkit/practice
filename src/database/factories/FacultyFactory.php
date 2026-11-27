@@ -19,7 +19,7 @@ class FacultyFactory extends Factory
     {
         return [
             'name_ru' => 'Факультет '.fake()->unique()->numerify('####'),
-            'name_kz' => null,
+            'name_kk' => null,
             'name_en' => null,
         ];
     }

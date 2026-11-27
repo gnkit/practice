@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
 import { axiosApi } from '@/shared/api/axiosApi'
 
@@ -45,15 +46,19 @@ export async function commitImport(id: number): Promise<ImportBatch> {
   return data.data
 }
 
-export const importTypeLabels: Record<ImportType, string> = {
-  students: 'Студенты',
-  teachers: 'Преподаватели',
+export function importTypeLabels(): Record<ImportType, string> {
+  return {
+    students: i18n.t('imports.types.students'),
+    teachers: i18n.t('imports.types.teachers'),
+  }
 }
 
-export const actionLabels: Record<ImportRowAction, string> = {
-  create: 'Создать',
-  update: 'Обновить',
-  error: 'Ошибка',
+export function actionLabels(): Record<ImportRowAction, string> {
+  return {
+    create: i18n.t('imports.actions.create'),
+    update: i18n.t('imports.actions.update'),
+    error: i18n.t('imports.actions.error'),
+  }
 }
 
 export function canImport(permissions: string[]): boolean {

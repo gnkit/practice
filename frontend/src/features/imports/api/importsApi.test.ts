@@ -12,13 +12,13 @@ describe('importsApi helpers', () => {
   })
 
   it('labels import types', () => {
-    expect(importTypeLabels.students).toBe('Студенты')
-    expect(importTypeLabels.teachers).toBe('Преподаватели')
+    expect(importTypeLabels().students).toBe('Студенты')
+    expect(importTypeLabels().teachers).toBe('Преподаватели')
   })
 
   it('labels row actions', () => {
-    expect(actionLabels.create).toBe('Создать')
-    expect(actionLabels.update).toBe('Обновить')
-    expect(actionLabels.error).toBe('Ошибка')
+    expect(actionLabels().create).toBe('Создать')
+    expect(actionLabels().update).toBe('Обновить')
+    expect(actionLabels().error).toBe('Ошибка')
   })
 })

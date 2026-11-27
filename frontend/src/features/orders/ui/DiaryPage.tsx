@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -31,11 +32,11 @@ import type {
   ReviewerLookup,
 } from '../api/ordersApi'
 import {
-  DIARY_STATUS_LABELS,
   DIARY_STATUS_TONES,
-  REVIEWER_ROLE_LABELS,
-  WEEK_STATUS_LABELS,
   WEEK_STATUS_TONES,
+  diaryStatusLabels,
+  reviewerRoleLabels,
+  weekStatusLabels,
 } from '../model/labels'
 import {
   useAddDiaryReviewer,
@@ -63,6 +64,7 @@ export function DiaryPage() {
   const { id } = useParams()
   const diaryId = Number(id)
   const { diary, isLoading, error } = useDiary(diaryId)
+  const { t } = useTranslation()
   const { user } = useUser()
   const permissions = user?.permissions ?? []
   const canManage = can(permissions, PERMISSIONS.diariesManage)
@@ -72,13 +74,13 @@ export function DiaryPage() {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <Spinner />
-        Загрузка дневника…
+        {t('orders.diary.loading')}
       </p>
     )
   }
 
   if (error || !diary) {
-    return <Alert variant="destructive">{error?.message ?? 'Дневник не найден.'}</Alert>
+    return <Alert variant="destructive">{error?.message ?? t('orders.diary.notFound')}</Alert>
   }
 
   const hasSubmittedWeeks = diary.weeks.some((week) => week.status !== 'draft')
@@ -88,35 +90,35 @@ export function DiaryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={diary.assignment?.student.full_name ?? 'Дневник'}
+        title={diary.assignment?.student.full_name ?? t('orders.diary.fallbackTitle')}
         description={`${diary.assignment?.order.number ?? ''} · ${
           diary.assignment?.institution.name ?? ''
         }`}
         actions={
           <Link className="text-sm underline" to="/diaries">
-            К списку
+            {t('orders.diary.backToList')}
           </Link>
         }
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg border p-3">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Период</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('orders.label.period')}</p>
           <p className="text-sm font-medium">
             {formatIsoDate(diary.starts_on)} — {formatIsoDate(diary.ends_on)}
           </p>
         </div>
         <div className="rounded-lg border p-3">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Статус</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('orders.label.status')}</p>
           <StatusBadge
-            label={DIARY_STATUS_LABELS[diary.status] ?? diary.status}
+            label={diaryStatusLabels()[diary.status] ?? diary.status}
             tone={DIARY_STATUS_TONES[diary.status] ?? 'neutral'}
           />
         </div>
         <div className="rounded-lg border p-3">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Итог</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('orders.diary.result')}</p>
           <p className="text-sm font-medium">
-            {diary.final_grade === null ? 'не выставлен' : diary.final_grade}
+            {diary.final_grade === null ? t('orders.diary.resultNotSet') : diary.final_grade}
           </p>
         </div>
       </div>
@@ -130,22 +132,22 @@ export function DiaryPage() {
 
       {canManage && !canEditDates ? (
         <p className="text-sm text-muted-foreground">
-          После первой сдачи даты может менять только администратор.
+          {t('orders.diary.datesLocked')}
         </p>
       ) : null}
 
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">Недели</h2>
+        <h2 className="text-lg font-semibold">{t('orders.diary.weeks')}</h2>
 
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left">
               <tr>
-                <th className="px-3 py-2">№</th>
-                <th className="px-3 py-2">Период</th>
-                <th className="px-3 py-2">Статус</th>
-                <th className="px-3 py-2">Студент</th>
-                <th className="px-3 py-2">Проверяющий</th>
+                <th className="px-3 py-2">{t('orders.label.no')}</th>
+                <th className="px-3 py-2">{t('orders.label.period')}</th>
+                <th className="px-3 py-2">{t('orders.label.status')}</th>
+                <th className="px-3 py-2">{t('orders.label.student')}</th>
+                <th className="px-3 py-2">{t('orders.label.reviewer')}</th>
               </tr>
             </thead>
             <tbody>
@@ -159,11 +161,11 @@ export function DiaryPage() {
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap gap-1">
                         <StatusBadge
-                          label={WEEK_STATUS_LABELS[week.status] ?? week.status}
+                          label={weekStatusLabels()[week.status] ?? week.status}
                           tone={WEEK_STATUS_TONES[week.status] ?? 'neutral'}
                         />
                         {week.is_overdue ? (
-                          <StatusBadge label="Просрочена" tone="danger" />
+                          <StatusBadge label={t('orders.status.overdue')} tone="danger" />
                         ) : null}
                       </div>
                     </td>
@@ -206,6 +208,7 @@ export function DiaryPage() {
 }
 
 function ReviewersSection({ diary }: { diary: DiaryItem }) {
+  const { t } = useTranslation()
   const [addOpen, setAddOpen] = useState(false)
   const [userId, setUserId] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -234,7 +237,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
     setError(null)
 
     if (!userId) {
-      setError('Выберите пользователя.')
+      setError(t('orders.validation.chooseUser'))
       return
     }
 
@@ -243,7 +246,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
         diaryId: diary.id,
         payload: { user_id: Number(userId) },
       })
-      toast.success('Оценивающий добавлен.')
+      toast.success(t('orders.diary.reviewerAdded'))
       setAddOpen(false)
       setUserId('')
     } catch (failure) {
@@ -256,7 +259,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
 
     try {
       await publish.mutateAsync(diary.id)
-      toast.success('Итог опубликован.')
+      toast.success(t('orders.diary.publishedResult', { grade: diary.final_grade ?? '' }))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -265,7 +268,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
   return (
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Оценивающие</h2>
+        <h2 className="text-lg font-semibold">{t('orders.diary.reviewers')}</h2>
 
         <div className="flex flex-wrap gap-2">
           {diary.can_manage_reviewers ? (
@@ -277,7 +280,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                 setAddOpen(true)
               }}
             >
-              Добавить оценивающего
+              {t('orders.diary.addReviewer')}
             </Button>
           ) : null}
 
@@ -299,7 +302,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                 setInviteOpen(true)
               }}
             >
-              Пригласить оценивающего
+              {t('orders.diary.inviteReviewer')}
             </Button>
           ) : null}
         </div>
@@ -311,9 +314,9 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left">
             <tr>
-              <th className="px-3 py-2">Роль</th>
-              <th className="px-3 py-2">Пользователь</th>
-              <th className="px-3 py-2">Оценка</th>
+              <th className="px-3 py-2">{t('orders.label.role')}</th>
+              <th className="px-3 py-2">{t('orders.label.user')}</th>
+              <th className="px-3 py-2">{t('orders.label.grade')}</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -331,12 +334,12 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
 
       {diary.final_grade !== null ? (
         <p className="text-sm">
-          Итог опубликован: <span className="font-medium">{diary.final_grade}</span>
+          {t('orders.diary.publishedResult', { grade: diary.final_grade })}
         </p>
       ) : diary.can_manage_reviewers ? (
         <div className="space-y-2 rounded-lg border p-3">
           {diary.publish_blockers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Всё готово к публикации.</p>
+            <p className="text-sm text-muted-foreground">{t('orders.diary.readyToPublish')}</p>
           ) : (
             <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
               {diary.publish_blockers.map((blocker) => (
@@ -351,10 +354,10 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
             onClick={() => void handlePublish()}
           >
             {publish.isPending ? <Spinner /> : null}
-            Опубликовать итог
+            {t('orders.diary.publish')}
           </Button>
           <p className="text-xs text-muted-foreground">
-            Итог — среднее по оценкам. После публикации состав и оценки блокируются.
+            {t('orders.diary.publishHint')}
           </p>
         </div>
       ) : null}
@@ -362,23 +365,22 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Добавить оценивающего</DialogTitle>
+            <DialogTitle>{t('orders.diary.addDialogTitle')}</DialogTitle>
             <DialogDescription>
-              Тьютор добавляется автоматически. Здесь можно добавить предметника,
-              класрука или другого проверяющего.
+              {t('orders.diary.addDialogDescription')}
             </DialogDescription>
           </DialogHeader>
 
           {error ? <Alert variant="destructive">{error}</Alert> : null}
 
           <div className="space-y-2">
-            <Label htmlFor="reviewer-user">Пользователь</Label>
+            <Label htmlFor="reviewer-user">{t('orders.label.user')}</Label>
             <Select
               id="reviewer-user"
               value={userId}
               onChange={(event) => setUserId(event.target.value)}
             >
-              <option value="">Выберите</option>
+              <option value="">{t('orders.label.choose')}</option>
               {candidates.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.full_name} · {user.roles.join(', ')}
@@ -389,11 +391,11 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddOpen(false)}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button disabled={add.isPending} onClick={() => void handleAdd()}>
               {add.isPending ? <Spinner /> : null}
-              Добавить
+              {t('orders.diary.add')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -402,17 +404,16 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Пригласить оценивающего</DialogTitle>
+            <DialogTitle>{t('orders.diary.inviteDialogTitle')}</DialogTitle>
             <DialogDescription>
-              Введите ИИН. Если преподаватель уже есть в системе, он добавится сразу.
-              Если нет — заполните данные и мы отправим ссылку на email.
+              {t('orders.diary.inviteDialogDescription')}
             </DialogDescription>
           </DialogHeader>
 
           {inviteError ? <Alert variant="destructive">{inviteError}</Alert> : null}
 
           <div className="space-y-2">
-            <Label htmlFor="reviewer-iin">ИИН</Label>
+            <Label htmlFor="reviewer-iin">{t('orders.diary.iin')}</Label>
             <div className="flex gap-2">
               <Input
                 id="reviewer-iin"
@@ -438,7 +439,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                 }}
               >
                 {lookupMutation.isPending ? <Spinner /> : null}
-                Найти
+                {t('orders.diary.find')}
               </Button>
             </div>
           </div>
@@ -449,7 +450,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
               <p className="text-muted-foreground">{lookup.user?.role_label}</p>
 
               {lookup.already_reviewer ? (
-                <Alert>Пользователь уже добавлен в оценивающие.</Alert>
+                <Alert>{t('orders.diary.alreadyReviewer')}</Alert>
               ) : lookup.can_add ? (
                 <Button
                   disabled={inviteMutation.isPending}
@@ -459,28 +460,28 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                     inviteMutation
                       .mutateAsync({ diaryId: diary.id, payload: { iin } })
                       .then(() => {
-                        toast.success('Оценивающий добавлен.')
+                        toast.success(t('orders.diary.reviewerAdded'))
                         setInviteOpen(false)
                       })
                       .catch((failure) => setInviteError(toApiError(failure).message))
                   }}
                 >
                   {inviteMutation.isPending ? <Spinner /> : null}
-                  Добавить
+                  {t('orders.diary.add')}
                 </Button>
               ) : (
-                <Alert>Пользователь не может быть внешним оценивающим.</Alert>
+                <Alert>{t('orders.diary.cannotBeExternal')}</Alert>
               )}
             </div>
           ) : lookup !== null ? (
             <div className="space-y-3 rounded-md border p-3">
               <p className="text-sm text-muted-foreground">
-                Пользователь не найден. Заполните данные преподавателя.
+                {t('orders.diary.userNotFound')}
               </p>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label htmlFor="reviewer-last-name">Фамилия</Label>
+                  <Label htmlFor="reviewer-last-name">{t('orders.diary.lastName')}</Label>
                   <Input
                     id="reviewer-last-name"
                     value={newUser.last_name}
@@ -490,7 +491,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="reviewer-first-name">Имя</Label>
+                  <Label htmlFor="reviewer-first-name">{t('orders.diary.firstName')}</Label>
                   <Input
                     id="reviewer-first-name"
                     value={newUser.first_name}
@@ -500,7 +501,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="reviewer-middle-name">Отчество</Label>
+                  <Label htmlFor="reviewer-middle-name">{t('orders.diary.middleName')}</Label>
                   <Input
                     id="reviewer-middle-name"
                     value={newUser.middle_name}
@@ -521,7 +522,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                   />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
-                  <Label htmlFor="reviewer-new-role">Роль</Label>
+                  <Label htmlFor="reviewer-new-role">{t('orders.label.role')}</Label>
                   <Select
                     id="reviewer-new-role"
                     value={newUser.role}
@@ -532,8 +533,8 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                       }))
                     }
                   >
-                    <option value="subject_teacher">Предметник</option>
-                    <option value="class_teacher">Классрук</option>
+                    <option value="subject_teacher">{t('orders.diary.subjectTeacher')}</option>
+                    <option value="class_teacher">{t('orders.diary.classTeacher')}</option>
                   </Select>
                 </div>
               </div>
@@ -558,8 +559,8 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                     .then((result) => {
                       toast.success(
                         result.delivery === 'email'
-                          ? 'Ссылка для установки пароля отправлена на email.'
-                          : 'Оценивающий добавлен.',
+                          ? t('orders.diary.linkSent')
+                          : t('orders.diary.reviewerAdded'),
                       )
                       setInviteOpen(false)
                     })
@@ -567,14 +568,14 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                 }}
               >
                 {inviteMutation.isPending ? <Spinner /> : null}
-                Создать и пригласить
+                {t('orders.diary.createAndInvite')}
               </Button>
             </div>
           ) : null}
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setInviteOpen(false)}>
-              Закрыть
+              {t('orders.diary.close')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -590,6 +591,7 @@ function ReviewerRow({
   reviewer: DiaryReviewerItem
   canManage: boolean
 }) {
+  const { t } = useTranslation()
   const [grade, setGrade] = useState(reviewer.grade === null ? '' : String(reviewer.grade))
   const [regradeOpen, setRegradeOpen] = useState(false)
   const [regradeValue, setRegradeValue] = useState(
@@ -607,13 +609,13 @@ function ReviewerRow({
     const parsed = grade === '' ? null : Number(grade)
 
     if (parsed !== null && (!Number.isInteger(parsed) || parsed < 0 || parsed > 100)) {
-      setError('Оценка — целое число от 0 до 100.')
+      setError(t('orders.validation.gradeRange'))
       return
     }
 
     try {
       await update.mutateAsync({ reviewerId: reviewer.id, grade: parsed })
-      toast.success('Оценка сохранена.')
+      toast.success(t('orders.diary.gradeSaved'))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -625,12 +627,12 @@ function ReviewerRow({
     const parsed = Number(regradeValue)
 
     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
-      setError('Оценка — целое число от 0 до 100.')
+      setError(t('orders.validation.gradeRange'))
       return
     }
 
     if (reason.trim().length < 5) {
-      setError('Укажите причину переоценки (минимум 5 символов).')
+      setError(t('orders.validation.regradeReasonMin'))
       return
     }
 
@@ -639,7 +641,7 @@ function ReviewerRow({
         reviewerId: reviewer.id,
         payload: { grade: parsed, reason },
       })
-      toast.success('Оценка изменена, итог пересчитан.')
+      toast.success(t('orders.diary.gradeChanged'))
       setRegradeOpen(false)
       setReason('')
     } catch (failure) {
@@ -652,7 +654,7 @@ function ReviewerRow({
 
     try {
       await remove.mutateAsync(reviewer.id)
-      toast.success('Оценивающий удалён.')
+      toast.success(t('orders.diary.reviewerRemoved'))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -662,7 +664,7 @@ function ReviewerRow({
     <>
       <tr className="border-t align-top">
         <td className="px-3 py-2">
-          {reviewer.role_label || REVIEWER_ROLE_LABELS[reviewer.role] || reviewer.role}
+          {reviewer.role_label || reviewerRoleLabels()[reviewer.role] || reviewer.role}
         </td>
         <td className="px-3 py-2">{reviewer.user?.full_name ?? '—'}</td>
         <td className="px-3 py-2">
@@ -677,7 +679,7 @@ function ReviewerRow({
                 onChange={(event) => setGrade(event.target.value)}
               />
               <Button size="sm" variant="outline" onClick={() => void saveGrade()}>
-                Сохранить
+                {t('common.save')}
               </Button>
             </div>
           ) : reviewer.grade === null ? (
@@ -698,13 +700,13 @@ function ReviewerRow({
                   setRegradeOpen(true)
                 }}
               >
-                Переоценить
+                {t('orders.diary.regrade')}
               </Button>
             ) : null}
 
             {canManage ? (
               <Button size="sm" variant="ghost" onClick={() => void handleRemove()}>
-                Удалить
+                {t('common.delete')}
               </Button>
             ) : null}
           </div>
@@ -721,17 +723,16 @@ function ReviewerRow({
       <Dialog open={regradeOpen} onOpenChange={setRegradeOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Переоценить после публикации</DialogTitle>
+            <DialogTitle>{t('orders.diary.regradeTitle')}</DialogTitle>
             <DialogDescription>
-              Действие доступно администратору: оценка и итог пересчитываются, причина
-              попадает в аудит.
+              {t('orders.diary.regradeDescription')}
             </DialogDescription>
           </DialogHeader>
 
           {error ? <Alert variant="destructive">{error}</Alert> : null}
 
           <div className="space-y-2">
-            <Label htmlFor={`regrade-${reviewer.id}`}>Оценка</Label>
+            <Label htmlFor={`regrade-${reviewer.id}`}>{t('orders.label.grade')}</Label>
             <Input
               id={`regrade-${reviewer.id}`}
               type="number"
@@ -743,7 +744,7 @@ function ReviewerRow({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor={`reason-${reviewer.id}`}>Причина</Label>
+            <Label htmlFor={`reason-${reviewer.id}`}>{t('orders.diary.reason')}</Label>
             <textarea
               id={`reason-${reviewer.id}`}
               rows={2}
@@ -755,11 +756,11 @@ function ReviewerRow({
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setRegradeOpen(false)}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button disabled={regrade.isPending} onClick={() => void handleRegrade()}>
               {regrade.isPending ? <Spinner /> : null}
-              Переоценить
+              {t('orders.diary.regrade')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -779,6 +780,7 @@ function WeekFiles({
   canManage: boolean
   canOpenSubmission: boolean
 }) {
+  const { t } = useTranslation()
   const [comment, setComment] = useState(week.student_comment ?? '')
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
@@ -795,7 +797,7 @@ function WeekFiles({
 
     try {
       await upload.mutateAsync({ weekId: week.id, file })
-      toast.success(hasReport ? 'Отчёт заменён.' : 'Отчёт загружен.')
+      toast.success(hasReport ? t('orders.diary.reportReplaced') : t('orders.diary.reportUploaded'))
     } catch (failure) {
       setError(toApiError(failure).message)
     } finally {
@@ -810,7 +812,7 @@ function WeekFiles({
 
     try {
       await remove.mutateAsync(week.id)
-      toast.success('Отчёт удалён.')
+      toast.success(t('orders.diary.reportDeleted'))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -820,13 +822,13 @@ function WeekFiles({
     setError(null)
 
     if (!hasReport) {
-      setError('Приложите отчёт перед отправкой недели.')
+      setError(t('orders.validation.attachReportBeforeSubmit'))
       return
     }
 
     try {
       await submit.mutateAsync(week.id)
-      toast.success('Неделя отправлена.')
+      toast.success(t('orders.diary.weekSubmitted'))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -837,7 +839,7 @@ function WeekFiles({
 
     try {
       await commentMutation.mutateAsync({ weekId: week.id, comment })
-      toast.success('Комментарий сохранён.')
+      toast.success(t('orders.diary.commentSaved'))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -848,24 +850,24 @@ function WeekFiles({
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Отчёт:</span>
+        <span className="text-muted-foreground">{t('orders.diary.report')}</span>
         {week.report ? (
           <a className="underline" href={week.report.download_url}>
             {week.report.file_name}
           </a>
         ) : (
-          <span className="text-muted-foreground">не загружен</span>
+          <span className="text-muted-foreground">{t('orders.diary.notUploaded')}</span>
         )}
 
         {week.explanation ? (
           <>
-            <span className="ml-3 text-muted-foreground">Объяснительная:</span>
+            <span className="ml-3 text-muted-foreground">{t('orders.diary.explanation')}</span>
             <a className="underline" href={week.explanation.download_url}>
               {week.explanation.file_name}
             </a>
           </>
         ) : week.can_review ? (
-          <span className="ml-3 text-muted-foreground">Объяснительная: не загружена</span>
+          <span className="ml-3 text-muted-foreground">{t('orders.diary.explanationNotUploaded')}</span>
         ) : null}
       </div>
 
@@ -874,17 +876,19 @@ function WeekFiles({
       week.is_open_for_submission &&
       week.submission_open_until ? (
         <p className="text-sm text-muted-foreground">
-          Сдача открыта до {formatIsoDate(week.submission_open_until)}.
+          {t('orders.diary.submissionOpenUntil', {
+            date: formatIsoDate(week.submission_open_until),
+          })}
         </p>
       ) : null}
 
       {isStudentOwner && week.status === 'draft' && !week.is_open_for_submission ? (
         <p className="text-sm text-muted-foreground">
           {week.submission_state === 'not_started'
-            ? 'Неделя ещё не началась.'
+            ? t('orders.diary.weekNotStarted')
             : week.submission_open_until
-              ? 'Срок сдачи по продлению истёк. Обратитесь в учебную часть.'
-              : 'Срок сдачи недели истёк. Обратитесь в учебную часть.'}
+              ? t('orders.diary.extendedDeadlineExpired')
+              : t('orders.diary.deadlineExpired')}
         </p>
       ) : null}
 
@@ -913,7 +917,7 @@ function WeekFiles({
               onClick={() => fileInput.current?.click()}
             >
               {upload.isPending ? <Spinner /> : null}
-              {hasReport ? 'Заменить отчёт' : 'Загрузить отчёт'}
+              {hasReport ? t('orders.diary.replaceReport') : t('orders.diary.uploadReport')}
             </Button>
 
             {hasReport ? (
@@ -923,7 +927,7 @@ function WeekFiles({
                 disabled={remove.isPending}
                 onClick={() => void handleRemove()}
               >
-                Удалить отчёт
+                {t('orders.diary.deleteReport')}
               </Button>
             ) : null}
 
@@ -933,12 +937,12 @@ function WeekFiles({
               onClick={() => void handleSubmit()}
             >
               {submit.isPending ? <Spinner /> : null}
-              Отправить неделю
+              {t('orders.diary.submitWeek')}
             </Button>
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor={`week-comment-${week.id}`}>Комментарий студента</Label>
+            <Label htmlFor={`week-comment-${week.id}`}>{t('orders.diary.studentComment')}</Label>
             <textarea
               id={`week-comment-${week.id}`}
               rows={2}
@@ -953,13 +957,13 @@ function WeekFiles({
               onClick={() => void saveComment()}
             >
               {commentMutation.isPending ? <Spinner /> : null}
-              Сохранить комментарий
+              {t('orders.diary.saveComment')}
             </Button>
           </div>
 
           {!hasReport ? (
             <p className="text-xs text-muted-foreground">
-              Для отправки нужен загруженный отчёт.
+              {t('orders.diary.reportNeeded')}
             </p>
           ) : null}
         </div>
@@ -977,6 +981,7 @@ function WeekFiles({
 }
 
 function ExplanationControls({ week }: { week: DiaryWeekItem }) {
+  const { t } = useTranslation()
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
   const upload = useUploadWeekExplanation()
@@ -989,7 +994,9 @@ function ExplanationControls({ week }: { week: DiaryWeekItem }) {
 
     try {
       await upload.mutateAsync({ weekId: week.id, file })
-      toast.success(hasExplanation ? 'Объяснительная заменена.' : 'Объяснительная загружена.')
+      toast.success(
+        hasExplanation ? t('orders.diary.explanationReplaced') : t('orders.diary.explanationUploaded'),
+      )
     } catch (failure) {
       setError(toApiError(failure).message)
     } finally {
@@ -1004,7 +1011,7 @@ function ExplanationControls({ week }: { week: DiaryWeekItem }) {
 
     try {
       await remove.mutateAsync(week.id)
-      toast.success('Объяснительная удалена.')
+      toast.success(t('orders.diary.explanationDeleted'))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -1037,7 +1044,7 @@ function ExplanationControls({ week }: { week: DiaryWeekItem }) {
           onClick={() => fileInput.current?.click()}
         >
           {upload.isPending ? <Spinner /> : null}
-          {hasExplanation ? 'Заменить объяснительную' : 'Загрузить объяснительную'}
+          {hasExplanation ? t('orders.diary.replaceExplanation') : t('orders.diary.uploadExplanation')}
         </Button>
 
         {hasExplanation ? (
@@ -1047,7 +1054,7 @@ function ExplanationControls({ week }: { week: DiaryWeekItem }) {
             disabled={remove.isPending}
             onClick={() => void handleRemove()}
           >
-            Удалить объяснительную
+            {t('orders.diary.deleteExplanation')}
           </Button>
         ) : null}
       </div>
@@ -1060,6 +1067,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
   const [checkError, setCheckError] = useState<string | null>(null)
   const [returnOpen, setReturnOpen] = useState(false)
   const [returnError, setReturnError] = useState<string | null>(null)
+  const { t } = useTranslation()
   const [comment, setComment] = useState('')
   const [until, setUntil] = useState(defaultOpenUntil())
   const check = useCheckWeek()
@@ -1073,7 +1081,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
 
     try {
       await check.mutateAsync({ weekId: week.id })
-      toast.success('Неделя проверена.')
+      toast.success(t('orders.diary.weekChecked'))
       setCheckOpen(false)
     } catch (failure) {
       setCheckError(toApiError(failure).message)
@@ -1091,7 +1099,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
     setReturnError(null)
 
     if (comment.trim().length < 5) {
-      setReturnError('Опишите, что нужно исправить (минимум 5 символов).')
+      setReturnError(t('orders.validation.returnCommentMin'))
       return
     }
 
@@ -1100,7 +1108,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
         weekId: week.id,
         payload: { reviewer_comment: comment, until },
       })
-      toast.success('Неделя возвращена на доработку.')
+      toast.success(t('orders.diary.weekReturned'))
       setReturnOpen(false)
       setComment('')
     } catch (failure) {
@@ -1124,13 +1132,15 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
               setCheckOpen(true)
             }}
           >
-            Проверить
+            {t('orders.diary.check')}
           </Button>
         ) : null}
 
         {showReturn ? (
           <Button size="sm" variant="outline" onClick={openReturn}>
-            {week.status === 'checked' ? 'Вернуть проверенную' : 'Вернуть на доработку'}
+            {week.status === 'checked'
+              ? t('orders.diary.returnChecked')
+              : t('orders.diary.returnToRevision')}
           </Button>
         ) : null}
       </div>
@@ -1138,9 +1148,9 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
       <ConfirmDialog
         open={checkOpen}
         onOpenChange={setCheckOpen}
-        title="Проверить неделю?"
-        description="Неделя станет проверенной и будет закрыта для студента."
-        confirmLabel="Проверить"
+        title={t('orders.diary.checkConfirmTitle')}
+        description={t('orders.diary.checkConfirmDescription')}
+        confirmLabel={t('orders.diary.check')}
         isPending={check.isPending}
         errorMessage={checkError ?? undefined}
         onConfirm={() => {
@@ -1151,16 +1161,16 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
       <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Вернуть неделю на доработку</DialogTitle>
+            <DialogTitle>{t('orders.diary.returnDialogTitle')}</DialogTitle>
             <DialogDescription>
-              Студент получит комментарий и сможет отправить неделю заново до указанной даты.
+              {t('orders.diary.returnDialogDescription')}
             </DialogDescription>
           </DialogHeader>
 
           {returnError ? <Alert variant="destructive">{returnError}</Alert> : null}
 
           <div className="space-y-2">
-            <Label htmlFor={`return-comment-${week.id}`}>Что исправить</Label>
+            <Label htmlFor={`return-comment-${week.id}`}>{t('orders.diary.whatToFix')}</Label>
             <textarea
               id={`return-comment-${week.id}`}
               rows={3}
@@ -1171,7 +1181,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor={`return-until-${week.id}`}>Дедлайн возврата</Label>
+            <Label htmlFor={`return-until-${week.id}`}>{t('orders.diary.returnDeadline')}</Label>
             <Input
               id={`return-until-${week.id}`}
               type="date"
@@ -1179,16 +1189,16 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
               max={localIsoDate(30)}
               onChange={(event) => setUntil(event.target.value)}
             />
-            <p className="text-xs text-muted-foreground">Не больше 30 дней.</p>
+            <p className="text-xs text-muted-foreground">{t('orders.diary.maxDays')}</p>
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setReturnOpen(false)}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button disabled={returnMutation.isPending} onClick={() => void handleReturn()}>
               {returnMutation.isPending ? <Spinner /> : null}
-              Вернуть
+              {t('orders.diary.return')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1211,6 +1221,7 @@ function defaultOpenUntil(): string {
 }
 
 function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
+  const { t } = useTranslation()
   const [until, setUntil] = useState(defaultOpenUntil())
   const [error, setError] = useState<string | null>(null)
   const open = useOpenWeekSubmission()
@@ -1221,7 +1232,7 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
 
     try {
       await open.mutateAsync({ weekId: week.id, until })
-      toast.success('Сдача открыта.')
+      toast.success(t('orders.diary.submissionOpened'))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -1232,7 +1243,7 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
 
     try {
       await close.mutateAsync(week.id)
-      toast.success('Сдача закрыта.')
+      toast.success(t('orders.diary.submissionClosed'))
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -1244,7 +1255,11 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
 
       {week.submission_open_until ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span>Сдача открыта до {formatIsoDate(week.submission_open_until)}</span>
+          <span>
+            {t('orders.diary.submissionOpenShort', {
+              date: formatIsoDate(week.submission_open_until),
+            })}
+          </span>
           <Button
             variant="ghost"
             size="sm"
@@ -1252,13 +1267,13 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
             onClick={() => void handleClose()}
           >
             {close.isPending ? <Spinner /> : null}
-            Закрыть сдачу
+            {t('orders.diary.closeSubmission')}
           </Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
-            <Label htmlFor={`open-until-${week.id}`}>Открыть сдачу до</Label>
+            <Label htmlFor={`open-until-${week.id}`}>{t('orders.diary.openSubmissionUntil')}</Label>
             <Input
               id={`open-until-${week.id}`}
               type="date"
@@ -1266,11 +1281,11 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
               max={localIsoDate(30)}
               onChange={(event) => setUntil(event.target.value)}
             />
-            <p className="text-xs text-muted-foreground">Не больше 30 дней.</p>
+            <p className="text-xs text-muted-foreground">{t('orders.diary.maxDays')}</p>
           </div>
           <Button size="sm" disabled={open.isPending} onClick={() => void handleOpen()}>
             {open.isPending ? <Spinner /> : null}
-            Открыть сдачу
+            {t('orders.diary.openSubmission')}
           </Button>
         </div>
       )}
@@ -1279,6 +1294,7 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
 }
 
 function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
+  const { t } = useTranslation()
   const [startsOn, setStartsOn] = useState(diary.starts_on)
   const [endsOn, setEndsOn] = useState(diary.ends_on)
   const [error, setError] = useState<string | null>(null)
@@ -1295,7 +1311,7 @@ function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
     }
 
     if (endsOn < startsOn) {
-      setError('Дата окончания раньше даты начала.')
+      setError(t('orders.validation.endBeforeStart'))
       return
     }
 
@@ -1307,7 +1323,7 @@ function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
 
     try {
       await mutation.mutateAsync({ id: diary.id, payload: { starts_on: startsOn, ends_on: endsOn } })
-      toast.success('Период обновлён, недели пересчитаны.')
+      toast.success(t('orders.diary.periodUpdated'))
       setConfirmOpen(false)
     } catch (failure) {
       setError(toApiError(failure).message)
@@ -1317,13 +1333,13 @@ function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
 
   return (
     <section className="space-y-3 rounded-lg border p-4">
-      <h2 className="text-lg font-semibold">Период практики</h2>
+      <h2 className="text-lg font-semibold">{t('orders.diary.periodFormTitle')}</h2>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <Label htmlFor="diary-starts">С</Label>
+          <Label htmlFor="diary-starts">{t('orders.label.from')}</Label>
           <Input
             id="diary-starts"
             type="date"
@@ -1332,7 +1348,7 @@ function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="diary-ends">По</Label>
+          <Label htmlFor="diary-ends">{t('orders.label.to')}</Label>
           <Input
             id="diary-ends"
             type="date"
@@ -1342,16 +1358,16 @@ function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
         </div>
         <Button onClick={requestSave} disabled={mutation.isPending || !changed}>
           {mutation.isPending ? <Spinner /> : null}
-          Сохранить период
+          {t('orders.diary.savePeriod')}
         </Button>
       </div>
 
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Изменить период практики?"
-        description="Границы недель будут пересчитаны, комментарии и статусы недель сохранятся. Отправленные недели нельзя отрезать."
-        confirmLabel="Сохранить"
+        title={t('orders.diary.periodConfirmTitle')}
+        description={t('orders.diary.periodConfirmDescription')}
+        confirmLabel={t('common.save')}
         isPending={mutation.isPending}
         onConfirm={() => {
           void save()

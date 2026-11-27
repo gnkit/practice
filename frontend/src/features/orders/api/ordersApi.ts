@@ -8,7 +8,7 @@ export interface InstitutionItem {
   id: number
   name: string
   name_ru: string
-  name_kz: null
+  name_kk: null
   name_en: null
   bin: string | null
   region: string | null

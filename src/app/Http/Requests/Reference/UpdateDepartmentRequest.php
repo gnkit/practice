@@ -39,7 +39,7 @@ class UpdateDepartmentRequest extends FormRequest
                     ->where(fn (Builder $query) => $query->where('faculty_id', $scopeFacultyId))
                     ->ignore($ignore),
             ],
-            'name_kz' => ['nullable', 'string', 'max:255'],
+            'name_kk' => ['nullable', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
         ];
     }

@@ -30,7 +30,7 @@ class StoreDepartmentRequest extends FormRequest
                 Rule::unique('departments', 'name_ru')
                     ->where(fn (Builder $query) => $query->where('faculty_id', $facultyId)),
             ],
-            'name_kz' => ['nullable', 'string', 'max:255'],
+            'name_kk' => ['nullable', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
         ];
     }

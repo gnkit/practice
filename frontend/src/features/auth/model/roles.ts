@@ -1,12 +1,19 @@
+import i18n from '@/i18n'
+
 export const externalReviewerRoles = ['subject_teacher', 'class_teacher'] as const
 
 /**
- * Human label for a role. Labels come from the API (`role_labels`), which is
- * built from config/permissions.php on the server, so there is a single source
- * of truth. Unknown roles fall back to their raw name, which is what an admin
- * typed when creating a custom role.
+ * Human label for a role. System roles are translated from the local catalogs;
+ * custom roles fall back to the label supplied by the API (`role_labels`, built
+ * server-side) and finally to the raw role name.
  */
 export function roleLabel(role: string, labels?: Record<string, string>): string {
+  const key = `roles.${role}`
+
+  if (i18n.exists(key)) {
+    return i18n.t(key)
+  }
+
   return labels?.[role] ?? role
 }
 

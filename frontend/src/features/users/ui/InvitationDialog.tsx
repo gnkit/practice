@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -11,9 +12,16 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
+import { currentLocale, type Locale } from '@/i18n'
 import { toApiError } from '@/lib/api-error'
 import type { AdminUser, IssuedInvitation } from '../api/usersApi'
 import { useIssueInvitation } from '../model/useUsers'
+
+const DATE_LOCALES: Record<Locale, string> = {
+  ru: 'ru-RU',
+  kk: 'kk-KZ',
+  en: 'en-US',
+}
 
 export interface InvitationDialogProps {
   user: AdminUser | null
@@ -22,6 +30,7 @@ export interface InvitationDialogProps {
 
 export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
   const mutation = useIssueInvitation()
+  const { t } = useTranslation()
   const [invitation, setInvitation] = useState<IssuedInvitation | null>(null)
   const [error, setError] = useState<string | null>(null)
   const canSendEmail = user?.status === 'pending' && Boolean(user.email)
@@ -38,8 +47,8 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
       setInvitation(issued)
       toast.success(
         issued.delivery === 'email'
-          ? 'Ссылка отправлена на email.'
-          : 'Код создан. Передайте его пользователю лично.',
+          ? t('users.invitation.emailSent')
+          : t('users.invitation.codeCreated'),
       )
     } catch (issueError) {
       setError(toApiError(issueError).message)
@@ -63,9 +72,9 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
 
     try {
       await navigator.clipboard.writeText(invitation.code)
-      toast.success('Код скопирован.')
+      toast.success(t('users.invitation.copied'))
     } catch {
-      toast.error('Браузер не разрешил копирование.')
+      toast.error(t('users.invitation.copyFailed'))
     }
   }
 
@@ -73,11 +82,9 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
     <Dialog open={user !== null} onOpenChange={(open) => (open ? undefined : close())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Код активации</DialogTitle>
+          <DialogTitle>{t('users.invitation.title')}</DialogTitle>
           <DialogDescription>
-            {user
-              ? `Для ${user.full_name}. Код показывается один раз.`
-              : ''}
+            {user ? t('users.invitation.description', { name: user.full_name }) : ''}
           </DialogDescription>
         </DialogHeader>
 
@@ -87,45 +94,47 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
           <div className="space-y-3">
             {invitation.delivery === 'email' ? (
               <Alert>
-                Ссылка для установки пароля отправлена на {user?.email ?? 'email пользователя'}.
+                {t('users.invitation.linkSent', {
+                  email: user?.email ?? t('users.invitation.userEmail'),
+                })}
               </Alert>
             ) : (
               <>
                 <Alert variant="warning">
-                  Передайте код лично или через WhatsApp/Telegram. Студент не должен видеть код
-                  другого пользователя.
+                  {t('users.invitation.codeWarning')}
                 </Alert>
                 <div className="rounded-lg border bg-muted px-4 py-4 text-center">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Код</p>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.invitation.codeLabel')}</p>
                   <p className="font-mono text-2xl tracking-[0.3em]">{invitation.code}</p>
                 </div>
               </>
             )}
             <p className="text-sm text-muted-foreground">
-              Действует до{' '}
-              {invitation.expires_at
-                ? new Date(invitation.expires_at).toLocaleString('ru-RU')
-                : '—'}
+              {t('users.invitation.validUntil', {
+                date: invitation.expires_at
+                  ? new Date(invitation.expires_at).toLocaleString(DATE_LOCALES[currentLocale()])
+                  : '—',
+              })}
             </p>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Новое приглашение отменит предыдущее неактивированное.
+            {t('users.invitation.replaced')}
           </p>
         )}
 
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Закрыть
+            {t('common.close')}
           </Button>
           {invitation && invitation.code !== null ? (
-            <Button onClick={() => void copy()}>Скопировать код</Button>
+            <Button onClick={() => void copy()}>{t('users.invitation.copyCode')}</Button>
           ) : invitation === null ? (
             <>
               {canSendEmail ? (
                 <Button disabled={mutation.isPending} onClick={() => void issue('email')}>
                   {mutation.isPending ? <Spinner /> : null}
-                  Отправить ссылку
+                  {t('users.invitation.sendLink')}
                 </Button>
               ) : null}
               <Button
@@ -134,7 +143,7 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
                 onClick={() => void issue('code')}
               >
                 {mutation.isPending ? <Spinner /> : null}
-                Выдать код
+                {t('users.invitation.issueCode')}
               </Button>
             </>
           ) : null}

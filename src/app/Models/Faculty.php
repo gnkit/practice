@@ -15,13 +15,13 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $name_ru
- * @property string|null $name_kz
+ * @property string|null $name_kk
  * @property string|null $name_en
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  */
-#[Fillable(['name_ru', 'name_kz', 'name_en'])]
+#[Fillable(['name_ru', 'name_kk', 'name_en'])]
 class Faculty extends Model
 {
     /** @use HasFactory<FacultyFactory> */

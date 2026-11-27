@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,7 @@ import { RoleDialog } from './RoleDialog'
 export function RolesPage() {
   const { user } = useUser()
   const canManage = can(user?.permissions ?? [], PERMISSIONS.rolesManage)
+  const { t } = useTranslation()
 
   const { roles, isLoading, error, refetch } = useRoles()
   const { groups } = usePermissionCatalog()
@@ -60,7 +62,7 @@ export function RolesPage() {
     try {
       await saveMutation.mutateAsync(matrix)
       setChanges({})
-      toast.success('Матрица прав сохранена.')
+      toast.success(t('roles.page.matrixSaved'))
     } catch (saveFailure) {
       setSaveError(toApiError(saveFailure).message)
     }
@@ -75,7 +77,7 @@ export function RolesPage() {
 
     try {
       await deleteMutation.mutateAsync(deleting.id)
-      toast.success('Роль удалена.')
+      toast.success(t('roles.page.roleDeleted'))
       setDeleting(null)
     } catch (deleteFailure) {
       setDeleteError(toApiError(deleteFailure).message)
@@ -85,8 +87,8 @@ export function RolesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Роли и права"
-        description="Роли — наборы прав. Изменения применяются сразу после сохранения."
+        title={t('nav.roles')}
+        description={t('roles.page.description')}
         actions={
           canManage ? (
             <Button
@@ -95,7 +97,7 @@ export function RolesPage() {
                 setDialogOpen(true)
               }}
             >
-              Добавить роль
+              {t('roles.page.add')}
             </Button>
           ) : null
         }
@@ -112,7 +114,7 @@ export function RolesPage() {
                 void refetch()
               }}
             >
-              Повторить
+              {t('common.retry')}
             </Button>
           </div>
         </Alert>
@@ -123,14 +125,14 @@ export function RolesPage() {
       {changedRoles.length > 0 ? (
         <Alert>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>Несохранённых изменений: {changedRoles.length}</span>
+            <span>{t('roles.matrix.unsaved', { count: changedRoles.length })}</span>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={() => setChanges({})}>
-                Сбросить
+                {t('roles.matrix.reset')}
               </Button>
               <Button size="sm" disabled={saveMutation.isPending} onClick={() => void save()}>
                 {saveMutation.isPending ? <Spinner /> : null}
-                Сохранить
+                {t('common.save')}
               </Button>
             </div>
           </div>
@@ -139,19 +141,18 @@ export function RolesPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Матрица прав</CardTitle>
+          <CardTitle>{t('roles.matrix.title')}</CardTitle>
           <CardDescription>
-            Таблица прокручивается по горизонтали. Системные роли нельзя удалить, но их права
-            можно менять. Снять
-            <span className="whitespace-nowrap"> «Управление ролями» </span>
-            с себя нельзя.
+            {t('roles.matrix.descriptionStart')}
+            <span className="whitespace-nowrap"> {t('roles.matrix.permissionName')} </span>
+            {t('roles.matrix.descriptionEnd')}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {isLoading ? (
             <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
               <Spinner />
-              Загрузка…
+              {t('common.loadingEllipsis')}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -159,7 +160,7 @@ export function RolesPage() {
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="sticky left-0 z-10 w-72 min-w-72 bg-background align-top pt-4 normal-case tracking-normal">
-                      Право
+                      {t('roles.matrix.permission')}
                     </TableHead>
 
                     {roles.map((role) => (
@@ -175,11 +176,11 @@ export function RolesPage() {
                             {role.name}
                           </span>
                           <span className="text-[11px] text-muted-foreground">
-                            {role.users_count} чел.
+                            {t('roles.matrix.usersCount', { count: role.users_count })}
                           </span>
                           {role.is_system ? (
                             <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                              системная
+                              {t('roles.matrix.system')}
                             </span>
                           ) : null}
 
@@ -193,7 +194,7 @@ export function RolesPage() {
                                   setDialogOpen(true)
                                 }}
                               >
-                                Переименовать
+                                {t('roles.matrix.rename')}
                               </button>
                               <button
                                 type="button"
@@ -203,7 +204,7 @@ export function RolesPage() {
                                   setDeleting(role)
                                 }}
                               >
-                                Удалить
+                                {t('common.delete')}
                               </button>
                             </span>
                           ) : null}
@@ -278,8 +279,8 @@ export function RolesPage() {
             setDeleteError(null)
           }
         }}
-        title="Удалить роль?"
-        description={`Роль «${deleting?.label ?? ''}» будет удалена. Удалить можно только роль без пользователей.`}
+        title={t('roles.page.deleteTitle')}
+        description={t('roles.page.deleteDescription', { name: deleting?.label ?? '' })}
         isPending={deleteMutation.isPending}
         errorMessage={deleteError ?? undefined}
         onConfirm={() => {

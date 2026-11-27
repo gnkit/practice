@@ -1,17 +1,17 @@
 import { z } from 'zod'
+import i18n from '@/i18n'
+import { PERMISSIONS } from '@/lib/permissions'
 
 export const roleChangeSchema = z.object({
-  role: z.string().min(1, 'Выберите роль'),
+  role: z.string().min(1, { error: () => i18n.t('users.validation.chooseRole') }),
   reason: z
     .string()
     .trim()
-    .min(5, 'Опишите причину, минимум 5 символов')
-    .max(500, 'Не больше 500 символов'),
+    .min(5, { error: () => i18n.t('users.validation.reasonMin') })
+    .max(500, { error: () => i18n.t('users.validation.reasonMax') }),
 })
 
 export type RoleChangeValues = z.infer<typeof roleChangeSchema>
-
-import { PERMISSIONS } from '@/lib/permissions'
 
 export function canReadUsers(permissions: string[]): boolean {
   return permissions.includes(PERMISSIONS.usersView)
@@ -21,18 +21,23 @@ export function canManageUsers(permissions: string[]): boolean {
   return permissions.includes(PERMISSIONS.usersManage)
 }
 
+const emailSchema = z.union([
+  z.literal(''),
+  z.email({ error: () => i18n.t('users.validation.invalidEmail') }),
+])
+
 export const userProfileSchema = z.object({
   last_name: z.string().trim().max(255).optional(),
   first_name: z.string().trim().max(255).optional(),
   middle_name: z.string().trim().max(255).optional(),
-  email: z.union([z.literal(''), z.email('Некорректный email')]).optional(),
+  email: emailSchema.optional(),
   faculty_id: z.string().optional(),
   department_id: z.string().optional(),
   group_id: z.string().optional(),
 })
 
 export const ownProfileSchema = z.object({
-  email: z.union([z.literal(''), z.email('Некорректный email')]).optional(),
+  email: emailSchema.optional(),
 })
 
 export type UserProfileValues = z.infer<typeof userProfileSchema>
@@ -60,22 +65,20 @@ export function buildProfilePayload(values: UserProfileValues) {
   }
 }
 
-export const createUserSchema = z
-  .object({
-    iin: z
-      .string()
-      .trim()
-      .regex(/^\d{12}$/, 'ИИН состоит из 12 цифр'),
-    last_name: z.string().trim().min(1, 'Обязательное поле'),
-    first_name: z.string().trim().min(1, 'Обязательное поле'),
-    middle_name: z.string().trim().max(255).optional(),
-    role: z.string().min(1, 'Выберите роль'),
-    email: z.union([z.literal(''), z.email('Некорректный email')]).optional(),
-          faculty_id: z.string().optional(),
-    department_id: z.string().optional(),
-    group_id: z.string().optional(),
-  })
-
+export const createUserSchema = z.object({
+  iin: z
+    .string()
+    .trim()
+    .regex(/^\d{12}$/, { error: () => i18n.t('users.validation.iinDigits') }),
+  last_name: z.string().trim().min(1, { error: () => i18n.t('users.validation.required') }),
+  first_name: z.string().trim().min(1, { error: () => i18n.t('users.validation.required') }),
+  middle_name: z.string().trim().max(255).optional(),
+  role: z.string().min(1, { error: () => i18n.t('users.validation.chooseRole') }),
+  email: emailSchema.optional(),
+  faculty_id: z.string().optional(),
+  department_id: z.string().optional(),
+  group_id: z.string().optional(),
+})
 
 export type CreateUserValues = z.infer<typeof createUserSchema>
 

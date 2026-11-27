@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -48,6 +49,7 @@ export function OrdersPage() {
   const { user } = useUser()
   const canManage = can(user?.permissions ?? [], PERMISSIONS.ordersManage)
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
 
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -118,14 +120,14 @@ export function OrdersPage() {
     )
 
     if (incomplete) {
-      setPeriodsError('У периода должны быть обе даты.')
+      setPeriodsError(t('orders.validation.periodBothDates'))
       return
     }
 
     const clean = periods.filter((period) => period.starts_on !== '' && period.ends_on !== '')
 
     if (clean.some((period) => period.ends_on < period.starts_on)) {
-      setPeriodsError('Дата окончания периода раньше даты начала.')
+      setPeriodsError(t('orders.validation.periodEndBeforeStart'))
       return
     }
 
@@ -135,10 +137,10 @@ export function OrdersPage() {
           id: editing.id,
           payload: { number: values.number, periods: clean },
         })
-        toast.success('Приказ обновлён.')
+        toast.success(t('orders.order.updatedToast'))
       } else {
         await createMutation.mutateAsync({ number: values.number, periods: clean })
-        toast.success('Приказ создан.')
+        toast.success(t('orders.order.createdToast'))
       }
 
       setDialogOpen(false)
@@ -163,7 +165,7 @@ export function OrdersPage() {
 
     try {
       await deleteMutation.mutateAsync(deleting.id)
-      toast.success('Приказ удалён.')
+      toast.success(t('orders.order.deletedToast'))
       setDeleting(null)
     } catch (failure) {
       setDeleteError(toApiError(failure).message)
@@ -180,7 +182,7 @@ export function OrdersPage() {
     try {
       await uploadOrderDocument(uploadTarget.id, file)
       await queryClient.invalidateQueries({ queryKey: ordersKeys.all })
-      toast.success('Документ загружен.')
+      toast.success(t('orders.order.documentUploadedToast'))
     } catch (failure) {
       toast.error(toApiError(failure).message)
     } finally {
@@ -194,10 +196,10 @@ export function OrdersPage() {
   }
 
   const columns: DataColumn<OrderItem>[] = [
-    { key: 'number', header: 'Номер приказа', render: (row) => row.number },
+    { key: 'number', header: t('orders.label.number'), render: (row) => row.number },
     {
       key: 'periods',
-      header: 'Периоды',
+      header: t('orders.label.period'),
       render: (row) =>
         row.periods.length === 0
           ? '—'
@@ -205,11 +207,12 @@ export function OrdersPage() {
               .map((period) => `${formatIsoDate(period.starts_on)} — ${formatIsoDate(period.ends_on)}`)
               .join('; '),
     },
-    { key: 'assignments', header: 'Назначений', render: (row) => row.assignments_count },
+    { key: 'assignments', header: t('orders.label.assignmentsCount'), render: (row) => row.assignments_count },
     {
       key: 'document',
-      header: 'Документ',
-      render: (row) => (row.has_document ? 'загружен' : 'нет'),
+      header: t('orders.label.document'),
+      render: (row) =>
+        row.has_document ? t('orders.label.loaded') : t('orders.label.notLoaded'),
     },
   ]
 
@@ -229,10 +232,10 @@ export function OrdersPage() {
                 fileInput.current?.click()
               }}
             >
-              {row.has_document ? 'Заменить' : 'Документ'}
+              {row.has_document ? t('orders.label.replace') : t('orders.label.document')}
             </Button>
             <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
-              Изменить
+              {t('common.edit')}
             </Button>
             <Button
               variant="ghost"
@@ -242,12 +245,12 @@ export function OrdersPage() {
                 setDeleting(row)
               }}
             >
-              Удалить
+              {t('common.delete')}
             </Button>
           </>
         ) : null}
         <a className="text-sm underline" href={`/assignments?order_id=${row.id}`}>
-          Назначения
+          {t('nav.assignments')}
         </a>
         {row.has_document ? (
           <a
@@ -256,7 +259,7 @@ export function OrdersPage() {
             target="_blank"
             rel="noreferrer"
           >
-            Скачать
+            {t('orders.label.download')}
           </a>
         ) : null}
       </div>
@@ -266,9 +269,11 @@ export function OrdersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Приказы"
-        description="Приказы о практике и периоды, из которых создаются дневники."
-        actions={canManage ? <Button onClick={openCreate}>Добавить приказ</Button> : null}
+        title={t('nav.orders')}
+        description={t('orders.order.description')}
+        actions={
+          canManage ? <Button onClick={openCreate}>{t('orders.order.add')}</Button> : null
+        }
       />
 
       <input
@@ -286,7 +291,7 @@ export function OrdersPage() {
       />
 
       <div className="max-w-sm space-y-2">
-        <Label htmlFor="orders-search">Поиск по номеру</Label>
+        <Label htmlFor="orders-search">{t('orders.order.searchLabel')}</Label>
         <Input
           id="orders-search"
           value={search}
@@ -298,7 +303,7 @@ export function OrdersPage() {
       {uploading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner />
-          Загрузка документа…
+          {t('orders.order.uploading')}
         </p>
       ) : null}
 
@@ -313,8 +318,8 @@ export function OrdersPage() {
         onRetry={() => {
           void refetch()
         }}
-        emptyTitle="Приказов нет"
-        emptyDescription="Создайте приказ, чтобы добавлять назначения."
+        emptyTitle={t('orders.order.emptyTitle')}
+        emptyDescription={t('orders.order.emptyDescription')}
       />
 
       <Dialog
@@ -328,9 +333,9 @@ export function OrdersPage() {
       >
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing ? 'Изменить приказ' : 'Новый приказ'}</DialogTitle>
+            <DialogTitle>{editing ? t('orders.order.editTitle') : t('orders.order.createTitle')}</DialogTitle>
             <DialogDescription>
-              Номер, документ и периоды практики. Даты можно добавить позже.
+              {t('orders.order.dialogDescription')}
             </DialogDescription>
           </DialogHeader>
 
@@ -338,34 +343,34 @@ export function OrdersPage() {
             {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
             <div className="space-y-2">
-              <Label htmlFor="order-number">Номер</Label>
+              <Label htmlFor="order-number">{t('orders.label.number')}</Label>
               <Input id="order-number" {...form.register('number')} />
               <FieldError message={form.formState.errors.number?.message} />
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium">Периоды практики</p>
+                <p className="text-sm font-medium">{t('orders.diary.periodFormTitle')}</p>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => setPeriods((current) => [...current, { starts_on: '', ends_on: '' }])}
                 >
-                  Добавить период
+                  {t('orders.order.addPeriod')}
                 </Button>
               </div>
 
               {periods.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  Периодов нет. Можно добавить позже.
+                  {t('orders.order.noPeriodsHint')}
                 </p>
               ) : null}
 
               {periods.map((period, index) => (
                 <div key={index} className="flex items-end gap-2">
                   <div className="flex-1 space-y-1">
-                    <Label htmlFor={`period-start-${index}`}>С</Label>
+                    <Label htmlFor={`period-start-${index}`}>{t('orders.label.from')}</Label>
                     <Input
                       id={`period-start-${index}`}
                       type="date"
@@ -380,7 +385,7 @@ export function OrdersPage() {
                     />
                   </div>
                   <div className="flex-1 space-y-1">
-                    <Label htmlFor={`period-end-${index}`}>По</Label>
+                    <Label htmlFor={`period-end-${index}`}>{t('orders.label.to')}</Label>
                     <Input
                       id={`period-end-${index}`}
                       type="date"
@@ -402,7 +407,7 @@ export function OrdersPage() {
                       setPeriods((current) => current.filter((_, position) => position !== index))
                     }
                   >
-                    Удалить
+                    {t('common.delete')}
                   </Button>
                 </div>
               ))}
@@ -412,11 +417,11 @@ export function OrdersPage() {
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Отмена
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? <Spinner /> : null}
-                Сохранить
+                {t('common.save')}
               </Button>
             </DialogFooter>
           </form>
@@ -431,8 +436,8 @@ export function OrdersPage() {
             setDeleteError(null)
           }
         }}
-        title="Удалить приказ?"
-        description={`Приказ «${deleting?.number ?? ''}» будет удалён, если у него нет назначений.`}
+        title={t('orders.order.deleteTitle')}
+        description={t('orders.order.deleteDescription', { number: deleting?.number ?? '' })}
         isPending={deleteMutation.isPending}
         errorMessage={deleteError ?? undefined}
         onConfirm={() => {

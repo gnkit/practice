@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -45,6 +46,7 @@ const emptyValues: CreateUserValues = {
 export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogProps) {
   const mutation = useCreateUser()
   const roleOptions = useRoleOptions()
+  const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
 
   const { rows: faculties } = useReferenceList<Faculty>('faculties', { perPage: 100 }, { enabled: open })
@@ -68,7 +70,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
 
     try {
       const user = await mutation.mutateAsync(buildCreateUserPayload(values))
-      toast.success('Пользователь создан. Выдайте код активации.')
+      toast.success(t('users.create.toast'))
       form.reset(emptyValues)
       onCreated(user)
     } catch (error) {
@@ -95,9 +97,9 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Новый пользователь</DialogTitle>
+          <DialogTitle>{t('users.create.title')}</DialogTitle>
           <DialogDescription>
-            Аккаунт создаётся без пароля. Пароль задаётся при активации по одноразовому коду.
+            {t('users.create.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -106,7 +108,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="create-iin">ИИН</Label>
+              <Label htmlFor="create-iin">{t('users.field.iin')}</Label>
               <Input
                 id="create-iin"
                 inputMode="numeric"
@@ -118,7 +120,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="create-role">Роль</Label>
+              <Label htmlFor="create-role">{t('users.field.role')}</Label>
               <Select id="create-role" {...form.register('role')}>
                 {roleOptions.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -130,19 +132,19 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="create-last-name">Фамилия</Label>
+              <Label htmlFor="create-last-name">{t('users.field.lastName')}</Label>
               <Input id="create-last-name" {...form.register('last_name')} />
               <FieldError message={form.formState.errors.last_name?.message} />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="create-first-name">Имя</Label>
+              <Label htmlFor="create-first-name">{t('users.field.firstName')}</Label>
               <Input id="create-first-name" {...form.register('first_name')} />
               <FieldError message={form.formState.errors.first_name?.message} />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="create-middle-name">Отчество</Label>
+              <Label htmlFor="create-middle-name">{t('users.field.middleName')}</Label>
               <Input id="create-middle-name" {...form.register('middle_name')} />
             </div>
 
@@ -153,9 +155,9 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="create-faculty">Факультет</Label>
+              <Label htmlFor="create-faculty">{t('users.field.faculty')}</Label>
               <Select id="create-faculty" {...form.register('faculty_id')}>
-                <option value="">Не выбран</option>
+                <option value="">{t('users.field.notSelected')}</option>
                 {faculties.map((faculty) => (
                   <option key={faculty.id} value={faculty.id}>
                     {faculty.name}
@@ -165,9 +167,9 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="create-department">Кафедра</Label>
+              <Label htmlFor="create-department">{t('users.field.department')}</Label>
               <Select id="create-department" {...form.register('department_id')}>
-                <option value="">Не выбрана</option>
+                <option value="">{t('users.field.notSelectedF')}</option>
                 {departments.map((department) => (
                   <option key={department.id} value={department.id}>
                     {department.name}
@@ -178,9 +180,9 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
 
             {isStudent ? (
               <div className="space-y-2">
-                <Label htmlFor="create-group">Группа</Label>
+                <Label htmlFor="create-group">{t('users.field.group')}</Label>
                 <Select id="create-group" {...form.register('group_id')}>
-                  <option value="">Не выбрана</option>
+                  <option value="">{t('users.field.notSelectedF')}</option>
                   {groups.map((group) => (
                     <option key={group.id} value={group.id}>
                       {group.code}
@@ -188,7 +190,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
                   ))}
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Можно оставить пустой и назначить группу позже.
+                  {t('users.create.groupHint')}
                 </p>
               </div>
             ) : null}
@@ -197,11 +199,11 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? <Spinner /> : null}
-              Создать
+              {t('common.create')}
             </Button>
           </DialogFooter>
         </form>

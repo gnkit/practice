@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -31,6 +32,7 @@ export interface EditUserDialogProps {
 
 export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
   const mutation = useUpdateUser()
+  const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
 
   const open = user !== null
@@ -65,7 +67,7 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
 
     try {
       await mutation.mutateAsync({ id: user.id, payload: buildProfilePayload(values) })
-      toast.success('Профиль сохранён.')
+      toast.success(t('users.edit.savedToast'))
       onClose()
     } catch (error) {
       const apiError = toApiError(error)
@@ -89,9 +91,14 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Профиль пользователя</DialogTitle>
+          <DialogTitle>{t('users.edit.title')}</DialogTitle>
           <DialogDescription>
-            {user ? `${user.full_name || 'Без имени'} · ${user.iin ?? 'без ИИН'}` : ''}
+            {user
+              ? t('users.edit.subtitle', {
+                  name: user.full_name || t('users.edit.noName'),
+                  iin: user.iin ?? t('users.edit.noIin'),
+                })
+              : ''}
           </DialogDescription>
         </DialogHeader>
 
@@ -100,19 +107,19 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="profile-last-name">Фамилия</Label>
+              <Label htmlFor="profile-last-name">{t('users.field.lastName')}</Label>
               <Input id="profile-last-name" {...form.register('last_name')} />
               <FieldError message={form.formState.errors.last_name?.message} />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-first-name">Имя</Label>
+              <Label htmlFor="profile-first-name">{t('users.field.firstName')}</Label>
               <Input id="profile-first-name" {...form.register('first_name')} />
               <FieldError message={form.formState.errors.first_name?.message} />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-middle-name">Отчество</Label>
+              <Label htmlFor="profile-middle-name">{t('users.field.middleName')}</Label>
               <Input id="profile-middle-name" {...form.register('middle_name')} />
               <FieldError message={form.formState.errors.middle_name?.message} />
             </div>
@@ -124,9 +131,9 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-faculty">Факультет</Label>
+              <Label htmlFor="profile-faculty">{t('users.field.faculty')}</Label>
               <Select id="profile-faculty" {...form.register('faculty_id')}>
-                <option value="">Не выбран</option>
+                <option value="">{t('users.field.notSelected')}</option>
                 {faculties.map((faculty) => (
                   <option key={faculty.id} value={faculty.id}>
                     {faculty.name}
@@ -136,9 +143,9 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-department">Кафедра</Label>
+              <Label htmlFor="profile-department">{t('users.field.department')}</Label>
               <Select id="profile-department" {...form.register('department_id')}>
-                <option value="">Не выбрана</option>
+                <option value="">{t('users.field.notSelectedF')}</option>
                 {departments.map((department) => (
                   <option key={department.id} value={department.id}>
                     {department.name}
@@ -148,9 +155,9 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-group">Группа</Label>
+              <Label htmlFor="profile-group">{t('users.field.group')}</Label>
               <Select id="profile-group" {...form.register('group_id')}>
-                <option value="">Не выбрана</option>
+                <option value="">{t('users.field.notSelectedF')}</option>
                 {groups.map((group) => (
                   <option key={group.id} value={group.id}>
                     {group.code}
@@ -163,11 +170,11 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? <Spinner /> : null}
-              Сохранить
+              {t('common.save')}
             </Button>
           </DialogFooter>
         </form>

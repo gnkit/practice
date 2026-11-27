@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useUser } from '@/features/auth/model/useUser'
 import type { DataColumn } from '@/shared/ui/DataTable'
 import type { Department, Faculty } from '../api/referenceApi'
@@ -6,14 +7,9 @@ import { departmentSchema } from '../model/schemas'
 import { useReferenceList } from '../model/useReference'
 import { ReferencePage } from './ReferencePage'
 
-const columns: DataColumn<Department>[] = [
-  { key: 'name_ru', header: 'Название (ru)', render: (row) => row.name_ru },
-  { key: 'faculty', header: 'Факультет', render: (row) => row.faculty?.name ?? '—' },
-  { key: 'name_en', header: 'Название (en)', render: (row) => row.name_en ?? '—' },
-]
-
 export function DepartmentPage() {
   const { user } = useUser()
+  const { t } = useTranslation()
   const canWrite = canManageReference(user?.permissions ?? [])
 
   const { rows: faculties } = useReferenceList<Faculty>('faculties', { perPage: 100 })
@@ -22,37 +18,51 @@ export function DepartmentPage() {
     label: faculty.name,
   }))
 
+  const columns: DataColumn<Department>[] = [
+    { key: 'name_ru', header: t('reference.name.ru'), render: (row) => row.name_ru },
+    {
+      key: 'faculty',
+      header: t('reference.field.faculty'),
+      render: (row) => row.faculty?.name ?? '—',
+    },
+    { key: 'name_en', header: t('reference.name.en'), render: (row) => row.name_en ?? '—' },
+  ]
+
   return (
     <ReferencePage<Department>
       resource="departments"
-      title="Кафедры"
-      description="Кафедры внутри факультетов."
-      entityLabel="Кафедра"
-      createLabel="Добавить кафедру"
+      title={t('reference.department.title')}
+      description={t('reference.department.description')}
+      entityLabel={t('reference.department.entity')}
+      createLabel={t('reference.department.create')}
       columns={columns}
       fields={[
         {
           name: 'faculty_id',
-          label: 'Факультет',
+          label: t('reference.field.faculty'),
           type: 'select',
           options: facultyOptions,
           required: true,
         },
-        { name: 'name_ru', label: 'Название (ru)', required: true },
-        { name: 'name_kz', label: 'Название (kz)' },
-        { name: 'name_en', label: 'Название (en)' },
+        { name: 'name_ru', label: t('reference.name.ru'), required: true },
+        { name: 'name_kk', label: t('reference.name.kk') },
+        { name: 'name_en', label: t('reference.name.en') },
       ]}
       schema={departmentSchema}
-      emptyValues={{ faculty_id: '', name_ru: '', name_kz: '', name_en: '' }}
+      emptyValues={{ faculty_id: '', name_ru: '', name_kk: '', name_en: '' }}
       toValues={(row) => ({
         faculty_id: String(row.faculty_id),
         name_ru: row.name_ru,
-        name_kz: row.name_kz ?? '',
+        name_kk: row.name_kk ?? '',
         name_en: row.name_en ?? '',
       })}
       canWrite={canWrite}
-      parentFilter={{ key: 'faculty_id', label: 'Факультет', options: facultyOptions }}
-      emptyDescription="Сначала создайте факультет, затем добавьте кафедру."
+      parentFilter={{
+        key: 'faculty_id',
+        label: t('reference.field.faculty'),
+        options: facultyOptions,
+      }}
+      emptyDescription={t('reference.department.emptyDescription')}
     />
   )
 }

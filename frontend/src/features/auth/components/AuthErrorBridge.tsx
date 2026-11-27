@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { setAuthErrorHandler } from '@/shared/api/axiosApi'
@@ -14,6 +15,7 @@ import { authKeys } from '../model/useUser'
 export function AuthErrorBridge() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
 
   useEffect(() => {
     setAuthErrorHandler((error) => {
@@ -32,13 +34,13 @@ export function AuthErrorBridge() {
           break
 
         case 'activate':
-          toast.info('Аккаунт не активирован.')
+          toast.info(t('auth.errors.notActivated'))
           queryClient.setQueryData(authKeys.me, null)
           navigate('/login', { replace: true })
           break
 
         case 'blocked':
-          toast.error('Аккаунт заблокирован.')
+          toast.error(t('auth.errors.blocked'))
           queryClient.setQueryData(authKeys.me, null)
           navigate('/login', { replace: true })
           break
@@ -49,7 +51,7 @@ export function AuthErrorBridge() {
     })
 
     return () => setAuthErrorHandler(null)
-  }, [navigate, queryClient])
+  }, [navigate, queryClient, t])
 
   return null
 }

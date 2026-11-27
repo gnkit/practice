@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -16,6 +17,7 @@ export function SetPasswordPage() {
   const { token = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -26,12 +28,12 @@ export function SetPasswordPage() {
     setError(null)
 
     if (password.length < 10) {
-      setError('Пароль: минимум 10 символов.')
+      setError(t('auth.setPassword.tooShort'))
       return
     }
 
     if (password !== confirmation) {
-      setError('Пароли не совпадают.')
+      setError(t('auth.setPassword.mismatch'))
       return
     }
 
@@ -44,7 +46,7 @@ export function SetPasswordPage() {
         password_confirmation: confirmation,
       })
       queryClient.setQueryData(authKeys.me, user)
-      toast.success('Пароль установлен.')
+      toast.success(t('auth.setPassword.success'))
       navigate('/', { replace: true })
     } catch (failure) {
       setError(toApiError(failure).message)
@@ -55,22 +57,22 @@ export function SetPasswordPage() {
 
   if (token === '') {
     return (
-      <AuthCard title="Установка пароля" description="Ссылка недействительна.">
-        <Alert variant="destructive">В ссылке нет токена.</Alert>
+      <AuthCard title={t('auth.setPassword.title')} description={t('auth.setPassword.invalidDescription')}>
+        <Alert variant="destructive">{t('auth.setPassword.noToken')}</Alert>
       </AuthCard>
     )
   }
 
   return (
     <AuthCard
-      title="Установка пароля"
-      description="Задайте пароль для входа в систему практики."
+      title={t('auth.setPassword.title')}
+      description={t('auth.setPassword.description')}
     >
       <form className="space-y-4" noValidate onSubmit={submit}>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
 
         <div className="space-y-2">
-          <Label htmlFor="set-password">Пароль</Label>
+          <Label htmlFor="set-password">{t('auth.setPassword.password')}</Label>
           <Input
             id="set-password"
             type="password"
@@ -81,7 +83,7 @@ export function SetPasswordPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="set-password-confirmation">Повторите пароль</Label>
+          <Label htmlFor="set-password-confirmation">{t('auth.setPassword.confirmPassword')}</Label>
           <Input
             id="set-password-confirmation"
             type="password"
@@ -93,7 +95,7 @@ export function SetPasswordPage() {
 
         <Button className="w-full" type="submit" disabled={pending}>
           {pending ? <Spinner /> : null}
-          Установить пароль
+          {t('auth.setPassword.submit')}
         </Button>
       </form>
     </AuthCard>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\Program;
+use App\Support\LocalizedName;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,18 +20,20 @@ class ProgramResource extends JsonResource
 
         return [
             'id' => $program->id,
-            'name' => $program->name_en ?: $program->name_kz ?: $program->name_ru,
+            'name' => LocalizedName::resolve($program->name_ru, $program->name_kk, $program->name_en),
             'name_ru' => $program->name_ru,
-            'name_kz' => $program->name_kz,
+            'name_kk' => $program->name_kk,
             'name_en' => $program->name_en,
             'code' => $program->code,
             'level' => $program->level,
             'department_id' => $program->department_id,
             'department' => $this->whenLoaded('department', fn (): array => [
                 'id' => $program->department->id,
-                'name' => $program->department->name_en
-                    ?: $program->department->name_kz
-                    ?: $program->department->name_ru,
+                'name' => LocalizedName::resolve(
+                    $program->department->name_ru,
+                    $program->department->name_kk,
+                    $program->department->name_en,
+                ),
             ]),
             'created_at' => $program->created_at?->toIso8601String(),
             'updated_at' => $program->updated_at?->toIso8601String(),

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,6 +27,7 @@ export function StudentPicker({
   onChange,
   disabled = false,
 }: StudentPickerProps) {
+  const { t } = useTranslation()
   const fieldId = useId()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -80,9 +82,9 @@ export function StudentPicker({
       <div className="grid gap-3 sm:grid-cols-3">
         <RemoteSelect
           id={`${fieldId}-faculty`}
-          label="Факультет"
+          label={t('reference.field.faculty')}
           value={facultyId}
-          placeholder="Все факультеты"
+          placeholder={t('orders.label.allFaculties')}
           queryKey="faculties"
           load={loadFacultyOptions}
           disabled={disabled}
@@ -96,9 +98,9 @@ export function StudentPicker({
 
         <RemoteSelect
           id={`${fieldId}-department`}
-          label="Кафедра"
+          label={t('reference.field.department')}
           value={departmentId}
-          placeholder="Все кафедры"
+          placeholder={t('orders.label.allDepartments')}
           queryKey={`departments-${facultyId}`}
           load={(search) => loadDepartmentOptions(search, facultyId)}
           disabled={disabled}
@@ -111,9 +113,9 @@ export function StudentPicker({
 
         <RemoteSelect
           id={`${fieldId}-group`}
-          label="Группа"
+          label={t('reference.field.group')}
           value={groupId}
-          placeholder="Все группы"
+          placeholder={t('orders.label.allGroups')}
           queryKey={`groups-${facultyId}-${departmentId}`}
           load={(search) => loadGroupOptions(search, facultyId, departmentId)}
           disabled={disabled}
@@ -125,21 +127,23 @@ export function StudentPicker({
       </div>
 
       <div className="space-y-1">
-        <Label htmlFor={`${fieldId}-search`}>Поиск</Label>
+        <Label htmlFor={`${fieldId}-search`}>{t('common.search')}</Label>
         <Input
           id={`${fieldId}-search`}
           value={search}
           disabled={disabled}
-          placeholder="ФИО или ИИН"
+          placeholder={t('orders.label.searchNameOrIin')}
           onChange={(event) => setSearch(event.target.value)}
         />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <p className="font-medium">
-          Выбрано: <span className="text-muted-foreground">{selectedIds.length}</span>
+          {t('orders.studentPicker.selected')}{' '}
+          <span className="text-muted-foreground">{selectedIds.length}</span>
           {' · '}
-          Всего: <span className="text-muted-foreground">{meta?.total ?? 0}</span>
+          {t('orders.studentPicker.total')}{' '}
+          <span className="text-muted-foreground">{meta?.total ?? 0}</span>
         </p>
         <div className="flex flex-wrap gap-2">
           {multiple ? (
@@ -150,7 +154,7 @@ export function StudentPicker({
               disabled={disabled || rows.length === 0}
               onClick={selectPage}
             >
-              Выбрать всех на странице
+              {t('orders.studentPicker.selectPage')}
             </Button>
           ) : null}
           <Button
@@ -160,7 +164,7 @@ export function StudentPicker({
             disabled={disabled || selectedIds.length === 0}
             onClick={() => onChange([])}
           >
-            Снять
+            {t('orders.studentPicker.clear')}
           </Button>
         </div>
       </div>
@@ -168,7 +172,7 @@ export function StudentPicker({
       <div className="max-h-60 space-y-1 overflow-y-auto rounded-md border p-2">
         {isLoading ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner /> Загрузка студентов…
+            <Spinner /> {t('orders.studentPicker.loading')}
           </p>
         ) : null}
 
@@ -177,7 +181,7 @@ export function StudentPicker({
         ) : null}
 
         {!isLoading && !error && rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Студентов нет.</p>
+          <p className="text-sm text-muted-foreground">{t('orders.studentPicker.empty')}</p>
         ) : null}
 
         {rows.map((student) => (
@@ -200,7 +204,7 @@ export function StudentPicker({
 
       <div className="flex items-center justify-between gap-2 text-sm">
         <span className="text-muted-foreground">
-          Страница {meta?.current_page ?? page} из {lastPage}
+          {t('common.page', { current: meta?.current_page ?? page, last: lastPage, total: meta?.total ?? 0 })}
         </span>
         <div className="flex gap-2">
           <Button
@@ -210,7 +214,7 @@ export function StudentPicker({
             disabled={disabled || page <= 1}
             onClick={() => setPage((current) => Math.max(1, current - 1))}
           >
-            Назад
+            {t('common.back')}
           </Button>
           <Button
             type="button"
@@ -219,7 +223,7 @@ export function StudentPicker({
             disabled={disabled || page >= lastPage}
             onClick={() => setPage((current) => current + 1)}
           >
-            Вперёд
+            {t('common.next')}
           </Button>
         </div>
       </div>

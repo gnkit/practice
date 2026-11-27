@@ -1,40 +1,47 @@
 import { z } from 'zod'
+import i18n from '@/i18n'
 
 export const iinSchema = z
   .string()
   .trim()
-  .regex(/^\d{12}$/, 'ИИН состоит из 12 цифр')
+  .regex(/^\d{12}$/, { error: () => i18n.t('auth.validation.iinDigits') })
 
 export const newPasswordSchema = z
   .string()
-  .min(10, 'Пароль должен содержать минимум 10 символов')
+  .min(10, { error: () => i18n.t('auth.validation.passwordMin') })
 
 export const loginSchema = z.object({
   iin: iinSchema,
-  password: z.string().min(1, 'Введите пароль'),
+  password: z.string().min(1, { error: () => i18n.t('auth.validation.enterPassword') }),
 })
 
 export const activationSchema = z
   .object({
     iin: iinSchema,
-    code: z.string().trim().min(4, 'Введите код из сообщения'),
+    code: z.string().trim().min(4, { error: () => i18n.t('auth.validation.enterCode') }),
     password: newPasswordSchema,
-    password_confirmation: z.string().min(1, 'Повторите пароль'),
+    password_confirmation: z
+      .string()
+      .min(1, { error: () => i18n.t('auth.validation.repeatPassword') }),
   })
   .refine((values) => values.password === values.password_confirmation, {
     path: ['password_confirmation'],
-    message: 'Пароли не совпадают',
+    error: () => i18n.t('auth.validation.passwordsMismatch'),
   })
 
 export const changePasswordSchema = z
   .object({
-    current_password: z.string().min(1, 'Введите текущий пароль'),
+    current_password: z
+      .string()
+      .min(1, { error: () => i18n.t('auth.validation.enterCurrentPassword') }),
     password: newPasswordSchema,
-    password_confirmation: z.string().min(1, 'Повторите пароль'),
+    password_confirmation: z
+      .string()
+      .min(1, { error: () => i18n.t('auth.validation.repeatPassword') }),
   })
   .refine((values) => values.password === values.password_confirmation, {
     path: ['password_confirmation'],
-    message: 'Пароли не совпадают',
+    error: () => i18n.t('auth.validation.passwordsMismatch'),
   })
 
 export type LoginValues = z.infer<typeof loginSchema>

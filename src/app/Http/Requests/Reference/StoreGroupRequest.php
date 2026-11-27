@@ -22,10 +22,10 @@ class StoreGroupRequest extends FormRequest
             'program_id' => ['required', 'integer', 'exists:programs,id'],
             'code' => ['required', 'string', 'max:32', Rule::unique('groups', 'code')],
             'name_ru' => ['required', 'string', 'max:255'],
-            'name_kz' => ['nullable', 'string', 'max:255'],
+            'name_kk' => ['nullable', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'course' => ['required', 'integer', 'min:1', 'max:6'],
-            'language' => ['required', 'string', Rule::in(['kz', 'ru', 'en'])],
+            'language' => ['required', 'string', Rule::in(['kk', 'ru', 'en'])],
         ];
     }
 }

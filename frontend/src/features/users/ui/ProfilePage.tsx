@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -10,14 +11,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
-import { roleLabel } from '@/features/auth/model/roles'
 import { useUser } from '@/features/auth/model/useUser'
+import { useRoleLabel } from '@/features/auth/model/useRoleLabel'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { ownProfileSchema, type OwnProfileValues } from '../model/schemas'
-import { useUpdateOwnProfile } from '../model/useUsers'
+import { statusLabels, useUpdateOwnProfile } from '../model/useUsers'
 
 export function ProfilePage() {
   const { user } = useUser()
+  const roleLabel = useRoleLabel()
+  const { t } = useTranslation()
   const mutation = useUpdateOwnProfile()
   const [error, setError] = useState<string | null>(null)
 
@@ -33,7 +36,7 @@ export function ProfilePage() {
       await mutation.mutateAsync({
         email: values.email ? values.email : null,
       })
-      toast.success('Контактные данные обновлены.')
+      toast.success(t('users.profile.updatedToast'))
     } catch (submitError) {
       const apiError = toApiError(submitError)
       const emailError = apiError.errors?.email?.[0]
@@ -49,39 +52,39 @@ export function ProfilePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Профиль"
-        description="Контактные данные. ФИО, ИИН и роль меняет администратор."
+        title={t('users.profile.title')}
+        description={t('users.profile.description')}
       />
 
       <Card>
         <CardHeader>
-          <CardTitle>Учётные данные</CardTitle>
-          <CardDescription>Только для чтения</CardDescription>
+          <CardTitle>{t('users.profile.credentials')}</CardTitle>
+          <CardDescription>{t('users.profile.readOnly')}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">ФИО</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.fullName')}</p>
             <p className="text-sm font-medium">{user?.full_name || '—'}</p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">ИИН</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.iin')}</p>
             <p className="font-mono text-sm">{user?.iin ?? '—'}</p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Роль</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.role')}</p>
             <p className="text-sm">{user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || '—'}</p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Статус</p>
-            <p className="text-sm">{user?.status ?? '—'}</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.status')}</p>
+            <p className="text-sm">{user?.status ? (statusLabels(t)[user.status] ?? user.status) : '—'}</p>
           </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Контакты</CardTitle>
-          <CardDescription>Email для связи и уведомлений.</CardDescription>
+          <CardTitle>{t('users.profile.contacts')}</CardTitle>
+          <CardDescription>{t('users.profile.contactsDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="max-w-md space-y-4" noValidate onSubmit={onSubmit}>
@@ -95,7 +98,7 @@ export function ProfilePage() {
 
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? <Spinner /> : null}
-              Сохранить
+              {t('common.save')}
             </Button>
           </form>
         </CardContent>

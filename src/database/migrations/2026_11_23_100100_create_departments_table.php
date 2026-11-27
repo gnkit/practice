@@ -14,7 +14,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('faculty_id')->constrained()->restrictOnDelete();
             $table->string('name_ru');
-            $table->string('name_kz')->nullable();
+            $table->string('name_kk')->nullable();
             $table->string('name_en')->nullable();
             $table->timestamps();
             $table->softDeletes();

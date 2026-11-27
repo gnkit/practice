@@ -24,7 +24,7 @@ class FacultyController extends Controller
 
         $search = $request->string('q')->toString();
         if ($search !== '') {
-            $query->whereAny(['name_ru', 'name_kz', 'name_en'], 'like', "%{$search}%");
+            $query->whereAny(['name_ru', 'name_kk', 'name_en'], 'like', "%{$search}%");
         }
 
         $sort = $request->string('sort')->toString();

@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,7 +17,7 @@ import { FieldError } from '@/components/ui/field-error'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
-import { roleLabel } from '@/features/auth/model/roles'
+import { useRoleLabel } from '@/features/auth/model/useRoleLabel'
 import { toApiError } from '@/lib/api-error'
 import type { AdminUser } from '../api/usersApi'
 import { roleChangeSchema, type RoleChangeValues } from '../model/schemas'
@@ -28,6 +29,8 @@ export interface RoleDialogProps {
 }
 
 export function RoleDialog({ user, onClose }: RoleDialogProps) {
+  const roleLabel = useRoleLabel()
+  const { t } = useTranslation()
   const mutation = useChangeUserRole()
   const roleOptions = useRoleOptions()
   const [formError, setFormError] = useState<string | null>(null)
@@ -47,7 +50,7 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
     setFormError(null)
 
     if (needsConfirmation && ! confirmed) {
-      setFormError('Подтвердите смену роли при незавершённых практиках.')
+      setFormError(t('users.role.confirmRequired'))
 
       return
     }
@@ -58,7 +61,7 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
         ...values,
         confirm: needsConfirmation ? confirmed : undefined,
       })
-      toast.success('Роль изменена. Сессии пользователя завершены.')
+      toast.success(t('users.role.changedToast'))
       onClose()
     } catch (error) {
       const apiError = toApiError(error)
@@ -92,9 +95,16 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
     <Dialog open={user !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Смена роли</DialogTitle>
+          <DialogTitle>{t('users.role.title')}</DialogTitle>
           <DialogDescription>
-            {user ? `${user.full_name} · сейчас: ${user.roles[0] ? roleLabel(user.roles[0], user.role_labels) : 'без роли'}` : ''}
+            {user
+              ? t('users.role.subtitle', {
+                  name: user.full_name,
+                  role: user.roles[0]
+                    ? roleLabel(user.roles[0], user.role_labels)
+                    : t('users.role.noRole'),
+                })
+              : ''}
           </DialogDescription>
         </DialogHeader>
 
@@ -114,12 +124,12 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
                   }
                 }}
               />
-              <span>Подтверждаю смену роли при незавершённых практиках</span>
+              <span>{t('users.role.confirmCheckbox')}</span>
             </label>
           ) : null}
 
           <div className="space-y-2">
-            <Label htmlFor="role-select">Новая роль</Label>
+            <Label htmlFor="role-select">{t('users.role.newRole')}</Label>
             <Select id="role-select" {...form.register('role')}>
               {roleOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -131,27 +141,27 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="role-reason">Причина</Label>
+            <Label htmlFor="role-reason">{t('users.role.reason')}</Label>
             <textarea
               id="role-reason"
               rows={3}
               className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              placeholder="Например: переведён на должность преподавателя"
+              placeholder={t('users.role.reasonPlaceholder')}
               {...form.register('reason')}
             />
             <p className="text-xs text-muted-foreground">
-              Причина сохраняется в аудите и видна администраторам.
+              {t('users.role.reasonHint')}
             </p>
             <FieldError message={form.formState.errors.reason?.message} />
           </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? <Spinner /> : null}
-              Сменить роль
+              {t('users.role.submit')}
             </Button>
           </DialogFooter>
         </form>

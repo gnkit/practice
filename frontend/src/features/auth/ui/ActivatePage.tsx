@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -23,6 +24,7 @@ export function ActivatePage() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
 
   const prefillIin = (location.state as { iin?: string } | null)?.iin ?? ''
@@ -43,7 +45,7 @@ export function ActivatePage() {
     try {
       const user = await activate(values)
       queryClient.setQueryData(authKeys.me, user)
-      toast.success('Аккаунт активирован. Добро пожаловать!')
+      toast.success(t('auth.activate.success'))
       navigate('/', { replace: true })
     } catch (error) {
       const apiError = toApiError(error)
@@ -61,13 +63,13 @@ export function ActivatePage() {
 
   return (
     <AuthCard
-      title="Активация аккаунта"
-      description="Введите ИИН, одноразовый код из сообщения и придумайте постоянный пароль."
+      title={t('auth.activate.title')}
+      description={t('auth.activate.description')}
       footer={
         <span>
-          Уже активированы?{' '}
+          {t('auth.activate.alreadyActivated')}{' '}
           <Link className="font-medium text-foreground underline" to="/login">
-            Войти
+            {t('auth.activate.loginLink')}
           </Link>
         </span>
       }
@@ -76,7 +78,7 @@ export function ActivatePage() {
         {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
         <div className="space-y-2">
-          <Label htmlFor="iin">ИИН</Label>
+          <Label htmlFor="iin">{t('auth.activate.iin')}</Label>
           <Input
             id="iin"
             inputMode="numeric"
@@ -90,7 +92,7 @@ export function ActivatePage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="code">Код активации</Label>
+          <Label htmlFor="code">{t('auth.activate.code')}</Label>
           <Input
             id="code"
             inputMode="numeric"
@@ -102,7 +104,7 @@ export function ActivatePage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Новый пароль</Label>
+          <Label htmlFor="password">{t('auth.activate.password')}</Label>
           <Input
             id="password"
             type="password"
@@ -110,12 +112,12 @@ export function ActivatePage() {
             aria-invalid={Boolean(form.formState.errors.password)}
             {...form.register('password')}
           />
-          <p className="text-xs text-muted-foreground">Минимум 10 символов.</p>
+          <p className="text-xs text-muted-foreground">{t('auth.activate.passwordHint')}</p>
           <FieldError message={form.formState.errors.password?.message} />
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password_confirmation">Повторите пароль</Label>
+          <Label htmlFor="password_confirmation">{t('auth.activate.confirmPassword')}</Label>
           <Input
             id="password_confirmation"
             type="password"
@@ -128,7 +130,7 @@ export function ActivatePage() {
 
         <Button className="w-full" type="submit" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? <Spinner /> : null}
-          Активировать
+          {t('auth.activate.submit')}
         </Button>
       </form>
     </AuthCard>

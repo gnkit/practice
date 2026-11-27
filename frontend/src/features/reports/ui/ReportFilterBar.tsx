@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
@@ -9,15 +10,15 @@ import type {
 import { filterReportOptions } from '../model/filterOptions'
 
 const LABELS: Record<ReportFilterKey, string> = {
-  order_id: 'Приказ',
-  faculty_id: 'Факультет',
-  department_id: 'Кафедра',
-  program_id: 'Программа',
-  group_id: 'Группа',
-  institution_id: 'Организация',
-  tutor_id: 'Тьютор',
-  status: 'Статус',
-  min_overdue: 'Мин. просрочено',
+  order_id: 'reports.filter.order',
+  faculty_id: 'reports.filter.faculty',
+  department_id: 'reports.filter.department',
+  program_id: 'reports.filter.program',
+  group_id: 'reports.filter.group',
+  institution_id: 'reports.filter.institution',
+  tutor_id: 'reports.filter.tutor',
+  status: 'reports.filter.status',
+  min_overdue: 'reports.filter.minOverdue',
 }
 
 export interface ReportFilterBarProps {
@@ -28,6 +29,7 @@ export interface ReportFilterBarProps {
 }
 
 export function ReportFilterBar({ values, options, keys, onChange }: ReportFilterBarProps) {
+  const { t } = useTranslation()
   const { departments, programs, groups } = filterReportOptions(options, values)
 
   return (
@@ -38,7 +40,7 @@ export function ReportFilterBar({ values, options, keys, onChange }: ReportFilte
 
         return (
           <div key={key} className="space-y-2">
-            <Label htmlFor={id}>{LABELS[key]}</Label>
+            <Label htmlFor={id}>{t(LABELS[key])}</Label>
             {key === 'min_overdue' ? (
               <Input
                 id={id}
@@ -54,7 +56,7 @@ export function ReportFilterBar({ values, options, keys, onChange }: ReportFilte
                 value={value}
                 onChange={(event) => onChange(key, event.target.value)}
               >
-                <option value="">Все</option>
+                <option value="">{t('common.all')}</option>
                 {key === 'order_id'
                   ? options?.orders.map((order) => (
                       <option key={order.id} value={order.id}>

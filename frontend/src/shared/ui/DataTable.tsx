@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -40,14 +41,16 @@ export function DataTable<T>({
   meta,
   onPageChange,
   onRetry,
-  emptyTitle = 'Пока пусто',
+  emptyTitle,
   emptyDescription,
 }: DataTableProps<T>) {
+  const { t } = useTranslation()
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
         <Spinner />
-        Загрузка…
+        {t('common.loadingEllipsis')}
       </div>
     )
   }
@@ -58,7 +61,7 @@ export function DataTable<T>({
         <p className="text-sm text-destructive">{error}</p>
         {onRetry ? (
           <Button variant="outline" size="sm" onClick={onRetry}>
-            Повторить
+            {t('common.retry')}
           </Button>
         ) : null}
       </div>
@@ -66,7 +69,7 @@ export function DataTable<T>({
   }
 
   if (rows.length === 0) {
-    return <EmptyState title={emptyTitle} description={emptyDescription} />
+    return <EmptyState title={emptyTitle ?? t('common.emptyTitle')} description={emptyDescription} />
   }
 
   return (
@@ -99,7 +102,11 @@ export function DataTable<T>({
       {meta && meta.last_page > 1 ? (
         <div className="flex items-center justify-between text-sm text-muted-foreground">
           <span>
-            Страница {meta.current_page} из {meta.last_page} · всего {meta.total}
+            {t('common.page', {
+              current: meta.current_page,
+              last: meta.last_page,
+              total: meta.total,
+            })}
           </span>
           <div className="flex gap-2">
             <Button
@@ -108,7 +115,7 @@ export function DataTable<T>({
               disabled={meta.current_page <= 1}
               onClick={() => onPageChange?.(meta.current_page - 1)}
             >
-              Назад
+              {t('common.back')}
             </Button>
             <Button
               variant="outline"
@@ -116,7 +123,7 @@ export function DataTable<T>({
               disabled={meta.current_page >= meta.last_page}
               onClick={() => onPageChange?.(meta.current_page + 1)}
             >
-              Вперёд
+              {t('common.next')}
             </Button>
           </div>
         </div>

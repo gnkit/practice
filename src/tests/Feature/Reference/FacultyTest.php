@@ -84,6 +84,7 @@ class FacultyTest extends TestCase
     public function test_admin_can_create_a_faculty(): void
     {
         $this->actingAs($this->userWithRole('admin'))
+            ->withHeader('Accept-Language', 'en')
             ->postJson('/api/v1/faculties', [
                 'name_ru' => 'Факультет информационных технологий',
                 'name_en' => 'Faculty of IT',
@@ -93,6 +94,21 @@ class FacultyTest extends TestCase
             ->assertJsonPath('data.name_ru', 'Факультет информационных технологий');
 
         $this->assertDatabaseHas('faculties', ['name_ru' => 'Факультет информационных технологий']);
+    }
+
+    public function test_admin_can_create_a_faculty_with_a_kazakh_name(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->withHeader('Accept-Language', 'kk')
+            ->postJson('/api/v1/faculties', [
+                'name_ru' => 'Факультет информатики',
+                'name_kk' => 'Информатика факультеті',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.name', 'Информатика факультеті')
+            ->assertJsonPath('data.name_kk', 'Информатика факультеті');
+
+        $this->assertDatabaseHas('faculties', ['name_kk' => 'Информатика факультеті']);
     }
 
     public function test_name_falls_back_to_russian(): void

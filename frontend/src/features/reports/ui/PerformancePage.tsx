@@ -1,6 +1,7 @@
+import { useTranslation } from 'react-i18next'
 import { buttonVariants } from '@/components/ui/button'
 import { useUser } from '@/features/auth/model/useUser'
-import { DIARY_STATUS_LABELS, DIARY_STATUS_TONES } from '@/features/orders/model/labels'
+import { DIARY_STATUS_TONES, diaryStatusLabels } from '@/features/orders/model/labels'
 import { can } from '@/lib/access'
 import { formatIsoDate } from '@/lib/dates'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -20,6 +21,7 @@ import {
 import { ReportFilterBar } from './ReportFilterBar'
 
 export function PerformancePage() {
+  const { t } = useTranslation()
   const { user } = useUser()
   const canExport = can(user?.permissions ?? [], PERMISSIONS.reportsExport)
   const { options } = useReportFilters()
@@ -32,7 +34,7 @@ export function PerformancePage() {
   const columns: DataColumn<PerformanceRow>[] = [
     {
       key: 'student',
-      header: 'Студент',
+      header: t('orders.label.student'),
       render: (row) => (
         <div>
           <p className="font-medium">{row.student.full_name}</p>
@@ -42,18 +44,20 @@ export function PerformancePage() {
     },
     {
       key: 'group',
-      header: 'Группа',
+      header: t('reference.field.group'),
       render: (row) =>
         row.group === null ? '—' : (
           <div>
             <p>{row.group.name}</p>
-            <p className="text-xs text-muted-foreground">{row.group.course} курс</p>
+            <p className="text-xs text-muted-foreground">
+              {t('reports.performance.groupCourse', { course: row.group.course })}
+            </p>
           </div>
         ),
     },
     {
       key: 'faculty',
-      header: 'Факультет / кафедра',
+      header: t('reports.performance.facultyDepartment'),
       render: (row) => (
         <div>
           <p>{row.faculty?.name ?? '—'}</p>
@@ -63,27 +67,27 @@ export function PerformancePage() {
     },
     {
       key: 'order',
-      header: 'Приказ',
+      header: t('orders.label.order'),
       render: (row) => row.order.number,
     },
     {
       key: 'institution',
-      header: 'Организация',
+      header: t('orders.label.institution'),
       render: (row) => row.institution.name,
     },
     {
       key: 'period',
-      header: 'Период',
+      header: t('orders.label.period'),
       render: (row) => `${formatIsoDate(row.period.starts_on)} — ${formatIsoDate(row.period.ends_on)}`,
     },
     {
       key: 'weeks',
-      header: 'Прошло недель',
+      header: t('reports.performance.pastWeeks'),
       render: (row) => `${row.past_weeks} / ${row.total_weeks}`,
     },
     {
       key: 'overdue',
-      header: 'Просрочено',
+      header: t('reports.performance.overdue'),
       render: (row) => (
         <span className={row.overdue_weeks > 0 ? 'font-medium text-destructive' : ''}>
           {row.overdue_weeks}
@@ -92,12 +96,12 @@ export function PerformancePage() {
     },
     {
       key: 'without_report',
-      header: 'Без отчёта',
+      header: t('reports.performance.withoutReport'),
       render: (row) => row.without_report,
     },
     {
       key: 'reviewers',
-      header: 'Оценивающие',
+      header: t('orders.diary.reviewers'),
       className: 'min-w-[260px]',
       render: (row) => (
         <span className="text-xs text-muted-foreground">{reviewersText(row.reviewers)}</span>
@@ -105,20 +109,20 @@ export function PerformancePage() {
     },
     {
       key: 'average',
-      header: 'Средний',
+      header: t('reports.performance.average'),
       render: (row) => numberOrDash(row.average),
     },
     {
       key: 'final_grade',
-      header: 'Итог',
+      header: t('orders.diary.result'),
       render: (row) => numberOrDash(row.final_grade),
     },
     {
       key: 'status',
-      header: 'Статус',
+      header: t('orders.label.status'),
       render: (row) => (
         <StatusBadge
-          label={DIARY_STATUS_LABELS[row.status] ?? row.status}
+          label={diaryStatusLabels()[row.status] ?? row.status}
           tone={DIARY_STATUS_TONES[row.status] ?? 'neutral'}
         />
       ),
@@ -128,15 +132,15 @@ export function PerformancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Успеваемость и отстающие"
-        description="Прошлые недели, просрочки, недели без отчёта и оценки по студентам."
+        title={t('reports.performance.title')}
+        description={t('reports.performance.description')}
         actions={
           canExport ? (
             <a
               className={buttonVariants({ variant: 'outline' })}
               href={reportExportUrl('performance', filters)}
             >
-              Экспорт в Excel
+              {t('reports.export.excel')}
             </a>
           ) : null
         }
@@ -158,8 +162,7 @@ export function PerformancePage() {
         onChange={update}
       />
       <p className="text-xs text-muted-foreground">
-        Для статусов «Сдан», «Проверен» и «Оценён» порог просрочек автоматически
-        сбрасывается на 0, иначе такие строки скрываются.
+        {t('reports.performance.hint')}
       </p>
 
       <div className="overflow-x-auto">
@@ -174,8 +177,8 @@ export function PerformancePage() {
           onRetry={() => {
             void refetch()
           }}
-          emptyTitle="Строк нет"
-          emptyDescription="Измените фильтры или снизьте порог просрочек."
+          emptyTitle={t('reports.performance.emptyTitle')}
+          emptyDescription={t('reports.performance.emptyDescription')}
         />
       </div>
     </div>

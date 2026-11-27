@@ -17,14 +17,14 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $faculty_id
  * @property string $name_ru
- * @property string|null $name_kz
+ * @property string|null $name_kk
  * @property string|null $name_en
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  * @property-read Faculty $faculty
  */
-#[Fillable(['faculty_id', 'name_ru', 'name_kz', 'name_en'])]
+#[Fillable(['faculty_id', 'name_ru', 'name_kk', 'name_en'])]
 class Department extends Model
 {
     /** @use HasFactory<DepartmentFactory> */

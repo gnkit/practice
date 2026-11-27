@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('faculties', function (Blueprint $table): void {
             $table->id();
             $table->string('name_ru')->unique();
-            $table->string('name_kz')->nullable();
+            $table->string('name_kk')->nullable();
             $table->string('name_en')->nullable();
             $table->timestamps();
             $table->softDeletes();

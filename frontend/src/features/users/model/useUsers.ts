@@ -84,10 +84,14 @@ export function useRoleOptions() {
   return roles.map((role) => ({ value: role.name, label: role.label }))
 }
 
-export const statusLabels: Record<string, string> = {
-  pending: 'Ожидает активации',
-  active: 'Активен',
-  blocked: 'Заблокирован',
+type Translate = (key: string) => string
+
+export function statusLabels(t: Translate): Record<string, string> {
+  return {
+    pending: t('users.status.pending'),
+    active: t('users.status.active'),
+    blocked: t('users.status.blocked'),
+  }
 }
 
 export function useUpdateUser() {

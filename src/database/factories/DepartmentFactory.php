@@ -21,7 +21,7 @@ class DepartmentFactory extends Factory
         return [
             'faculty_id' => Faculty::factory(),
             'name_ru' => 'Кафедра '.fake()->unique()->numerify('####'),
-            'name_kz' => null,
+            'name_kk' => null,
             'name_en' => null,
         ];
     }

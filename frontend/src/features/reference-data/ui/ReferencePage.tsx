@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
 import { useForm, type FieldValues, type Path, type Resolver } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { z } from 'zod'
 import { Alert } from '@/components/ui/alert'
@@ -78,6 +79,7 @@ export function ReferencePage<T extends NamedEntity>({
   parentFilter,
   emptyDescription,
 }: ReferencePageProps<T>) {
+  const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
@@ -147,10 +149,10 @@ export function ReferencePage<T extends NamedEntity>({
     try {
       if (editing) {
         await updateMutation.mutateAsync({ id: editing.id, payload: values })
-        toast.success('Изменения сохранены.')
+        toast.success(t('reference.page.updatedToast'))
       } else {
         await createMutation.mutateAsync(values)
-        toast.success(`${entityLabel} создан(а).`)
+        toast.success(t('reference.page.createdToast', { entity: entityLabel }))
       }
 
       closeDialog()
@@ -170,7 +172,7 @@ export function ReferencePage<T extends NamedEntity>({
 
     try {
       await deleteMutation.mutateAsync(deleting.id)
-      toast.success(`${entityLabel} удалён(а).`)
+      toast.success(t('reference.page.deletedToast', { entity: entityLabel }))
       setDeleting(null)
     } catch (deleteFailure) {
       setDeleteError(toApiError(deleteFailure).message)
@@ -187,10 +189,10 @@ export function ReferencePage<T extends NamedEntity>({
       render: (row) => (
         <div className="flex justify-end gap-2">
           <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
-            Изменить
+            {t('reference.page.edit')}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setDeleting(row)}>
-            Удалить
+            {t('reference.page.delete')}
           </Button>
         </div>
       ),
@@ -211,11 +213,11 @@ export function ReferencePage<T extends NamedEntity>({
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full max-w-sm space-y-2">
-          <Label htmlFor="reference-search">Поиск</Label>
+          <Label htmlFor="reference-search">{t('reference.page.searchLabel')}</Label>
           <Input
             id="reference-search"
             value={search}
-            placeholder="Название…"
+            placeholder={t('reference.page.searchPlaceholder')}
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
@@ -231,7 +233,7 @@ export function ReferencePage<T extends NamedEntity>({
                 setPage(1)
               }}
             >
-              <option value="">Все</option>
+              <option value="">{t('common.all')}</option>
               {parentFilter.options.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -253,16 +255,18 @@ export function ReferencePage<T extends NamedEntity>({
         onRetry={() => {
           void refetch()
         }}
-        emptyTitle="Записей нет"
+        emptyTitle={t('reference.page.emptyTitle')}
         emptyDescription={emptyDescription}
       />
 
       <Dialog open={dialogOpen} onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing ? `Изменить: ${editing.name}` : createLabel}</DialogTitle>
+            <DialogTitle>
+              {editing ? t('reference.page.editTitle', { name: editing.name }) : createLabel}
+            </DialogTitle>
             <DialogDescription>
-              Поля с названием заполняются на русском языке, остальные языки опциональны.
+              {t('reference.page.formDescription')}
             </DialogDescription>
           </DialogHeader>
 
@@ -283,7 +287,7 @@ export function ReferencePage<T extends NamedEntity>({
                       aria-invalid={Boolean(fieldError)}
                       {...form.register(field.name)}
                     >
-                      {field.required ? null : <option value="">Не выбрано</option>}
+                      {field.required ? null : <option value="">{t('reference.page.notSelected')}</option>}
                       {(field.options ?? []).map((option) => (
                         <option key={option.value} value={option.value}>
                           {option.label}
@@ -311,11 +315,11 @@ export function ReferencePage<T extends NamedEntity>({
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={closeDialog}>
-                Отмена
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? <Spinner /> : null}
-                Сохранить
+                {t('common.save')}
               </Button>
             </DialogFooter>
           </form>
@@ -330,8 +334,11 @@ export function ReferencePage<T extends NamedEntity>({
             setDeleteError(null)
           }
         }}
-        title={`Удалить запись?`}
-        description={`${entityLabel} «${deleting?.name ?? ''}» будет скрыт(а) из списков.`}
+        title={t('reference.page.deleteTitle')}
+        description={t('reference.page.deleteDescription', {
+          entity: entityLabel,
+          name: deleting?.name ?? '',
+        })}
         isPending={deleteMutation.isPending}
         errorMessage={deleteError ?? undefined}
         onConfirm={() => {

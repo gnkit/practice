@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\Group;
+use App\Support\LocalizedName;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,9 +20,9 @@ class GroupResource extends JsonResource
 
         return [
             'id' => $group->id,
-            'name' => $group->name_en ?: $group->name_kz ?: $group->name_ru,
+            'name' => LocalizedName::resolve($group->name_ru, $group->name_kk, $group->name_en),
             'name_ru' => $group->name_ru,
-            'name_kz' => $group->name_kz,
+            'name_kk' => $group->name_kk,
             'name_en' => $group->name_en,
             'code' => $group->code,
             'course' => $group->course,
@@ -30,7 +31,11 @@ class GroupResource extends JsonResource
             'program' => $this->whenLoaded('program', fn (): array => [
                 'id' => $group->program->id,
                 'code' => $group->program->code,
-                'name' => $group->program->name_en ?: $group->program->name_kz ?: $group->program->name_ru,
+                'name' => LocalizedName::resolve(
+                    $group->program->name_ru,
+                    $group->program->name_kk,
+                    $group->program->name_en,
+                ),
             ]),
             'created_at' => $group->created_at?->toIso8601String(),
             'updated_at' => $group->updated_at?->toIso8601String(),

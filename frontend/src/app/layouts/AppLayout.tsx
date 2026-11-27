@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Menu } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -14,16 +15,17 @@ export function AppLayout() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { user } = useUser()
+  const { t } = useTranslation()
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const groups = navigationFor(user?.permissions ?? [])
+  const groups = navigationFor(user?.permissions ?? [], t)
 
   const handleLogout = async () => {
     try {
       await logout()
-      toast.success('Вы вышли из системы.')
+      toast.success(t('app.loggedOut'))
     } catch {
-      toast.error('Не удалось завершить сеанс.')
+      toast.error(t('app.logoutFailed'))
     } finally {
       queryClient.setQueryData(authKeys.me, null)
       navigate('/login', { replace: true })
@@ -41,14 +43,14 @@ export function AppLayout() {
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Открыть меню"
+            aria-label={t('common.openMenu')}
             onClick={() => setMobileOpen(true)}
           >
             <Menu className="size-5" />
           </Button>
           <div>
-            <p className="text-sm font-semibold">Практика</p>
-            <p className="text-xs text-muted-foreground">Система сопровождения</p>
+            <p className="text-sm font-semibold">{t('app.name')}</p>
+            <p className="text-xs text-muted-foreground">{t('app.tagline')}</p>
           </div>
         </header>
 
@@ -58,7 +60,7 @@ export function AppLayout() {
 
         <footer className="border-t bg-background">
           <div className="mx-auto w-full max-w-6xl px-4 py-3 text-xs text-muted-foreground lg:px-8">
-            Практика · MVP
+            {t('app.footer')}
           </div>
         </footer>
       </div>

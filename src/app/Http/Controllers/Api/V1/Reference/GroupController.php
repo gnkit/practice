@@ -26,7 +26,7 @@ class GroupController extends Controller
 
         $search = $request->string('q')->toString();
         if ($search !== '') {
-            $query->whereAny(['name_ru', 'name_kz', 'name_en', 'code'], 'like', "%{$search}%");
+            $query->whereAny(['name_ru', 'name_kk', 'name_en', 'code'], 'like', "%{$search}%");
         }
 
         $programId = $request->integer('filter.program_id');

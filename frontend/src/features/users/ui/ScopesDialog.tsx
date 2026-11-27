@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,7 @@ export interface ScopesDialogProps {
 export function ScopesDialog({ user, onClose }: ScopesDialogProps) {
   const open = user !== null
   const mutation = useUpdateUserScopes()
+  const { t } = useTranslation()
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[]>(() =>
     (user?.scopes ?? []).map((scope) => `${scope.scope_type}:${scope.scope_id}`),
@@ -65,7 +67,7 @@ export function ScopesDialog({ user, onClose }: ScopesDialogProps) {
 
     try {
       await mutation.mutateAsync({ id: user.id, scopes })
-      toast.success('Области видимости сохранены.')
+      toast.success(t('users.scopes.savedToast'))
       onClose()
     } catch (saveError) {
       setError(toApiError(saveError).message)
@@ -76,25 +78,24 @@ export function ScopesDialog({ user, onClose }: ScopesDialogProps) {
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Области видимости</DialogTitle>
+          <DialogTitle>{t('users.scopes.title')}</DialogTitle>
           <DialogDescription>
-            {user ? `${user.full_name} · ${user.roles[0] ?? 'без роли'}` : ''}
+            {user ? `${user.full_name} · ${user.roles[0] ?? t('users.scopes.noRole')}` : ''}
           </DialogDescription>
         </DialogHeader>
 
         {error ? <Alert variant="destructive">{error}</Alert> : null}
 
         <Alert variant="warning">
-          Если снять все галочки, пользователь не увидит ни одного пользователя и ни одной
-          практики в своей области.
+          {t('users.scopes.warning')}
         </Alert>
 
         <div className="grid gap-6 sm:grid-cols-2">
           <div>
-            <p className="pb-2 text-sm font-medium">Факультеты</p>
+            <p className="pb-2 text-sm font-medium">{t('users.scopes.faculties')}</p>
             <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-2">
               {faculties.length === 0 ? (
-                <p className="p-2 text-sm text-muted-foreground">Справочник пуст.</p>
+                <p className="p-2 text-sm text-muted-foreground">{t('users.scopes.emptyReference')}</p>
               ) : null}
               {faculties.map((faculty) => {
                 const key = `faculty:${faculty.id}`
@@ -114,10 +115,10 @@ export function ScopesDialog({ user, onClose }: ScopesDialogProps) {
           </div>
 
           <div>
-            <p className="pb-2 text-sm font-medium">Кафедры</p>
+            <p className="pb-2 text-sm font-medium">{t('users.scopes.departments')}</p>
             <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-2">
               {departments.length === 0 ? (
-                <p className="p-2 text-sm text-muted-foreground">Справочник пуст.</p>
+                <p className="p-2 text-sm text-muted-foreground">{t('users.scopes.emptyReference')}</p>
               ) : null}
               {departments.map((department) => {
                 const key = `department:${department.id}`
@@ -139,11 +140,11 @@ export function ScopesDialog({ user, onClose }: ScopesDialogProps) {
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Отмена
+            {t('common.cancel')}
           </Button>
           <Button disabled={mutation.isPending} onClick={() => void save()}>
             {mutation.isPending ? <Spinner /> : null}
-            Сохранить
+            {t('common.save')}
           </Button>
         </DialogFooter>
       </DialogContent>

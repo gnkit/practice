@@ -1,9 +1,11 @@
+import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { roleLabel } from '@/features/auth/model/roles'
+import { useRoleLabel } from '@/features/auth/model/useRoleLabel'
 import type { AuthUser } from '@/features/auth/api/authApi'
 import { cn } from '@/lib/utils'
 import type { NavGroup } from '../navigation'
+import { LanguageSwitcher } from './LanguageSwitcher'
 
 export interface AppSidebarProps {
   groups: NavGroup[]
@@ -13,11 +15,14 @@ export interface AppSidebarProps {
 }
 
 export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarProps) {
+  const roleLabel = useRoleLabel()
+  const { t } = useTranslation()
+
   return (
     <div className="flex h-full flex-col">
       <div className="border-b px-5 py-4">
-        <p className="text-sm font-semibold">Практика</p>
-        <p className="text-xs text-muted-foreground">Система сопровождения</p>
+        <p className="text-sm font-semibold">{t('app.name')}</p>
+        <p className="text-xs text-muted-foreground">{t('app.tagline')}</p>
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
@@ -61,16 +66,16 @@ export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarPro
 
       <div className="border-t px-4 py-3">
         <NavLink to="/profile" onClick={onNavigate} className="block truncate text-sm font-medium hover:underline">
-          {user?.full_name ?? 'Гость'}
+          {user?.full_name ?? t('app.guest')}
         </NavLink>
         <p className="truncate text-xs text-muted-foreground">
-          {user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || 'Роль не назначена'}
+          {user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || t('app.noRole')}
         </p>
 
         <div className="mt-3 flex items-center justify-between gap-2">
-          <span className="rounded-md border px-2 py-1 text-xs text-muted-foreground">RU</span>
+          <LanguageSwitcher />
           <Button variant="outline" size="sm" onClick={onLogout}>
-            Выйти
+            {t('app.logout')}
           </Button>
         </div>
       </div>

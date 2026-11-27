@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { axiosApi, initCsrf } from '@/shared/api/axiosApi'
 
 export type UserStatus = 'pending' | 'active' | 'blocked'
@@ -45,7 +46,7 @@ function readUser(payload: unknown): AuthUser {
   const user = envelope?.data?.user
 
   if (!user) {
-    throw new Error('Сервер вернул неожиданный ответ.')
+    throw new Error(i18n.t('auth.errors.unexpectedResponse'))
   }
 
   return user

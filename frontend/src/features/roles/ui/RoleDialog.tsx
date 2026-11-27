@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,7 @@ export interface RoleDialogProps {
 export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
   const createMutation = useCreateRole()
   const updateMutation = useUpdateRole()
+  const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
 
   const form = useForm<CreateRoleValues>({
@@ -43,10 +45,10 @@ export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
     try {
       if (role) {
         await updateMutation.mutateAsync({ id: role.id, name: values.name })
-        toast.success('Роль переименована.')
+        toast.success(t('roles.dialog.renamedToast'))
       } else {
         await createMutation.mutateAsync({ name: values.name })
-        toast.success('Роль создана. Настройте её права в матрице.')
+        toast.success(t('roles.dialog.createdToast'))
       }
 
       form.reset({ name: '' })
@@ -67,11 +69,9 @@ export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{role ? 'Переименовать роль' : 'Новая роль'}</DialogTitle>
+          <DialogTitle>{role ? t('roles.dialog.renameTitle') : t('roles.dialog.createTitle')}</DialogTitle>
           <DialogDescription>
-            {role
-              ? 'Название роли — это её подпись в матрице. Системные роли переименовать нельзя.'
-              : 'После создания выдайте роли права в матрице.'}
+            {role ? t('roles.dialog.renameDescription') : t('roles.dialog.createDescription')}
           </DialogDescription>
         </DialogHeader>
 
@@ -79,18 +79,18 @@ export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
           {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
           <div className="space-y-2">
-            <Label htmlFor="role-name">Название</Label>
-            <Input id="role-name" placeholder="Бухгалтер" {...form.register('name')} />
+            <Label htmlFor="role-name">{t('roles.dialog.name')}</Label>
+            <Input id="role-name" placeholder={t('roles.dialog.namePlaceholder')} {...form.register('name')} />
             <FieldError message={form.formState.errors.name?.message} />
           </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? <Spinner /> : null}
-              Сохранить
+              {t('common.save')}
             </Button>
           </DialogFooter>
         </form>

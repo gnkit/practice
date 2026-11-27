@@ -12,6 +12,7 @@ use App\Http\Resources\RoleResource;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\Rbac\PermissionCatalog;
 use App\Support\Rbac\RoleCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,20 +49,21 @@ class RoleController extends Controller
         $canView = $request->user()?->can('roles.view') ?? false;
         abort_unless($canView, Response::HTTP_FORBIDDEN);
 
-        /** @var array<string, array{label: string, permissions: array<string, string>}> $groups */
-        $groups = config('permissions.groups', []);
         $data = [];
 
-        foreach ($groups as $key => $group) {
+        foreach (PermissionCatalog::groups() as $key => $group) {
             $permissions = [];
 
-            foreach ($group['permissions'] as $name => $label) {
-                $permissions[] = ['name' => $name, 'label' => $label];
+            foreach (array_keys($group['permissions']) as $name) {
+                $permissions[] = [
+                    'name' => $name,
+                    'label' => PermissionCatalog::permissionLabel($name),
+                ];
             }
 
             $data[] = [
                 'key' => (string) $key,
-                'label' => $group['label'],
+                'label' => PermissionCatalog::groupLabel((string) $key),
                 'permissions' => $permissions,
             ];
         }

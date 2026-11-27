@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'groups' => [
+        'reference' => 'Reference data',
+        'users' => 'Users',
+        'orders' => 'Orders and assignments',
+        'diary' => 'Diaries',
+        'reports' => 'Reports',
+        'roles' => 'Roles and permissions',
+    ],
+    'items' => [
+        'reference' => [
+            'view' => 'View reference data',
+            'manage' => 'Edit reference data',
+        ],
+        'users' => [
+            'view' => 'View users in own scope',
+            'view_all' => 'View all users',
+            'manage' => 'Create, edit, roles, block',
+            'import' => 'Import students and teachers',
+        ],
+        'orders' => [
+            'view' => 'View orders, institutions and assignments',
+            'manage' => 'Create and edit orders and institutions',
+        ],
+        'assignments' => [
+            'manage' => 'Create and edit assignments',
+        ],
+        'diaries' => [
+            'view' => 'View diaries and weeks',
+            'manage' => 'Edit diaries and practice periods',
+            'manage_past_submission' => 'Edit the period after the first submission',
+            'regrade' => 'Re-grade after the final grade is published',
+        ],
+        'reports' => [
+            'view' => 'View reports',
+            'export' => 'Export reports to Excel',
+        ],
+        'roles' => [
+            'view' => 'View roles',
+            'manage' => 'Edit roles and permissions',
+        ],
+    ],
+];

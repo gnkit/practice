@@ -67,6 +67,31 @@ test.describe('public language switching', () => {
   })
 })
 
+test.describe('permission matrix localization', () => {
+  test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
+
+  test('roles matrix labels follow the locale', async ({ page }) => {
+    await login(page)
+    await page.goto('/roles')
+
+    await expect(page.getByRole('cell', { name: 'Справочники', exact: true })).toBeVisible()
+    await expect(page.getByText('Просмотр справочников', { exact: true })).toBeVisible()
+
+    await page.getByLabel('Язык').selectOption('kk')
+    await expect(page.getByRole('cell', { name: 'Анықтамалықтар', exact: true })).toBeVisible()
+    await expect(page.getByText('Анықтамалықтарды қарау', { exact: true })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'kk')
+
+    await page.reload()
+    await expect(page.getByRole('cell', { name: 'Анықтамалықтар', exact: true })).toBeVisible()
+    await expect(page.getByText('Анықтамалықтарды қарау', { exact: true })).toBeVisible()
+
+    await page.getByLabel('Тіл').selectOption('ru')
+    await expect(page.getByRole('cell', { name: 'Справочники', exact: true })).toBeVisible()
+    await expect(page.getByText('Просмотр справочников', { exact: true })).toBeVisible()
+  })
+})
+
 test.describe('persisted locale', () => {
   test('login screen uses the stored kk locale', async ({ page }) => {
     await page.addInitScript(() => {

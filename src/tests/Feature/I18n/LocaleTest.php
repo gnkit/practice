@@ -110,6 +110,53 @@ class LocaleTest extends TestCase
             ->assertJsonPath('errors.name_ru.0', 'The name (ru) field is required.');
     }
 
+    /**
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    public static function permissionLabelCases(): array
+    {
+        return [
+            'ru' => ['ru', 'Справочники', 'Просмотр справочников'],
+            'kk' => ['kk', 'Анықтамалықтар', 'Анықтамалықтарды қарау'],
+            'en' => ['en', 'Reference data', 'View reference data'],
+        ];
+    }
+
+    #[DataProvider('permissionLabelCases')]
+    public function test_permission_catalog_labels_follow_the_locale(
+        string $locale,
+        string $groupLabel,
+        string $permissionLabel,
+    ): void {
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->withHeader('Accept-Language', $locale)
+            ->getJson('/api/v1/permissions')
+            ->assertOk();
+
+        $reference = collect($response->json('data'))->firstWhere('key', 'reference');
+
+        $this->assertSame($groupLabel, $reference['label']);
+        $this->assertSame(
+            $permissionLabel,
+            collect($reference['permissions'])->firstWhere('name', 'reference.view')['label'],
+        );
+    }
+
+    public function test_permission_catalog_labels_follow_the_query_locale(): void
+    {
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/permissions?locale=kk')
+            ->assertOk();
+
+        $users = collect($response->json('data'))->firstWhere('key', 'users');
+
+        $this->assertSame('Пайдаланушылар', $users['label']);
+        $this->assertSame(
+            'Барлық пайдаланушыларды қарау',
+            collect($users['permissions'])->firstWhere('name', 'users.view_all')['label'],
+        );
+    }
+
     public function test_role_labels_are_localized(): void
     {
         $response = $this->actingAs($this->userWithRole('admin'))

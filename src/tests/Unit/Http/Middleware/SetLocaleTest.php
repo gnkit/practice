@@ -43,6 +43,51 @@ class SetLocaleTest extends TestCase
     }
 
     /**
+     * @return array<string, array{0: array<string, string>, 1: array<string, mixed>, 2: string}>
+     */
+    public static function queryCases(): array
+    {
+        return [
+            'query locale' => [[], ['locale' => 'kk'], 'kk'],
+            'query locale wins over accept language' => [
+                ['HTTP_ACCEPT_LANGUAGE' => 'en'],
+                ['locale' => 'kk'],
+                'kk',
+            ],
+            'explicit header wins over query' => [
+                ['HTTP_X_LOCALE' => 'en', 'HTTP_ACCEPT_LANGUAGE' => 'ru'],
+                ['locale' => 'kk'],
+                'en',
+            ],
+            'unsupported explicit header does not fall through to query' => [
+                ['HTTP_X_LOCALE' => 'de', 'HTTP_ACCEPT_LANGUAGE' => 'en'],
+                ['locale' => 'kk'],
+                'ru',
+            ],
+            'unsupported query does not fall through to accept language' => [
+                ['HTTP_ACCEPT_LANGUAGE' => 'en'],
+                ['locale' => 'fr'],
+                'ru',
+            ],
+            'array in query falls back' => [
+                ['HTTP_ACCEPT_LANGUAGE' => 'en'],
+                ['locale' => ['kk', 'en']],
+                'ru',
+            ],
+            'empty query falls through to accept language' => [
+                ['HTTP_ACCEPT_LANGUAGE' => 'kk'],
+                ['locale' => ''],
+                'kk',
+            ],
+            'missing query falls through to accept language' => [
+                ['HTTP_ACCEPT_LANGUAGE' => 'en'],
+                [],
+                'en',
+            ],
+        ];
+    }
+
+    /**
      * @param  array<string, string>  $server
      */
     #[DataProvider('headerCases')]
@@ -51,6 +96,34 @@ class SetLocaleTest extends TestCase
         $request = Request::create('/api/v1/test', 'GET', [], [], [], $server);
 
         $this->assertSame($expected, SetLocale::resolve($request));
+    }
+
+    /**
+     * @param  array<string, string>  $server
+     * @param  array<string, mixed>  $query
+     */
+    #[DataProvider('queryCases')]
+    public function test_it_resolves_the_locale_from_the_query(array $server, array $query, string $expected): void
+    {
+        $request = Request::create('/api/v1/test', 'GET', $query, [], [], $server);
+
+        $this->assertSame($expected, SetLocale::resolve($request));
+    }
+
+    public function test_query_locale_is_applied_before_the_request(): void
+    {
+        $request = Request::create('/api/v1/test', 'GET', ['locale' => 'kk'], [], [], [
+            'HTTP_ACCEPT_LANGUAGE' => 'en',
+        ]);
+
+        $response = (new SetLocale)->handle(
+            $request,
+            fn (): Response => response()->json(['locale' => App::getLocale()]),
+        );
+
+        $payload = json_decode((string) $response->getContent(), true);
+
+        $this->assertSame('kk', $payload['locale']);
     }
 
     public function test_it_appends_accept_language_to_vary(): void

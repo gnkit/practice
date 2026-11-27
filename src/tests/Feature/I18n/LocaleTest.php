@@ -79,6 +79,37 @@ class LocaleTest extends TestCase
             ->assertJsonPath('errors.name_ru.0', 'атауы (ru) өрісі толтырылуы керек.');
     }
 
+    public function test_query_locale_localizes_reference_names(): void
+    {
+        Faculty::factory()->create([
+            'name_ru' => 'Информатика',
+            'name_kk' => 'Информатика (kk)',
+            'name_en' => 'Informatics',
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/faculties?locale=kk')
+            ->assertOk()
+            ->assertJsonPath('data.0.name', 'Информатика (kk)');
+    }
+
+    public function test_query_locale_localizes_validation_messages(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/faculties?locale=kk', [])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.name_ru.0', 'атауы (ru) өрісі толтырылуы керек.');
+    }
+
+    public function test_query_locale_is_ignored_when_the_explicit_header_is_present(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->withHeader('X-Locale', 'en')
+            ->postJson('/api/v1/faculties?locale=kk', [])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.name_ru.0', 'The name (ru) field is required.');
+    }
+
     public function test_role_labels_are_localized(): void
     {
         $response = $this->actingAs($this->userWithRole('admin'))

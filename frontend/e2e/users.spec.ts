@@ -18,21 +18,23 @@ test.describe('users', () => {
     await login(page)
     await page.getByRole('link', { name: 'Пользователи' }).click()
 
+    const adminRow = page.getByRole('row').filter({ hasText: iin! })
+
     await expect(page.getByRole('heading', { name: 'Пользователи', level: 1 })).toBeVisible()
-    await expect(page.getByRole('cell', { name: /000000000000/ })).toBeVisible()
+    await expect(adminRow.first()).toBeVisible()
 
     await page.getByLabel('Роль').selectOption({ label: 'Декан' })
-    await expect(page.getByText('Пользователей нет')).toBeVisible()
+    await expect(adminRow).toHaveCount(0)
 
     await page.getByLabel('Роль').selectOption({ label: 'Администратор' })
-    await expect(page.getByRole('cell', { name: /000000000000/ })).toBeVisible()
+    await expect(adminRow.first()).toBeVisible()
   })
 
   test('role dialog requires a reason', async ({ page }) => {
     await login(page)
     await page.goto('/users')
 
-    const row = page.getByRole('row').filter({ hasText: '000000000000' })
+    const row = page.getByRole('row').filter({ hasText: iin! })
     await row.getByRole('button', { name: 'Роль' }).click()
 
     const dialog = page.getByRole('dialog')

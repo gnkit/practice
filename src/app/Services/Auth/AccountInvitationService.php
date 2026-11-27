@@ -35,6 +35,10 @@ final class AccountInvitationService
             /** @var Carbon $expiresAt */
             $expiresAt = now()->addDays($days);
 
+            // Active users need a password reset; the email link is only for
+            // pending activation, so they always receive a staff code.
+            $forceCode = $forceCode || $user->status !== 'pending';
+
             if (! $forceCode && $user->email !== null) {
                 $token = Str::random(64);
 

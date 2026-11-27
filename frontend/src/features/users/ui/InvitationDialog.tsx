@@ -24,6 +24,7 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
   const mutation = useIssueInvitation()
   const [invitation, setInvitation] = useState<IssuedInvitation | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const canSendEmail = user?.status === 'pending' && Boolean(user.email)
 
   const issue = async (delivery: 'email' | 'code' = 'email') => {
     if (!user) {
@@ -121,14 +122,14 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
             <Button onClick={() => void copy()}>Скопировать код</Button>
           ) : invitation === null ? (
             <>
-              {user?.email ? (
+              {canSendEmail ? (
                 <Button disabled={mutation.isPending} onClick={() => void issue('email')}>
                   {mutation.isPending ? <Spinner /> : null}
                   Отправить ссылку
                 </Button>
               ) : null}
               <Button
-                variant={user?.email ? 'outline' : 'default'}
+                variant={canSendEmail ? 'outline' : 'default'}
                 disabled={mutation.isPending}
                 onClick={() => void issue('code')}
               >

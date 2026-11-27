@@ -16,7 +16,7 @@ class IssueInvitationCommand extends Command
         {--days=14 : Code lifetime in days}
         {--code : Force a six-digit staff code even when an email exists}';
 
-    protected $description = 'Issue a one-time activation code or email link for a pending user';
+    protected $description = 'Issue a one-time activation code or email link for a user';
 
     public function handle(AccountInvitationService $service): int
     {
@@ -27,12 +27,6 @@ class IssueInvitationCommand extends Command
 
         if ($user === null) {
             $this->error('User not found. Create the user first.');
-
-            return self::FAILURE;
-        }
-
-        if ($user->status === 'active') {
-            $this->error('User is already active.');
 
             return self::FAILURE;
         }

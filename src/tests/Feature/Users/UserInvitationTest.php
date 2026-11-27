@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserInvitation;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -91,6 +92,31 @@ class UserInvitationTest extends TestCase
         );
     }
 
+    public function test_active_user_can_reset_with_a_staff_code(): void
+    {
+        $active = User::factory()->create([
+            'iin' => '990101300123',
+            'email' => 'active@example.com',
+            'password' => Hash::make('OldStrongPass123'),
+        ]);
+        $active->assignRole('student');
+
+        $code = $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$active->id}/invitations")
+            ->assertCreated()
+            ->assertJsonPath('data.delivery', 'staff_code')
+            ->json('data.code');
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $active->iin,
+            'code' => $code,
+            'password' => 'NewStrongPass123',
+            'password_confirmation' => 'NewStrongPass123',
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('NewStrongPass123', (string) $active->refresh()->password));
+    }
+
     public function test_admin_revokes_an_invitation(): void
     {
         $student = User::factory()->pending()->create(['email' => null]);
@@ -160,6 +186,20 @@ class UserInvitationTest extends TestCase
 
         $response = $this->actingAs($this->userWithRole('admin'))
             ->postJson("/api/v1/users/{$student->id}/invitations", ['delivery' => 'code'])
+            ->assertCreated()
+            ->assertJsonPath('data.delivery', 'staff_code');
+
+        $this->assertMatchesRegularExpression('/^\d{6}$/', (string) $response->json('data.code'));
+        Mail::assertNothingSent();
+    }
+
+    public function test_active_user_gets_a_code_instead_of_an_email_link(): void
+    {
+        $active = User::factory()->create(['email' => 'active@example.com']);
+        $active->assignRole('student');
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$active->id}/invitations")
             ->assertCreated()
             ->assertJsonPath('data.delivery', 'staff_code');
 

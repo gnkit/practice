@@ -1,0 +1,66 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const iin = process.env.E2E_IIN
+const password = process.env.E2E_PASSWORD
+
+async function login(page: Page) {
+  await page.goto('/login')
+  await page.getByLabel('ИИН').fill(iin!)
+  await page.getByLabel('Пароль').fill(password!)
+  await page.getByRole('button', { name: 'Войти' }).click()
+  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
+}
+
+test.describe('language switching', () => {
+  test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
+
+  test('ru → kk → ru changes in place and survives reload', async ({ page }) => {
+    await login(page)
+
+    // Russian is the default: navigation and <html lang> agree.
+    await expect(page.getByRole('link', { name: 'Факультеты', exact: true })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+
+    // kk: labels change without a reload.
+    await page.getByLabel('Язык').selectOption('kk')
+    await expect(page.getByRole('link', { name: 'Факультеттер', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Сәлеметсіз бе/ })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'kk')
+
+    // The choice survives a full reload.
+    await page.reload()
+    await expect(page.getByRole('link', { name: 'Факультеттер', exact: true })).toBeVisible()
+    await expect(page.getByLabel('Тіл')).toBeVisible()
+
+    // Back to ru, again without a reload, and persisted after reload.
+    await page.getByLabel('Тіл').selectOption('ru')
+    await expect(page.getByRole('link', { name: 'Факультеты', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+
+    await page.reload()
+    await expect(page.getByRole('link', { name: 'Факультеты', exact: true })).toBeVisible()
+  })
+})
+
+test.describe('persisted locale', () => {
+  test('login screen uses the stored kk locale', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('practice.locale', 'kk')
+    })
+    await page.goto('/login')
+
+    await expect(page.getByRole('heading', { name: 'Кіру' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Кіру' })).toBeVisible()
+  })
+
+  test('unsupported kz locale falls back to Russian', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('practice.locale', 'kz')
+    })
+    await page.goto('/login')
+
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
+  })
+})

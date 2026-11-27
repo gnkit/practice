@@ -26,6 +26,21 @@ export async function loadInstitutionOptions(search: string): Promise<RemoteOpti
   return result.data.map((institution) => ({ id: institution.id, label: institution.name }))
 }
 
+export async function loadStudentOptions(search: string): Promise<RemoteOption[]> {
+  const result = await listUsers({
+    page: 1,
+    perPage: 50,
+    q: search || undefined,
+    role: 'student',
+    status: 'active',
+  })
+
+  return result.data.map((student) => ({
+    id: student.id,
+    label: `${student.full_name} · ${student.iin ?? ''}`,
+  }))
+}
+
 export async function loadTeacherOptions(search: string): Promise<RemoteOption[]> {
   const result = await listUsers({
     page: 1,

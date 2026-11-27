@@ -19,7 +19,6 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
-import { useUsers } from '@/features/users/model/useUsers'
 import { can } from '@/lib/access'
 import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
@@ -31,11 +30,11 @@ import { RemoteSelect } from '@/shared/ui/RemoteSelect'
 import type {
   AssignmentItem,
   BulkPreviewResult,
-  OrderItem,
 } from '../api/ordersApi'
 import {
   loadInstitutionOptions,
   loadOrderOptions,
+  loadStudentOptions,
   loadTeacherOptions,
 } from '../model/remoteOptions'
 import { assignmentSchema, type AssignmentValues } from '../model/schemas'
@@ -95,11 +94,6 @@ export function AssignmentsPage() {
     },
   )
 
-  const { rows: orders } = useResourceList<OrderItem>('orders', { perPage: 100 })
-  const { rows: students } = useUsers(
-    { perPage: 100, role: 'student' },
-    { enabled: editOpen },
-  )
 
   const updateMutation = useUpdateResource<AssignmentItem>('assignments')
   const deleteMutation = useDeleteResource('assignments')
@@ -595,40 +589,40 @@ export function AssignmentsPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="edit-order">Приказ</Label>
-                <Select id="edit-order" {...editForm.register('order_id')}>
-                  <option value="">Выберите</option>
-                  {editOrderValue &&
-                  editing?.order &&
-                  !orders.some((order) => String(order.id) === editOrderValue) ? (
-                    <option value={editOrderValue}>{editing.order.number}</option>
-                  ) : null}
-                  {orders.map((order) => (
-                    <option key={order.id} value={order.id}>
-                      {order.number}
-                    </option>
-                  ))}
-                </Select>
+                <RemoteSelect
+                  key={`edit-order-${editing?.id ?? 'none'}`}
+                  id="edit-order"
+                  label="Приказ"
+                  value={editOrderValue ?? ''}
+                  placeholder="Выберите приказ"
+                  queryKey="orders"
+                  load={loadOrderOptions}
+                  initialLabel={editing?.order?.number}
+                  onChange={(value) => {
+                    editForm.setValue('order_id', value, { shouldValidate: true })
+                  }}
+                />
                 <FieldError message={editForm.formState.errors.order_id?.message} />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="edit-student">Студент</Label>
-                <Select id="edit-student" {...editForm.register('student_id')}>
-                  <option value="">Выберите</option>
-                  {editStudentValue &&
-                  editing?.student &&
-                  !students.some((student) => String(student.id) === editStudentValue) ? (
-                    <option value={editStudentValue}>
-                      {editing.student.full_name} · {editing.student.iin}
-                    </option>
-                  ) : null}
-                  {students.map((student) => (
-                    <option key={student.id} value={student.id}>
-                      {student.full_name} · {student.iin}
-                    </option>
-                  ))}
-                </Select>
+                <RemoteSelect
+                  key={`edit-student-${editing?.id ?? 'none'}`}
+                  id="edit-student"
+                  label="Студент"
+                  value={editStudentValue ?? ''}
+                  placeholder="Выберите студента"
+                  queryKey="students"
+                  load={loadStudentOptions}
+                  initialLabel={
+                    editing?.student
+                      ? `${editing.student.full_name} · ${editing.student.iin ?? ''}`
+                      : undefined
+                  }
+                  onChange={(value) => {
+                    editForm.setValue('student_id', value, { shouldValidate: true })
+                  }}
+                />
                 <FieldError message={editForm.formState.errors.student_id?.message} />
               </div>
 

@@ -67,12 +67,6 @@ class User extends Authenticatable
         return $this->hasMany(UserInvitation::class);
     }
 
-    /** @return HasMany<UserScope, $this> */
-    public function scopes(): HasMany
-    {
-        return $this->hasMany(UserScope::class);
-    }
-
     /** @return BelongsTo<Faculty, $this> */
     public function faculty(): BelongsTo
     {

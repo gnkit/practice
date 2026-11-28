@@ -17,7 +17,6 @@ export interface AdminUser {
   roles: string[]
   role_labels?: Record<string, string>
   group?: { id: number; name: string; code: string } | null
-  scopes?: { id: number; scope_type: 'faculty' | 'department'; scope_id: number }[]
   department?: { id: number; name: string } | null
   faculty?: { id: number; name: string } | null
 }
@@ -118,11 +117,6 @@ export async function resendInvitation(
 
 export type { Paginated, PaginationMeta }
 
-export interface UserScopeInput {
-  scope_type: 'faculty' | 'department'
-  scope_id: number
-}
-
 export interface UserProfilePayload {
   last_name?: string | null
   first_name?: string | null
@@ -135,17 +129,6 @@ export interface UserProfilePayload {
 
 export async function updateUser(id: number, payload: UserProfilePayload): Promise<AdminUser> {
   const { data } = await axiosApi.patch<{ data: AdminUser }>(`/api/v1/users/${id}`, payload)
-
-  return data.data
-}
-
-export async function updateUserScopes(
-  id: number,
-  scopes: UserScopeInput[],
-): Promise<AdminUser> {
-  const { data } = await axiosApi.put<{ data: AdminUser }>(`/api/v1/users/${id}/scopes`, {
-    scopes,
-  })
 
   return data.data
 }

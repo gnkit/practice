@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Group;
 use App\Models\Program;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -79,8 +80,7 @@ class UserAccessTest extends TestCase
         $ownUser = User::factory()->create(['faculty_id' => $own->id]);
         $otherUser = User::factory()->create(['faculty_id' => $other->id]);
 
-        $dean = $this->userWithRole('dean');
-        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $own->id]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $own->id]);
 
         $this->actingAs($dean)->getJson("/api/v1/users/{$ownUser->id}")->assertOk();
         $this->actingAs($dean)->getJson("/api/v1/users/{$otherUser->id}")->assertForbidden();
@@ -95,8 +95,7 @@ class UserAccessTest extends TestCase
 
         $student = User::factory()->create(['group_id' => $group->id]);
 
-        $dean = $this->userWithRole('dean');
-        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $faculty->id]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
 
         $this->actingAs($dean)->getJson("/api/v1/users/{$student->id}")->assertOk();
     }
@@ -114,13 +113,11 @@ class UserAccessTest extends TestCase
             'group_id' => $groupB->id,
         ]);
 
-        $deanA = $this->userWithRole('dean');
-        $deanA->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $facultyA->id]);
+        $deanA = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($deanA)->getJson("/api/v1/users/{$student->id}")->assertForbidden();
 
-        $deanB = $this->userWithRole('dean');
-        $deanB->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $facultyB->id]);
+        $deanB = $this->userWithRole('dean', ['faculty_id' => $facultyB->id]);
 
         $this->actingAs($deanB)->getJson("/api/v1/users/{$student->id}")->assertOk();
     }
@@ -141,5 +138,50 @@ class UserAccessTest extends TestCase
         $this->actingAs($this->userWithRole('umo'))
             ->getJson("/api/v1/users/{$user->id}")
             ->assertOk();
+    }
+
+    public function test_custom_role_with_users_view_without_placement_sees_nothing(): void
+    {
+        $user = User::factory()->create(['faculty_id' => Faculty::factory()->create()->id]);
+
+        $role = Role::findOrCreate('faculty_supervisor', 'web');
+        $role->syncPermissions(['users.view']);
+        $supervisor = $this->userWithRole('faculty_supervisor');
+
+        $this->actingAs($supervisor)
+            ->getJson('/api/v1/users')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($supervisor)
+            ->getJson("/api/v1/users/{$user->id}")
+            ->assertForbidden();
+    }
+
+    public function test_dean_with_users_view_all_stays_scoped(): void
+    {
+        $own = Faculty::factory()->create();
+        $other = Faculty::factory()->create();
+        $ownUser = User::factory()->create(['faculty_id' => $own->id]);
+        $otherUser = User::factory()->create(['faculty_id' => $other->id]);
+
+        $dean = $this->userWithRole('dean', ['faculty_id' => $own->id]);
+        $dean->givePermissionTo('users.view_all');
+
+        $this->actingAs($dean)
+            ->getJson("/api/v1/users/{$ownUser->id}")
+            ->assertOk();
+
+        $this->actingAs($dean)
+            ->getJson("/api/v1/users/{$otherUser->id}")
+            ->assertForbidden();
+
+        $ids = array_column(
+            $this->actingAs($dean)->getJson('/api/v1/users')->assertOk()->json('data'),
+            'id',
+        );
+
+        $this->assertContains($ownUser->id, $ids);
+        $this->assertNotContains($otherUser->id, $ids);
     }
 }

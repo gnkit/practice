@@ -12,10 +12,11 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Report visibility.
  *
- * Admin, UMO and CCiBP see every practice. A dean and a department head are
- * limited to their own user_scopes; a scoped user without scopes sees nothing.
- * The placement rule itself lives in UserPlacement and is shared with the
- * users list, so both screens agree on a student's faculty and department.
+ * Admin, UMO and CCiBP see every practice. A dean is limited to their own
+ * faculty and a department head to their own department; a scoped user without
+ * placement sees nothing. The placement rule itself lives in UserPlacement and
+ * is shared with the users list, so both screens agree on a student's faculty
+ * and department.
  *
  * The global/scoped decision and the scope ids are delegated to DataScope so
  * every staff screen agrees on the same rules.

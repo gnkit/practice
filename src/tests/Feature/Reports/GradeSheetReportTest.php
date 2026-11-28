@@ -97,11 +97,7 @@ class GradeSheetReportTest extends TestCase
         $this->reportWeek($diaryB, 1, 'checked');
         $this->reportReviewer($diaryB, $tutor, 90);
 
-        $dean = $this->userWithRole('dean');
-        $dean->scopes()->create([
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($dean)
             ->getJson('/api/v1/reports/grade-sheet')

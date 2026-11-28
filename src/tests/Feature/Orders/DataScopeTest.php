@@ -6,10 +6,10 @@ namespace Tests\Feature\Orders;
 
 use App\Models\Role;
 use App\Models\User;
-use App\Models\UserScope;
 use App\Support\DataScope;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -20,29 +20,26 @@ class DataScopeTest extends TestCase
     use CreatesUsers;
     use RefreshDatabase;
 
-    private User $admin;
-
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->seed(RoleSeeder::class);
-
-        $this->admin = $this->userWithRole('admin');
     }
 
-    public function test_admin_with_scope_is_global(): void
+    public function test_user_scopes_table_is_gone(): void
+    {
+        $this->assertFalse(Schema::hasTable('user_scopes'));
+    }
+
+    public function test_admin_with_placement_is_global(): void
     {
         [$faculty] = $this->academicUnit('Факультет А');
 
-        UserScope::query()->create([
-            'user_id' => $this->admin->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $faculty->id,
-        ]);
+        $admin = $this->userWithRole('admin', ['faculty_id' => $faculty->id]);
 
-        $this->assertTrue(DataScope::isGlobal($this->admin));
-        $this->assertFalse(DataScope::isScoped($this->admin));
+        $this->assertTrue(DataScope::isGlobal($admin));
+        $this->assertFalse(DataScope::isScoped($admin));
     }
 
     public function test_umo_and_ccibp_are_global(): void
@@ -55,7 +52,7 @@ class DataScopeTest extends TestCase
         }
     }
 
-    public function test_dean_without_scope_is_scoped_and_cannot_view_students(): void
+    public function test_dean_without_faculty_is_scoped_and_cannot_view_students(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
         $student = $this->reportStudent($faculty, $department, $group);
@@ -79,15 +76,13 @@ class DataScopeTest extends TestCase
         $studentB = $this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б');
         $diaryB = $this->reportDiary($studentB, $tutor);
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->assertFalse(DataScope::isGlobal($dean));
         $this->assertTrue(DataScope::isScoped($dean));
+
+        $this->assertSame([$facultyA->id], DataScope::scopeIds($dean, 'faculty'));
+        $this->assertSame([], DataScope::scopeIds($dean, 'department'));
 
         $this->assertTrue(DataScope::canViewStudent($dean, $studentA));
         $this->assertFalse(DataScope::canViewStudent($dean, $studentB));
@@ -104,7 +99,10 @@ class DataScopeTest extends TestCase
         $students = User::query();
         DataScope::applyToStudents($students, $dean);
 
-        $this->assertSame([$studentA->id], $students->pluck('id')->all());
+        $ids = $students->pluck('id')->all();
+
+        $this->assertContains($studentA->id, $ids);
+        $this->assertNotContains($studentB->id, $ids);
     }
 
     public function test_department_head_with_department_scope_sees_only_own_students(): void
@@ -119,15 +117,16 @@ class DataScopeTest extends TestCase
         $studentB = $this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б');
         $diaryB = $this->reportDiary($studentB, $tutor);
 
-        $head = $this->userWithRole('department_head');
-        UserScope::query()->create([
-            'user_id' => $head->id,
-            'scope_type' => 'department',
-            'scope_id' => $departmentB->id,
+        $head = $this->userWithRole('department_head', [
+            'department_id' => $departmentB->id,
+            'faculty_id' => $facultyA->id,
         ]);
 
         $this->assertFalse(DataScope::isGlobal($head));
         $this->assertTrue(DataScope::isScoped($head));
+
+        $this->assertSame([], DataScope::scopeIds($head, 'faculty'));
+        $this->assertSame([$departmentB->id], DataScope::scopeIds($head, 'department'));
 
         $this->assertFalse(DataScope::canViewStudent($head, $studentA));
         $this->assertTrue(DataScope::canViewStudent($head, $studentB));
@@ -142,29 +141,60 @@ class DataScopeTest extends TestCase
         $this->assertTrue(DataScope::canViewOrder($head, $diaryB->assignment->order));
     }
 
-    public function test_custom_role_with_scope_is_scoped(): void
+    public function test_custom_role_with_users_view_is_scoped(): void
     {
         [$faculty] = $this->academicUnit('Факультет А');
 
-        Role::findOrCreate('faculty_supervisor', 'web');
-        $supervisor = $this->userWithRole('faculty_supervisor');
-        UserScope::query()->create([
-            'user_id' => $supervisor->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $faculty->id,
-        ]);
+        $role = Role::findOrCreate('faculty_supervisor', 'web');
+        $role->syncPermissions(['users.view']);
+        $supervisor = $this->userWithRole('faculty_supervisor', ['faculty_id' => $faculty->id]);
 
         $this->assertTrue(DataScope::isScoped($supervisor));
         $this->assertFalse(DataScope::isGlobal($supervisor));
         $this->assertSame([$faculty->id], DataScope::scopeIds($supervisor, 'faculty'));
     }
 
-    public function test_custom_role_without_scope_is_global(): void
+    public function test_custom_role_with_users_view_all_is_global(): void
     {
-        Role::findOrCreate('staff_member', 'web');
-        $staff = $this->userWithRole('staff_member');
+        [$faculty] = $this->academicUnit('Факультет А');
 
-        $this->assertTrue(DataScope::isGlobal($staff));
-        $this->assertFalse(DataScope::isScoped($staff));
+        $role = Role::findOrCreate('faculty_supervisor', 'web');
+        $role->syncPermissions(['users.view', 'users.view_all']);
+        $supervisor = $this->userWithRole('faculty_supervisor', ['faculty_id' => $faculty->id]);
+
+        $this->assertTrue(DataScope::isGlobal($supervisor));
+        $this->assertFalse(DataScope::isScoped($supervisor));
+    }
+
+    public function test_custom_role_without_users_view_is_global_even_with_placement(): void
+    {
+        [$faculty] = $this->academicUnit('Факультет А');
+
+        $role = Role::findOrCreate('order_supervisor', 'web');
+        $role->syncPermissions(['orders.view']);
+        $supervisor = $this->userWithRole('order_supervisor', ['faculty_id' => $faculty->id]);
+
+        $this->assertTrue(DataScope::isGlobal($supervisor));
+        $this->assertFalse(DataScope::isScoped($supervisor));
+    }
+
+    public function test_custom_role_with_users_view_and_without_placement_sees_nothing(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+
+        $role = Role::findOrCreate('faculty_supervisor', 'web');
+        $role->syncPermissions(['users.view']);
+        $supervisor = $this->userWithRole('faculty_supervisor');
+
+        $this->assertTrue(DataScope::isScoped($supervisor));
+        $this->assertSame([], DataScope::scopeIds($supervisor, 'faculty'));
+        $this->assertSame([], DataScope::scopeIds($supervisor, 'department'));
+        $this->assertFalse(DataScope::canViewStudent($supervisor, $student));
+
+        $students = User::query();
+        DataScope::applyToStudents($students, $supervisor);
+
+        $this->assertSame(0, $students->count());
     }
 }

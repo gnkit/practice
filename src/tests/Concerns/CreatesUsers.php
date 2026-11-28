@@ -8,10 +8,13 @@ use App\Models\User;
 
 trait CreatesUsers
 {
-    protected function userWithRole(string $role): User
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function userWithRole(string $role, array $attributes = []): User
     {
         /** @var User $user */
-        $user = User::factory()->create();
+        $user = User::factory()->create($attributes);
         $user->assignRole($role);
 
         return $user;

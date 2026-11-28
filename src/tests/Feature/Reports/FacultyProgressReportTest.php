@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Reports;
 
 use App\Models\User;
-use App\Models\UserScope;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesReportData;
@@ -99,12 +98,7 @@ class FacultyProgressReportTest extends TestCase
             ->assertJsonPath('meta.total', 1)
             ->assertJsonPath('data.0.faculty.name', 'Факультет А');
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyB->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyB->id]);
 
         $this->actingAs($dean)
             ->getJson('/api/v1/reports/faculty-progress')

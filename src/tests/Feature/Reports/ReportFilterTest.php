@@ -6,7 +6,6 @@ namespace Tests\Feature\Reports;
 
 use App\Models\Order;
 use App\Models\User;
-use App\Models\UserScope;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesReportData;
@@ -55,12 +54,7 @@ class ReportFilterTest extends TestCase
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
         $this->academicUnit('Факультет Б');
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($dean)
             ->getJson('/api/v1/reports/filters')
@@ -97,12 +91,7 @@ class ReportFilterTest extends TestCase
         $otherTutor = $this->userWithRole('teacher');
         $otherTutor->forceFill(['faculty_id' => $facultyB->id, 'last_name' => 'Чужой'])->save();
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($dean)
             ->getJson('/api/v1/reports/filters')
@@ -116,11 +105,7 @@ class ReportFilterTest extends TestCase
         [$facultyA] = $this->academicUnit('Факультет А');
         $this->academicUnit('Факультет Б');
 
-        UserScope::query()->create([
-            'user_id' => $this->admin->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $this->admin->forceFill(['faculty_id' => $facultyA->id])->save();
 
         $this->actingAs($this->admin)
             ->getJson('/api/v1/reports/filters')
@@ -140,12 +125,7 @@ class ReportFilterTest extends TestCase
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
         $this->academicUnit('Факультет Б');
 
-        $head = $this->userWithRole('department_head');
-        UserScope::query()->create([
-            'user_id' => $head->id,
-            'scope_type' => 'department',
-            'scope_id' => $departmentA->id,
-        ]);
+        $head = $this->userWithRole('department_head', ['department_id' => $departmentA->id]);
 
         $this->actingAs($head)
             ->getJson('/api/v1/reports/filters')

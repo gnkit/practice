@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Users;
 
-use App\Models\Department;
-use App\Models\Faculty;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesUsers;
@@ -135,81 +133,12 @@ class UserProfileTest extends TestCase
         $this->patchJson('/api/v1/auth/me', ['email' => 'new@example.com'])->assertUnauthorized();
     }
 
-    public function test_admin_replaces_scopes_of_a_dean(): void
-    {
-        $first = Faculty::factory()->create();
-        $second = Faculty::factory()->create();
-        $department = Department::factory()->create();
-
-        $dean = $this->userWithRole('dean');
-        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $first->id]);
-
-        $this->actingAs($this->userWithRole('admin'))
-            ->putJson("/api/v1/users/{$dean->id}/scopes", [
-                'scopes' => [
-                    ['scope_type' => 'faculty', 'scope_id' => $second->id],
-                    ['scope_type' => 'department', 'scope_id' => $department->id],
-                ],
-            ])
-            ->assertOk();
-
-        $scopes = $dean->scopes()->get()
-            ->map(static fn ($scope): string => $scope->scope_type.':'.$scope->scope_id)
-            ->sort()
-            ->values()
-            ->all();
-
-        $this->assertSame(['department:'.$department->id, 'faculty:'.$second->id], $scopes);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'user.scopes_updated']);
-    }
-
-    public function test_scopes_are_deduplicated(): void
-    {
-        $faculty = Faculty::factory()->create();
-        $dean = $this->userWithRole('dean');
-
-        $this->actingAs($this->userWithRole('admin'))
-            ->putJson("/api/v1/users/{$dean->id}/scopes", [
-                'scopes' => [
-                    ['scope_type' => 'faculty', 'scope_id' => $faculty->id],
-                    ['scope_type' => 'faculty', 'scope_id' => $faculty->id],
-                ],
-            ])
-            ->assertOk();
-
-        $this->assertSame(1, $dean->scopes()->count());
-    }
-
-    public function test_scopes_are_only_for_dean_and_head(): void
-    {
-        $teacher = $this->userWithRole('teacher');
-        $faculty = Faculty::factory()->create();
-
-        $this->actingAs($this->userWithRole('admin'))
-            ->putJson("/api/v1/users/{$teacher->id}/scopes", [
-                'scopes' => [['scope_type' => 'faculty', 'scope_id' => $faculty->id]],
-            ])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'scopes_not_applicable');
-    }
-
-    public function test_unknown_scope_is_rejected(): void
+    public function test_scopes_endpoint_is_gone(): void
     {
         $dean = $this->userWithRole('dean');
 
         $this->actingAs($this->userWithRole('admin'))
-            ->putJson("/api/v1/users/{$dean->id}/scopes", [
-                'scopes' => [['scope_type' => 'faculty', 'scope_id' => 999999]],
-            ])
-            ->assertStatus(422);
-    }
-
-    public function test_umo_cannot_edit_scopes(): void
-    {
-        $dean = $this->userWithRole('dean');
-
-        $this->actingAs($this->userWithRole('umo'))
             ->putJson("/api/v1/users/{$dean->id}/scopes", ['scopes' => []])
-            ->assertForbidden();
+            ->assertNotFound();
     }
 }

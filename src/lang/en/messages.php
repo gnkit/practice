@@ -78,8 +78,6 @@ return [
         'matrix_saved' => 'Permission matrix saved.',
     ],
     'users' => [
-        'scopes_not_applicable' => 'Scopes are only available for a role that sees users only in its own area.',
-        'scope_not_found' => 'Scope record not found.',
         'role_unchanged' => 'The user already has this role.',
         'active_practices' => 'The student has unfinished practices. Confirm the role change.',
         'already_blocked' => 'The user is already blocked.',

@@ -10,12 +10,10 @@ import {
   unblockUser,
   updateOwnProfile,
   updateUser,
-  updateUserScopes,
   type AdminUser,
   type CreateUserPayload,
   type IssuedInvitation,
   type UserProfilePayload,
-  type UserScopeInput,
   type UsersQuery,
 } from '../api/usersApi'
 import { authKeys } from '@/features/auth/model/useUser'
@@ -97,12 +95,6 @@ export function statusLabels(t: Translate): Record<string, string> {
 export function useUpdateUser() {
   return useUserMutation<{ id: number; payload: UserProfilePayload }, AdminUser>(({ id, payload }) =>
     updateUser(id, payload),
-  )
-}
-
-export function useUpdateUserScopes() {
-  return useUserMutation<{ id: number; scopes: UserScopeInput[] }, AdminUser>(({ id, scopes }) =>
-    updateUserScopes(id, scopes),
   )
 }
 

@@ -7,8 +7,8 @@ namespace Tests\Feature\Orders;
 use App\Models\Assignment;
 use App\Models\Institution;
 use App\Models\Order;
+use App\Models\Role;
 use App\Models\User;
-use App\Models\UserScope;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesReportData;
@@ -66,12 +66,7 @@ class OrderScopeTest extends TestCase
         $this->assignment($studentA, $orderAB);
         $this->assignment($studentB, $orderAB);
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         return [
             'dean' => $dean,
@@ -138,14 +133,27 @@ class OrderScopeTest extends TestCase
     {
         ['orderAB' => $orderAB, 'facultyA' => $facultyA] = $this->scopedData();
 
-        $admin = $this->userWithRole('admin');
-        UserScope::query()->create([
-            'user_id' => $admin->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $admin = $this->userWithRole('admin', ['faculty_id' => $facultyA->id]);
 
         $response = $this->actingAs($admin)
+            ->getJson('/api/v1/orders')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $rows = collect($response->json('data'))->keyBy('id');
+
+        $this->assertSame(2, $rows[$orderAB->id]['assignments_count']);
+    }
+
+    public function test_custom_role_without_users_view_is_global_even_with_faculty_placement(): void
+    {
+        ['orderAB' => $orderAB, 'facultyA' => $facultyA] = $this->scopedData();
+
+        $role = Role::findOrCreate('order_supervisor', 'web');
+        $role->syncPermissions(['orders.view']);
+        $supervisor = $this->userWithRole('order_supervisor', ['faculty_id' => $facultyA->id]);
+
+        $response = $this->actingAs($supervisor)
             ->getJson('/api/v1/orders')
             ->assertOk()
             ->assertJsonCount(3, 'data');

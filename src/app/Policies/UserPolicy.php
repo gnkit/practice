@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\User;
+use App\Support\DataScope;
 use App\Support\UserAccess;
 use App\Support\UserPlacement;
 
@@ -21,22 +22,14 @@ class UserPolicy
             return false;
         }
 
-        if (UserAccess::seesEveryone($user)) {
+        if (DataScope::isGlobal($user)) {
             return true;
         }
 
         $placement = UserPlacement::context($target);
 
-        $facultyIds = $user->scopes()
-            ->where('scope_type', 'faculty')
-            ->pluck('scope_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-        $departmentIds = $user->scopes()
-            ->where('scope_type', 'department')
-            ->pluck('scope_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
+        $facultyIds = DataScope::scopeIds($user, 'faculty');
+        $departmentIds = DataScope::scopeIds($user, 'department');
 
         return ($placement['faculty'] !== null && in_array($placement['faculty']->id, $facultyIds, true))
             || ($placement['department'] !== null && in_array($placement['department']->id, $departmentIds, true));

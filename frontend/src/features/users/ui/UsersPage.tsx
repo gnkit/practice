@@ -24,7 +24,6 @@ import { CreateUserDialog } from './CreateUserDialog'
 import { EditUserDialog } from './EditUserDialog'
 import { InvitationDialog } from './InvitationDialog'
 import { RoleDialog } from './RoleDialog'
-import { ScopesDialog } from './ScopesDialog'
 
 function statusBadge(status: string): string {
   switch (status) {
@@ -67,7 +66,6 @@ export function UsersPage() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<AdminUser | null>(null)
-  const [scopesTarget, setScopesTarget] = useState<AdminUser | null>(null)
   const [roleTarget, setRoleTarget] = useState<AdminUser | null>(null)
   const [inviteTarget, setInviteTarget] = useState<AdminUser | null>(null)
   const [blockTarget, setBlockTarget] = useState<AdminUser | null>(null)
@@ -141,11 +139,6 @@ export function UsersPage() {
           <Button variant="outline" size="sm" onClick={() => setRoleTarget(row)}>
             {t('users.list.roleAction')}
           </Button>
-          {row.roles[0] === 'dean' || row.roles[0] === 'department_head' ? (
-            <Button variant="outline" size="sm" onClick={() => setScopesTarget(row)}>
-              {t('users.list.scopesAction')}
-            </Button>
-          ) : null}
           <Button variant="outline" size="sm" onClick={() => setInviteTarget(row)}>
             {t('users.list.codeAction')}
           </Button>
@@ -290,11 +283,6 @@ export function UsersPage() {
         key={editTarget?.id ?? 'edit-none'}
         user={editTarget}
         onClose={() => setEditTarget(null)}
-      />
-      <ScopesDialog
-        key={scopesTarget?.id ?? 'scopes-none'}
-        user={scopesTarget}
-        onClose={() => setScopesTarget(null)}
       />
       <RoleDialog
         key={roleTarget?.id ?? 'role-none'}

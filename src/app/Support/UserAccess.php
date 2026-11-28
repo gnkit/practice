@@ -22,19 +22,14 @@ final class UserAccess
      */
     public static function applyScope(Builder $query, User $viewer): void
     {
-        if (self::seesEveryone($viewer)) {
+        if (DataScope::isGlobal($viewer)) {
             return;
         }
 
-        $facultyIds = self::scopeIds($viewer, 'faculty');
-        $departmentIds = self::scopeIds($viewer, 'department');
+        $facultyIds = DataScope::scopeIds($viewer, 'faculty');
+        $departmentIds = DataScope::scopeIds($viewer, 'department');
 
         UserPlacement::applyScope($query, $facultyIds, $departmentIds);
-    }
-
-    public static function seesEveryone(User $user): bool
-    {
-        return $user->can('users.view_all');
     }
 
     public static function canRead(User $user): bool
@@ -45,17 +40,5 @@ final class UserAccess
     public static function canWrite(User $user): bool
     {
         return $user->can('users.manage');
-    }
-
-    /**
-     * @return list<int>
-     */
-    private static function scopeIds(User $user, string $type): array
-    {
-        return array_values($user->scopes()
-            ->where('scope_type', $type)
-            ->pluck('scope_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all());
     }
 }

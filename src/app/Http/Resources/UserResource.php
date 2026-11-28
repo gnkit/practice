@@ -89,14 +89,6 @@ class UserResource extends JsonResource
                     ),
                 ])
                 : $this->whenLoaded('faculty'),
-            'scopes' => $this->whenLoaded('scopes', fn (): array => $user->scopes
-                ->map(static fn ($scope): array => [
-                    'id' => $scope->id,
-                    'scope_type' => $scope->scope_type,
-                    'scope_id' => $scope->scope_id,
-                ])
-                ->values()
-                ->all()),
         ];
     }
 }

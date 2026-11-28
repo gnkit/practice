@@ -13,11 +13,11 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * One source of truth for staff data visibility.
  *
- * Admin, UMO and CCiBP see everything. A dean and a department head are always
- * scoped to their own user_scopes; a custom staff role is scoped only when it
- * has user_scopes, otherwise it keeps full access. Students, teachers and
- * external reviewers never use this class: their policies keep their own
- * branches.
+ * Admin, UMO and CCiBP see everything. A dean is always scoped to their own
+ * faculty, a department head to their own department. A custom staff role is
+ * scoped when it has users.view without users.view_all, otherwise it keeps
+ * full access. Students, teachers and external reviewers never use this class:
+ * their policies keep their own branches.
  */
 final class DataScope
 {
@@ -37,7 +37,9 @@ final class DataScope
             return false;
         }
 
-        return ! $user->scopes()->exists();
+        // A custom role is scoped when it sees users but not everyone. Columns
+        // are only its placement in that case, not a scope.
+        return ! $user->can('users.view') || $user->can('users.view_all');
     }
 
     public static function isScoped(User $user): bool
@@ -46,15 +48,25 @@ final class DataScope
     }
 
     /**
+     * Scope ids come from the user's own placement columns. A dean is scoped
+     * only by faculty, a department head only by department; a custom scoped
+     * role may use both.
+     *
      * @return list<int>
      */
     public static function scopeIds(User $user, string $type): array
     {
-        return array_values($user->scopes()
-            ->where('scope_type', $type)
-            ->pluck('scope_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all());
+        if ($user->hasRole('dean') && $type === 'department') {
+            return [];
+        }
+
+        if ($user->hasRole('department_head') && $type === 'faculty') {
+            return [];
+        }
+
+        $id = $type === 'faculty' ? $user->faculty_id : $user->department_id;
+
+        return $id === null ? [] : [(int) $id];
     }
 
     /**

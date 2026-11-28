@@ -202,7 +202,6 @@
       "groupUnit": "Group {{code}}",
       "edit": "Edit",
       "roleAction": "Role",
-      "scopesAction": "Scopes",
       "codeAction": "Code",
       "unblock": "Unblock",
       "block": "Block",
@@ -270,15 +269,6 @@
       "copyCode": "Copy code",
       "sendLink": "Send link",
       "issueCode": "Issue code"
-    },
-    "scopes": {
-      "title": "Scopes",
-      "noRole": "no role",
-      "warning": "If you uncheck everything, the user will see no users and no practices in their scope.",
-      "faculties": "Faculties",
-      "departments": "Departments",
-      "emptyReference": "The reference list is empty.",
-      "savedToast": "Scopes saved."
     },
     "status": {
       "pending": "Awaiting activation",

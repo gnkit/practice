@@ -8,13 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Users\ChangeUserRoleRequest;
 use App\Http\Requests\Users\StoreUserRequest;
 use App\Http\Requests\Users\UpdateUserRequest;
-use App\Http\Requests\Users\UpdateUserScopesRequest;
 use App\Http\Requests\Users\UserIndexRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Assignment;
-use App\Models\Department;
-use App\Models\Faculty;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\UserAccess;
@@ -33,7 +29,6 @@ class UserController extends Controller
         'group.program.department.faculty',
         'department.faculty',
         'faculty',
-        'scopes',
     ];
 
     /** @var list<string> */
@@ -164,65 +159,6 @@ class UserController extends Controller
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }
 
-    public function updateScopes(
-        UpdateUserScopesRequest $request,
-        User $user,
-        AuditLogger $audit,
-    ): UserResource|JsonResponse {
-        if (! $this->roleCanBeScoped($user)) {
-            return response()->json([
-                'message' => __('messages.users.scopes_not_applicable'),
-                'code' => 'scopes_not_applicable',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        /** @var list<array{scope_type: string, scope_id: int}> $scopes */
-        $scopes = $request->validated('scopes');
-        $unique = [];
-
-        foreach ($scopes as $scope) {
-            $id = (int) $scope['scope_id'];
-            $type = (string) $scope['scope_type'];
-
-            $exists = $type === 'faculty'
-                ? Faculty::query()->whereKey($id)->exists()
-                : Department::query()->whereKey($id)->exists();
-
-            if (! $exists) {
-                return response()->json([
-                    'message' => __('messages.users.scope_not_found'),
-                    'errors' => ['scopes' => [__('messages.users.scope_not_found')]],
-                    'code' => 'validation_error',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-
-            $unique[$type.':'.$id] = ['scope_type' => $type, 'scope_id' => $id];
-        }
-
-        $before = $user->scopes()->get(['scope_type', 'scope_id'])
-            ->map(static fn ($scope): string => $scope->scope_type.':'.$scope->scope_id)
-            ->values()
-            ->all();
-
-        DB::transaction(function () use ($user, $unique): void {
-            $user->scopes()->delete();
-
-            foreach ($unique as $scope) {
-                $user->scopes()->create($scope);
-            }
-        });
-
-        $audit->log(
-            $request->user(),
-            'user.scopes_updated',
-            $user,
-            ['scopes' => $before],
-            ['scopes' => array_keys($unique)],
-        );
-
-        return new UserResource($user->refresh()->load(self::RELATIONS));
-    }
-
     public function changeRole(
         ChangeUserRoleRequest $request,
         User $user,
@@ -321,23 +257,6 @@ class UserController extends Controller
         $audit->log(request()->user(), 'user.unblocked', $user, ['status' => 'blocked'], ['status' => $status]);
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
-    }
-
-    /**
-     * Scopes only make sense for a role that sees users but not everyone.
-     */
-    private function roleCanBeScoped(User $user): bool
-    {
-        $roleName = $user->getRoleNames()->first();
-
-        if ($roleName === null) {
-            return false;
-        }
-
-        $role = Role::findByName($roleName, 'web');
-
-        return $role->hasPermissionTo('users.view', 'web')
-            && ! $role->hasPermissionTo('users.view_all', 'web');
     }
 
     private function revokeSessions(User $user): void

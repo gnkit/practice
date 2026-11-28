@@ -7,7 +7,6 @@ namespace Tests\Feature\Reports;
 use App\Models\Order;
 use App\Models\Role;
 use App\Models\User;
-use App\Models\UserScope;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesReportData;
@@ -152,12 +151,7 @@ class PerformanceReportTest extends TestCase
         $diaryB = $this->reportDiary($this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б'), $tutor);
         $this->reportWeek($diaryB, 1, 'draft');
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($dean)
             ->getJson('/api/v1/reports/performance?min_overdue=0')
@@ -165,12 +159,7 @@ class PerformanceReportTest extends TestCase
             ->assertJsonPath('meta.total', 1)
             ->assertJsonPath('data.0.student.full_name', 'Студент А Иван');
 
-        $head = $this->userWithRole('department_head');
-        UserScope::query()->create([
-            'user_id' => $head->id,
-            'scope_type' => 'department',
-            'scope_id' => $departmentB->id,
-        ]);
+        $head = $this->userWithRole('department_head', ['department_id' => $departmentB->id]);
 
         $this->actingAs($head)
             ->getJson('/api/v1/reports/performance?min_overdue=0')
@@ -185,11 +174,7 @@ class PerformanceReportTest extends TestCase
         $diary = $this->reportDiary($this->reportStudent($faculty, $department, $group), $this->userWithRole('teacher'));
         $this->reportWeek($diary, 1, 'draft');
 
-        UserScope::query()->create([
-            'user_id' => $this->admin->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $faculty->id,
-        ]);
+        $this->admin->forceFill(['faculty_id' => $faculty->id])->save();
 
         $this->actingAs($this->admin)
             ->getJson('/api/v1/reports/performance?min_overdue=0')
@@ -209,24 +194,14 @@ class PerformanceReportTest extends TestCase
         $diary = $this->reportDiary($student, $tutor);
         $this->reportWeek($diary, 1, 'draft');
 
-        $deanA = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $deanA->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $deanA = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($deanA)
             ->getJson('/api/v1/reports/performance?min_overdue=0')
             ->assertOk()
             ->assertJsonPath('meta.total', 0);
 
-        $deanB = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $deanB->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyB->id,
-        ]);
+        $deanB = $this->userWithRole('dean', ['faculty_id' => $facultyB->id]);
 
         $this->actingAs($deanB)
             ->getJson('/api/v1/reports/performance?min_overdue=0')
@@ -251,12 +226,7 @@ class PerformanceReportTest extends TestCase
         $diary = $this->reportDiary($student, $tutor);
         $this->reportWeek($diary, 1, 'draft');
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $faculty->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
 
         $this->actingAs($dean)
             ->getJson('/api/v1/reports/performance?min_overdue=0')
@@ -322,13 +292,8 @@ class PerformanceReportTest extends TestCase
         $this->reportWeek($diaryB, 1, 'draft');
 
         $role = Role::findOrCreate('faculty_supervisor', 'web');
-        $role->syncPermissions(['reports.view']);
-        $supervisor = $this->userWithRole('faculty_supervisor');
-        UserScope::query()->create([
-            'user_id' => $supervisor->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $role->syncPermissions(['reports.view', 'users.view']);
+        $supervisor = $this->userWithRole('faculty_supervisor', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($supervisor)
             ->getJson('/api/v1/reports/performance?min_overdue=0')

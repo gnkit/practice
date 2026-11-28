@@ -8,7 +8,6 @@ use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\Faculty;
 use App\Models\User;
-use App\Models\UserScope;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -64,14 +63,7 @@ class DiaryScopeTest extends TestCase
 
     private function deanForFaculty(Faculty $faculty): User
     {
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $faculty->id,
-        ]);
-
-        return $dean;
+        return $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
     }
 
     private function weekWithFiles(Diary $diary): DiaryWeek
@@ -154,12 +146,7 @@ class DiaryScopeTest extends TestCase
 
     public function test_admin_with_scope_sees_all_diaries(): void
     {
-        $admin = $this->userWithRole('admin');
-        UserScope::query()->create([
-            'user_id' => $admin->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $this->facultyA->id,
-        ]);
+        $admin = $this->userWithRole('admin', ['faculty_id' => $this->facultyA->id]);
 
         $this->actingAs($admin)
             ->getJson('/api/v1/diaries')

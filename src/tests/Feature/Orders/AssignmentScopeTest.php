@@ -8,7 +8,6 @@ use App\Models\Assignment;
 use App\Models\Institution;
 use App\Models\Order;
 use App\Models\User;
-use App\Models\UserScope;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesReportData;
@@ -53,12 +52,7 @@ class AssignmentScopeTest extends TestCase
         $assignmentA = $this->assignment($studentA);
         $this->assignment($studentB);
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($dean)
             ->getJson('/api/v1/assignments')
@@ -76,12 +70,7 @@ class AssignmentScopeTest extends TestCase
 
         $assignmentB = $this->assignment($studentB);
 
-        $dean = $this->userWithRole('dean');
-        UserScope::query()->create([
-            'user_id' => $dean->id,
-            'scope_type' => 'faculty',
-            'scope_id' => $facultyA->id,
-        ]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->actingAs($dean)
             ->getJson("/api/v1/assignments/{$assignmentB->id}")

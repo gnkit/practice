@@ -120,8 +120,7 @@ class UserIndexTest extends TestCase
         User::factory()->create(['faculty_id' => $own->id, 'last_name' => 'Свой']);
         User::factory()->create(['faculty_id' => $other->id, 'last_name' => 'Чужой']);
 
-        $dean = $this->userWithRole('dean');
-        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $own->id]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $own->id]);
 
         $response = $this->actingAs($dean)
             ->getJson('/api/v1/users')
@@ -131,7 +130,6 @@ class UserIndexTest extends TestCase
 
         $this->assertContains('Свой', $names);
         $this->assertNotContains('Чужой', $names);
-        $this->assertNotContains($dean->last_name, $names);
     }
 
     public function test_dean_sees_users_through_the_group_faculty(): void
@@ -146,8 +144,7 @@ class UserIndexTest extends TestCase
             'last_name' => 'Из группы',
         ]);
 
-        $dean = $this->userWithRole('dean');
-        $dean->scopes()->create(['scope_type' => 'faculty', 'scope_id' => $faculty->id]);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
 
         $response = $this->actingAs($dean)
             ->getJson('/api/v1/users')
@@ -162,11 +159,13 @@ class UserIndexTest extends TestCase
         $this->assertNotNull($row);
         $this->assertSame($faculty->id, $row['faculty']['id']);
 
-        $this->actingAs($dean)
+        $filtered = $this->actingAs($dean)
             ->getJson('/api/v1/users?filter[faculty_id]='.$faculty->id)
             ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $student->id);
+            ->assertJsonCount(2, 'data');
+
+        $ids = array_column($filtered->json('data'), 'id');
+        $this->assertContains($student->id, $ids);
     }
 
     public function test_dean_without_scope_sees_nothing(): void
@@ -188,8 +187,7 @@ class UserIndexTest extends TestCase
         User::factory()->create(['department_id' => $own->id, 'last_name' => 'Наш']);
         User::factory()->create(['department_id' => $other->id, 'last_name' => 'Не наш']);
 
-        $head = $this->userWithRole('department_head');
-        $head->scopes()->create(['scope_type' => 'department', 'scope_id' => $own->id]);
+        $head = $this->userWithRole('department_head', ['department_id' => $own->id]);
 
         $response = $this->actingAs($head)
             ->getJson('/api/v1/users')

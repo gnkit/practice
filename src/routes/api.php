@@ -75,7 +75,6 @@ Route::prefix('v1')->group(function (): void {
         Route::get('users/{user}', [UserController::class, 'show']);
         Route::patch('users/{user}', [UserController::class, 'update']);
         Route::post('users/{user}/role', [UserController::class, 'changeRole']);
-        Route::put('users/{user}/scopes', [UserController::class, 'updateScopes']);
         Route::post('users/{user}/block', [UserController::class, 'block']);
         Route::post('users/{user}/unblock', [UserController::class, 'unblock']);
 

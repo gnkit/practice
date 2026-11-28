@@ -41,4 +41,15 @@ class InstitutionTest extends TestCase
             ->assertStatus(409)
             ->assertJsonPath('code', 'reference_in_use');
     }
+
+    public function test_unused_institution_is_deleted_physically(): void
+    {
+        $institution = Institution::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/institutions/{$institution->id}")
+            ->assertNoContent();
+
+        $this->assertDatabaseMissing('institutions', ['id' => $institution->id]);
+    }
 }

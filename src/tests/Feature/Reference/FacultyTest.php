@@ -6,6 +6,7 @@ namespace Tests\Feature\Reference;
 
 use App\Models\Department;
 use App\Models\Faculty;
+use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesUsers;
@@ -76,7 +77,7 @@ class FacultyTest extends TestCase
         Faculty::factory()->create(['name_ru' => 'Альфа']);
 
         $this->actingAs($this->userWithRole('admin'))
-            ->getJson('/api/v1/faculties?sort=-deleted_at')
+            ->getJson('/api/v1/faculties?sort=-unknown_column')
             ->assertOk()
             ->assertJsonCount(1, 'data');
     }
@@ -168,7 +169,20 @@ class FacultyTest extends TestCase
             ->deleteJson("/api/v1/faculties/{$faculty->id}")
             ->assertNoContent();
 
-        $this->assertSoftDeleted('faculties', ['id' => $faculty->id]);
+        $this->assertDatabaseMissing('faculties', ['id' => $faculty->id]);
+    }
+
+    public function test_faculty_with_users_cannot_be_deleted(): void
+    {
+        $faculty = Faculty::factory()->create();
+        User::factory()->create(['faculty_id' => $faculty->id]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/faculties/{$faculty->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'reference_in_use');
+
+        $this->assertDatabaseHas('faculties', ['id' => $faculty->id]);
     }
 
     public function test_faculty_with_departments_cannot_be_deleted(): void
@@ -181,7 +195,7 @@ class FacultyTest extends TestCase
             ->assertStatus(409)
             ->assertJsonPath('code', 'reference_in_use');
 
-        $this->assertNotSoftDeleted('faculties', ['id' => $faculty->id]);
+        $this->assertDatabaseHas('faculties', ['id' => $faculty->id]);
     }
 
     public function test_deleted_faculty_returns_not_found(): void

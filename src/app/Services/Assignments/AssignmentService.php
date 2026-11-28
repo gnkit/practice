@@ -97,14 +97,14 @@ final class AssignmentService
 
     public function delete(Assignment $assignment, User $actor): void
     {
-        $this->audit->log($actor, 'assignment.deleted', $assignment, [
-            'order_id' => $assignment->order_id,
-            'student_id' => $assignment->student_id,
-            'institution_id' => $assignment->institution_id,
-            'tutor_id' => $assignment->tutor_id,
-        ]);
-
         DB::transaction(function () use ($assignment, $actor): void {
+            $this->audit->log($actor, 'assignment.deleted', $assignment, [
+                'order_id' => $assignment->order_id,
+                'student_id' => $assignment->student_id,
+                'institution_id' => $assignment->institution_id,
+                'tutor_id' => $assignment->tutor_id,
+            ]);
+
             $diary = $assignment->diary()->first();
 
             if ($diary !== null) {

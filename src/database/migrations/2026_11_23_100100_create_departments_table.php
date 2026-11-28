@@ -17,7 +17,6 @@ return new class extends Migration
             $table->string('name_kk')->nullable();
             $table->string('name_en')->nullable();
             $table->timestamps();
-            $table->softDeletes();
 
             $table->unique(['faculty_id', 'name_ru']);
         });

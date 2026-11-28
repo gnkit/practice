@@ -88,7 +88,9 @@ return [
     ],
     'reference' => [
         'faculty_in_use' => 'Cannot delete the faculty: delete or move its departments first.',
+        'faculty_has_users' => 'Cannot delete the faculty: users are linked to it.',
         'department_in_use' => 'Cannot delete the department: delete or move its programs first.',
+        'department_has_users' => 'Cannot delete the department: users are linked to it.',
         'program_in_use' => 'Cannot delete the program: delete or move its groups first.',
         'group_in_use' => 'Cannot delete the group: it has users.',
         'institution_in_use' => 'The institution is used in assignments.',

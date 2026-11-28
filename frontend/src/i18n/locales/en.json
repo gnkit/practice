@@ -374,7 +374,7 @@
       "formDescription": "Name fields are filled in Russian; other languages are optional.",
       "notSelected": "Not selected",
       "deleteTitle": "Delete record?",
-      "deleteDescription": "{{entity}} “{{name}}” will be hidden from lists.",
+      "deleteDescription": "{{entity}} “{{name}}” will be permanently deleted.",
       "updatedToast": "Changes saved.",
       "createdToast": "{{entity}} created.",
       "deletedToast": "{{entity}} deleted."
@@ -452,7 +452,7 @@
       "addPeriod": "Add period",
       "noPeriodsHint": "No periods. You can add them later.",
       "deleteTitle": "Delete order?",
-      "deleteDescription": "Order “{{number}}” will be deleted if it has no assignments.",
+      "deleteDescription": "Order “{{number}}” will be permanently deleted if it has no assignments.",
       "updatedToast": "Order updated.",
       "createdToast": "Order created.",
       "deletedToast": "Order deleted.",
@@ -479,7 +479,7 @@
       "editTitle": "Edit assignment",
       "editDescription": "Order, student, organization and university tutor.",
       "deleteTitle": "Delete assignment?",
-      "deleteDescription": "{{student}} · {{order}}. The record will be removed from lists.",
+      "deleteDescription": "{{student}} · {{order}}. The assignment and diary will be permanently deleted.",
       "skip": {
         "already_assigned": "already assigned under this order",
         "overlap_same_institution": "date overlap at this organization",

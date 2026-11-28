@@ -374,7 +374,7 @@
       "formDescription": "Поля с названием заполняются на русском языке, остальные языки опциональны.",
       "notSelected": "Не выбрано",
       "deleteTitle": "Удалить запись?",
-      "deleteDescription": "{{entity}} «{{name}}» будет скрыт(а) из списков.",
+      "deleteDescription": "{{entity}} «{{name}}» будет удалён(а) без возможности восстановления.",
       "updatedToast": "Изменения сохранены.",
       "createdToast": "{{entity}} создан(а).",
       "deletedToast": "{{entity}} удалён(а)."
@@ -452,7 +452,7 @@
       "addPeriod": "Добавить период",
       "noPeriodsHint": "Периодов нет. Можно добавить позже.",
       "deleteTitle": "Удалить приказ?",
-      "deleteDescription": "Приказ «{{number}}» будет удалён, если у него нет назначений.",
+      "deleteDescription": "Приказ «{{number}}» будет удалён без возможности восстановления, если у него нет назначений.",
       "updatedToast": "Приказ обновлён.",
       "createdToast": "Приказ создан.",
       "deletedToast": "Приказ удалён.",
@@ -479,7 +479,7 @@
       "editTitle": "Изменить назначение",
       "editDescription": "Приказ, студент, организация и тьютор от университета.",
       "deleteTitle": "Удалить назначение?",
-      "deleteDescription": "{{student}} · {{order}}. Запись исчезнет из списков.",
+      "deleteDescription": "{{student}} · {{order}}. Назначение и дневник будут удалены без возможности восстановления.",
       "skip": {
         "already_assigned": "уже назначен по этому приказу",
         "overlap_same_institution": "пересечение дат в этой организации",

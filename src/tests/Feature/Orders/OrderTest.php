@@ -104,7 +104,7 @@ class OrderTest extends TestCase
         $this->assertDatabaseCount('order_periods', 1);
     }
 
-    public function test_deleting_an_order_soft_deletes_it_and_keeps_periods(): void
+    public function test_deleting_an_order_removes_it_and_its_periods(): void
     {
         $admin = $this->userWithRole('admin');
 
@@ -122,8 +122,8 @@ class OrderTest extends TestCase
             ->deleteJson("/api/v1/orders/{$id}")
             ->assertNoContent();
 
-        $this->assertSoftDeleted('orders', ['id' => $id]);
-        $this->assertDatabaseCount('order_periods', 1);
+        $this->assertDatabaseMissing('orders', ['id' => $id]);
+        $this->assertDatabaseCount('order_periods', 0);
     }
 
     public function test_number_is_required_and_unique(): void

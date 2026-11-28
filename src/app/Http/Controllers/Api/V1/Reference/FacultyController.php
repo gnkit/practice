@@ -10,6 +10,7 @@ use App\Http\Requests\Reference\StoreFacultyRequest;
 use App\Http\Requests\Reference\UpdateFacultyRequest;
 use App\Http\Resources\FacultyResource;
 use App\Models\Faculty;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -67,6 +68,13 @@ class FacultyController extends Controller
         if ($faculty->departments()->exists()) {
             return response()->json([
                 'message' => __('messages.reference.faculty_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        if (User::query()->where('faculty_id', $faculty->id)->exists()) {
+            return response()->json([
+                'message' => __('messages.reference.faculty_has_users'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

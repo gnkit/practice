@@ -374,7 +374,7 @@
       "formDescription": "Аты өрістері орыс тілінде толтырылады, басқа тілдер міндетті емес.",
       "notSelected": "Таңдалмады",
       "deleteTitle": "Жазбаны жою ма?",
-      "deleteDescription": "{{entity}} «{{name}}» тізімдерден жасырылады.",
+      "deleteDescription": "{{entity}} «{{name}}» қайтару мүмкіндігінсіз жойылады.",
       "updatedToast": "Өзгерістер сақталды.",
       "createdToast": "{{entity}} жасалды.",
       "deletedToast": "{{entity}} жойылды."
@@ -452,7 +452,7 @@
       "addPeriod": "Кезең қосу",
       "noPeriodsHint": "Кезеңдер жоқ. Кейін қосуға болады.",
       "deleteTitle": "Бұйрықты жою ма?",
-      "deleteDescription": "«{{number}}» бұйрығы, егер онда тағайындау болмаса, жойылады.",
+      "deleteDescription": "«{{number}}» бұйрығы, егер онда тағайындау болмаса, қайтару мүмкіндігінсіз жойылады.",
       "updatedToast": "Бұйрық жаңартылды.",
       "createdToast": "Бұйрық жасалды.",
       "deletedToast": "Бұйрық жойылды.",
@@ -479,7 +479,7 @@
       "editTitle": "Тағайындауды өзгерту",
       "editDescription": "Бұйрық, студент, ұйым және университет тьюторы.",
       "deleteTitle": "Тағайындауды жою ма?",
-      "deleteDescription": "{{student}} · {{order}}. Жазба тізімдерден жойылады.",
+      "deleteDescription": "{{student}} · {{order}}. Тағайындау мен күнделік қайтару мүмкіндігінсіз жойылады.",
       "skip": {
         "already_assigned": "осы бұйрық бойынша тағайындалған",
         "overlap_same_institution": "осы ұйымдағы күндер қайшылығы",

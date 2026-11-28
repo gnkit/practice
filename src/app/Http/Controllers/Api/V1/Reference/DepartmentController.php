@@ -10,6 +10,7 @@ use App\Http\Requests\Reference\StoreDepartmentRequest;
 use App\Http\Requests\Reference\UpdateDepartmentRequest;
 use App\Http\Resources\DepartmentResource;
 use App\Models\Department;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -73,6 +74,13 @@ class DepartmentController extends Controller
         if ($department->programs()->exists()) {
             return response()->json([
                 'message' => __('messages.reference.department_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        if (User::query()->where('department_id', $department->id)->exists()) {
+            return response()->json([
+                'message' => __('messages.reference.department_has_users'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

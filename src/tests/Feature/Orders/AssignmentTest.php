@@ -9,9 +9,12 @@ use App\Models\Diary;
 use App\Models\Institution;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\Assignments\AssignmentService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -217,7 +220,7 @@ class AssignmentTest extends TestCase
             ->assertJsonValidationErrors('tutor_id');
     }
 
-    public function test_delete_soft_deletes_and_audits(): void
+    public function test_delete_removes_assignment_and_audits(): void
     {
         $admin = $this->userWithRole('admin');
 
@@ -230,10 +233,39 @@ class AssignmentTest extends TestCase
             ->deleteJson("/api/v1/assignments/{$id}")
             ->assertNoContent();
 
-        $this->assertSoftDeleted('assignments', ['id' => $id]);
+        $this->assertDatabaseMissing('assignments', ['id' => $id]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.deleted']);
 
         $this->actingAs($admin)->getJson('/api/v1/assignments')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_delete_rollback_keeps_the_assignment_and_writes_no_audit(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $assignment = Assignment::factory()->create([
+            'order_id' => $this->order->id,
+            'student_id' => $this->student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        $rolledBack = false;
+
+        try {
+            DB::transaction(function () use ($assignment, $admin): void {
+                app(AssignmentService::class)->delete($assignment, $admin);
+
+                throw new RuntimeException('rollback');
+            });
+        } catch (RuntimeException $exception) {
+            $this->assertSame('rollback', $exception->getMessage());
+            $rolledBack = true;
+        }
+
+        $this->assertTrue($rolledBack, 'The outer transaction must be rolled back.');
+        $this->assertDatabaseHas('assignments', ['id' => $assignment->id]);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'assignment.deleted']);
     }
 
     public function test_delete_removes_the_diary_weeks_and_files(): void

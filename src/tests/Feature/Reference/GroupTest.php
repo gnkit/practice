@@ -161,7 +161,7 @@ class GroupTest extends TestCase
             ->deleteJson("/api/v1/groups/{$group->id}")
             ->assertNoContent();
 
-        $this->assertSoftDeleted('groups', ['id' => $group->id]);
+        $this->assertDatabaseMissing('groups', ['id' => $group->id]);
     }
 
     public function test_group_with_users_cannot_be_deleted(): void
@@ -174,7 +174,7 @@ class GroupTest extends TestCase
             ->assertStatus(409)
             ->assertJsonPath('code', 'reference_in_use');
 
-        $this->assertNotSoftDeleted('groups', ['id' => $group->id]);
+        $this->assertDatabaseHas('groups', ['id' => $group->id]);
     }
 
     public function test_group_can_be_deleted_after_users_are_unlinked(): void
@@ -188,6 +188,6 @@ class GroupTest extends TestCase
             ->deleteJson("/api/v1/groups/{$group->id}")
             ->assertNoContent();
 
-        $this->assertSoftDeleted('groups', ['id' => $group->id]);
+        $this->assertDatabaseMissing('groups', ['id' => $group->id]);
     }
 }

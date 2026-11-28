@@ -6,7 +6,6 @@ namespace App\Models;
 
 use Database\Factories\DiaryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,11 +32,6 @@ class Diary extends Model
 
     protected static function booted(): void
     {
-        // A diary without a live assignment is orphaned data: never expose it.
-        static::addGlobalScope('with_assignment', function (Builder $builder): void {
-            $builder->whereHas('assignment');
-        });
-
         // Weeks are removed by the database cascade, so files must be cleaned
         // before the diary itself is deleted.
         static::deleting(function (Diary $diary): void {

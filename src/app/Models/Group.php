@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,7 +22,6 @@ use Illuminate\Support\Carbon;
  * @property string $language
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property Carbon|null $deleted_at
  * @property-read Program $program
  */
 #[Fillable(['program_id', 'code', 'name_ru', 'name_kk', 'name_en', 'course', 'language'])]
@@ -31,8 +29,6 @@ class Group extends Model
 {
     /** @use HasFactory<GroupFactory> */
     use HasFactory;
-
-    use SoftDeletes;
 
     /** @return BelongsTo<Program, $this> */
     public function program(): BelongsTo

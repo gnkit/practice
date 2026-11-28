@@ -7,6 +7,7 @@ namespace Tests\Feature\Reference;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Program;
+use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesUsers;
@@ -111,6 +112,19 @@ class DepartmentTest extends TestCase
             ->deleteJson("/api/v1/departments/{$department->id}")
             ->assertNoContent();
 
-        $this->assertSoftDeleted('departments', ['id' => $department->id]);
+        $this->assertDatabaseMissing('departments', ['id' => $department->id]);
+    }
+
+    public function test_department_with_users_cannot_be_deleted(): void
+    {
+        $department = Department::factory()->create();
+        User::factory()->create(['department_id' => $department->id]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/departments/{$department->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'reference_in_use');
+
+        $this->assertDatabaseHas('departments', ['id' => $department->id]);
     }
 }

@@ -309,23 +309,6 @@ class DiaryTest extends TestCase
             ->assertJsonCount(0, 'data');
     }
 
-    public function test_trashed_assignment_diary_is_not_shown(): void
-    {
-        $diary = $this->diaryFor($this->student);
-
-        // Simulate legacy orphan data: the diary exists, the assignment is trashed.
-        $diary->assignment->delete();
-
-        $this->actingAs($this->admin)
-            ->getJson('/api/v1/diaries')
-            ->assertOk()
-            ->assertJsonCount(0, 'data');
-
-        $this->actingAs($this->admin)
-            ->getJson("/api/v1/diaries/{$diary->id}")
-            ->assertNotFound();
-    }
-
     public function test_diary_cannot_be_created_twice(): void
     {
         $diary = $this->diaryFor($this->student);

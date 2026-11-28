@@ -19,7 +19,6 @@ return new class extends Migration
             $table->string('name_en')->nullable();
             $table->string('level')->nullable();
             $table->timestamps();
-            $table->softDeletes();
         });
     }
 

@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,7 +22,6 @@ use Illuminate\Support\Carbon;
  * @property string|null $level
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property Carbon|null $deleted_at
  * @property-read Department $department
  */
 #[Fillable(['department_id', 'code', 'name_ru', 'name_kk', 'name_en', 'level'])]
@@ -31,8 +29,6 @@ class Program extends Model
 {
     /** @use HasFactory<ProgramFactory> */
     use HasFactory;
-
-    use SoftDeletes;
 
     /** @return BelongsTo<Department, $this> */
     public function department(): BelongsTo

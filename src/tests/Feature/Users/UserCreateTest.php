@@ -131,7 +131,7 @@ class UserCreateTest extends TestCase
             ->assertJsonValidationErrors('group_id');
     }
 
-    public function test_soft_deleted_group_is_rejected_on_create(): void
+    public function test_deleted_group_is_rejected_on_create(): void
     {
         $group = Group::factory()->create();
         $group->delete();

@@ -21,13 +21,13 @@ abstract class ReportRequest extends FormRequest
     protected function commonRules(): array
     {
         return [
-            'order_id' => ['nullable', 'integer', 'min:1', Rule::exists('orders', 'id')->whereNull('deleted_at')],
-            'institution_id' => ['nullable', 'integer', 'min:1', Rule::exists('institutions', 'id')->whereNull('deleted_at')],
+            'order_id' => ['nullable', 'integer', 'min:1', Rule::exists('orders', 'id')],
+            'institution_id' => ['nullable', 'integer', 'min:1', Rule::exists('institutions', 'id')],
             'tutor_id' => ['nullable', 'integer', 'min:1', 'exists:users,id'],
-            'faculty_id' => ['nullable', 'integer', 'min:1', Rule::exists('faculties', 'id')->whereNull('deleted_at')],
-            'department_id' => ['nullable', 'integer', 'min:1', Rule::exists('departments', 'id')->whereNull('deleted_at')],
-            'program_id' => ['nullable', 'integer', 'min:1', Rule::exists('programs', 'id')->whereNull('deleted_at')],
-            'group_id' => ['nullable', 'integer', 'min:1', Rule::exists('groups', 'id')->whereNull('deleted_at')],
+            'faculty_id' => ['nullable', 'integer', 'min:1', Rule::exists('faculties', 'id')],
+            'department_id' => ['nullable', 'integer', 'min:1', Rule::exists('departments', 'id')],
+            'program_id' => ['nullable', 'integer', 'min:1', Rule::exists('programs', 'id')],
+            'group_id' => ['nullable', 'integer', 'min:1', Rule::exists('groups', 'id')],
             'status' => ['nullable', 'string', Rule::in([
                 DiaryStatus::DRAFT,
                 DiaryStatus::IN_PROGRESS,

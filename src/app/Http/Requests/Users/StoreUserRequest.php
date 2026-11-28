@@ -27,7 +27,7 @@ class StoreUserRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')],
             'faculty_id' => ['nullable', 'integer', 'exists:faculties,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'group_id' => ['nullable', 'integer', Rule::exists('groups', 'id')->whereNull('deleted_at')],
+            'group_id' => ['nullable', 'integer', Rule::exists('groups', 'id')],
         ];
     }
 

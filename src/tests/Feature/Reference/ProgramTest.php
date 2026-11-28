@@ -113,6 +113,6 @@ class ProgramTest extends TestCase
             ->deleteJson("/api/v1/programs/{$program->id}")
             ->assertNoContent();
 
-        $this->assertSoftDeleted('programs', ['id' => $program->id]);
+        $this->assertDatabaseMissing('programs', ['id' => $program->id]);
     }
 }

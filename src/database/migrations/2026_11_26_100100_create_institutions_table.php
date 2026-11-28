@@ -17,7 +17,6 @@ return new class extends Migration
             $table->string('region')->nullable();
             $table->string('address')->nullable();
             $table->timestamps();
-            $table->softDeletes();
         });
     }
 

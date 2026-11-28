@@ -20,7 +20,6 @@ return new class extends Migration
             $table->unsignedTinyInteger('course');
             $table->string('language', 2);
             $table->timestamps();
-            $table->softDeletes();
 
             $table->index(['program_id', 'course']);
         });

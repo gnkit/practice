@@ -236,7 +236,7 @@ class UserIndexTest extends TestCase
             ->assertJsonValidationErrors('group_id');
     }
 
-    public function test_soft_deleted_group_is_rejected_on_update(): void
+    public function test_deleted_group_is_rejected_on_update(): void
     {
         $student = User::factory()->create(['group_id' => Group::factory()->create()->id]);
         $activeGroupId = $student->group_id;

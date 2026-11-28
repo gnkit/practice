@@ -15,7 +15,6 @@ return new class extends Migration
             $table->string('number')->unique();
             $table->string('document_path')->nullable();
             $table->timestamps();
-            $table->softDeletes();
         });
     }
 

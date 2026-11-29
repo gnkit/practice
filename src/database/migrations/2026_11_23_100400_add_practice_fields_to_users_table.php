@@ -25,15 +25,19 @@ return new class extends Migration
 
             $table->boolean('must_change_password')->default(false);
 
-            $table->unsignedBigInteger('faculty_id')->nullable()->index();
-            $table->unsignedBigInteger('department_id')->nullable()->index();
-            $table->unsignedBigInteger('group_id')->nullable()->index();
+            $table->foreignId('faculty_id')->nullable()->constrained()->restrictOnDelete();
+            $table->foreignId('department_id')->nullable()->constrained()->restrictOnDelete();
+            $table->foreignId('group_id')->nullable()->constrained()->restrictOnDelete();
         });
     }
 
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table): void {
+            $table->dropForeign(['faculty_id']);
+            $table->dropForeign(['department_id']);
+            $table->dropForeign(['group_id']);
+
             $table->dropColumn([
                 'iin',
                 'last_name',

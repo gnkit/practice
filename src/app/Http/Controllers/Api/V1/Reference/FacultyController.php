@@ -11,9 +11,11 @@ use App\Http\Requests\Reference\UpdateFacultyRequest;
 use App\Http\Resources\FacultyResource;
 use App\Models\Faculty;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class FacultyController extends Controller
 {
@@ -61,7 +63,7 @@ class FacultyController extends Controller
         return new FacultyResource($faculty->refresh());
     }
 
-    public function destroy(Faculty $faculty): Response|JsonResponse
+    public function destroy(Faculty $faculty, AuditLogger $audit): Response|JsonResponse
     {
         $this->authorize('delete', $faculty);
 
@@ -79,7 +81,17 @@ class FacultyController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
-        $faculty->delete();
+        $before = [
+            'name_ru' => $faculty->name_ru,
+            'name_kk' => $faculty->name_kk,
+            'name_en' => $faculty->name_en,
+        ];
+
+        DB::transaction(function () use ($faculty, $audit, $before): void {
+            $faculty->delete();
+
+            $audit->log(request()->user(), 'faculty.deleted', $faculty, $before, []);
+        });
 
         return response()->noContent();
     }

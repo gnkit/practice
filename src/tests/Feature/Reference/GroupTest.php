@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Reference;
 
+use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Group;
@@ -155,13 +156,29 @@ class GroupTest extends TestCase
 
     public function test_admin_can_delete_a_group(): void
     {
-        $group = Group::factory()->create();
+        $group = Group::factory()->create([
+            'code' => 'ПИ-21-1',
+            'name_ru' => 'ПИ-21-1',
+            'course' => 2,
+        ]);
 
         $this->actingAs($this->userWithRole('admin'))
             ->deleteJson("/api/v1/groups/{$group->id}")
             ->assertNoContent();
 
         $this->assertDatabaseMissing('groups', ['id' => $group->id]);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'group.deleted')
+            ->where('entity_id', $group->id)
+            ->firstOrFail();
+
+        $this->assertSame($group->program_id, $audit->before['program_id']);
+        $this->assertSame('ПИ-21-1', $audit->before['code']);
+        $this->assertSame('ПИ-21-1', $audit->before['name_ru']);
+        $this->assertSame(2, $audit->before['course']);
+        $this->assertNull($audit->after);
     }
 
     public function test_group_with_users_cannot_be_deleted(): void
@@ -175,6 +192,7 @@ class GroupTest extends TestCase
             ->assertJsonPath('code', 'reference_in_use');
 
         $this->assertDatabaseHas('groups', ['id' => $group->id]);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'group.deleted']);
     }
 
     public function test_group_can_be_deleted_after_users_are_unlinked(): void

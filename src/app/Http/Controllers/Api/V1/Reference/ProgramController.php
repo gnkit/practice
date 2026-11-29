@@ -10,9 +10,11 @@ use App\Http\Requests\Reference\StoreProgramRequest;
 use App\Http\Requests\Reference\UpdateProgramRequest;
 use App\Http\Resources\ProgramResource;
 use App\Models\Program;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class ProgramController extends Controller
 {
@@ -66,7 +68,7 @@ class ProgramController extends Controller
         return new ProgramResource($program->refresh()->load('department'));
     }
 
-    public function destroy(Program $program): Response|JsonResponse
+    public function destroy(Program $program, AuditLogger $audit): Response|JsonResponse
     {
         $this->authorize('delete', $program);
 
@@ -77,7 +79,17 @@ class ProgramController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
-        $program->delete();
+        $before = [
+            'department_id' => $program->department_id,
+            'code' => $program->code,
+            'name_ru' => $program->name_ru,
+        ];
+
+        DB::transaction(function () use ($program, $audit, $before): void {
+            $program->delete();
+
+            $audit->log(request()->user(), 'program.deleted', $program, $before, []);
+        });
 
         return response()->noContent();
     }

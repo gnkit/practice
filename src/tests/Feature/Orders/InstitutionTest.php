@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Orders;
 
 use App\Models\Assignment;
+use App\Models\AuditLog;
 use App\Models\Institution;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -40,16 +41,31 @@ class InstitutionTest extends TestCase
             ->deleteJson("/api/v1/institutions/{$institution->id}")
             ->assertStatus(409)
             ->assertJsonPath('code', 'reference_in_use');
+
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'institution.deleted']);
     }
 
     public function test_unused_institution_is_deleted_physically(): void
     {
-        $institution = Institution::factory()->create();
+        $institution = Institution::factory()->create([
+            'name' => 'ТОО Ромашка',
+            'bin' => '123456789012',
+        ]);
 
         $this->actingAs($this->userWithRole('admin'))
             ->deleteJson("/api/v1/institutions/{$institution->id}")
             ->assertNoContent();
 
         $this->assertDatabaseMissing('institutions', ['id' => $institution->id]);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'institution.deleted')
+            ->where('entity_id', $institution->id)
+            ->firstOrFail();
+
+        $this->assertSame('ТОО Ромашка', $audit->before['name']);
+        $this->assertSame('123456789012', $audit->before['bin']);
+        $this->assertNull($audit->after);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Reference;
 
+use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Group;
 use App\Models\Program;
@@ -107,12 +108,26 @@ class ProgramTest extends TestCase
 
     public function test_empty_program_can_be_deleted(): void
     {
-        $program = Program::factory()->create();
+        $program = Program::factory()->create([
+            'code' => '6B01501',
+            'name_ru' => 'Информатика',
+        ]);
 
         $this->actingAs($this->userWithRole('admin'))
             ->deleteJson("/api/v1/programs/{$program->id}")
             ->assertNoContent();
 
         $this->assertDatabaseMissing('programs', ['id' => $program->id]);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'program.deleted')
+            ->where('entity_id', $program->id)
+            ->firstOrFail();
+
+        $this->assertSame($program->department_id, $audit->before['department_id']);
+        $this->assertSame('6B01501', $audit->before['code']);
+        $this->assertSame('Информатика', $audit->before['name_ru']);
+        $this->assertNull($audit->after);
     }
 }

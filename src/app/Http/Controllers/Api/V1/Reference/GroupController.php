@@ -11,10 +11,12 @@ use App\Http\Requests\Reference\UpdateGroupRequest;
 use App\Http\Resources\GroupResource;
 use App\Models\Group;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class GroupController extends Controller
 {
@@ -84,7 +86,7 @@ class GroupController extends Controller
         return new GroupResource($group->refresh()->load('program'));
     }
 
-    public function destroy(Group $group): Response|JsonResponse
+    public function destroy(Group $group, AuditLogger $audit): Response|JsonResponse
     {
         $this->authorize('delete', $group);
 
@@ -95,7 +97,18 @@ class GroupController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
-        $group->delete();
+        $before = [
+            'program_id' => $group->program_id,
+            'code' => $group->code,
+            'name_ru' => $group->name_ru,
+            'course' => $group->course,
+        ];
+
+        DB::transaction(function () use ($group, $audit, $before): void {
+            $group->delete();
+
+            $audit->log(request()->user(), 'group.deleted', $group, $before, []);
+        });
 
         return response()->noContent();
     }

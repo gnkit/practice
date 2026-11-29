@@ -128,7 +128,7 @@ class OrderController extends Controller
         return new OrderResource($order->refresh()->load('periods')->loadCount(['assignments' => $this->assignmentsCountScope($user)]));
     }
 
-    public function destroy(Order $order): Response|JsonResponse
+    public function destroy(Request $request, Order $order, AuditLogger $audit): Response|JsonResponse
     {
         $this->authorize('delete', $order);
 
@@ -139,11 +139,22 @@ class OrderController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
-        if ($order->document_path !== null) {
-            Storage::disk('local')->delete($order->document_path);
-        }
+        $documentPath = $order->document_path;
+        $before = [
+            'number' => $order->number,
+            'has_document' => $documentPath !== null,
+        ];
 
-        $order->delete();
+        DB::transaction(function () use ($request, $order, $audit, $before): void {
+            $order->delete();
+
+            $audit->log($request->user(), 'order.deleted', $order, $before, []);
+        });
+
+        // The file is removed only after the row deletion committed.
+        if ($documentPath !== null) {
+            Storage::disk('local')->delete($documentPath);
+        }
 
         return response()->noContent();
     }

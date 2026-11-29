@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Orders;
 
 use App\Models\Assignment;
+use App\Models\AuditLog;
 use App\Models\Order;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -124,6 +125,16 @@ class OrderTest extends TestCase
 
         $this->assertDatabaseMissing('orders', ['id' => $id]);
         $this->assertDatabaseCount('order_periods', 0);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'order.deleted')
+            ->where('entity_id', $id)
+            ->firstOrFail();
+
+        $this->assertSame('123-П', $audit->before['number']);
+        $this->assertFalse($audit->before['has_document']);
+        $this->assertNull($audit->after);
     }
 
     public function test_number_is_required_and_unique(): void
@@ -151,6 +162,51 @@ class OrderTest extends TestCase
             ->deleteJson("/api/v1/orders/{$order->id}")
             ->assertStatus(409)
             ->assertJsonPath('code', 'reference_in_use');
+
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'order.deleted']);
+    }
+
+    public function test_order_document_survives_a_blocked_delete(): void
+    {
+        Storage::fake('local');
+
+        $path = 'orders/1/prikaz.pdf';
+        Storage::disk('local')->put($path, 'document');
+
+        $order = Order::factory()->create(['document_path' => $path]);
+        Assignment::factory()->create(['order_id' => $order->id]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/orders/{$order->id}")
+            ->assertStatus(409);
+
+        Storage::disk('local')->assertExists($path);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'document_path' => $path]);
+    }
+
+    public function test_order_document_is_removed_after_a_successful_delete(): void
+    {
+        Storage::fake('local');
+
+        $path = 'orders/1/prikaz.pdf';
+        Storage::disk('local')->put($path, 'document');
+
+        $order = Order::factory()->create(['number' => '456-П', 'document_path' => $path]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/orders/{$order->id}")
+            ->assertNoContent();
+
+        Storage::disk('local')->assertMissing($path);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'order.deleted')
+            ->where('entity_id', $order->id)
+            ->firstOrFail();
+
+        $this->assertSame('456-П', $audit->before['number']);
+        $this->assertTrue($audit->before['has_document']);
     }
 
     public function test_per_page_is_capped(): void

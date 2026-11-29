@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Reference;
 
+use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Program;
@@ -106,13 +107,23 @@ class DepartmentTest extends TestCase
 
     public function test_empty_department_can_be_deleted(): void
     {
-        $department = Department::factory()->create();
+        $department = Department::factory()->create(['name_ru' => 'Кафедра ИТ']);
 
         $this->actingAs($this->userWithRole('admin'))
             ->deleteJson("/api/v1/departments/{$department->id}")
             ->assertNoContent();
 
         $this->assertDatabaseMissing('departments', ['id' => $department->id]);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'department.deleted')
+            ->where('entity_id', $department->id)
+            ->firstOrFail();
+
+        $this->assertSame($department->faculty_id, $audit->before['faculty_id']);
+        $this->assertSame('Кафедра ИТ', $audit->before['name_ru']);
+        $this->assertNull($audit->after);
     }
 
     public function test_department_with_users_cannot_be_deleted(): void
@@ -126,5 +137,6 @@ class DepartmentTest extends TestCase
             ->assertJsonPath('code', 'reference_in_use');
 
         $this->assertDatabaseHas('departments', ['id' => $department->id]);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'department.deleted']);
     }
 }

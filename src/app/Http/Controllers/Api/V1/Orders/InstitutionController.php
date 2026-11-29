@@ -10,10 +10,12 @@ use App\Http\Requests\Orders\StoreInstitutionRequest;
 use App\Http\Requests\Orders\UpdateInstitutionRequest;
 use App\Http\Resources\InstitutionResource;
 use App\Models\Institution;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class InstitutionController extends Controller
 {
@@ -60,7 +62,7 @@ class InstitutionController extends Controller
         return new InstitutionResource($institution->refresh());
     }
 
-    public function destroy(Institution $institution): Response|JsonResponse
+    public function destroy(Institution $institution, AuditLogger $audit): Response|JsonResponse
     {
         $this->authorize('delete', $institution);
 
@@ -71,7 +73,16 @@ class InstitutionController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
-        $institution->delete();
+        $before = [
+            'name' => $institution->name,
+            'bin' => $institution->bin,
+        ];
+
+        DB::transaction(function () use ($institution, $audit, $before): void {
+            $institution->delete();
+
+            $audit->log(request()->user(), 'institution.deleted', $institution, $before, []);
+        });
 
         return response()->noContent();
     }

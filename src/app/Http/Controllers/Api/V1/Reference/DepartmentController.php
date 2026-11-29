@@ -11,9 +11,11 @@ use App\Http\Requests\Reference\UpdateDepartmentRequest;
 use App\Http\Resources\DepartmentResource;
 use App\Models\Department;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class DepartmentController extends Controller
 {
@@ -67,7 +69,7 @@ class DepartmentController extends Controller
         return new DepartmentResource($department->refresh()->load('faculty'));
     }
 
-    public function destroy(Department $department): Response|JsonResponse
+    public function destroy(Department $department, AuditLogger $audit): Response|JsonResponse
     {
         $this->authorize('delete', $department);
 
@@ -85,7 +87,16 @@ class DepartmentController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
-        $department->delete();
+        $before = [
+            'faculty_id' => $department->faculty_id,
+            'name_ru' => $department->name_ru,
+        ];
+
+        DB::transaction(function () use ($department, $audit, $before): void {
+            $department->delete();
+
+            $audit->log(request()->user(), 'department.deleted', $department, $before, []);
+        });
 
         return response()->noContent();
     }

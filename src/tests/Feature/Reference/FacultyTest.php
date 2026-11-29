@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Reference;
 
+use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -163,13 +166,28 @@ class FacultyTest extends TestCase
 
     public function test_admin_can_delete_an_empty_faculty(): void
     {
-        $faculty = Faculty::factory()->create();
+        $faculty = Faculty::factory()->create([
+            'name_ru' => 'Экономика',
+            'name_kk' => 'Экономика',
+            'name_en' => 'Economics',
+        ]);
 
         $this->actingAs($this->userWithRole('admin'))
             ->deleteJson("/api/v1/faculties/{$faculty->id}")
             ->assertNoContent();
 
         $this->assertDatabaseMissing('faculties', ['id' => $faculty->id]);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'faculty.deleted')
+            ->where('entity_id', $faculty->id)
+            ->firstOrFail();
+
+        $this->assertSame('Экономика', $audit->before['name_ru']);
+        $this->assertSame('Экономика', $audit->before['name_kk']);
+        $this->assertSame('Economics', $audit->before['name_en']);
+        $this->assertNull($audit->after);
     }
 
     public function test_faculty_with_users_cannot_be_deleted(): void
@@ -183,6 +201,17 @@ class FacultyTest extends TestCase
             ->assertJsonPath('code', 'reference_in_use');
 
         $this->assertDatabaseHas('faculties', ['id' => $faculty->id]);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'faculty.deleted']);
+    }
+
+    public function test_foreign_key_blocks_direct_delete_of_a_faculty_with_users(): void
+    {
+        $faculty = Faculty::factory()->create();
+        User::factory()->create(['faculty_id' => $faculty->id]);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('faculties')->where('id', $faculty->id)->delete();
     }
 
     public function test_faculty_with_departments_cannot_be_deleted(): void

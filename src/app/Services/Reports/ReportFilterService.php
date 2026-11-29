@@ -11,6 +11,7 @@ use App\Models\Institution;
 use App\Models\Order;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\DataScope;
 use App\Support\DiaryStatus;
 use App\Support\UserPlacement;
 
@@ -26,9 +27,9 @@ final class ReportFilterService
      */
     public function options(User $user): array
     {
-        $scoped = ReportScope::isScoped($user);
-        $facultyScope = $scoped ? ReportScope::scopeIds($user, 'faculty') : [];
-        $departmentScope = $scoped ? ReportScope::scopeIds($user, 'department') : [];
+        $scoped = ! $user->can('reports.view_all');
+        $facultyScope = $scoped ? DataScope::facultyIds($user) : [];
+        $departmentScope = $scoped ? DataScope::departmentIds($user) : [];
 
         if ($scoped && $facultyScope === [] && $departmentScope === []) {
             return [

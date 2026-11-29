@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Http\Requests\Orders\Concerns\ValidatesBulkAssignment;
-use App\Support\OrdersAccess;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreBulkAssignmentRequest extends FormRequest
@@ -14,7 +13,7 @@ class StoreBulkAssignmentRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user() !== null && OrdersAccess::canManageAssignments($this->user());
+        return $this->user() !== null && $this->user()->can('assignments.manage');
     }
 
     /** @return array<string, mixed> */

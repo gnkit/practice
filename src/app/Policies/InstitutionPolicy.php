@@ -6,32 +6,31 @@ namespace App\Policies;
 
 use App\Models\Institution;
 use App\Models\User;
-use App\Support\OrdersAccess;
 
 class InstitutionPolicy
 {
     public function viewAny(User $user): bool
     {
-        return OrdersAccess::canView($user);
+        return $user->can('orders.view');
     }
 
     public function view(User $user, Institution $model): bool
     {
-        return OrdersAccess::canView($user);
+        return $user->can('orders.view');
     }
 
     public function create(User $user): bool
     {
-        return OrdersAccess::canManageOrders($user);
+        return $user->can('orders.manage');
     }
 
     public function update(User $user, Institution $model): bool
     {
-        return OrdersAccess::canManageOrders($user);
+        return $user->can('orders.manage');
     }
 
     public function delete(User $user, Institution $model): bool
     {
-        return OrdersAccess::canManageOrders($user);
+        return $user->can('orders.manage');
     }
 }

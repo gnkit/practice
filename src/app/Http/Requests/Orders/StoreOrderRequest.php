@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Http\Requests\Orders\Concerns\ValidatesOrderPeriods;
-use App\Support\OrdersAccess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,7 +14,7 @@ class StoreOrderRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user() !== null && OrdersAccess::canManageOrders($this->user());
+        return $this->user() !== null && $this->user()->can('orders.manage');
     }
 
     /** @return array<string, mixed> */

@@ -13,7 +13,7 @@ use App\Http\Resources\UserResource;
 use App\Models\Assignment;
 use App\Models\User;
 use App\Services\AuditLogger;
-use App\Support\UserAccess;
+use App\Support\DataScope;
 use App\Support\UserPlacement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -50,7 +50,7 @@ class UserController extends Controller
 
         /** @var User $viewer */
         $viewer = $request->user();
-        UserAccess::applyScope($query, $viewer);
+        DataScope::applyToUsers($query, $viewer);
 
         $search = $request->string('q')->toString();
         if ($search !== '') {

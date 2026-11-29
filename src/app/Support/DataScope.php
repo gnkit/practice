@@ -5,84 +5,39 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\Assignment;
+use App\Models\Department;
 use App\Models\Diary;
+use App\Models\Faculty;
+use App\Models\Group;
 use App\Models\Order;
+use App\Models\Program;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * One source of truth for staff data visibility.
  *
- * Admin, UMO and CCiBP see everything. A dean is always scoped to their own
- * faculty, a department head to their own department. A custom staff role is
- * scoped when it has users.view without users.view_all, otherwise it keeps
- * full access. Students, teachers and external reviewers never use this class:
- * their policies keep their own branches.
+ * Permissions decide actions; this class decides which rows a user can see.
+ * A module-level view_all permission (users.view_all, orders.view_all,
+ * diaries.view_all, reports.view_all) means "all rows in that module". Without
+ * it, rows are scoped by the user's own faculty/department placement; an empty
+ * placement matches nobody.
+ *
+ * Students, teachers and external reviewers keep their own policy branches;
+ * this class is used only after the permission gate.
  */
 final class DataScope
 {
-    /** @var list<string> */
-    private const GLOBAL_ROLES = ['admin', 'umo', 'ccibp'];
-
-    /** @var list<string> */
-    private const SCOPED_ROLES = ['dean', 'department_head'];
-
-    public static function isGlobal(User $user): bool
-    {
-        if ($user->hasAnyRole(self::GLOBAL_ROLES)) {
-            return true;
-        }
-
-        if ($user->hasAnyRole(self::SCOPED_ROLES)) {
-            return false;
-        }
-
-        // A custom role is scoped when it sees users but not everyone. Columns
-        // are only its placement in that case, not a scope.
-        return ! $user->can('users.view') || $user->can('users.view_all');
-    }
-
-    public static function isScoped(User $user): bool
-    {
-        return ! self::isGlobal($user);
-    }
-
-    /**
-     * Scope ids come from the user's own placement columns. A dean is scoped
-     * only by faculty, a department head only by department; a custom scoped
-     * role may use both.
-     *
-     * @return list<int>
-     */
-    public static function scopeIds(User $user, string $type): array
-    {
-        if ($user->hasRole('dean') && $type === 'department') {
-            return [];
-        }
-
-        if ($user->hasRole('department_head') && $type === 'faculty') {
-            return [];
-        }
-
-        $id = $type === 'faculty' ? $user->faculty_id : $user->department_id;
-
-        return $id === null ? [] : [(int) $id];
-    }
-
     /**
      * @param  Builder<User>  $query
      */
-    public static function applyToStudents(Builder $query, User $viewer): void
+    public static function applyToUsers(Builder $query, User $viewer): void
     {
-        if (self::isGlobal($viewer)) {
+        if ($viewer->can('users.view_all')) {
             return;
         }
 
-        UserPlacement::applyScope(
-            $query,
-            self::scopeIds($viewer, 'faculty'),
-            self::scopeIds($viewer, 'department'),
-        );
+        self::applyPlacement($query, $viewer);
     }
 
     /**
@@ -90,13 +45,13 @@ final class DataScope
      */
     public static function applyToAssignments(Builder $query, User $viewer): void
     {
-        if (self::isGlobal($viewer)) {
+        if ($viewer->can('orders.view_all')) {
             return;
         }
 
         $query->whereHas(
             'student',
-            fn (Builder $student) => self::applyToStudents($student, $viewer),
+            fn (Builder $student) => self::applyPlacement($student, $viewer),
         );
     }
 
@@ -105,13 +60,36 @@ final class DataScope
      */
     public static function applyToDiaries(Builder $query, User $viewer): void
     {
-        if (self::isGlobal($viewer)) {
+        if ($viewer->can('diaries.view_all')) {
             return;
         }
 
         $query->whereHas(
             'assignment',
-            fn (Builder $assignment) => self::applyToAssignments($assignment, $viewer),
+            fn (Builder $assignment) => $assignment->whereHas(
+                'student',
+                fn (Builder $student) => self::applyPlacement($student, $viewer),
+            ),
+        );
+    }
+
+    /**
+     * Reports read diaries; the global flag is reports.view_all.
+     *
+     * @param  Builder<Diary>  $query
+     */
+    public static function applyToReports(Builder $query, User $viewer): void
+    {
+        if ($viewer->can('reports.view_all')) {
+            return;
+        }
+
+        $query->whereHas(
+            'assignment',
+            fn (Builder $assignment) => $assignment->whereHas(
+                'student',
+                fn (Builder $student) => self::applyPlacement($student, $viewer),
+            ),
         );
     }
 
@@ -120,31 +98,31 @@ final class DataScope
      */
     public static function applyToOrders(Builder $query, User $viewer): void
     {
-        if (self::isGlobal($viewer)) {
+        if ($viewer->can('orders.view_all')) {
             return;
         }
 
         $query->whereHas(
             'assignments',
-            fn (Builder $assignment) => self::applyToAssignments($assignment, $viewer),
+            fn (Builder $assignment) => $assignment->whereHas(
+                'student',
+                fn (Builder $student) => self::applyPlacement($student, $viewer),
+            ),
         );
     }
 
-    public static function canViewStudent(User $viewer, User $student): bool
+    public static function canViewUser(User $viewer, User $target): bool
     {
-        if (self::isGlobal($viewer)) {
+        if ($viewer->can('users.view_all')) {
             return true;
         }
 
-        $query = User::query()->whereKey($student->getKey());
-        self::applyToStudents($query, $viewer);
-
-        return $query->exists();
+        return self::placementMatches(UserPlacement::context($target), $viewer);
     }
 
     public static function canViewAssignment(User $viewer, Assignment $assignment): bool
     {
-        if (self::isGlobal($viewer)) {
+        if ($viewer->can('orders.view_all')) {
             return true;
         }
 
@@ -156,7 +134,7 @@ final class DataScope
 
     public static function canViewDiary(User $viewer, Diary $diary): bool
     {
-        if (self::isGlobal($viewer)) {
+        if ($viewer->can('diaries.view_all')) {
             return true;
         }
 
@@ -168,7 +146,7 @@ final class DataScope
 
     public static function canViewOrder(User $viewer, Order $order): bool
     {
-        if (self::isGlobal($viewer)) {
+        if ($viewer->can('orders.view_all')) {
             return true;
         }
 
@@ -176,5 +154,55 @@ final class DataScope
         self::applyToOrders($query, $viewer);
 
         return $query->exists();
+    }
+
+    /**
+     * @return list<int>
+     */
+    public static function facultyIds(User $user): array
+    {
+        return $user->faculty_id === null ? [] : [(int) $user->faculty_id];
+    }
+
+    /**
+     * @return list<int>
+     */
+    public static function departmentIds(User $user): array
+    {
+        return $user->department_id === null ? [] : [(int) $user->department_id];
+    }
+
+    /**
+     * @param  Builder<User>  $query
+     */
+    private static function applyPlacement(Builder $query, User $viewer): void
+    {
+        $facultyIds = self::facultyIds($viewer);
+        $departmentIds = self::departmentIds($viewer);
+
+        if ($facultyIds === [] && $departmentIds === []) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        UserPlacement::applyScope($query, $facultyIds, $departmentIds);
+    }
+
+    /**
+     * @param  array{
+     *     group: Group|null,
+     *     program: Program|null,
+     *     department: Department|null,
+     *     faculty: Faculty|null
+     * }  $placement
+     */
+    private static function placementMatches(array $placement, User $viewer): bool
+    {
+        $facultyIds = self::facultyIds($viewer);
+        $departmentIds = self::departmentIds($viewer);
+
+        return ($placement['faculty'] !== null && in_array($placement['faculty']->id, $facultyIds, true))
+            || ($placement['department'] !== null && in_array($placement['department']->id, $departmentIds, true));
     }
 }

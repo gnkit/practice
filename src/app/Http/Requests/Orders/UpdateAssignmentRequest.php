@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Models\Assignment;
-use App\Support\OrdersAccess;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateAssignmentRequest extends FormRequest
@@ -16,7 +15,7 @@ class UpdateAssignmentRequest extends FormRequest
 
         return $assignment instanceof Assignment
             && $this->user() !== null
-            && OrdersAccess::canManageAssignments($this->user());
+            && $this->user()->can('assignments.manage');
     }
 
     /** @return array<string, mixed> */

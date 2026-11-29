@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Models\Institution;
-use App\Support\OrdersAccess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,7 +16,7 @@ class UpdateInstitutionRequest extends FormRequest
 
         return $institution instanceof Institution
             && $this->user() !== null
-            && OrdersAccess::canManageOrders($this->user());
+            && $this->user()->can('orders.manage');
     }
 
     /** @return array<string, mixed> */

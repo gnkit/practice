@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Orders;
 
+use App\Models\Diary;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\DataScope;
@@ -32,39 +33,57 @@ class DataScopeTest extends TestCase
         $this->assertFalse(Schema::hasTable('user_scopes'));
     }
 
-    public function test_admin_with_placement_is_global(): void
+    public function test_admin_and_umo_see_every_module(): void
     {
-        [$faculty] = $this->academicUnit('Факультет А');
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
+        $diaryB = $this->reportDiary($studentB, $tutor);
 
-        $admin = $this->userWithRole('admin', ['faculty_id' => $faculty->id]);
+        foreach (['admin', 'umo'] as $role) {
+            $viewer = $this->userWithRole($role);
 
-        $this->assertTrue(DataScope::isGlobal($admin));
-        $this->assertFalse(DataScope::isScoped($admin));
-    }
-
-    public function test_umo_and_ccibp_are_global(): void
-    {
-        foreach (['umo', 'ccibp'] as $role) {
-            $user = $this->userWithRole($role);
-
-            $this->assertTrue(DataScope::isGlobal($user), $role.' should be global');
-            $this->assertFalse(DataScope::isScoped($user), $role.' should not be scoped');
+            $this->assertTrue(DataScope::canViewUser($viewer, $studentB), $role);
+            $this->assertTrue(DataScope::canViewOrder($viewer, $diaryB->assignment->order), $role);
+            $this->assertTrue(DataScope::canViewAssignment($viewer, $diaryB->assignment), $role);
+            $this->assertTrue(DataScope::canViewDiary($viewer, $diaryB), $role);
         }
     }
 
-    public function test_dean_without_faculty_is_scoped_and_cannot_view_students(): void
+    public function test_ccibp_sees_all_domain_rows_but_not_users(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $tutor = $this->userWithRole('teacher');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $diary = $this->reportDiary($student, $tutor);
+
+        $ccibp = $this->userWithRole('ccibp');
+
+        $this->assertTrue(DataScope::canViewOrder($ccibp, $diary->assignment->order));
+        $this->assertTrue(DataScope::canViewAssignment($ccibp, $diary->assignment));
+        $this->assertTrue(DataScope::canViewDiary($ccibp, $diary));
+        $this->assertFalse(DataScope::canViewUser($ccibp, $student));
+    }
+
+    public function test_dean_without_faculty_sees_nothing(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
         $student = $this->reportStudent($faculty, $department, $group);
 
         $dean = $this->userWithRole('dean');
 
-        $this->assertTrue(DataScope::isScoped($dean));
-        $this->assertFalse(DataScope::isGlobal($dean));
-        $this->assertFalse(DataScope::canViewStudent($dean, $student));
+        $this->assertSame([], DataScope::facultyIds($dean));
+        $this->assertSame([], DataScope::departmentIds($dean));
+        $this->assertFalse(DataScope::canViewUser($dean, $student));
+
+        $students = User::query();
+        DataScope::applyToUsers($students, $dean);
+
+        $this->assertSame(0, $students->count());
     }
 
-    public function test_dean_with_faculty_scope_sees_only_own_students(): void
+    public function test_dean_with_faculty_sees_only_own_faculty(): void
     {
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
         [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
@@ -72,40 +91,25 @@ class DataScopeTest extends TestCase
 
         $studentA = $this->reportStudent($facultyA, $departmentA, $groupA, 'Студент А');
         $diaryA = $this->reportDiary($studentA, $tutor);
-
         $studentB = $this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б');
         $diaryB = $this->reportDiary($studentB, $tutor);
 
         $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
-        $this->assertFalse(DataScope::isGlobal($dean));
-        $this->assertTrue(DataScope::isScoped($dean));
+        $this->assertSame([$facultyA->id], DataScope::facultyIds($dean));
+        $this->assertSame([], DataScope::departmentIds($dean));
 
-        $this->assertSame([$facultyA->id], DataScope::scopeIds($dean, 'faculty'));
-        $this->assertSame([], DataScope::scopeIds($dean, 'department'));
-
-        $this->assertTrue(DataScope::canViewStudent($dean, $studentA));
-        $this->assertFalse(DataScope::canViewStudent($dean, $studentB));
-
-        $this->assertTrue(DataScope::canViewAssignment($dean, $diaryA->assignment));
-        $this->assertFalse(DataScope::canViewAssignment($dean, $diaryB->assignment));
-
-        $this->assertTrue(DataScope::canViewDiary($dean, $diaryA));
-        $this->assertFalse(DataScope::canViewDiary($dean, $diaryB));
-
+        $this->assertTrue(DataScope::canViewUser($dean, $studentA));
+        $this->assertFalse(DataScope::canViewUser($dean, $studentB));
         $this->assertTrue(DataScope::canViewOrder($dean, $diaryA->assignment->order));
         $this->assertFalse(DataScope::canViewOrder($dean, $diaryB->assignment->order));
-
-        $students = User::query();
-        DataScope::applyToStudents($students, $dean);
-
-        $ids = $students->pluck('id')->all();
-
-        $this->assertContains($studentA->id, $ids);
-        $this->assertNotContains($studentB->id, $ids);
+        $this->assertTrue(DataScope::canViewAssignment($dean, $diaryA->assignment));
+        $this->assertFalse(DataScope::canViewAssignment($dean, $diaryB->assignment));
+        $this->assertTrue(DataScope::canViewDiary($dean, $diaryA));
+        $this->assertFalse(DataScope::canViewDiary($dean, $diaryB));
     }
 
-    public function test_department_head_with_department_scope_sees_only_own_students(): void
+    public function test_department_head_with_department_sees_only_own_department(): void
     {
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
         [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
@@ -113,88 +117,179 @@ class DataScopeTest extends TestCase
 
         $studentA = $this->reportStudent($facultyA, $departmentA, $groupA, 'Студент А');
         $diaryA = $this->reportDiary($studentA, $tutor);
-
         $studentB = $this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б');
         $diaryB = $this->reportDiary($studentB, $tutor);
 
-        $head = $this->userWithRole('department_head', [
-            'department_id' => $departmentB->id,
-            'faculty_id' => $facultyA->id,
-        ]);
+        $head = $this->userWithRole('department_head', ['department_id' => $departmentB->id]);
 
-        $this->assertFalse(DataScope::isGlobal($head));
-        $this->assertTrue(DataScope::isScoped($head));
+        $this->assertSame([], DataScope::facultyIds($head));
+        $this->assertSame([$departmentB->id], DataScope::departmentIds($head));
 
-        $this->assertSame([], DataScope::scopeIds($head, 'faculty'));
-        $this->assertSame([$departmentB->id], DataScope::scopeIds($head, 'department'));
-
-        $this->assertFalse(DataScope::canViewStudent($head, $studentA));
-        $this->assertTrue(DataScope::canViewStudent($head, $studentB));
-
-        $this->assertFalse(DataScope::canViewAssignment($head, $diaryA->assignment));
-        $this->assertTrue(DataScope::canViewAssignment($head, $diaryB->assignment));
-
-        $this->assertFalse(DataScope::canViewDiary($head, $diaryA));
-        $this->assertTrue(DataScope::canViewDiary($head, $diaryB));
-
+        $this->assertFalse(DataScope::canViewUser($head, $studentA));
+        $this->assertTrue(DataScope::canViewUser($head, $studentB));
         $this->assertFalse(DataScope::canViewOrder($head, $diaryA->assignment->order));
         $this->assertTrue(DataScope::canViewOrder($head, $diaryB->assignment->order));
+        $this->assertFalse(DataScope::canViewDiary($head, $diaryA));
+        $this->assertTrue(DataScope::canViewDiary($head, $diaryB));
     }
 
-    public function test_custom_role_with_users_view_is_scoped(): void
+    public function test_users_view_all_is_scoped_per_module(): void
     {
-        [$faculty] = $this->academicUnit('Факультет А');
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA);
+        $diaryA = $this->reportDiary($studentA, $tutor);
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
+        $diaryB = $this->reportDiary($studentB, $tutor);
+
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
+        $dean->givePermissionTo('users.view_all');
+
+        $this->assertTrue(DataScope::canViewUser($dean, $studentB));
+        $this->assertFalse(DataScope::canViewOrder($dean, $diaryB->assignment->order));
+        $this->assertFalse(DataScope::canViewDiary($dean, $diaryB));
+    }
+
+    public function test_orders_view_all_is_scoped_per_module(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA);
+        $diaryA = $this->reportDiary($studentA, $tutor);
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
+        $diaryB = $this->reportDiary($studentB, $tutor);
+
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
+        $dean->givePermissionTo('orders.view_all');
+
+        $this->assertTrue(DataScope::canViewOrder($dean, $diaryB->assignment->order));
+        $this->assertTrue(DataScope::canViewAssignment($dean, $diaryB->assignment));
+        $this->assertFalse(DataScope::canViewUser($dean, $studentB));
+        $this->assertFalse(DataScope::canViewDiary($dean, $diaryB));
+    }
+
+    public function test_diaries_view_all_is_scoped_per_module(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA);
+        $diaryA = $this->reportDiary($studentA, $tutor);
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
+        $diaryB = $this->reportDiary($studentB, $tutor);
+
+        $head = $this->userWithRole('department_head', ['department_id' => $departmentB->id]);
+        $head->givePermissionTo('diaries.view_all');
+
+        $this->assertTrue(DataScope::canViewDiary($head, $diaryA));
+        $this->assertFalse(DataScope::canViewUser($head, $studentA));
+    }
+
+    public function test_student_with_users_view_all_sees_all_users(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA);
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
+
+        $student = $this->userWithRole('student', ['group_id' => $groupA->id]);
+        $student->givePermissionTo(['users.view', 'users.view_all']);
+
+        $this->assertTrue(DataScope::canViewUser($student, $studentB));
+        $this->assertTrue(DataScope::canViewUser($student, $studentA));
+    }
+
+    public function test_student_with_orders_view_all_sees_all_orders(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA);
+        $diaryA = $this->reportDiary($studentA, $tutor);
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
+        $diaryB = $this->reportDiary($studentB, $tutor);
+
+        $student = $this->userWithRole('student', ['group_id' => $groupA->id]);
+        $student->givePermissionTo(['orders.view', 'orders.view_all']);
+
+        $this->assertTrue(DataScope::canViewOrder($student, $diaryB->assignment->order));
+        $this->assertFalse(DataScope::canViewUser($student, $studentB));
+    }
+
+    public function test_custom_role_without_view_all_is_scoped_by_placement(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA);
+        $diaryA = $this->reportDiary($studentA, $tutor);
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
+        $diaryB = $this->reportDiary($studentB, $tutor);
 
         $role = Role::findOrCreate('faculty_supervisor', 'web');
-        $role->syncPermissions(['users.view']);
-        $supervisor = $this->userWithRole('faculty_supervisor', ['faculty_id' => $faculty->id]);
+        $role->syncPermissions(['users.view', 'orders.view', 'diaries.view']);
+        $supervisor = $this->userWithRole('faculty_supervisor', ['faculty_id' => $facultyA->id]);
 
-        $this->assertTrue(DataScope::isScoped($supervisor));
-        $this->assertFalse(DataScope::isGlobal($supervisor));
-        $this->assertSame([$faculty->id], DataScope::scopeIds($supervisor, 'faculty'));
+        $this->assertTrue(DataScope::canViewUser($supervisor, $studentA));
+        $this->assertFalse(DataScope::canViewUser($supervisor, $studentB));
+        $this->assertTrue(DataScope::canViewOrder($supervisor, $diaryA->assignment->order));
+        $this->assertFalse(DataScope::canViewOrder($supervisor, $diaryB->assignment->order));
+        $this->assertTrue(DataScope::canViewDiary($supervisor, $diaryA));
+        $this->assertFalse(DataScope::canViewDiary($supervisor, $diaryB));
     }
 
-    public function test_custom_role_with_users_view_all_is_global(): void
-    {
-        [$faculty] = $this->academicUnit('Факультет А');
-
-        $role = Role::findOrCreate('faculty_supervisor', 'web');
-        $role->syncPermissions(['users.view', 'users.view_all']);
-        $supervisor = $this->userWithRole('faculty_supervisor', ['faculty_id' => $faculty->id]);
-
-        $this->assertTrue(DataScope::isGlobal($supervisor));
-        $this->assertFalse(DataScope::isScoped($supervisor));
-    }
-
-    public function test_custom_role_without_users_view_is_global_even_with_placement(): void
-    {
-        [$faculty] = $this->academicUnit('Факультет А');
-
-        $role = Role::findOrCreate('order_supervisor', 'web');
-        $role->syncPermissions(['orders.view']);
-        $supervisor = $this->userWithRole('order_supervisor', ['faculty_id' => $faculty->id]);
-
-        $this->assertTrue(DataScope::isGlobal($supervisor));
-        $this->assertFalse(DataScope::isScoped($supervisor));
-    }
-
-    public function test_custom_role_with_users_view_and_without_placement_sees_nothing(): void
+    public function test_custom_role_without_placement_sees_nothing(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $tutor = $this->userWithRole('teacher');
         $student = $this->reportStudent($faculty, $department, $group);
+        $diary = $this->reportDiary($student, $tutor);
 
         $role = Role::findOrCreate('faculty_supervisor', 'web');
-        $role->syncPermissions(['users.view']);
+        $role->syncPermissions(['users.view', 'orders.view', 'diaries.view']);
         $supervisor = $this->userWithRole('faculty_supervisor');
 
-        $this->assertTrue(DataScope::isScoped($supervisor));
-        $this->assertSame([], DataScope::scopeIds($supervisor, 'faculty'));
-        $this->assertSame([], DataScope::scopeIds($supervisor, 'department'));
-        $this->assertFalse(DataScope::canViewStudent($supervisor, $student));
+        $this->assertFalse(DataScope::canViewUser($supervisor, $student));
+        $this->assertFalse(DataScope::canViewOrder($supervisor, $diary->assignment->order));
+        $this->assertFalse(DataScope::canViewDiary($supervisor, $diary));
 
         $students = User::query();
-        DataScope::applyToStudents($students, $supervisor);
+        DataScope::applyToUsers($students, $supervisor);
 
         $this->assertSame(0, $students->count());
+    }
+
+    public function test_reports_view_all_is_per_module(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA);
+        $this->reportDiary($studentA, $tutor);
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
+        $this->reportDiary($studentB, $tutor);
+
+        $role = Role::findOrCreate('report_supervisor', 'web');
+        $role->syncPermissions(['reports.view', 'reports.view_all']);
+
+        $withAll = $this->userWithRole('report_supervisor');
+        $allReports = Diary::query();
+        DataScope::applyToReports($allReports, $withAll);
+        $this->assertSame(2, $allReports->count());
+
+        $roleWithoutAll = Role::findOrCreate('report_scoped', 'web');
+        $roleWithoutAll->syncPermissions(['reports.view']);
+        $scoped = $this->userWithRole('report_scoped', ['faculty_id' => $facultyA->id]);
+        $scopedReports = Diary::query();
+        DataScope::applyToReports($scopedReports, $scoped);
+        $this->assertSame(1, $scopedReports->count());
     }
 }

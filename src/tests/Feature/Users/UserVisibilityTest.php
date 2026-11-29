@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
-class UserAccessTest extends TestCase
+class UserVisibilityTest extends TestCase
 {
     use CreatesUsers;
     use RefreshDatabase;
@@ -158,7 +158,7 @@ class UserAccessTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_dean_with_users_view_all_stays_scoped(): void
+    public function test_dean_with_users_view_all_sees_all_users(): void
     {
         $own = Faculty::factory()->create();
         $other = Faculty::factory()->create();
@@ -174,7 +174,7 @@ class UserAccessTest extends TestCase
 
         $this->actingAs($dean)
             ->getJson("/api/v1/users/{$otherUser->id}")
-            ->assertForbidden();
+            ->assertOk();
 
         $ids = array_column(
             $this->actingAs($dean)->getJson('/api/v1/users')->assertOk()->json('data'),
@@ -182,6 +182,25 @@ class UserAccessTest extends TestCase
         );
 
         $this->assertContains($ownUser->id, $ids);
-        $this->assertNotContains($otherUser->id, $ids);
+        $this->assertContains($otherUser->id, $ids);
+    }
+
+    public function test_student_with_users_view_all_sees_all_users(): void
+    {
+        $other = User::factory()->create(['faculty_id' => Faculty::factory()->create()->id]);
+
+        $student = $this->userWithRole('student');
+        $student->givePermissionTo(['users.view', 'users.view_all']);
+
+        $this->actingAs($student)
+            ->getJson("/api/v1/users/{$other->id}")
+            ->assertOk();
+
+        $ids = array_column(
+            $this->actingAs($student)->getJson('/api/v1/users')->assertOk()->json('data'),
+            'id',
+        );
+
+        $this->assertContains($other->id, $ids);
     }
 }

@@ -113,12 +113,30 @@ class DiaryController extends Controller
      */
     private function scope(Builder $query, User $user): void
     {
-        if ($user->can('orders.view')) {
-            if (DataScope::isGlobal($user)) {
-                return;
-            }
+        if ($user->can('diaries.view_all')) {
+            return;
+        }
 
-            DataScope::applyToDiaries($query, $user);
+        $staff = $user->can('orders.view') || $user->can('diaries.manage');
+
+        if ($staff) {
+            $query->where(function (Builder $inner) use ($user): void {
+                $inner->where(
+                    fn (Builder $staffQuery) => DataScope::applyToDiaries($staffQuery, $user),
+                );
+
+                if ($user->hasRole('student')) {
+                    $inner->orWhereHas(
+                        'assignment',
+                        fn (Builder $assignment) => $assignment->where('student_id', $user->id),
+                    );
+                }
+
+                $inner->orWhereHas(
+                    'reviewers',
+                    fn (Builder $reviewer) => $reviewer->where('user_id', $user->id),
+                );
+            });
 
             return;
         }

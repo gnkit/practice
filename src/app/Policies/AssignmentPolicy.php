@@ -7,40 +7,32 @@ namespace App\Policies;
 use App\Models\Assignment;
 use App\Models\User;
 use App\Support\DataScope;
-use App\Support\OrdersAccess;
 
 class AssignmentPolicy
 {
     public function viewAny(User $user): bool
     {
-        return OrdersAccess::canView($user);
+        return $user->can('orders.view');
     }
 
     public function view(User $user, Assignment $assignment): bool
     {
-        if (! OrdersAccess::canView($user)) {
-            return false;
-        }
-
-        if (DataScope::isGlobal($user)) {
-            return true;
-        }
-
-        return DataScope::canViewAssignment($user, $assignment);
+        return $user->can('orders.view')
+            && DataScope::canViewAssignment($user, $assignment);
     }
 
     public function create(User $user): bool
     {
-        return OrdersAccess::canManageAssignments($user);
+        return $user->can('assignments.manage');
     }
 
     public function update(User $user, Assignment $assignment): bool
     {
-        return OrdersAccess::canManageAssignments($user);
+        return $user->can('assignments.manage');
     }
 
     public function delete(User $user, Assignment $assignment): bool
     {
-        return OrdersAccess::canManageAssignments($user);
+        return $user->can('assignments.manage');
     }
 }

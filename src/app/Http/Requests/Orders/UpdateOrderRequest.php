@@ -6,7 +6,6 @@ namespace App\Http\Requests\Orders;
 
 use App\Http\Requests\Orders\Concerns\ValidatesOrderPeriods;
 use App\Models\Order;
-use App\Support\OrdersAccess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,7 +19,7 @@ class UpdateOrderRequest extends FormRequest
 
         return $order instanceof Order
             && $this->user() !== null
-            && OrdersAccess::canManageOrders($this->user());
+            && $this->user()->can('orders.manage');
     }
 
     /** @return array<string, mixed> */

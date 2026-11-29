@@ -24,6 +24,7 @@ return [
         ],
         'orders' => [
             'view' => 'View orders, institutions and assignments',
+            'view_all' => 'View all orders and assignments',
             'manage' => 'Create and edit orders and institutions',
         ],
         'assignments' => [
@@ -31,12 +32,14 @@ return [
         ],
         'diaries' => [
             'view' => 'View diaries and weeks',
+            'view_all' => 'View all diaries and weeks',
             'manage' => 'Edit diaries and practice periods',
             'manage_past_submission' => 'Edit the period after the first submission',
             'regrade' => 'Re-grade after the final grade is published',
         ],
         'reports' => [
             'view' => 'View reports',
+            'view_all' => 'View all reports',
             'export' => 'Export reports to Excel',
         ],
         'roles' => [

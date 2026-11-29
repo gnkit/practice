@@ -145,12 +145,33 @@ class OrderScopeTest extends TestCase
         $this->assertSame(2, $rows[$orderAB->id]['assignments_count']);
     }
 
-    public function test_custom_role_without_users_view_is_global_even_with_faculty_placement(): void
+    public function test_custom_role_without_orders_view_all_is_scoped_by_faculty(): void
+    {
+        ['orderA' => $orderA, 'orderB' => $orderB, 'orderAB' => $orderAB, 'facultyA' => $facultyA] = $this->scopedData();
+
+        $role = Role::findOrCreate('order_supervisor', 'web');
+        $role->syncPermissions(['orders.view']);
+        $supervisor = $this->userWithRole('order_supervisor', ['faculty_id' => $facultyA->id]);
+
+        $response = $this->actingAs($supervisor)
+            ->getJson('/api/v1/orders')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $rows = collect($response->json('data'))->keyBy('id');
+
+        $this->assertTrue($rows->has($orderA->id));
+        $this->assertFalse($rows->has($orderB->id));
+        $this->assertTrue($rows->has($orderAB->id));
+        $this->assertSame(1, $rows[$orderAB->id]['assignments_count']);
+    }
+
+    public function test_custom_role_with_orders_view_all_sees_all_orders(): void
     {
         ['orderAB' => $orderAB, 'facultyA' => $facultyA] = $this->scopedData();
 
         $role = Role::findOrCreate('order_supervisor', 'web');
-        $role->syncPermissions(['orders.view']);
+        $role->syncPermissions(['orders.view', 'orders.view_all']);
         $supervisor = $this->userWithRole('order_supervisor', ['faculty_id' => $facultyA->id]);
 
         $response = $this->actingAs($supervisor)

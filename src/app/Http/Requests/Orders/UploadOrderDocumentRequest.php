@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Models\Order;
-use App\Support\OrdersAccess;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UploadOrderDocumentRequest extends FormRequest
@@ -16,7 +15,7 @@ class UploadOrderDocumentRequest extends FormRequest
 
         return $order instanceof Order
             && $this->user() !== null
-            && OrdersAccess::canManageOrders($this->user());
+            && $this->user()->can('orders.manage');
     }
 
     /** @return array<string, mixed> */

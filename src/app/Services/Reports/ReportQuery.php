@@ -7,6 +7,7 @@ namespace App\Services\Reports;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
+use App\Support\DataScope;
 use App\Support\DiaryReviewerRoles;
 use App\Support\UserPlacement;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,7 +50,7 @@ final class ReportQuery
     {
         $query = Diary::query()->with($relations ?? self::RELATIONS);
 
-        ReportScope::apply($query, $viewer);
+        DataScope::applyToReports($query, $viewer);
 
         return $query;
     }

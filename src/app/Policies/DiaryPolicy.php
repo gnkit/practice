@@ -21,23 +21,17 @@ class DiaryPolicy
             return false;
         }
 
-        if ($user->can('orders.view')) {
-            if (DataScope::isGlobal($user)) {
-                return true;
-            }
+        $own = $user->hasRole('student')
+            && $diary->assignment()->where('student_id', $user->id)->exists();
 
-            return DataScope::canViewDiary($user, $diary);
-        }
+        $reviewer = $diary->reviewers()->where('user_id', $user->id)->exists();
 
-        if ($user->hasRole('student')) {
-            return $diary->assignment()
-                ->where('student_id', $user->id)
-                ->exists();
-        }
+        $staff = ($user->can('orders.view')
+                || $user->can('diaries.manage')
+                || $user->can('diaries.view_all'))
+            && DataScope::canViewDiary($user, $diary);
 
-        return $diary->reviewers()
-            ->where('user_id', $user->id)
-            ->exists();
+        return $own || $reviewer || $staff;
     }
 
     public function update(User $user, Diary $diary): bool

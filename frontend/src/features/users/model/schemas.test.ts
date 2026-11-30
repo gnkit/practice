@@ -5,24 +5,33 @@ describe('roleChangeSchema', () => {
   it('accepts a role with a meaningful reason', () => {
     expect(
       roleChangeSchema.safeParse({
-        role: 'teacher',
+        roles: ['teacher'],
         reason: 'Переведён на должность преподавателя',
       }).success,
     ).toBe(true)
   })
 
-  it('requires a role', () => {
-    expect(roleChangeSchema.safeParse({ role: '', reason: 'Причина есть' }).success).toBe(false)
+  it('accepts a staff role combination', () => {
+    expect(
+      roleChangeSchema.safeParse({
+        roles: ['teacher', 'department_head'],
+        reason: 'Совмещение должностей',
+      }).success,
+    ).toBe(true)
+  })
+
+  it('requires at least one role', () => {
+    expect(roleChangeSchema.safeParse({ roles: [], reason: 'Причина есть' }).success).toBe(false)
   })
 
   it('requires a reason of at least five characters', () => {
-    expect(roleChangeSchema.safeParse({ role: 'teacher', reason: 'ок' }).success).toBe(false)
+    expect(roleChangeSchema.safeParse({ roles: ['teacher'], reason: 'ок' }).success).toBe(false)
   })
 
   it('rejects a too long reason', () => {
-    expect(roleChangeSchema.safeParse({ role: 'teacher', reason: 'а'.repeat(501) }).success).toBe(
-      false,
-    )
+    expect(
+      roleChangeSchema.safeParse({ roles: ['teacher'], reason: 'а'.repeat(501) }).success,
+    ).toBe(false)
   })
 })
 

@@ -81,21 +81,21 @@ class ImportAuthorizationTest extends TestCase
         $this->assertSame('previewed', $batch->fresh()->status);
     }
 
-    public function test_umo_commits_own_batch(): void
+    public function test_admin_commits_own_batch(): void
     {
-        $umo = $this->userWithRole('umo');
-        $batch = $this->makeBatch($umo);
+        $admin = $this->userWithRole('admin');
+        $batch = $this->makeBatch($admin);
 
-        $this->actingAs($umo)
+        $this->actingAs($admin)
             ->postJson("/api/v1/imports/{$batch->id}/commit")
             ->assertOk()
             ->assertJsonPath('data.status', 'committed');
     }
 
-    public function test_umo_commits_another_umos_batch(): void
+    public function test_admin_commits_another_admins_batch(): void
     {
-        $first = $this->userWithRole('umo');
-        $second = $this->userWithRole('umo');
+        $first = $this->userWithRole('admin');
+        $second = $this->userWithRole('admin');
         $batch = $this->makeBatch($first);
 
         $this->actingAs($second)
@@ -124,8 +124,8 @@ class ImportAuthorizationTest extends TestCase
 
     public function test_admin_commits_foreign_batch(): void
     {
-        $umo = $this->userWithRole('umo');
-        $batch = $this->makeBatch($umo);
+        $owner = $this->importerUser($this->importerRole());
+        $batch = $this->makeBatch($owner);
 
         $this->actingAs($this->userWithRole('admin'))
             ->postJson("/api/v1/imports/{$batch->id}/commit")

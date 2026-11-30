@@ -44,6 +44,10 @@ export function RolesPage() {
   })
 
   const toggle = (role: Role, permission: string) => {
+    if (role.name === 'admin') {
+      return
+    }
+
     setChanges((previous) => ({
       ...previous,
       [role.name]: togglePermission(previous[role.name] ?? role.permissions, permission),
@@ -245,7 +249,8 @@ export function RolesPage() {
                                 className="size-4 align-middle"
                                 aria-label={`${role.label}: ${permission.label}`}
                                 checked={permissionsFor(role).includes(permission.name)}
-                                disabled={!canManage}
+                                disabled={!canManage || role.name === 'admin'}
+                                title={role.name === 'admin' ? t('roles.matrix.adminLocked') : undefined}
                                 onChange={() => toggle(role, permission.name)}
                               />
                             </TableCell>

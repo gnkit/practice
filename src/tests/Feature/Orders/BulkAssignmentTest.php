@@ -207,9 +207,9 @@ class BulkAssignmentTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_umo_can_create_assignments(): void
+    public function test_admin_can_create_assignments(): void
     {
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments/bulk', $this->payload($this->students))
             ->assertCreated();
     }

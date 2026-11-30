@@ -39,6 +39,19 @@ class UserRoleTest extends TestCase
         ]);
     }
 
+    /**
+     * @param  list<string>  $roles
+     * @return array<string, mixed>
+     */
+    private function payload(array $roles, string $reason = 'Изменение ролей', bool $confirm = false): array
+    {
+        return [
+            'roles' => $roles,
+            'reason' => $reason,
+            'confirm' => $confirm,
+        ];
+    }
+
     public function test_admin_changes_a_role_with_reason(): void
     {
         $student = $this->userWithRole('student');
@@ -46,16 +59,16 @@ class UserRoleTest extends TestCase
         $student->createToken('test');
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'teacher',
-                'reason' => 'Переведён на должность преподавателя',
-            ])
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['teacher'],
+                'Переведён на должность преподавателя',
+            ))
             ->assertOk()
             ->assertJsonPath('data.roles.0', 'teacher');
 
         $student->refresh();
 
-        $this->assertSame('teacher', $student->getRoleNames()->first());
+        $this->assertSame(['teacher'], $student->getRoleNames()->all());
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'user.role_changed',
@@ -71,7 +84,7 @@ class UserRoleTest extends TestCase
         $student = $this->userWithRole('student');
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", ['role' => 'teacher'])
+            ->putJson("/api/v1/users/{$student->id}/roles", ['roles' => ['teacher']])
             ->assertStatus(422)
             ->assertJsonValidationErrors('reason');
     }
@@ -81,10 +94,7 @@ class UserRoleTest extends TestCase
         $student = $this->userWithRole('student');
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'teacher',
-                'reason' => 'ок',
-            ])
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(['teacher'], 'ок'))
             ->assertStatus(422)
             ->assertJsonValidationErrors('reason');
     }
@@ -94,25 +104,131 @@ class UserRoleTest extends TestCase
         $student = $this->userWithRole('student');
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'superuser',
-                'reason' => 'Проверка неизвестной роли',
-            ])
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['superuser'],
+                'Проверка неизвестной роли',
+            ))
             ->assertStatus(422)
-            ->assertJsonValidationErrors('role');
+            ->assertJsonValidationErrors('roles.0');
     }
 
-    public function test_same_role_is_rejected(): void
+    public function test_staff_can_have_several_roles_with_union_permissions(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$teacher->id}/roles", $this->payload(
+                ['teacher', 'department_head'],
+                'Совмещение должностей',
+            ))
+            ->assertOk();
+
+        $teacher->refresh();
+        $roles = $teacher->getRoleNames()->sort()->values()->all();
+
+        $this->assertSame(['department_head', 'teacher'], $roles);
+        $this->assertTrue($teacher->can('diaries.view'));
+        $this->assertTrue($teacher->can('users.view'));
+    }
+
+    public function test_student_cannot_have_two_roles(): void
     {
         $student = $this->userWithRole('student');
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'student',
-                'reason' => 'Роль не меняется',
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'role_unchanged');
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['student', 'teacher'],
+                'Попытка смешать семейства',
+            ))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_family_mixed');
+    }
+
+    public function test_student_and_external_cannot_be_mixed(): void
+    {
+        $student = $this->userWithRole('student');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['student', 'external_reviewer'],
+                'Попытка смешать семейства',
+            ))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_family_mixed');
+    }
+
+    public function test_admin_cannot_be_combined_with_staff_roles(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$teacher->id}/roles", $this->payload(
+                ['admin', 'teacher'],
+                'Попытка смешать администратора с сотрудником',
+            ))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_family_mixed');
+    }
+
+    public function test_admin_can_be_assigned_as_a_single_role_family(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$teacher->id}/roles", $this->payload(
+                ['admin'],
+                'Назначение администратором',
+            ))
+            ->assertOk()
+            ->assertJsonPath('data.roles.0', 'admin');
+    }
+
+    public function test_duplicate_roles_are_rejected(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$teacher->id}/roles", $this->payload(
+                ['student', 'student'],
+                'Повтор роли',
+            ))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('roles.1');
+    }
+
+    public function test_staff_must_keep_at_least_one_role(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$teacher->id}/roles", $this->payload(
+                [],
+                'Попытка оставить без ролей',
+            ))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_last_required');
+    }
+
+    public function test_same_role_set_is_a_successful_noop(): void
+    {
+        $student = $this->userWithRole('student');
+        $this->addSession($student);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['student'],
+                'Роль не меняется',
+            ))
+            ->assertOk()
+            ->assertJsonPath('data.roles.0', 'student');
+
+        $student->refresh();
+        $this->assertSame(['student'], $student->getRoleNames()->all());
+        $this->assertDatabaseHas('sessions', ['user_id' => $student->id]);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'user.role_changed',
+            'entity_id' => $student->id,
+        ]);
     }
 
     public function test_admin_cannot_change_own_role(): void
@@ -120,22 +236,22 @@ class UserRoleTest extends TestCase
         $admin = $this->userWithRole('admin');
 
         $this->actingAs($admin)
-            ->postJson("/api/v1/users/{$admin->id}/role", [
-                'role' => 'student',
-                'reason' => 'Понижение самого себя',
-            ])
+            ->putJson("/api/v1/users/{$admin->id}/roles", $this->payload(
+                ['student'],
+                'Понижение самого себя',
+            ))
             ->assertForbidden();
     }
 
-    public function test_umo_cannot_change_roles(): void
+    public function test_non_admin_cannot_change_roles(): void
     {
         $student = $this->userWithRole('student');
 
-        $this->actingAs($this->userWithRole('umo'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'teacher',
-                'reason' => 'Попытка без прав',
-            ])
+        $this->actingAs($this->userWithRole('dean'))
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['teacher'],
+                'Попытка без прав',
+            ))
             ->assertForbidden();
     }
 
@@ -209,16 +325,16 @@ class UserRoleTest extends TestCase
         $this->reportDiary($student, $this->userWithRole('teacher'));
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'subject_teacher',
-                'reason' => 'Перевод на должность предметника',
-            ])
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['external_reviewer'],
+                'Перевод на должность внешнего оценивающего',
+            ))
             ->assertStatus(409)
             ->assertJsonPath('code', 'active_practices')
             ->assertJsonPath('active_assignments', 1);
 
         $student->refresh();
-        $this->assertSame('student', $student->getRoleNames()->first());
+        $this->assertSame(['student'], $student->getRoleNames()->all());
         $this->assertSame($groupId, $student->group_id);
         $this->assertDatabaseMissing('audit_logs', [
             'action' => 'user.role_changed',
@@ -232,16 +348,16 @@ class UserRoleTest extends TestCase
         $this->reportDiary($student, $this->userWithRole('teacher'));
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'subject_teacher',
-                'reason' => 'Перевод на должность предметника',
-                'confirm' => true,
-            ])
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['external_reviewer'],
+                'Перевод на должность внешнего оценивающего',
+                true,
+            ))
             ->assertOk()
-            ->assertJsonPath('data.roles.0', 'subject_teacher');
+            ->assertJsonPath('data.roles.0', 'external_reviewer');
 
         $student->refresh();
-        $this->assertSame('subject_teacher', $student->getRoleNames()->first());
+        $this->assertSame(['external_reviewer'], $student->getRoleNames()->all());
         $this->assertNull($student->group_id);
 
         /** @var AuditLog $audit */
@@ -251,6 +367,8 @@ class UserRoleTest extends TestCase
             ->firstOrFail();
         $this->assertSame(1, $audit->after['active_assignments']);
         $this->assertTrue($audit->after['confirmed']);
+        $this->assertSame(['external_reviewer'], $audit->after['roles']);
+        $this->assertSame(['student'], $audit->before['roles']);
     }
 
     public function test_published_diary_does_not_require_confirm(): void
@@ -260,12 +378,12 @@ class UserRoleTest extends TestCase
         $diary->update(['final_grade' => 75]);
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'subject_teacher',
-                'reason' => 'Практика завершена, перевод на должность',
-            ])
+            ->putJson("/api/v1/users/{$student->id}/roles", $this->payload(
+                ['external_reviewer'],
+                'Практика завершена, перевод на должность',
+            ))
             ->assertOk()
-            ->assertJsonPath('data.roles.0', 'subject_teacher');
+            ->assertJsonPath('data.roles.0', 'external_reviewer');
     }
 
     public function test_teacher_to_student_does_not_require_confirm(): void
@@ -275,15 +393,15 @@ class UserRoleTest extends TestCase
         $groupId = $teacher->group_id;
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$teacher->id}/role", [
-                'role' => 'student',
-                'reason' => 'Возврат к обучению',
-            ])
+            ->putJson("/api/v1/users/{$teacher->id}/roles", $this->payload(
+                ['student'],
+                'Возврат к обучению',
+            ))
             ->assertOk()
             ->assertJsonPath('data.roles.0', 'student');
 
         $teacher->refresh();
-        $this->assertSame('student', $teacher->getRoleNames()->first());
+        $this->assertSame(['student'], $teacher->getRoleNames()->all());
         $this->assertSame($groupId, $teacher->group_id);
     }
 
@@ -292,8 +410,8 @@ class UserRoleTest extends TestCase
         $student = $this->userWithRole('student');
 
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson("/api/v1/users/{$student->id}/role", [
-                'role' => 'teacher',
+            ->putJson("/api/v1/users/{$student->id}/roles", [
+                'roles' => ['teacher'],
                 'reason' => 'Проверка некорректного подтверждения',
                 'confirm' => 'yes',
             ])

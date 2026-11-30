@@ -9,6 +9,11 @@ export interface Role {
   permissions: string[]
 }
 
+export interface RoleOption {
+  name: string
+  label: string
+}
+
 export interface PermissionItem {
   name: string
   label: string
@@ -22,6 +27,12 @@ export interface PermissionGroup {
 
 export async function listRoles(): Promise<Role[]> {
   const { data } = await axiosApi.get<{ data: Role[] }>('/api/v1/roles')
+
+  return data.data
+}
+
+export async function listRoleOptions(): Promise<RoleOption[]> {
+  const { data } = await axiosApi.get<{ data: RoleOption[] }>('/api/v1/roles/options')
 
   return data.data
 }

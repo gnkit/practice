@@ -19,7 +19,7 @@ const adminPermissions = [
   'reports.export',
 ]
 
-const umoPermissions = [
+const staffPermissions = [
   'reference.view',
   'reference.manage',
   'users.view',
@@ -68,8 +68,8 @@ describe('navigationFor', () => {
     ])
   })
 
-  it('gives umo the operational pages', () => {
-    expect(labels(umoPermissions)).toEqual([
+  it('gives operational staff the full set of pages', () => {
+    expect(labels(staffPermissions)).toEqual([
       'Рабочий стол',
       'Пользователи',
       'Импорт',
@@ -94,6 +94,10 @@ describe('navigationFor', () => {
 
   it('shows only the dashboard without permissions', () => {
     expect(labels([])).toEqual(['Рабочий стол'])
+  })
+
+  it('gives a student only the diary section', () => {
+    expect(labels(['diaries.view'])).toEqual(['Рабочий стол', 'Дневники'])
   })
 
   it('lets a custom role with one permission see one section', () => {

@@ -35,10 +35,9 @@ class ReferenceAccessTest extends TestCase
     {
         return [
             'admin' => ['admin'],
-            'umo' => ['umo'],
             'dean' => ['dean'],
             'department head' => ['department_head'],
-            'ccibp' => ['ccibp'],
+            'department staff' => ['department_staff'],
         ];
     }
 
@@ -50,8 +49,7 @@ class ReferenceAccessTest extends TestCase
         return [
             'teacher' => ['teacher'],
             'student' => ['student'],
-            'subject teacher' => ['subject_teacher'],
-            'class teacher' => ['class_teacher'],
+            'external reviewer' => ['external_reviewer'],
         ];
     }
 
@@ -80,7 +78,6 @@ class ReferenceAccessTest extends TestCase
     {
         return [
             'admin' => ['admin'],
-            'umo' => ['umo'],
         ];
     }
 
@@ -92,7 +89,7 @@ class ReferenceAccessTest extends TestCase
         return [
             'dean' => ['dean'],
             'department head' => ['department_head'],
-            'ccibp' => ['ccibp'],
+            'department staff' => ['department_staff'],
         ];
     }
 

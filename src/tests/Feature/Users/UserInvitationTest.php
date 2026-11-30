@@ -135,12 +135,12 @@ class UserInvitationTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'invitation.revoked']);
     }
 
-    public function test_umo_cannot_issue_codes(): void
+    public function test_non_admin_cannot_issue_codes(): void
     {
         $student = User::factory()->pending()->create(['email' => null]);
         $student->assignRole('student');
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->userWithRole('dean'))
             ->postJson("/api/v1/users/{$student->id}/invitations")
             ->assertForbidden();
     }

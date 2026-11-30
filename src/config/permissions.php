@@ -69,11 +69,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Role families
+    |--------------------------------------------------------------------------
+    |
+    | A user belongs to exactly one family. Student and external accounts have
+    | exactly one role; staff accounts have one or more staff roles whose
+    | permissions are combined. Custom roles are staff roles.
+    |
+    */
+
+    'families' => [
+        'admin' => ['admin'],
+        'student' => ['student'],
+        'external' => ['external_reviewer'],
+        'staff' => [
+            'dean',
+            'department_head',
+            'department_staff',
+            'teacher',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | System roles
     |--------------------------------------------------------------------------
     |
     | Seeded once. They cannot be deleted or renamed, but an admin may change
-    | their permission set in the matrix.
+    | their permission set in the matrix within the role-family guard.
     |
     */
 
@@ -81,27 +104,6 @@ return [
         'admin' => [
             'label' => 'Администратор',
             'permissions' => '*',
-        ],
-        'umo' => [
-            'label' => 'Специалист УМО',
-            'permissions' => [
-                'reference.view',
-                'reference.manage',
-                'users.view',
-                'users.view_all',
-                'users.import',
-                'roles.view',
-                'orders.view',
-                'orders.view_all',
-                'orders.manage',
-                'assignments.manage',
-                'diaries.view',
-                'diaries.view_all',
-                'diaries.manage',
-                'reports.view',
-                'reports.view_all',
-                'reports.export',
-            ],
         ],
         'dean' => [
             'label' => 'Декан',
@@ -125,16 +127,14 @@ return [
                 'reports.export',
             ],
         ],
-        'ccibp' => [
-            'label' => 'Специалист ЦКиБП',
+        'department_staff' => [
+            'label' => 'Сотрудник кафедры',
             'permissions' => [
                 'reference.view',
+                'users.view',
                 'orders.view',
-                'orders.view_all',
                 'diaries.view',
-                'diaries.view_all',
                 'reports.view',
-                'reports.view_all',
                 'reports.export',
             ],
         ],
@@ -146,12 +146,8 @@ return [
             'label' => 'Студент',
             'permissions' => ['diaries.view'],
         ],
-        'subject_teacher' => [
-            'label' => 'Внешний преподаватель (предмет)',
-            'permissions' => ['diaries.view'],
-        ],
-        'class_teacher' => [
-            'label' => 'Внешний преподаватель (группа)',
+        'external_reviewer' => [
+            'label' => 'Внешний оценивающий',
             'permissions' => ['diaries.view'],
         ],
     ],

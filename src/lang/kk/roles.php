@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 return [
     'admin' => 'Әкімші',
-    'umo' => 'ОӘБ маманы',
     'dean' => 'Декан',
     'department_head' => 'Кафедра меңгерушісі',
-    'ccibp' => 'ЦКиБП маманы',
+    'department_staff' => 'Кафедра қызметкері',
     'teacher' => 'Оқытушы',
     'student' => 'Студент',
-    'subject_teacher' => 'Сыртқы оқытушы (пән)',
-    'class_teacher' => 'Сыртқы оқытушы (топ)',
+    'external_reviewer' => 'Сыртқы бағалаушы',
 ];

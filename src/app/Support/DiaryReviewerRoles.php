@@ -7,30 +7,30 @@ namespace App\Support;
 use App\Models\User;
 
 /**
- * The reviewer label is derived from the user's global role, so the diary never
+ * The reviewer label is derived from the user's roles, so the diary never
  * stores a second, possibly conflicting, copy of it.
  */
 final class DiaryReviewerRoles
 {
     public static function forUser(User $user): string
     {
-        $role = $user->getRoleNames()->first();
+        if ($user->hasRole('external_reviewer')) {
+            return 'external';
+        }
 
-        return match ($role) {
-            'teacher' => 'tutor',
-            'subject_teacher' => 'predm',
-            'class_teacher' => 'klruk',
-            default => 'other',
-        };
+        if ($user->hasRole('teacher')) {
+            return 'tutor';
+        }
+
+        return 'other';
     }
 
     public static function label(string $role): string
     {
         return match ($role) {
-            'tutor' => 'Руководитель',
-            'predm' => 'Предметник',
-            'klruk' => 'Классрук',
-            default => 'Другое',
+            'tutor' => __('messages.reviewer.tutor'),
+            'external' => __('messages.reviewer.external'),
+            default => __('messages.reviewer.other'),
         };
     }
 }

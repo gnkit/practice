@@ -3,7 +3,9 @@ import i18n from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
 
 export const roleChangeSchema = z.object({
-  role: z.string().min(1, { error: () => i18n.t('users.validation.chooseRole') }),
+  roles: z
+    .array(z.string())
+    .min(1, { error: () => i18n.t('users.validation.chooseRole') }),
   reason: z
     .string()
     .trim()
@@ -73,7 +75,9 @@ export const createUserSchema = z.object({
   last_name: z.string().trim().min(1, { error: () => i18n.t('users.validation.required') }),
   first_name: z.string().trim().min(1, { error: () => i18n.t('users.validation.required') }),
   middle_name: z.string().trim().max(255).optional(),
-  role: z.string().min(1, { error: () => i18n.t('users.validation.chooseRole') }),
+  roles: z
+    .array(z.string())
+    .min(1, { error: () => i18n.t('users.validation.chooseRole') }),
   email: emailSchema.optional(),
   faculty_id: z.string().optional(),
   department_id: z.string().optional(),
@@ -85,7 +89,7 @@ export type CreateUserValues = z.infer<typeof createUserSchema>
 export function buildCreateUserPayload(values: CreateUserValues) {
   return {
     iin: values.iin,
-    role: values.role,
+    roles: values.roles,
     ...buildProfilePayload(values),
   }
 }

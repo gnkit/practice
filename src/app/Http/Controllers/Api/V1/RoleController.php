@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\RoleRuleException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Roles\StoreRoleRequest;
 use App\Http\Requests\Roles\UpdateMatrixRequest;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\Rbac\PermissionCatalog;
 use App\Support\Rbac\RoleCatalog;
+use App\Support\Rbac\RoleCompatibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -42,6 +44,29 @@ class RoleController extends Controller
         }
 
         return RoleResource::collection($roles);
+    }
+
+    /**
+     * Lightweight role catalog for user forms and filters. It intentionally
+     * exposes no permissions, so users with `users.view` can label and filter
+     * users without being able to read the RBAC matrix.
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $canView = $request->user() !== null
+            && ($request->user()->can('users.view') || $request->user()->can('roles.view'));
+
+        abort_unless($canView, Response::HTTP_FORBIDDEN);
+
+        $roles = Role::query()
+            ->orderBy('name')
+            ->get(['name'])
+            ->map(static fn (Role $role): array => [
+                'name' => $role->name,
+                'label' => RoleCatalog::label($role->name),
+            ]);
+
+        return response()->json(['data' => $roles]);
     }
 
     public function permissions(Request $request): JsonResponse
@@ -174,25 +199,52 @@ class RoleController extends Controller
     public function updateMatrix(
         UpdateMatrixRequest $request,
         AuditLogger $audit,
+        RoleCompatibility $compatibility,
     ): JsonResponse {
         /** @var array<string, list<string>> $matrix */
         $matrix = $request->validated()['matrix'];
         /** @var User $actor */
         $actor = $request->user();
 
-        $actorRoles = $actor->getRoleNames()->all();
+        // The administrator role is fixed: it always keeps the wildcard set.
+        // Otherwise an admin could strip roles.view/users.manage from itself
+        // and lose the UI path back to the matrix.
+        if (array_key_exists('admin', $matrix)) {
+            $admin = Role::findByName('admin', 'web');
+            $current = $admin->permissions()->pluck('name')->sort()->values()->all();
+            $incoming = array_values(array_unique($matrix['admin']));
+            sort($incoming);
 
-        foreach ($actorRoles as $actorRole) {
-            if (! array_key_exists($actorRole, $matrix)) {
-                continue;
-            }
-
-            if (! in_array('roles.manage', $matrix[$actorRole], true)) {
+            if ($current !== $incoming) {
                 return response()->json([
-                    'message' => __('messages.roles.self_lockout'),
-                    'code' => 'self_lockout',
+                    'message' => __('messages.roles.admin_immutable'),
+                    'code' => 'admin_role_immutable',
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
+
+            unset($matrix['admin']);
+        }
+
+        $actorRoles = $actor->getRoleNames()->all();
+        $retainsRoleManager = false;
+
+        foreach ($actorRoles as $actorRole) {
+            $permissions = array_key_exists($actorRole, $matrix)
+                ? $matrix[$actorRole]
+                : Role::findByName($actorRole, 'web')->permissions()->pluck('name')->all();
+
+            if (in_array('roles.manage', $permissions, true)) {
+                $retainsRoleManager = true;
+
+                break;
+            }
+        }
+
+        if (! $retainsRoleManager) {
+            return response()->json([
+                'message' => __('messages.roles.self_lockout'),
+                'code' => 'self_lockout',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         foreach (array_keys($matrix) as $roleName) {
@@ -202,6 +254,29 @@ class RoleController extends Controller
                     'code' => 'unknown_role',
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
+        }
+
+        try {
+            foreach ($matrix as $roleName => $permissions) {
+                $compatibility->assertAllowed($roleName, $permissions);
+            }
+        } catch (RoleRuleException $exception) {
+            $role = Role::query()->where('name', $exception->context['role'] ?? '')->first();
+
+            if ($role !== null) {
+                $audit->log(
+                    $actor,
+                    'role.matrix_rejected',
+                    $role,
+                    ['permissions' => $role->permissions()->pluck('name')->sort()->values()->all()],
+                    [
+                        'permissions' => $matrix[$role->name] ?? [],
+                        'code' => $exception->errorCode,
+                    ],
+                );
+            }
+
+            return $exception->render($request);
         }
 
         // Resolve permissions to models up front: Spatie's syncPermissions()

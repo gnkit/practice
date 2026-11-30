@@ -76,9 +76,13 @@ return [
         'unknown' => 'Role not found: :name',
         'no_manager' => 'No user with permission to manage roles would remain.',
         'matrix_saved' => 'Permission matrix saved.',
+        'permission_forbidden' => 'Permission :permission is not allowed for role :role.',
+        'role_family_mixed' => 'Administrator, student, external reviewer and staff roles cannot be mixed.',
+        'role_family_single_required' => 'An administrator, student or external reviewer must have exactly one role.',
+        'role_last_required' => 'The user must keep at least one role.',
+        'admin_immutable' => 'Administrator permissions are fixed and cannot be changed in the matrix.',
     ],
     'users' => [
-        'role_unchanged' => 'The user already has this role.',
         'active_practices' => 'The student has unfinished practices. Confirm the role change.',
         'already_blocked' => 'The user is already blocked.',
         'not_blocked' => 'The user is not blocked.',
@@ -114,6 +118,11 @@ return [
         'already_submitted' => 'The week has already been submitted.',
         'report_required' => 'Attach a report before submitting the week.',
         'file_type' => 'File type is not allowed.',
+    ],
+    'reviewer' => [
+        'tutor' => 'Supervisor',
+        'external' => 'External reviewer',
+        'other' => 'Other',
     ],
     'grades' => [
         'reviewer_duplicate' => 'The user is already a reviewer.',

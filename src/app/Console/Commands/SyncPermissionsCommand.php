@@ -9,6 +9,7 @@ use App\Services\AuditLogger;
 use App\Support\Rbac\RoleCatalog;
 use Illuminate\Console\Command;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Adds missing permissions from config/permissions.php to existing roles.
@@ -24,6 +25,11 @@ class SyncPermissionsCommand extends Command
 
     public function handle(AuditLogger $audit): int
     {
+        // The catalog may have been changed by a data migration or a deploy;
+        // Spatie caches permission names and would otherwise try to insert a
+        // permission that already exists.
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
         $all = $this->ensurePermissionsExist();
         $catalog = RoleCatalog::roles();
 
@@ -74,6 +80,8 @@ class SyncPermissionsCommand extends Command
 
             $this->line($name.': added '.implode(', ', $missing));
         }
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         if ($this->option('dry-run')) {
             $this->info('Dry run complete. Nothing was changed.');

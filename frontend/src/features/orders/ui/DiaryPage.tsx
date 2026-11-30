@@ -225,12 +225,12 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
     first_name: '',
     middle_name: '',
     email: '',
-    role: 'subject_teacher' as 'subject_teacher' | 'class_teacher',
+    role: 'external_reviewer' as const,
   })
   const { rows: users } = useUsers({ perPage: 100 }, { enabled: diary.can_manage_reviewers })
 
   const candidates = users.filter((user) =>
-    user.roles.some((item) => ['teacher', 'subject_teacher', 'class_teacher'].includes(item)),
+    user.roles.some((item) => ['teacher', 'external_reviewer'].includes(item)),
   )
 
   const handleAdd = async () => {
@@ -297,7 +297,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                   first_name: '',
                   middle_name: '',
                   email: '',
-                  role: 'subject_teacher',
+                  role: 'external_reviewer',
                 })
                 setInviteOpen(true)
               }}
@@ -523,19 +523,9 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <Label htmlFor="reviewer-new-role">{t('orders.label.role')}</Label>
-                  <Select
-                    id="reviewer-new-role"
-                    value={newUser.role}
-                    onChange={(event) =>
-                      setNewUser((current) => ({
-                        ...current,
-                        role: event.target.value as 'subject_teacher' | 'class_teacher',
-                      }))
-                    }
-                  >
-                    <option value="subject_teacher">{t('orders.diary.subjectTeacher')}</option>
-                    <option value="class_teacher">{t('orders.diary.classTeacher')}</option>
-                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    {t('orders.diary.externalReviewer')}
+                  </p>
                 </div>
               </div>
 

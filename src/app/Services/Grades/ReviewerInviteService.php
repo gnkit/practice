@@ -48,7 +48,7 @@ final class ReviewerInviteService
         }
 
         $validator = Validator::make($data, [
-            'role' => ['required', Rule::in(['subject_teacher', 'class_teacher'])],
+            'role' => ['required', Rule::in(['external_reviewer'])],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'last_name' => ['required', 'string', 'max:255'],
             'first_name' => ['required', 'string', 'max:255'],
@@ -88,7 +88,7 @@ final class ReviewerInviteService
 
             /** @var string $role */
             $role = $data['role'];
-            $user->assignRole($role);
+            $user->syncRoles([$role]);
 
             $this->audit->log($actor, 'user.created', $user, [], [
                 'role' => $role,
@@ -118,7 +118,7 @@ final class ReviewerInviteService
 
     private function attachExisting(Diary $diary, User $user, User $actor): DiaryReviewer
     {
-        if (! $user->hasAnyRole(['subject_teacher', 'class_teacher'])) {
+        if (! $user->hasRole('external_reviewer')) {
             throw ValidationException::withMessages([
                 'iin' => __('messages.grades.external_role_invalid'),
             ]);

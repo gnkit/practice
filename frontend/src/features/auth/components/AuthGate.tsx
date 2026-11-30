@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { can } from '@/lib/access'
 import { ErrorState } from '@/shared/ui/error-state'
 import { FullPageSpinner } from '@/shared/ui/full-page-spinner'
 import { useUser } from '../model/useUser'
@@ -55,4 +57,32 @@ export function ProtectedRoute() {
  */
 export function RequireAuth() {
   return <AuthGate redirectOnPasswordChange={false} />
+}
+
+/**
+ * Route guard for pages that are only reachable with a concrete permission.
+ * The API remains authoritative; this only keeps the SPA navigation honest.
+ */
+export function PermissionRoute({
+  permission,
+  children,
+}: {
+  permission: string
+  children: ReactNode
+}) {
+  const { user, isLoading } = useUser()
+
+  if (isLoading) {
+    return <FullPageSpinner />
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />
+  }
+
+  if (!can(user.permissions, permission)) {
+    return <Navigate to="/forbidden" replace />
+  }
+
+  return children
 }

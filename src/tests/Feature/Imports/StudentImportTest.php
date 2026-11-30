@@ -265,9 +265,9 @@ class StudentImportTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_umo_can_import(): void
+    public function test_admin_can_import(): void
     {
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->userWithRole('admin'))
             ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
                 'Accept' => 'application/json',
             ])

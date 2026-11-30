@@ -113,20 +113,18 @@ class OrderScopeTest extends TestCase
             ->assertJsonCount(0, 'data');
     }
 
-    public function test_umo_and_ccibp_see_all_orders_with_full_counts(): void
+    public function test_admin_sees_all_orders_with_full_counts(): void
     {
         ['orderAB' => $orderAB] = $this->scopedData();
 
-        foreach (['umo', 'ccibp'] as $role) {
-            $response = $this->actingAs($this->userWithRole($role))
-                ->getJson('/api/v1/orders')
-                ->assertOk()
-                ->assertJsonCount(3, 'data');
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/orders')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
 
-            $rows = collect($response->json('data'))->keyBy('id');
+        $rows = collect($response->json('data'))->keyBy('id');
 
-            $this->assertSame(2, $rows[$orderAB->id]['assignments_count']);
-        }
+        $this->assertSame(2, $rows[$orderAB->id]['assignments_count']);
     }
 
     public function test_admin_with_scope_still_sees_everything(): void

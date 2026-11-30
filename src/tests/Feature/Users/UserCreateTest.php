@@ -36,7 +36,7 @@ class UserCreateTest extends TestCase
             'last_name' => 'Иванов',
             'first_name' => 'Иван',
             'middle_name' => 'Иванович',
-            'role' => 'student',
+            'roles' => ['student'],
         ], $overrides);
     }
 
@@ -108,19 +108,19 @@ class UserCreateTest extends TestCase
             ->assertJsonValidationErrors('email');
     }
 
-    public function test_role_is_required_and_known(): void
+    public function test_roles_are_required_and_known(): void
     {
         $admin = $this->userWithRole('admin');
 
         $this->actingAs($admin)
-            ->postJson('/api/v1/users', $this->payload(['role' => '']))
+            ->postJson('/api/v1/users', $this->payload(['roles' => []]))
             ->assertStatus(422)
-            ->assertJsonValidationErrors('role');
+            ->assertJsonValidationErrors('roles');
 
         $this->actingAs($admin)
-            ->postJson('/api/v1/users', $this->payload(['iin' => '990101300124', 'role' => 'superuser']))
+            ->postJson('/api/v1/users', $this->payload(['iin' => '990101300124', 'roles' => ['superuser']]))
             ->assertStatus(422)
-            ->assertJsonValidationErrors('role');
+            ->assertJsonValidationErrors('roles.0');
     }
 
     public function test_unknown_group_is_rejected(): void
@@ -151,23 +151,53 @@ class UserCreateTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/users', $this->payload([
                 'iin' => '880101300123',
-                'role' => 'teacher',
+                'roles' => ['teacher'],
                 'department_id' => $department->id,
             ]))
             ->assertCreated()
             ->assertJsonPath('data.roles.0', 'teacher');
     }
 
-    public function test_external_teacher_can_be_created_without_organization(): void
+    public function test_external_reviewer_can_be_created_without_organization(): void
     {
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson('/api/v1/users', $this->payload(['role' => 'subject_teacher']))
+            ->postJson('/api/v1/users', $this->payload(['roles' => ['external_reviewer']]))
             ->assertCreated();
     }
 
-    public function test_umo_and_dean_cannot_create_users(): void
+    public function test_staff_can_be_created_with_several_roles(): void
     {
-        foreach (['umo', 'dean'] as $role) {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/users', $this->payload([
+                'roles' => ['teacher', 'department_head'],
+            ]))
+            ->assertCreated();
+
+        $user = User::query()->where('iin', '990101300123')->firstOrFail();
+        $this->assertSame(['department_head', 'teacher'], $user->getRoleNames()->sort()->values()->all());
+    }
+
+    public function test_admin_can_be_created_as_a_single_role_family(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/users', $this->payload(['roles' => ['admin']]))
+            ->assertCreated()
+            ->assertJsonPath('data.roles.0', 'admin');
+    }
+
+    public function test_admin_cannot_be_combined_with_staff_roles(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/users', $this->payload([
+                'roles' => ['admin', 'teacher'],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_family_mixed');
+    }
+
+    public function test_dean_and_department_staff_cannot_create_users(): void
+    {
+        foreach (['dean', 'department_staff'] as $role) {
             $this->actingAs($this->userWithRole($role))
                 ->postJson('/api/v1/users', $this->payload())
                 ->assertForbidden();

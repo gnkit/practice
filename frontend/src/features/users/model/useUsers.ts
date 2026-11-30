@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
-import { useRoles } from '@/features/roles/model/useRoles'
+import { roleKeys } from '@/features/roles/model/useRoles'
+import { listRoleOptions } from '@/features/roles/api/rolesApi'
 import {
   blockUser,
-  changeUserRole,
+  changeUserRoles,
   createUser,
   issueInvitation,
   listUsers,
@@ -55,11 +56,11 @@ function useUserMutation<TArgs, TResult>(mutationFn: (args: TArgs) => Promise<TR
   })
 }
 
-export function useChangeUserRole() {
+export function useChangeUserRoles() {
   return useUserMutation<
-    { id: number; role: string; reason: string; confirm?: boolean },
+    { id: number; roles: string[]; reason: string; confirm?: boolean },
     AdminUser
-  >(({ id, role, reason, confirm }) => changeUserRole(id, { role, reason, confirm }))
+  >(({ id, roles, reason, confirm }) => changeUserRoles(id, { roles, reason, confirm }))
 }
 
 export function useBlockUser() {
@@ -77,9 +78,14 @@ export function useIssueInvitation() {
 }
 
 export function useRoleOptions() {
-  const { roles } = useRoles()
+  const query = useQuery({
+    queryKey: roleKeys.options,
+    queryFn: listRoleOptions,
+    retry: false,
+    staleTime: 10 * 60 * 1000,
+  })
 
-  return roles.map((role) => ({ value: role.name, label: role.label }))
+  return (query.data ?? []).map((role) => ({ value: role.name, label: role.label }))
 }
 
 type Translate = (key: string) => string

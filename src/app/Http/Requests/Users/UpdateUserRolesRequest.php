@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class ChangeUserRoleRequest extends FormRequest
+class UpdateUserRolesRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -22,7 +22,8 @@ class ChangeUserRoleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'role' => ['required', 'string', Rule::exists('roles', 'name')],
+            'roles' => ['present', 'array'],
+            'roles.*' => ['string', 'distinct', Rule::exists('roles', 'name')],
             'reason' => ['required', 'string', 'min:5', 'max:500'],
             'confirm' => ['nullable', 'boolean'],
         ];

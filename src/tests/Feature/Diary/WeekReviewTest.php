@@ -111,7 +111,7 @@ class WeekReviewTest extends TestCase
     {
         $week = $this->submittedWeek();
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->admin)
             ->postJson("/api/v1/diary-weeks/{$week->id}/check")
             ->assertOk()
             ->assertJsonPath('data.status', 'checked');
@@ -120,7 +120,7 @@ class WeekReviewTest extends TestCase
     public function test_external_reviewer_cannot_check_or_return(): void
     {
         $week = $this->submittedWeek();
-        $external = $this->userWithRole('subject_teacher');
+        $external = $this->userWithRole('external_reviewer');
 
         $week->diary->reviewers()->create([
             'user_id' => $external->id,
@@ -273,7 +273,7 @@ class WeekReviewTest extends TestCase
         $week = $diary->weeks()->firstOrFail();
         $week->update(['status' => DiaryWeekStatus::Checked->value]);
 
-        foreach ([$this->userWithRole('umo'), $this->admin] as $actor) {
+        foreach ([$this->admin] as $actor) {
             $this->actingAs($actor)
                 ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
                     'reviewer_comment' => 'Нашли ошибку после публикации',
@@ -307,7 +307,7 @@ class WeekReviewTest extends TestCase
 
         $this->assertTrue(SubmissionWindow::canBeOpened($week));
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->admin)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
             ])
@@ -328,7 +328,7 @@ class WeekReviewTest extends TestCase
             ->postJson("/api/v1/diary-weeks/{$week->id}/check")
             ->assertOk();
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->admin)
             ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
                 'reviewer_comment' => 'Нашли ошибку после проверки',
                 'until' => CarbonImmutable::today()->addDays(3)->toDateString(),

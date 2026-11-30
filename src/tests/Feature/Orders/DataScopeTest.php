@@ -33,37 +33,39 @@ class DataScopeTest extends TestCase
         $this->assertFalse(Schema::hasTable('user_scopes'));
     }
 
-    public function test_admin_and_umo_see_every_module(): void
+    public function test_admin_sees_every_module(): void
     {
-        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
         [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
         $tutor = $this->userWithRole('teacher');
         $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
         $diaryB = $this->reportDiary($studentB, $tutor);
 
-        foreach (['admin', 'umo'] as $role) {
-            $viewer = $this->userWithRole($role);
+        $admin = $this->userWithRole('admin');
 
-            $this->assertTrue(DataScope::canViewUser($viewer, $studentB), $role);
-            $this->assertTrue(DataScope::canViewOrder($viewer, $diaryB->assignment->order), $role);
-            $this->assertTrue(DataScope::canViewAssignment($viewer, $diaryB->assignment), $role);
-            $this->assertTrue(DataScope::canViewDiary($viewer, $diaryB), $role);
-        }
+        $this->assertTrue(DataScope::canViewUser($admin, $studentB));
+        $this->assertTrue(DataScope::canViewOrder($admin, $diaryB->assignment->order));
+        $this->assertTrue(DataScope::canViewAssignment($admin, $diaryB->assignment));
+        $this->assertTrue(DataScope::canViewDiary($admin, $diaryB));
     }
 
-    public function test_ccibp_sees_all_domain_rows_but_not_users(): void
+    public function test_global_domain_reader_sees_domain_rows_but_not_users(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
         $tutor = $this->userWithRole('teacher');
         $student = $this->reportStudent($faculty, $department, $group);
         $diary = $this->reportDiary($student, $tutor);
 
-        $ccibp = $this->userWithRole('ccibp');
+        $reader = $this->userWithPermissions([
+            'orders.view',
+            'orders.view_all',
+            'diaries.view',
+            'diaries.view_all',
+        ]);
 
-        $this->assertTrue(DataScope::canViewOrder($ccibp, $diary->assignment->order));
-        $this->assertTrue(DataScope::canViewAssignment($ccibp, $diary->assignment));
-        $this->assertTrue(DataScope::canViewDiary($ccibp, $diary));
-        $this->assertFalse(DataScope::canViewUser($ccibp, $student));
+        $this->assertTrue(DataScope::canViewOrder($reader, $diary->assignment->order));
+        $this->assertTrue(DataScope::canViewAssignment($reader, $diary->assignment));
+        $this->assertTrue(DataScope::canViewDiary($reader, $diary));
+        $this->assertFalse(DataScope::canViewUser($reader, $student));
     }
 
     public function test_dean_without_faculty_sees_nothing(): void

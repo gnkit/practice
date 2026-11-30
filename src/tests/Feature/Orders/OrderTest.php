@@ -285,9 +285,37 @@ class OrderTest extends TestCase
             ->assertStatus(422);
     }
 
-    public function test_umo_can_create_orders_but_dean_cannot(): void
+    public function test_student_cannot_list_orders(): void
     {
-        $this->actingAs($this->userWithRole('umo'))
+        Order::factory()->create();
+
+        $this->actingAs($this->userWithRole('student'))
+            ->getJson('/api/v1/orders')
+            ->assertForbidden();
+    }
+
+    public function test_student_cannot_view_an_order_or_its_document(): void
+    {
+        Storage::fake('local');
+
+        $path = 'orders/1/prikaz.pdf';
+        Storage::disk('local')->put($path, 'document');
+
+        $order = Order::factory()->create(['document_path' => $path]);
+        $student = $this->userWithRole('student');
+
+        $this->actingAs($student)
+            ->getJson("/api/v1/orders/{$order->id}")
+            ->assertForbidden();
+
+        $this->actingAs($student)
+            ->get("/api/v1/orders/{$order->id}/document")
+            ->assertForbidden();
+    }
+
+    public function test_admin_can_create_orders_but_dean_cannot(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/orders', ['number' => 'U-1'])
             ->assertCreated();
 

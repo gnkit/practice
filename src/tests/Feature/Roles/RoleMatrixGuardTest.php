@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Roles;
+
+use App\Models\Role;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class RoleMatrixGuardTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
+    /**
+     * @param  array<string, list<string>>  $matrix
+     */
+    private function saveMatrix(array $matrix): TestResponse
+    {
+        return $this->actingAs($this->userWithRole('admin'))
+            ->putJson('/api/v1/roles/matrix', ['matrix' => $matrix]);
+    }
+
+    public function test_student_cannot_receive_a_staff_permission(): void
+    {
+        $this->saveMatrix([
+            'student' => ['diaries.view', 'users.view'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_permission_forbidden');
+
+        $this->assertFalse(Role::findByName('student', 'web')->hasPermissionTo('users.view'));
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'role.matrix_rejected',
+            'entity_type' => Role::class,
+        ]);
+    }
+
+    public function test_external_reviewer_cannot_receive_write_permissions(): void
+    {
+        $this->saveMatrix([
+            'external_reviewer' => ['diaries.view', 'diaries.manage'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_permission_forbidden');
+    }
+
+    public function test_non_admin_role_cannot_receive_phase_one_write_permissions(): void
+    {
+        $this->saveMatrix([
+            'dean' => ['reference.view', 'users.view', 'diaries.manage'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_permission_forbidden');
+    }
+
+    public function test_custom_role_cannot_receive_phase_one_write_permissions(): void
+    {
+        Role::create(['name' => 'career_center', 'guard_name' => 'web']);
+
+        $this->saveMatrix([
+            'career_center' => ['reference.view', 'orders.manage'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_permission_forbidden');
+    }
+
+    public function test_view_all_is_allowed_for_staff_roles(): void
+    {
+        $this->saveMatrix([
+            'dean' => ['users.view', 'users.view_all', 'orders.view', 'orders.view_all'],
+        ])->assertOk();
+
+        $dean = Role::findByName('dean', 'web');
+        $this->assertTrue($dean->hasPermissionTo('users.view_all'));
+        $this->assertTrue($dean->hasPermissionTo('orders.view_all'));
+    }
+
+    public function test_view_all_is_allowed_for_custom_roles(): void
+    {
+        Role::create(['name' => 'career_center', 'guard_name' => 'web']);
+
+        $this->saveMatrix([
+            'career_center' => ['orders.view', 'orders.view_all', 'reports.view', 'reports.view_all'],
+        ])->assertOk();
+
+        $role = Role::findByName('career_center', 'web');
+        $this->assertTrue($role->hasPermissionTo('orders.view_all'));
+        $this->assertTrue($role->hasPermissionTo('reports.view_all'));
+    }
+
+    public function test_orders_view_own_permission_is_gone(): void
+    {
+        $this->saveMatrix([
+            'student' => ['diaries.view', 'orders.view_own'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('matrix.student.1');
+
+        $this->assertFalse(
+            Role::findByName('student', 'web')
+                ->permissions()
+                ->where('name', 'orders.view_own')
+                ->exists(),
+        );
+    }
+
+    public function test_student_and_external_allowed_sets_are_saved(): void
+    {
+        $this->saveMatrix([
+            'student' => ['diaries.view'],
+            'external_reviewer' => ['diaries.view'],
+        ])->assertOk();
+
+        $this->assertTrue(Role::findByName('student', 'web')->hasPermissionTo('diaries.view'));
+        $this->assertTrue(Role::findByName('external_reviewer', 'web')->hasPermissionTo('diaries.view'));
+    }
+
+    public function test_admin_permissions_cannot_be_reduced(): void
+    {
+        $this->saveMatrix([
+            'admin' => ['roles.manage'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'admin_role_immutable');
+
+        $admin = Role::findByName('admin', 'web');
+        $this->assertTrue($admin->hasPermissionTo('roles.manage'));
+        $this->assertTrue($admin->hasPermissionTo('users.manage'));
+        $this->assertTrue($admin->hasPermissionTo('orders.manage'));
+    }
+
+    public function test_non_admin_cannot_receive_roles_view(): void
+    {
+        $this->saveMatrix([
+            'dean' => ['reference.view', 'users.view', 'roles.view'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_permission_forbidden');
+    }
+
+    public function test_rejected_matrix_does_not_change_permissions(): void
+    {
+        $student = Role::findByName('student', 'web');
+        $before = $student->permissions()->pluck('name')->sort()->values()->all();
+
+        $this->saveMatrix([
+            'student' => ['diaries.view', 'users.manage'],
+        ])->assertStatus(422);
+
+        $after = $student->fresh()->permissions()->pluck('name')->sort()->values()->all();
+
+        $this->assertSame($before, $after);
+    }
+}

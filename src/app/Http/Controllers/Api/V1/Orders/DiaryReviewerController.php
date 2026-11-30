@@ -62,7 +62,7 @@ class DiaryReviewerController extends Controller
         return response()->json([
             'data' => [
                 'found' => true,
-                'can_add' => $user->hasAnyRole(['subject_teacher', 'class_teacher']) && ! $alreadyReviewer,
+                'can_add' => $user->hasRole('external_reviewer') && ! $alreadyReviewer,
                 'already_reviewer' => $alreadyReviewer,
                 'user' => [
                     'id' => $user->id,

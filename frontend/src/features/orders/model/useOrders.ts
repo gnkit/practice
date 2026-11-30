@@ -261,7 +261,7 @@ export function useInviteReviewerByIin() {
       diaryId: number
       payload: {
         iin: string
-        role?: 'subject_teacher' | 'class_teacher'
+        role?: 'external_reviewer'
         email?: string
         last_name?: string
         first_name?: string

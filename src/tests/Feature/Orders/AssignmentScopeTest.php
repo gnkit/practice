@@ -90,7 +90,7 @@ class AssignmentScopeTest extends TestCase
             ->assertJsonCount(0, 'data');
     }
 
-    public function test_umo_and_ccibp_see_all_assignments(): void
+    public function test_admin_sees_all_assignments(): void
     {
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
         [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
@@ -101,12 +101,10 @@ class AssignmentScopeTest extends TestCase
         $this->assignment($studentA);
         $this->assignment($studentB);
 
-        foreach (['umo', 'ccibp'] as $role) {
-            $this->actingAs($this->userWithRole($role))
-                ->getJson('/api/v1/assignments')
-                ->assertOk()
-                ->assertJsonCount(2, 'data');
-        }
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/assignments')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
     }
 
     public function test_students_and_teachers_still_cannot_read_assignments(): void

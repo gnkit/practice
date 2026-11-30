@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Users\ChangeUserRoleRequest;
 use App\Http\Requests\Users\StoreUserRequest;
 use App\Http\Requests\Users\UpdateUserRequest;
+use App\Http\Requests\Users\UpdateUserRolesRequest;
 use App\Http\Requests\Users\UserIndexRequest;
 use App\Http\Resources\UserResource;
-use App\Models\Assignment;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Users\UserRoleService;
 use App\Support\DataScope;
+use App\Support\Rbac\RoleCompatibility;
 use App\Support\UserPlacement;
-use Illuminate\Database\Eloquent\Builder;
+use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 class UserController extends Controller
 {
@@ -99,12 +99,19 @@ class UserController extends Controller
         return UserResource::collection($users);
     }
 
-    public function store(StoreUserRequest $request, AuditLogger $audit): JsonResponse
-    {
+    public function store(
+        StoreUserRequest $request,
+        AuditLogger $audit,
+        RoleCompatibility $compatibility,
+    ): JsonResponse {
         $data = $request->validated();
-        /** @var string $role */
-        $role = $data['role'];
-        unset($data['role']);
+
+        /** @var list<string> $roles */
+        $roles = array_values($data['roles']);
+        sort($roles);
+        unset($data['roles']);
+
+        $compatibility->assertRoleSet($roles);
 
         $data['name'] = trim(implode(' ', array_filter([
             $data['last_name'] ?? null,
@@ -116,10 +123,10 @@ class UserController extends Controller
         $data['must_change_password'] = false;
 
         $user = User::query()->create($data);
-        $user->assignRole($role);
+        $user->syncRoles($roles);
 
         $audit->log($request->user(), 'user.created', $user, [], [
-            'role' => $role,
+            'roles' => $roles,
             'iin' => $data['iin'],
         ]);
 
@@ -159,62 +166,24 @@ class UserController extends Controller
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }
 
-    public function changeRole(
-        ChangeUserRoleRequest $request,
+    public function updateRoles(
+        UpdateUserRolesRequest $request,
         User $user,
-        AuditLogger $audit,
-    ): UserResource|JsonResponse {
+        UserRoleService $service,
+    ): UserResource {
         $data = $request->validated();
-        /** @var string $newRole */
-        $newRole = $data['role'];
-        $currentRole = $user->getRoleNames()->first();
 
-        if ($currentRole === $newRole) {
-            return response()->json([
-                'message' => __('messages.users.role_unchanged'),
-                'code' => 'role_unchanged',
-            ], Response::HTTP_CONFLICT);
-        }
+        /** @var list<string> $roles */
+        $roles = $data['roles'];
+        /** @var User $actor */
+        $actor = $request->user();
 
-        $activeAssignments = 0;
-
-        if ($currentRole === 'student' && $newRole !== 'student') {
-            $activeAssignments = Assignment::query()
-                ->where('student_id', $user->id)
-                ->where(function (Builder $query): void {
-                    $query->whereDoesntHave('diary')
-                        ->orWhereHas('diary', fn (Builder $diary) => $diary->whereNull('final_grade'));
-                })
-                ->count();
-
-            if ($activeAssignments > 0 && ! $request->boolean('confirm')) {
-                return response()->json([
-                    'message' => __('messages.users.active_practices'),
-                    'code' => 'active_practices',
-                    'active_assignments' => $activeAssignments,
-                ], Response::HTTP_CONFLICT);
-            }
-        }
-
-        $user->syncRoles([$newRole]);
-
-        if ($newRole !== 'student') {
-            $user->forceFill(['group_id' => null])->save();
-        }
-
-        $this->revokeSessions($user);
-
-        $audit->log(
-            $request->user(),
-            'user.role_changed',
+        $service->sync(
+            $actor,
             $user,
-            ['role' => $currentRole],
-            [
-                'role' => $newRole,
-                'reason' => $data['reason'],
-                'active_assignments' => $activeAssignments,
-                'confirmed' => $request->boolean('confirm'),
-            ],
+            $roles,
+            (string) $data['reason'],
+            $request->boolean('confirm'),
         );
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
@@ -233,7 +202,7 @@ class UserController extends Controller
 
         $previous = $user->status;
         $user->forceFill(['status' => 'blocked'])->save();
-        $this->revokeSessions($user);
+        UserSessions::revoke($user);
 
         $audit->log(request()->user(), 'user.blocked', $user, ['status' => $previous], ['status' => 'blocked']);
 
@@ -257,11 +226,5 @@ class UserController extends Controller
         $audit->log(request()->user(), 'user.unblocked', $user, ['status' => 'blocked'], ['status' => $status]);
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
-    }
-
-    private function revokeSessions(User $user): void
-    {
-        DB::table('sessions')->where('user_id', $user->id)->delete();
-        $user->tokens()->delete();
     }
 }

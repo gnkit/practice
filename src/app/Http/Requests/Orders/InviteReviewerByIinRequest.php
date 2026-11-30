@@ -23,7 +23,7 @@ class InviteReviewerByIinRequest extends FormRequest
     {
         return [
             'iin' => ['required', 'digits:12'],
-            'role' => ['nullable', 'string', 'in:subject_teacher,class_teacher'],
+            'role' => ['nullable', 'string', 'in:external_reviewer'],
             'email' => ['nullable', 'email', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
             'first_name' => ['nullable', 'string', 'max:255'],

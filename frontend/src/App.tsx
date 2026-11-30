@@ -3,7 +3,8 @@ import { AppLayout } from '@/app/layouts/AppLayout'
 import { DashboardPage } from '@/app/pages/DashboardPage'
 import { ForbiddenPage, NotFoundPage } from '@/app/pages/StatusPages'
 import { AuthErrorBridge } from '@/features/auth/components/AuthErrorBridge'
-import { ProtectedRoute, RequireAuth } from '@/features/auth/components/AuthGate'
+import { PermissionRoute, ProtectedRoute, RequireAuth } from '@/features/auth/components/AuthGate'
+import { PERMISSIONS } from '@/lib/permissions'
 import { ActivatePage } from '@/features/auth/ui/ActivatePage'
 import { ChangePasswordPage } from '@/features/auth/ui/ChangePasswordPage'
 import { LoginPage } from '@/features/auth/ui/LoginPage'
@@ -41,22 +42,67 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
-            <Route path="users" element={<UsersPage />} />
-            <Route path="imports" element={<ImportsPage />} />
+            <Route
+              path="users"
+              element={<PermissionRoute permission={PERMISSIONS.usersView}><UsersPage /></PermissionRoute>}
+            />
+            <Route
+              path="imports"
+              element={<PermissionRoute permission={PERMISSIONS.usersImport}><ImportsPage /></PermissionRoute>}
+            />
             <Route path="profile" element={<ProfilePage />} />
-            <Route path="orders" element={<OrdersPage />} />
-            <Route path="assignments" element={<AssignmentsPage />} />
-            <Route path="institutions" element={<InstitutionsPage />} />
-            <Route path="diaries" element={<DiariesPage />} />
-            <Route path="diaries/:id" element={<DiaryPage />} />
-            <Route path="reports/performance" element={<PerformancePage />} />
-            <Route path="reports/grade-sheet" element={<GradeSheetPage />} />
-            <Route path="reports/faculty-progress" element={<FacultyProgressPage />} />
-            <Route path="roles" element={<RolesPage />} />
-            <Route path="reference/faculties" element={<FacultyPage />} />
-            <Route path="reference/departments" element={<DepartmentPage />} />
-            <Route path="reference/programs" element={<ProgramPage />} />
-            <Route path="reference/groups" element={<GroupPage />} />
+            <Route
+              path="orders"
+              element={<PermissionRoute permission={PERMISSIONS.ordersView}><OrdersPage /></PermissionRoute>}
+            />
+            <Route
+              path="assignments"
+              element={<PermissionRoute permission={PERMISSIONS.ordersView}><AssignmentsPage /></PermissionRoute>}
+            />
+            <Route
+              path="institutions"
+              element={<PermissionRoute permission={PERMISSIONS.ordersView}><InstitutionsPage /></PermissionRoute>}
+            />
+            <Route
+              path="diaries"
+              element={<PermissionRoute permission={PERMISSIONS.diariesView}><DiariesPage /></PermissionRoute>}
+            />
+            <Route
+              path="diaries/:id"
+              element={<PermissionRoute permission={PERMISSIONS.diariesView}><DiaryPage /></PermissionRoute>}
+            />
+            <Route
+              path="reports/performance"
+              element={<PermissionRoute permission={PERMISSIONS.reportsView}><PerformancePage /></PermissionRoute>}
+            />
+            <Route
+              path="reports/grade-sheet"
+              element={<PermissionRoute permission={PERMISSIONS.reportsView}><GradeSheetPage /></PermissionRoute>}
+            />
+            <Route
+              path="reports/faculty-progress"
+              element={<PermissionRoute permission={PERMISSIONS.reportsView}><FacultyProgressPage /></PermissionRoute>}
+            />
+            <Route
+              path="roles"
+              element={<PermissionRoute permission={PERMISSIONS.rolesView}><RolesPage /></PermissionRoute>}
+            />
+            <Route
+              path="reference/faculties"
+              element={<PermissionRoute permission={PERMISSIONS.referenceView}><FacultyPage /></PermissionRoute>}
+            />
+            <Route
+              path="reference/departments"
+              element={<PermissionRoute permission={PERMISSIONS.referenceView}><DepartmentPage /></PermissionRoute>}
+            />
+            <Route
+              path="reference/programs"
+              element={<PermissionRoute permission={PERMISSIONS.referenceView}><ProgramPage /></PermissionRoute>}
+            />
+            <Route
+              path="reference/groups"
+              element={<PermissionRoute permission={PERMISSIONS.referenceView}><GroupPage /></PermissionRoute>}
+            />
           </Route>
         </Route>
 

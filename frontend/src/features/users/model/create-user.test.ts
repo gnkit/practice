@@ -5,12 +5,18 @@ const base = {
   iin: '990101300123',
   last_name: 'Иванов',
   first_name: 'Иван',
-  role: 'student',
+  roles: ['student'],
 }
 
 describe('createUserSchema', () => {
   it('accepts a minimal student', () => {
     expect(createUserSchema.safeParse(base).success).toBe(true)
+  })
+
+  it('accepts a staff role combination', () => {
+    expect(createUserSchema.safeParse({ ...base, roles: ['teacher', 'department_head'] }).success).toBe(
+      true,
+    )
   })
 
   it('requires a twelve digit IIN', () => {
@@ -22,18 +28,17 @@ describe('createUserSchema', () => {
     expect(createUserSchema.safeParse({ ...base, first_name: '' }).success).toBe(false)
   })
 
-  it('requires a role', () => {
-    expect(createUserSchema.safeParse({ ...base, role: '' }).success).toBe(false)
+  it('requires at least one role', () => {
+    expect(createUserSchema.safeParse({ ...base, roles: [] }).success).toBe(false)
   })
 
   it('rejects a broken email', () => {
     expect(createUserSchema.safeParse({ ...base, email: 'x@' }).success).toBe(false)
   })
-
 })
 
 describe('buildCreateUserPayload', () => {
-  it('sends the role and normalises empty values', () => {
+  it('sends the roles and normalises empty values', () => {
     expect(
       buildCreateUserPayload({
         ...base,
@@ -45,7 +50,7 @@ describe('buildCreateUserPayload', () => {
       }),
     ).toMatchObject({
       iin: '990101300123',
-      role: 'student',
+      roles: ['student'],
       group_id: 7,
       email: null,
     })

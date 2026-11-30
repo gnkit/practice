@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -15,13 +15,13 @@ import {
 } from '@/components/ui/dialog'
 import { FieldError } from '@/components/ui/field-error'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useRoleLabel } from '@/features/auth/model/useRoleLabel'
 import { toApiError } from '@/lib/api-error'
 import type { AdminUser } from '../api/usersApi'
 import { roleChangeSchema, type RoleChangeValues } from '../model/schemas'
-import { useChangeUserRole, useRoleOptions } from '../model/useUsers'
+import { useChangeUserRoles, useRoleOptions } from '../model/useUsers'
+import { RolePicker } from './RolePicker'
 
 export interface RoleDialogProps {
   user: AdminUser | null
@@ -31,7 +31,7 @@ export interface RoleDialogProps {
 export function RoleDialog({ user, onClose }: RoleDialogProps) {
   const roleLabel = useRoleLabel()
   const { t } = useTranslation()
-  const mutation = useChangeUserRole()
+  const mutation = useChangeUserRoles()
   const roleOptions = useRoleOptions()
   const [formError, setFormError] = useState<string | null>(null)
   const [needsConfirmation, setNeedsConfirmation] = useState(false)
@@ -39,8 +39,10 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
 
   const form = useForm<RoleChangeValues>({
     resolver: zodResolver(roleChangeSchema),
-    defaultValues: { role: user?.roles[0] ?? '', reason: '' },
+    defaultValues: { roles: user?.roles ?? [], reason: '' },
   })
+
+  const roles = useWatch({ control: form.control, name: 'roles' })
 
   const onSubmit = form.handleSubmit(async (values) => {
     if (!user) {
@@ -49,7 +51,7 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
 
     setFormError(null)
 
-    if (needsConfirmation && ! confirmed) {
+    if (needsConfirmation && !confirmed) {
       setFormError(t('users.role.confirmRequired'))
 
       return
@@ -58,7 +60,8 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
     try {
       await mutation.mutateAsync({
         id: user.id,
-        ...values,
+        roles: values.roles,
+        reason: values.reason,
         confirm: needsConfirmation ? confirmed : undefined,
       })
       toast.success(t('users.role.changedToast'))
@@ -74,7 +77,11 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
         return
       }
 
-      if (apiError.code === 'role_unchanged') {
+      if (
+        apiError.code === 'role_family_mixed' ||
+        apiError.code === 'role_family_single_required' ||
+        apiError.code === 'role_last_required'
+      ) {
         setFormError(apiError.message)
 
         return
@@ -100,9 +107,10 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
             {user
               ? t('users.role.subtitle', {
                   name: user.full_name,
-                  role: user.roles[0]
-                    ? roleLabel(user.roles[0], user.role_labels)
-                    : t('users.role.noRole'),
+                  role:
+                    user.roles
+                      .map((role) => roleLabel(role, user.role_labels))
+                      .join(', ') || t('users.role.noRole'),
                 })
               : ''}
           </DialogDescription>
@@ -129,15 +137,19 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
           ) : null}
 
           <div className="space-y-2">
-            <Label htmlFor="role-select">{t('users.role.newRole')}</Label>
-            <Select id="role-select" {...form.register('role')}>
-              {roleOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-            <FieldError message={form.formState.errors.role?.message} />
+            <Label>{t('users.field.roles')}</Label>
+            <RolePicker
+              options={roleOptions}
+              value={roles}
+              onChange={(next) => {
+                // A confirmation prompt belongs to the role set that triggered
+                // it; changing the selection asks again only when needed.
+                setNeedsConfirmation(false)
+                setConfirmed(false)
+                form.setValue('roles', next, { shouldValidate: true, shouldDirty: true })
+              }}
+            />
+            <FieldError message={form.formState.errors.roles?.message} />
           </div>
 
           <div className="space-y-2">

@@ -1,6 +1,6 @@
 import i18n from '@/i18n'
 
-export const externalReviewerRoles = ['subject_teacher', 'class_teacher'] as const
+export const externalReviewerRoles = ['external_reviewer'] as const
 
 /**
  * Human label for a role. System roles are translated from the local catalogs;

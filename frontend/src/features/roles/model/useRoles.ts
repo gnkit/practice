@@ -14,6 +14,7 @@ import {
 
 export const roleKeys = {
   all: ['roles'] as const,
+  options: ['roles', 'options'] as const,
   catalog: ['permissions', 'catalog'] as const,
 }
 
@@ -59,6 +60,7 @@ function useRoleMutation<TArgs, TResult>(mutationFn: (args: TArgs) => Promise<TR
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: roleKeys.all })
+      void queryClient.invalidateQueries({ queryKey: roleKeys.options })
       void queryClient.invalidateQueries({ queryKey: authKeys.me })
     },
   })

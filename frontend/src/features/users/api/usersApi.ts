@@ -70,11 +70,11 @@ export async function listUsers(query: UsersQuery): Promise<Paginated<AdminUser>
   return data
 }
 
-export async function changeUserRole(
+export async function changeUserRoles(
   id: number,
-  payload: { role: string; reason: string; confirm?: boolean },
+  payload: { roles: string[]; reason: string; confirm?: boolean },
 ): Promise<AdminUser> {
-  const { data } = await axiosApi.post<{ data: AdminUser }>(`/api/v1/users/${id}/role`, payload)
+  const { data } = await axiosApi.put<{ data: AdminUser }>(`/api/v1/users/${id}/roles`, payload)
 
   return data.data
 }
@@ -143,7 +143,7 @@ export async function updateOwnProfile(payload: {
 
 export interface CreateUserPayload extends UserProfilePayload {
   iin: string
-  role: string
+  roles: string[]
 }
 
 export async function createUser(payload: CreateUserPayload): Promise<AdminUser> {

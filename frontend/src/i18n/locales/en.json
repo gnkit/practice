@@ -28,14 +28,12 @@
   },
   "roles": {
     "admin": "Administrator",
-    "umo": "UMO specialist",
     "dean": "Dean",
     "department_head": "Head of department",
-    "ccibp": "CCiBP specialist",
+    "department_staff": "Department staff",
     "teacher": "Teacher",
     "student": "Student",
-    "subject_teacher": "External teacher (subject)",
-    "class_teacher": "External teacher (group)",
+    "external_reviewer": "External reviewer",
     "page": {
       "description": "Roles are sets of permissions. Changes apply immediately after saving.",
       "add": "Add role",
@@ -53,6 +51,7 @@
       "descriptionEnd": "from yourself.",
       "permission": "Permission",
       "usersCount": "{{count}} users",
+      "adminLocked": "Administrator permissions are fixed.",
       "system": "system",
       "rename": "Rename"
     },
@@ -247,11 +246,20 @@
       "confirmRequired": "Confirm the role change while practices are in progress.",
       "changedToast": "Role changed. The user's sessions have been ended.",
       "confirmCheckbox": "I confirm the role change while practices are in progress",
-      "newRole": "New role",
       "reason": "Reason",
       "reasonPlaceholder": "For example: promoted to teacher",
       "reasonHint": "The reason is stored in the audit and visible to administrators.",
-      "submit": "Change role"
+      "submit": "Change role",
+      "familyStudent": "Student: exactly one role, no staff combinations.",
+      "familyExternal": "External reviewer: exactly one role, assigned diaries only.",
+      "familyStaff": "Staff: several roles can be combined; permissions are merged.",
+      "familyAdmin": "Administrator: exactly one role, no staff combinations.",
+      "family": {
+        "student": "Student",
+        "external": "External reviewer",
+        "staff": "Staff",
+        "admin": "Administrator"
+      }
     },
     "invitation": {
       "title": "Activation code",
@@ -285,7 +293,8 @@
       "department": "Department",
       "group": "Group",
       "notSelected": "Not selected",
-      "notSelectedF": "Not selected"
+      "notSelectedF": "Not selected",
+      "roles": "Roles"
     },
     "validation": {
       "chooseRole": "Choose a role",
@@ -517,8 +526,7 @@
       },
       "reviewer": {
         "tutor": "Supervisor",
-        "predm": "Subject teacher",
-        "klruk": "Class teacher",
+        "external": "External reviewer",
         "other": "Other"
       },
       "overdue": "Overdue"
@@ -552,8 +560,6 @@
       "lastName": "Last name",
       "firstName": "First name",
       "middleName": "Middle name",
-      "subjectTeacher": "Subject teacher",
-      "classTeacher": "Class teacher",
       "createAndInvite": "Create and invite",
       "close": "Close",
       "linkSent": "The password setup link was sent by email.",
@@ -614,7 +620,8 @@
       "savePeriod": "Save period",
       "periodUpdated": "Period updated, weeks recalculated.",
       "periodConfirmTitle": "Change the practice period?",
-      "periodConfirmDescription": "Week boundaries will be recalculated; comments and statuses are kept. Submitted weeks cannot be cut off."
+      "periodConfirmDescription": "Week boundaries will be recalculated; comments and statuses are kept. Submitted weeks cannot be cut off.",
+      "externalReviewer": "External reviewer"
     }
   },
   "reports": {

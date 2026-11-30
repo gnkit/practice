@@ -130,18 +130,18 @@ class DiaryScopeTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_umo_and_ccibp_see_all_diaries_and_files(): void
+    public function test_admin_sees_all_diaries_and_files(): void
     {
-        foreach (['umo', 'ccibp'] as $role) {
-            $this->actingAs($this->userWithRole($role))
-                ->getJson('/api/v1/diaries')
-                ->assertOk()
-                ->assertJsonCount(2, 'data');
+        $admin = $this->userWithRole('admin');
 
-            $this->actingAs($this->userWithRole($role))
-                ->get("/api/v1/diary-weeks/{$this->weekB->id}/report/download")
-                ->assertOk();
-        }
+        $this->actingAs($admin)
+            ->getJson('/api/v1/diaries')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->actingAs($admin)
+            ->get("/api/v1/diary-weeks/{$this->weekB->id}/report/download")
+            ->assertOk();
     }
 
     public function test_admin_with_scope_sees_all_diaries(): void
@@ -180,7 +180,7 @@ class DiaryScopeTest extends TestCase
 
     public function test_external_reviewer_cannot_view_foreign_diary(): void
     {
-        $external = $this->userWithRole('subject_teacher');
+        $external = $this->userWithRole('external_reviewer');
         $this->reportReviewer($this->diaryA, $external);
 
         $this->actingAs($external)

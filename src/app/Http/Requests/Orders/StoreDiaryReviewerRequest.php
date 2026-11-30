@@ -32,7 +32,7 @@ class StoreDiaryReviewerRequest extends FormRequest
                     /** @var User|null $user */
                     $user = User::query()->find($value);
 
-                    if ($user === null || ! $user->hasAnyRole(['teacher', 'subject_teacher', 'class_teacher'])) {
+                    if ($user === null || ! $user->hasAnyRole(['teacher', 'external_reviewer'])) {
                         $fail(__('messages.validation.reviewer.not_allowed'));
                     }
                 },

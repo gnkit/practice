@@ -317,13 +317,13 @@ class PerformanceReportTest extends TestCase
             ->assertJsonPath('data', []);
     }
 
-    public function test_ccibp_sees_every_faculty(): void
+    public function test_admin_sees_every_faculty(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
         $diary = $this->reportDiary($this->reportStudent($faculty, $department, $group), $this->userWithRole('teacher'));
         $this->reportWeek($diary, 1, 'draft');
 
-        $this->actingAs($this->userWithRole('ccibp'))
+        $this->actingAs($this->userWithRole('admin'))
             ->getJson('/api/v1/reports/performance?min_overdue=0')
             ->assertOk()
             ->assertJsonPath('meta.total', 1);

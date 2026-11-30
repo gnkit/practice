@@ -41,9 +41,7 @@ class UserVisibilityTest extends TestCase
         return [
             'student' => ['student'],
             'teacher' => ['teacher'],
-            'subject teacher' => ['subject_teacher'],
-            'class teacher' => ['class_teacher'],
-            'ccibp' => ['ccibp'],
+            'external reviewer' => ['external_reviewer'],
         ];
     }
 
@@ -55,19 +53,19 @@ class UserVisibilityTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_umo_reads_but_does_not_write(): void
+    public function test_read_only_staff_reads_but_does_not_write(): void
     {
-        $umo = $this->userWithRole('umo');
+        $reader = $this->userWithPermissions(['users.view', 'users.view_all']);
         $student = $this->userWithRole('student');
 
-        $this->actingAs($umo)->getJson('/api/v1/users')->assertOk();
-        $this->actingAs($umo)->getJson("/api/v1/users/{$student->id}")->assertOk();
+        $this->actingAs($reader)->getJson('/api/v1/users')->assertOk();
+        $this->actingAs($reader)->getJson("/api/v1/users/{$student->id}")->assertOk();
 
-        $this->actingAs($umo)
+        $this->actingAs($reader)
             ->patchJson("/api/v1/users/{$student->id}", ['last_name' => 'Петров'])
             ->assertForbidden();
 
-        $this->actingAs($umo)
+        $this->actingAs($reader)
             ->postJson("/api/v1/users/{$student->id}/block")
             ->assertForbidden();
     }
@@ -131,11 +129,11 @@ class UserVisibilityTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_umo_sees_users_without_scope(): void
+    public function test_global_reader_sees_users_without_scope(): void
     {
         $user = User::factory()->create();
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->userWithPermissions(['users.view', 'users.view_all']))
             ->getJson("/api/v1/users/{$user->id}")
             ->assertOk();
     }
@@ -185,19 +183,18 @@ class UserVisibilityTest extends TestCase
         $this->assertContains($otherUser->id, $ids);
     }
 
-    public function test_student_with_users_view_all_sees_all_users(): void
+    public function test_custom_global_reader_sees_all_users(): void
     {
         $other = User::factory()->create(['faculty_id' => Faculty::factory()->create()->id]);
 
-        $student = $this->userWithRole('student');
-        $student->givePermissionTo(['users.view', 'users.view_all']);
+        $reader = $this->userWithPermissions(['users.view', 'users.view_all']);
 
-        $this->actingAs($student)
+        $this->actingAs($reader)
             ->getJson("/api/v1/users/{$other->id}")
             ->assertOk();
 
         $ids = array_column(
-            $this->actingAs($student)->getJson('/api/v1/users')->assertOk()->json('data'),
+            $this->actingAs($reader)->getJson('/api/v1/users')->assertOk()->json('data'),
             'id',
         );
 

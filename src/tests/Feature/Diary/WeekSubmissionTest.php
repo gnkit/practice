@@ -317,7 +317,7 @@ class WeekSubmissionTest extends TestCase
             ])
             ->assertForbidden();
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->admin)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
             ])

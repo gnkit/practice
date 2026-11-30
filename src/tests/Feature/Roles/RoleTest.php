@@ -158,28 +158,51 @@ class RoleTest extends TestCase
         $this->actingAs($user->refresh())->getJson('/api/v1/users')->assertOk();
     }
 
+    public function test_user_readers_get_role_options_without_the_matrix(): void
+    {
+        $dean = $this->userWithRole('dean');
+
+        $this->actingAs($dean)
+            ->getJson('/api/v1/roles/options')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['name', 'label']]])
+            ->assertJsonMissingPath('data.0.permissions');
+
+        $this->actingAs($dean)
+            ->getJson('/api/v1/roles')
+            ->assertForbidden();
+    }
+
+    public function test_users_without_users_view_cannot_read_role_options(): void
+    {
+        $this->actingAs($this->userWithRole('student'))
+            ->getJson('/api/v1/roles/options')
+            ->assertForbidden();
+    }
+
     public function test_matrix_records_an_audit_entry(): void
     {
         $this->actingAs($this->userWithRole('admin'))
             ->putJson('/api/v1/roles/matrix', [
-                'matrix' => ['ccibp' => ['reference.view', 'reference.manage']],
+                'matrix' => ['dean' => ['reference.view', 'users.view', 'users.view_all']],
             ])
             ->assertOk();
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'role.permissions_updated']);
     }
 
-    public function test_admin_cannot_lock_itself_out(): void
+    public function test_admin_role_is_immutable(): void
     {
         $this->actingAs($this->userWithRole('admin'))
             ->putJson('/api/v1/roles/matrix', [
                 'matrix' => ['admin' => ['users.view']],
             ])
             ->assertStatus(422)
-            ->assertJsonPath('code', 'self_lockout');
+            ->assertJsonPath('code', 'admin_role_immutable');
 
         $adminRole = Role::findByName('admin', 'web');
         $this->assertTrue($adminRole->hasPermissionTo('roles.manage'));
+        $this->assertTrue($adminRole->hasPermissionTo('users.manage'));
     }
 
     public function test_matrix_rejects_unknown_role(): void
@@ -202,18 +225,18 @@ class RoleTest extends TestCase
             ->assertJsonValidationErrors('matrix.student.0');
     }
 
-    public function test_umo_can_read_roles_but_not_manage(): void
+    public function test_non_admin_cannot_read_or_manage_roles(): void
     {
-        $umo = $this->userWithRole('umo');
+        $dean = $this->userWithRole('dean');
 
-        $this->actingAs($umo)->getJson('/api/v1/roles')->assertOk();
-        $this->actingAs($umo)->getJson('/api/v1/permissions')->assertOk();
+        $this->actingAs($dean)->getJson('/api/v1/roles')->assertForbidden();
+        $this->actingAs($dean)->getJson('/api/v1/permissions')->assertForbidden();
 
-        $this->actingAs($umo)
+        $this->actingAs($dean)
             ->postJson('/api/v1/roles', ['name' => 'auditor'])
             ->assertForbidden();
 
-        $this->actingAs($umo)
+        $this->actingAs($dean)
             ->putJson('/api/v1/roles/matrix', ['matrix' => ['student' => []]])
             ->assertForbidden();
     }
@@ -236,11 +259,11 @@ class RoleTest extends TestCase
 
     public function test_system_role_permissions_survive_reseeding(): void
     {
-        $ccibp = Role::findByName('ccibp', 'web');
-        $ccibp->syncPermissions(['reference.view', 'reference.manage']);
+        $role = Role::findByName('department_staff', 'web');
+        $role->syncPermissions(['reference.view', 'orders.view']);
 
         $this->seed(RoleSeeder::class);
 
-        $this->assertTrue($ccibp->fresh()->hasPermissionTo('reference.manage'));
+        $this->assertTrue($role->fresh()->hasPermissionTo('orders.view'));
     }
 }

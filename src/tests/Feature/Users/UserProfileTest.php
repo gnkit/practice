@@ -78,11 +78,11 @@ class UserProfileTest extends TestCase
         ]);
     }
 
-    public function test_umo_cannot_update_profiles(): void
+    public function test_non_admin_cannot_update_profiles(): void
     {
         $student = $this->userWithRole('student');
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->userWithRole('dean'))
             ->patchJson("/api/v1/users/{$student->id}", ['last_name' => 'Новый'])
             ->assertForbidden();
     }

@@ -21,8 +21,7 @@ export function weekStatusLabels(): Record<string, string> {
 export function reviewerRoleLabels(): Record<string, string> {
   return {
     tutor: i18n.t('orders.status.reviewer.tutor'),
-    predm: i18n.t('orders.status.reviewer.predm'),
-    klruk: i18n.t('orders.status.reviewer.klruk'),
+    external: i18n.t('orders.status.reviewer.external'),
     other: i18n.t('orders.status.reviewer.other'),
   }
 }

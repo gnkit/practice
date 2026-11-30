@@ -24,6 +24,7 @@ import { useReferenceList } from '@/features/reference-data/model/useReference'
 import type { AdminUser } from '../api/usersApi'
 import { buildCreateUserPayload, createUserSchema, type CreateUserValues } from '../model/schemas'
 import { useCreateUser, useRoleOptions } from '../model/useUsers'
+import { RolePicker } from './RolePicker'
 
 export interface CreateUserDialogProps {
   open: boolean
@@ -36,7 +37,7 @@ const emptyValues: CreateUserValues = {
   last_name: '',
   first_name: '',
   middle_name: '',
-  role: 'student',
+  roles: ['student'],
   email: '',
   faculty_id: '',
   department_id: '',
@@ -62,8 +63,8 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
     defaultValues: emptyValues,
   })
 
-  const role = useWatch({ control: form.control, name: 'role' })
-  const isStudent = role === 'student'
+  const roles = useWatch({ control: form.control, name: 'roles' })
+  const isStudent = roles.includes('student')
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
@@ -80,7 +81,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
         email: apiError.errors?.email?.[0],
         last_name: apiError.errors?.last_name?.[0],
         first_name: apiError.errors?.first_name?.[0],
-        role: apiError.errors?.role?.[0],
+        roles: apiError.errors?.roles?.[0],
       }
 
       for (const [field, message] of Object.entries(fields)) {
@@ -119,16 +120,16 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
               <FieldError message={form.formState.errors.iin?.message} />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="create-role">{t('users.field.role')}</Label>
-              <Select id="create-role" {...form.register('role')}>
-                {roleOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-              <FieldError message={form.formState.errors.role?.message} />
+            <div className="space-y-2 sm:col-span-2">
+              <Label>{t('users.field.roles')}</Label>
+              <RolePicker
+                options={roleOptions}
+                value={roles}
+                onChange={(next) => {
+                  form.setValue('roles', next, { shouldValidate: true, shouldDirty: true })
+                }}
+              />
+              <FieldError message={form.formState.errors.roles?.message} />
             </div>
 
             <div className="space-y-2">

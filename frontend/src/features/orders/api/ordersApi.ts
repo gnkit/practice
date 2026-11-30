@@ -71,7 +71,7 @@ export interface DiaryWeekItem {
 
 export interface DiaryReviewerItem {
   id: number
-  role: 'tutor' | 'predm' | 'klruk' | 'other'
+  role: 'tutor' | 'external' | 'other'
   role_label: string
   grade: number | null
   can_grade: boolean
@@ -107,7 +107,7 @@ export interface ReviewerLookup {
   user?: {
     id: number
     full_name: string
-    role: 'tutor' | 'predm' | 'klruk' | 'other'
+    role: 'tutor' | 'external' | 'other'
     role_label: string
   }
 }
@@ -276,7 +276,7 @@ export async function inviteReviewerByIin(
   diaryId: number,
   payload: {
     iin: string
-    role?: 'subject_teacher' | 'class_teacher'
+    role?: 'external_reviewer'
     email?: string
     last_name?: string
     first_name?: string

@@ -33,7 +33,7 @@ class GradeSheetReportTest extends TestCase
         [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
         $student = $this->reportStudent($faculty, $department, $group, 'Петров');
         $tutor = $this->userWithRole('teacher');
-        $subject = $this->userWithRole('subject_teacher');
+        $subject = $this->userWithRole('external_reviewer');
         $diary = $this->reportDiary($student, $tutor);
 
         $this->reportWeek($diary, 1, 'checked');
@@ -48,7 +48,7 @@ class GradeSheetReportTest extends TestCase
             ->assertJsonPath('data.0.student.full_name', 'Петров Иван')
             ->assertJsonPath('data.0.reviewers.0.role_label', 'Руководитель')
             ->assertJsonPath('data.0.reviewers.0.grade', 80)
-            ->assertJsonPath('data.0.reviewers.1.role_label', 'Предметник')
+            ->assertJsonPath('data.0.reviewers.1.role_label', 'Внешний оценивающий')
             ->assertJsonPath('data.0.reviewers.1.grade', 90)
             ->assertJsonPath('data.0.average', 85)
             ->assertJsonPath('data.0.status', 'checked')

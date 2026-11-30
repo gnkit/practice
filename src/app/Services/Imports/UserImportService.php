@@ -196,7 +196,7 @@ final class UserImportService
             'must_change_password' => false,
         ]);
 
-        $user->assignRole($role);
+        $user->syncRoles([$role]);
 
         return $user;
     }

@@ -115,7 +115,7 @@ class DiaryTest extends TestCase
         $this->diaryFor($this->student);
         $this->diaryFor($this->userWithRole('student'));
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->admin)
             ->getJson('/api/v1/diaries')
             ->assertOk()
             ->assertJsonCount(2, 'data');
@@ -135,7 +135,7 @@ class DiaryTest extends TestCase
     {
         $diary = $this->diaryFor($this->student);
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->admin)
             ->patchJson("/api/v1/diaries/{$diary->id}", [
                 'starts_on' => '2026-01-19',
                 'ends_on' => '2026-02-02',
@@ -153,7 +153,9 @@ class DiaryTest extends TestCase
         $diary = $this->diaryFor($this->student);
         $diary->weeks()->update(['status' => DiaryWeekStatus::Submitted->value]);
 
-        $this->actingAs($this->userWithRole('umo'))
+        $manager = $this->userWithPermissions(['diaries.view', 'diaries.manage']);
+
+        $this->actingAs($manager)
             ->patchJson("/api/v1/diaries/{$diary->id}", [
                 'starts_on' => '2026-01-19',
                 'ends_on' => '2026-02-02',
@@ -173,7 +175,7 @@ class DiaryTest extends TestCase
         $diary = $this->diaryFor($this->student);
         $diary->update(['final_grade' => 85]);
 
-        foreach ([$this->userWithRole('umo'), $this->admin] as $actor) {
+        foreach ([$this->admin] as $actor) {
             $this->actingAs($actor)
                 ->patchJson("/api/v1/diaries/{$diary->id}", [
                     'starts_on' => '2026-01-19',
@@ -214,7 +216,7 @@ class DiaryTest extends TestCase
     {
         $diary = $this->diaryFor($this->student);
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->admin)
             ->patchJson("/api/v1/diaries/{$diary->id}", [
                 'starts_on' => '2026-01-19',
                 'ends_on' => '2026-02-02',

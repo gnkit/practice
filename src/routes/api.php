@@ -74,7 +74,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('users', [UserController::class, 'store']);
         Route::get('users/{user}', [UserController::class, 'show']);
         Route::patch('users/{user}', [UserController::class, 'update']);
-        Route::post('users/{user}/role', [UserController::class, 'changeRole']);
+        Route::put('users/{user}/roles', [UserController::class, 'updateRoles']);
         Route::post('users/{user}/block', [UserController::class, 'block']);
         Route::post('users/{user}/unblock', [UserController::class, 'unblock']);
 
@@ -134,6 +134,7 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::get('roles', [RoleController::class, 'index']);
+        Route::get('roles/options', [RoleController::class, 'options']);
         Route::get('permissions', [RoleController::class, 'permissions']);
         Route::put('roles/matrix', [RoleController::class, 'updateMatrix']);
         Route::post('roles', [RoleController::class, 'store']);

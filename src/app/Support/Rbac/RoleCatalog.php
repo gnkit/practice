@@ -28,6 +28,28 @@ final class RoleCatalog
         return array_key_exists($name, self::roles());
     }
 
+    public static function family(string $name): string
+    {
+        foreach (self::families() as $family => $roles) {
+            if (in_array($name, $roles, true)) {
+                return $family;
+            }
+        }
+
+        return 'staff';
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function families(): array
+    {
+        /** @var array<string, list<string>> $families */
+        $families = config('permissions.families', []);
+
+        return $families;
+    }
+
     public static function label(string $name): string
     {
         $key = 'roles.'.$name;
@@ -40,27 +62,5 @@ final class RoleCatalog
         $role = self::roles()[$name] ?? null;
 
         return is_array($role) ? (string) $role['label'] : $name;
-    }
-
-    /**
-     * @return list<string>
-     */
-    public static function systemNames(): array
-    {
-        return array_keys(self::roles());
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public static function labels(): array
-    {
-        $labels = [];
-
-        foreach (array_keys(self::roles()) as $name) {
-            $labels[$name] = self::label($name);
-        }
-
-        return $labels;
     }
 }

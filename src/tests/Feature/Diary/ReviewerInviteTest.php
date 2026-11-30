@@ -63,7 +63,7 @@ class ReviewerInviteTest extends TestCase
     public function test_student_invites_an_existing_external_reviewer_by_iin(): void
     {
         $diary = $this->diaryFor($this->student);
-        $external = $this->userWithRole('subject_teacher');
+        $external = $this->userWithRole('external_reviewer');
         $external->forceFill(['iin' => '880101300123'])->save();
 
         $this->actingAs($this->student)
@@ -88,7 +88,7 @@ class ReviewerInviteTest extends TestCase
         $this->actingAs($this->student)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
                 'iin' => '880202300123',
-                'role' => 'subject_teacher',
+                'role' => 'external_reviewer',
                 'email' => 'external@example.com',
                 'last_name' => 'Сидоров',
                 'first_name' => 'Пётр',
@@ -101,7 +101,7 @@ class ReviewerInviteTest extends TestCase
         $external = User::query()->where('iin', '880202300123')->firstOrFail();
 
         $this->assertSame('pending', $external->status);
-        $this->assertTrue($external->hasRole('subject_teacher'));
+        $this->assertTrue($external->hasRole('external_reviewer'));
         $this->assertDatabaseHas('diary_reviewers', [
             'diary_id' => $diary->id,
             'user_id' => $external->id,
@@ -173,7 +173,7 @@ class ReviewerInviteTest extends TestCase
         $this->actingAs($this->student)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
                 'iin' => '880404300123',
-                'role' => 'class_teacher',
+                'role' => 'external_reviewer',
                 'email' => $this->student->email,
                 'last_name' => 'Свой',
                 'first_name' => 'Адрес',
@@ -185,7 +185,7 @@ class ReviewerInviteTest extends TestCase
     public function test_duplicate_reviewer_is_rejected(): void
     {
         $diary = $this->diaryFor($this->student);
-        $external = $this->userWithRole('class_teacher');
+        $external = $this->userWithRole('external_reviewer');
         $external->forceFill(['iin' => '880505300123'])->save();
 
         $this->actingAs($this->student)
@@ -212,7 +212,7 @@ class ReviewerInviteTest extends TestCase
     public function test_lookup_reports_existing_and_missing_users(): void
     {
         $diary = $this->diaryFor($this->student);
-        $external = $this->userWithRole('subject_teacher');
+        $external = $this->userWithRole('external_reviewer');
         $external->forceFill(['iin' => '880707300123'])->save();
 
         $this->actingAs($this->student)

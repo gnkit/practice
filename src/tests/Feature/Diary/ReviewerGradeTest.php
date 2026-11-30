@@ -86,7 +86,7 @@ class ReviewerGradeTest extends TestCase
     public function test_staff_adds_and_removes_a_reviewer(): void
     {
         $diary = $this->diaryFor();
-        $external = $this->userWithRole('subject_teacher');
+        $external = $this->userWithRole('external_reviewer');
 
         $reviewer = $this->addReviewer($diary, $external);
 
@@ -125,12 +125,12 @@ class ReviewerGradeTest extends TestCase
     public function test_student_cannot_manage_reviewers(): void
     {
         $diary = $this->diaryFor();
-        $external = $this->userWithRole('class_teacher');
+        $external = $this->userWithRole('external_reviewer');
 
         $this->actingAs($this->student)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
                 'user_id' => $external->id,
-                'role' => 'klruk',
+                'role' => 'external_reviewer',
             ])
             ->assertForbidden();
     }
@@ -138,7 +138,7 @@ class ReviewerGradeTest extends TestCase
     public function test_reviewer_grades_own_row_only(): void
     {
         $diary = $this->diaryFor();
-        $external = $this->userWithRole('class_teacher');
+        $external = $this->userWithRole('external_reviewer');
         $externalReviewer = $this->addReviewer($diary, $external);
         $tutorReviewer = $this->tutorReviewer($diary);
 
@@ -178,7 +178,7 @@ class ReviewerGradeTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.reviewers.0.grade', null);
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->admin)
             ->getJson("/api/v1/diaries/{$diary->id}")
             ->assertOk()
             ->assertJsonPath('data.reviewers.0.grade', 75);
@@ -246,7 +246,7 @@ class ReviewerGradeTest extends TestCase
     public function test_external_reviewer_sees_only_own_grade_after_publication(): void
     {
         $diary = $this->finishedAndCheckedDiary();
-        $external = $this->userWithRole('subject_teacher');
+        $external = $this->userWithRole('external_reviewer');
         $externalReviewer = $this->addReviewer($diary, $external);
 
         $this->actingAs($this->tutor)
@@ -274,7 +274,7 @@ class ReviewerGradeTest extends TestCase
     public function test_publish_sets_the_average_and_locks_the_composition(): void
     {
         $diary = $this->finishedAndCheckedDiary();
-        $external = $this->userWithRole('subject_teacher');
+        $external = $this->userWithRole('external_reviewer');
         $externalReviewer = $this->addReviewer($diary, $external);
 
         $this->actingAs($this->tutor)
@@ -295,8 +295,8 @@ class ReviewerGradeTest extends TestCase
 
         $this->actingAs($this->admin)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
-                'user_id' => $this->userWithRole('class_teacher')->id,
-                'role' => 'klruk',
+                'user_id' => $this->userWithRole('external_reviewer')->id,
+                'role' => 'external_reviewer',
             ])
             ->assertForbidden();
 
@@ -317,7 +317,7 @@ class ReviewerGradeTest extends TestCase
             ->postJson("/api/v1/diaries/{$diary->id}/publish")
             ->assertOk();
 
-        $this->actingAs($this->userWithRole('umo'))
+        $this->actingAs($this->userWithRole('dean'))
             ->postJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}/regrade", [
                 'grade' => 100,
                 'reason' => 'Пересмотр работы',

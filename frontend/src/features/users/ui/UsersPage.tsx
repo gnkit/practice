@@ -106,11 +106,10 @@ export function UsersPage() {
     {
       key: 'role',
       header: t('users.list.role'),
-      render: (row) => {
-        const role = row.roles[0]
-
-        return role ? (roleLabelByName.get(role) ?? role) : '—'
-      },
+      render: (row) =>
+        row.roles.length > 0
+          ? row.roles.map((role) => roleLabelByName.get(role) ?? role).join(', ')
+          : '—',
     },
     {
       key: 'unit',

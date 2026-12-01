@@ -28,6 +28,11 @@ test.describe('active role', () => {
     await expect(page.getByRole('link', { name: 'Пользователи' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Дневники' })).toBeVisible()
 
+    await page.reload()
+
+    await expect(page.getByLabel('Активная роль')).toHaveValue('teacher')
+    await expect(page.getByRole('link', { name: 'Пользователи' })).toHaveCount(0)
+
     await page.getByLabel('Активная роль').selectOption('department_head')
 
     await expect(page.getByLabel('Активная роль')).toHaveValue('department_head')

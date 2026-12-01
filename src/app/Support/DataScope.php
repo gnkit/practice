@@ -99,7 +99,7 @@ final class DataScope
      */
     public static function applyToOrders(Builder $query, User $viewer): void
     {
-        if ($viewer->can('orders.view_all')) {
+        if ($viewer->can('orders.view_all') || $viewer->can('orders.manage')) {
             return;
         }
 
@@ -147,7 +147,7 @@ final class DataScope
 
     public static function canViewOrder(User $viewer, Order $order): bool
     {
-        if ($viewer->can('orders.view_all')) {
+        if ($viewer->can('orders.view_all') || $viewer->can('orders.manage')) {
             return true;
         }
 
@@ -155,6 +155,44 @@ final class DataScope
         self::applyToOrders($query, $viewer);
 
         return $query->exists();
+    }
+
+    /**
+     * Writes are placement-only: a module view_all never widens them.
+     */
+    public static function isGlobalAdmin(User $user): bool
+    {
+        return RoleCatalog::scope($user->activeRole() ?? '') === 'global';
+    }
+
+    public static function hasWritePlacement(User $user): bool
+    {
+        return self::isGlobalAdmin($user)
+            || self::facultyIds($user) !== []
+            || self::departmentIds($user) !== [];
+    }
+
+    public static function canManageStudent(User $viewer, User $student): bool
+    {
+        return self::isGlobalAdmin($viewer)
+            || self::placementMatches(UserPlacement::context($student), $viewer);
+    }
+
+    public static function canManageAssignment(User $viewer, Assignment $assignment): bool
+    {
+        $assignment->loadMissing('student');
+
+        return $assignment->student !== null
+            && self::canManageStudent($viewer, $assignment->student);
+    }
+
+    public static function canManageDiary(User $viewer, Diary $diary): bool
+    {
+        $diary->loadMissing('assignment.student');
+
+        $student = $diary->assignment?->student;
+
+        return $student !== null && self::canManageStudent($viewer, $student);
     }
 
     /**

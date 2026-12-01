@@ -50,6 +50,7 @@ class DiaryResource extends JsonResource
             ]),
             'weeks' => $this->weeks($diary),
             'reviewers' => $this->reviewers($diary),
+            'can_manage' => $user?->can('update', $diary) ?? false,
             'can_manage_reviewers' => $canManageReviewers,
             'can_invite_reviewer' => $user?->can('inviteReviewer', $diary) ?? false,
             'can_publish' => $canManageReviewers

@@ -22,6 +22,8 @@ class OrderResource extends JsonResource
             'number' => $order->number,
             'has_document' => $order->document_path !== null,
             'assignments_count' => (int) $order->getAttribute('assignments_count'),
+            'can_delete' => ($request->user()?->can('orders.manage') ?? false)
+                && (int) $order->getAttribute('assignments_total_count') === 0,
             'periods' => OrderPeriodResource::collection($this->whenLoaded('periods')),
             'created_at' => $order->created_at?->toIso8601String(),
         ];

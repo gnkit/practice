@@ -56,21 +56,51 @@ class RoleMatrixGuardTest extends TestCase
             ->assertJsonPath('code', 'role_permission_forbidden');
     }
 
-    public function test_non_admin_role_cannot_receive_phase_one_write_permissions(): void
+    public function test_staff_positions_can_receive_scoped_writes(): void
     {
         $this->saveMatrix([
-            'dean' => ['reference.view', 'users.view', 'diaries.manage'],
+            'dean' => [
+                'reference.view',
+                'users.view',
+                'orders.view',
+                'orders.manage',
+                'assignments.manage',
+                'diaries.view',
+                'diaries.manage',
+            ],
+        ])->assertOk();
+
+        Role::create(['name' => 'career_center', 'guard_name' => 'web']);
+
+        $this->saveMatrix([
+            'career_center' => ['reference.view', 'orders.manage', 'assignments.manage'],
+        ])->assertOk();
+
+        $this->assertTrue(Role::findByName('dean', 'web')->hasPermissionTo('orders.manage'));
+        $this->assertTrue(Role::findByName('career_center', 'web')->hasPermissionTo('orders.manage'));
+    }
+
+    public function test_teacher_cannot_receive_scoped_writes(): void
+    {
+        $this->saveMatrix([
+            'teacher' => ['diaries.view', 'diaries.manage'],
         ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'role_permission_forbidden');
     }
 
-    public function test_custom_role_cannot_receive_phase_one_write_permissions(): void
+    public function test_non_admin_role_cannot_receive_admin_only_writes(): void
     {
+        $this->saveMatrix([
+            'dean' => ['reference.view', 'users.view', 'diaries.manage_past_submission'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_permission_forbidden');
+
         Role::create(['name' => 'career_center', 'guard_name' => 'web']);
 
         $this->saveMatrix([
-            'career_center' => ['reference.view', 'orders.manage'],
+            'career_center' => ['orders.view', 'diaries.regrade'],
         ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'role_permission_forbidden');

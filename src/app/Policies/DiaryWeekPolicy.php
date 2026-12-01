@@ -9,6 +9,7 @@ use App\Enums\DiaryWeekStatus;
 use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\Diaries\SubmissionWindow;
+use App\Support\DataScope;
 use App\Support\Rbac\RoleCatalog;
 
 class DiaryWeekPolicy
@@ -35,7 +36,7 @@ class DiaryWeekPolicy
 
     public function openSubmission(User $user, DiaryWeek $week): bool
     {
-        return $user->can('diaries.manage')
+        return $this->canManageDiary($user, $week)
             && $week->diary?->final_grade === null
             && $week->status === DiaryWeekStatus::Draft
             && SubmissionWindow::canBeOpened($week);
@@ -43,7 +44,7 @@ class DiaryWeekPolicy
 
     public function closeSubmission(User $user, DiaryWeek $week): bool
     {
-        return $user->can('diaries.manage');
+        return $this->canManageDiary($user, $week);
     }
 
     public function check(User $user, DiaryWeek $week): bool
@@ -69,7 +70,7 @@ class DiaryWeekPolicy
 
         // Reopening an already checked week is a correction: staff only.
         return $week->status === DiaryWeekStatus::Checked
-            && $user->can('diaries.manage');
+            && $this->canManageDiary($user, $week);
     }
 
     public function uploadExplanation(User $user, DiaryWeek $week): bool
@@ -85,7 +86,7 @@ class DiaryWeekPolicy
 
     private function canReview(User $user, DiaryWeek $week): bool
     {
-        if ($user->can('diaries.manage')) {
+        if ($this->canManageDiary($user, $week)) {
             return true;
         }
 
@@ -100,6 +101,13 @@ class DiaryWeekPolicy
         }
 
         return RoleCatalog::family($user->activeRole() ?? '') === 'staff';
+    }
+
+    private function canManageDiary(User $user, DiaryWeek $week): bool
+    {
+        return $user->can('diaries.manage')
+            && $week->diary !== null
+            && DataScope::canManageDiary($user, $week->diary);
     }
 
     private function ownedOpenDraft(User $user, DiaryWeek $week): bool

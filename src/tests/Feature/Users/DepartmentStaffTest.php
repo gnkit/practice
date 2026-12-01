@@ -53,8 +53,9 @@ class DepartmentStaffTest extends TestCase
     {
         $this->assertTrue(DataScope::canViewUser($this->staff, $this->studentA));
         $this->assertFalse(DataScope::canViewUser($this->staff, $this->studentB));
+        // Orders are a shared staff reference for holders of orders.manage.
         $this->assertTrue(DataScope::canViewOrder($this->staff, $this->diaryA->assignment->order));
-        $this->assertFalse(DataScope::canViewOrder($this->staff, $this->diaryB->assignment->order));
+        $this->assertTrue(DataScope::canViewOrder($this->staff, $this->diaryB->assignment->order));
         $this->assertTrue(DataScope::canViewDiary($this->staff, $this->diaryA));
         $this->assertFalse(DataScope::canViewDiary($this->staff, $this->diaryB));
 
@@ -79,11 +80,10 @@ class DepartmentStaffTest extends TestCase
         $this->actingAs($this->staff)
             ->getJson('/api/v1/orders')
             ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $this->diaryA->assignment->order_id);
+            ->assertJsonCount(2, 'data');
     }
 
-    public function test_department_staff_is_read_only(): void
+    public function test_department_staff_has_scoped_writes_only(): void
     {
         $this->actingAs($this->staff)
             ->patchJson("/api/v1/users/{$this->studentA->id}", ['last_name' => 'Петров'])
@@ -99,15 +99,22 @@ class DepartmentStaffTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($this->staff)
-            ->postJson('/api/v1/orders', ['number' => 'D-1'])
-            ->assertForbidden();
-
-        $this->actingAs($this->staff)
             ->postJson('/api/v1/roles', ['name' => 'auditor'])
             ->assertForbidden();
 
         $this->actingAs($this->staff)
+            ->postJson('/api/v1/orders', ['number' => 'D-1'])
+            ->assertCreated();
+
+        $this->actingAs($this->staff)
             ->patchJson("/api/v1/diaries/{$this->diaryA->id}", [
+                'starts_on' => '2026-01-05',
+                'ends_on' => '2026-01-11',
+            ])
+            ->assertOk();
+
+        $this->actingAs($this->staff)
+            ->patchJson("/api/v1/diaries/{$this->diaryB->id}", [
                 'starts_on' => '2026-01-05',
                 'ends_on' => '2026-01-11',
             ])

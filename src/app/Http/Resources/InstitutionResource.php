@@ -24,6 +24,8 @@ class InstitutionResource extends JsonResource
             'bin' => $institution->bin,
             'region' => $institution->region,
             'address' => $institution->address,
+            'can_delete' => ($request->user()?->can('orders.manage') ?? false)
+                && (int) $institution->getAttribute('assignments_count') === 0,
             'created_at' => $institution->created_at?->toIso8601String(),
         ];
     }

@@ -19,8 +19,11 @@ class AssignmentBulkController extends Controller
         PreviewBulkAssignmentRequest $request,
         BulkAssignmentService $service,
     ): JsonResponse {
+        /** @var User $actor */
+        $actor = $request->user();
+
         return response()->json([
-            'data' => $service->preview($request->validated()),
+            'data' => $service->preview($request->validated(), $actor),
         ]);
     }
 

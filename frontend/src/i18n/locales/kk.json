@@ -489,7 +489,8 @@
         "overlap_same_institution": "осы ұйымдағы күндер қайшылығы",
         "overlap_other_institution": "басқа ұйымдағы күндер қайшылығы",
         "not_a_student": "пайдаланушы студент емес",
-        "inactive_student": "аккаунт белсендірілмеген"
+        "inactive_student": "аккаунт белсендірілмеген",
+        "out_of_scope": "студент сіздің қолжетімділік аймағыңыздан тыс"
       }
     },
     "diaryList": {

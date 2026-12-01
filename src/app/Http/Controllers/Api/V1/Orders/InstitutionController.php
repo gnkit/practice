@@ -33,17 +33,23 @@ class InstitutionController extends Controller
         }
 
         $institutions = $query
+            ->withCount('assignments')
             ->orderBy('name')
             ->paginate($this->perPage($request));
 
         return InstitutionResource::collection($institutions);
     }
 
-    public function store(StoreInstitutionRequest $request): JsonResponse
+    public function store(StoreInstitutionRequest $request, AuditLogger $audit): JsonResponse
     {
         $institution = Institution::query()->create($request->validated());
 
-        return (new InstitutionResource($institution))
+        $audit->log($request->user(), 'institution.created', $institution, [], [
+            'name' => $institution->name,
+            'bin' => $institution->bin,
+        ]);
+
+        return (new InstitutionResource($institution->loadCount('assignments')))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }
@@ -52,14 +58,31 @@ class InstitutionController extends Controller
     {
         $this->authorize('view', $institution);
 
-        return new InstitutionResource($institution);
+        return new InstitutionResource($institution->loadCount('assignments'));
     }
 
-    public function update(UpdateInstitutionRequest $request, Institution $institution): InstitutionResource
-    {
+    public function update(
+        UpdateInstitutionRequest $request,
+        Institution $institution,
+        AuditLogger $audit,
+    ): InstitutionResource {
+        $before = [
+            'name' => $institution->name,
+            'bin' => $institution->bin,
+            'region' => $institution->region,
+            'address' => $institution->address,
+        ];
+
         $institution->update($request->validated());
 
-        return new InstitutionResource($institution->refresh());
+        $audit->log($request->user(), 'institution.updated', $institution, $before, [
+            'name' => $institution->name,
+            'bin' => $institution->bin,
+            'region' => $institution->region,
+            'address' => $institution->address,
+        ]);
+
+        return new InstitutionResource($institution->refresh()->loadCount('assignments'));
     }
 
     public function destroy(Institution $institution, AuditLogger $audit): Response|JsonResponse

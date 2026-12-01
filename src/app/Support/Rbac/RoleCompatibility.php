@@ -15,14 +15,23 @@ final class RoleCompatibility
     /** @var list<string> */
     private const ISOLATED_ALLOWED = ['diaries.view'];
 
+    /**
+     * Writes that a staff position may receive; actual rows are scoped in
+     * DataScope/policies (assignments/diaries) or permission-only (orders).
+     *
+     * @var list<string>
+     */
+    public const STAFF_POSITION_WRITE = [
+        'orders.manage',
+        'assignments.manage',
+        'diaries.manage',
+    ];
+
     /** @var list<string> */
     public const ADMIN_ONLY_WRITE = [
         'reference.manage',
         'users.manage',
         'users.import',
-        'orders.manage',
-        'assignments.manage',
-        'diaries.manage',
         'diaries.manage_past_submission',
         'diaries.regrade',
         'roles.manage',
@@ -52,7 +61,19 @@ final class RoleCompatibility
             if ($forbidden !== []) {
                 throw $this->forbidden($role, $forbidden[0]);
             }
+
+            $scoped = array_values(array_intersect($permissions, self::STAFF_POSITION_WRITE));
+
+            if ($scoped !== [] && ! $this->isStaffPosition($role)) {
+                throw $this->forbidden($role, $scoped[0]);
+            }
         }
+    }
+
+    private function isStaffPosition(string $role): bool
+    {
+        return RoleCatalog::family($role) === 'staff'
+            && ! RoleCatalog::combinable($role);
     }
 
     /**

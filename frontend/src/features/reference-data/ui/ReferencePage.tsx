@@ -60,6 +60,7 @@ export interface ReferencePageProps<T extends NamedEntity> {
   emptyValues: FieldValues
   toValues: (row: T) => FieldValues
   canWrite: boolean
+  canDelete?: (row: T) => boolean
   parentFilter?: ParentFilter
   emptyDescription: string
 }
@@ -76,6 +77,7 @@ export function ReferencePage<T extends NamedEntity>({
   emptyValues,
   toValues,
   canWrite,
+  canDelete,
   parentFilter,
   emptyDescription,
 }: ReferencePageProps<T>) {
@@ -191,9 +193,11 @@ export function ReferencePage<T extends NamedEntity>({
           <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
             {t('reference.page.edit')}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setDeleting(row)}>
-            {t('reference.page.delete')}
-          </Button>
+          {!canDelete || canDelete(row) ? (
+            <Button variant="ghost" size="sm" onClick={() => setDeleting(row)}>
+              {t('reference.page.delete')}
+            </Button>
+          ) : null}
         </div>
       ),
     })

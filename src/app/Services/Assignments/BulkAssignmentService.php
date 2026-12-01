@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryService;
 use App\Services\Diaries\WeekGenerator;
+use App\Support\DataScope;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -32,9 +34,11 @@ final class BulkAssignmentService
      * @param  array<string, mixed>  $data
      * @return array{students: list<array<string, mixed>>, summary: array<string, int>}
      */
-    public function preview(array $data): array
+    public function preview(array $data, User $actor): array
     {
-        $rows = $this->evaluateMany($data);
+        $this->guardOrderVisibility($actor, (int) $data['order_id']);
+
+        $rows = $this->evaluateMany($data, $actor);
 
         return [
             'students' => $rows,
@@ -58,7 +62,9 @@ final class BulkAssignmentService
             // Serialise concurrent creates for the same order.
             Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
 
-            $rows = $this->evaluateMany($data);
+            $this->guardOrderVisibility($actor, (int) $data['order_id']);
+
+            $rows = $this->evaluateMany($data, $actor);
 
             $warnings = count(array_filter(
                 $rows,
@@ -131,7 +137,7 @@ final class BulkAssignmentService
      * @param  array<string, mixed>  $data
      * @return list<array<string, mixed>>
      */
-    private function evaluateMany(array $data): array
+    private function evaluateMany(array $data, User $actor): array
     {
         /** @var list<int> $studentIds */
         $studentIds = array_values(array_unique(array_map('intval', $data['student_ids'] ?? [])));
@@ -169,6 +175,7 @@ final class BulkAssignmentService
                 in_array($studentId, $assigned, true),
                 $overlaps->get($studentId, Collection::make()),
                 $weeks,
+                $actor,
             );
         }
 
@@ -185,6 +192,7 @@ final class BulkAssignmentService
         bool $alreadyAssigned,
         Collection $overlaps,
         int $weeks,
+        User $actor,
     ): array {
         if ($student === null || ! $student->hasRole('student')) {
             return $this->row($student, 'skip', $weeks, 'not_a_student');
@@ -192,6 +200,10 @@ final class BulkAssignmentService
 
         if ($student->status !== 'active') {
             return $this->row($student, 'skip', $weeks, 'inactive_student');
+        }
+
+        if (! DataScope::canManageStudent($actor, $student)) {
+            return $this->row($student, 'skip', $weeks, 'out_of_scope');
         }
 
         if ($alreadyAssigned) {
@@ -211,6 +223,15 @@ final class BulkAssignmentService
         }
 
         return $this->row($student, 'create', $weeks, null);
+    }
+
+    private function guardOrderVisibility(User $actor, int $orderId): void
+    {
+        $order = Order::query()->find($orderId);
+
+        if ($order !== null && ! DataScope::canViewOrder($actor, $order)) {
+            throw new AuthorizationException(__('messages.assignments.order_not_visible'));
+        }
     }
 
     /**

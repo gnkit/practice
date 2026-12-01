@@ -9,8 +9,12 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryService;
+use App\Support\DataScope;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 final class AssignmentService
 {
@@ -32,6 +36,8 @@ final class AssignmentService
             // guard and the insert must not interleave.
             Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
 
+            $this->guardWriteScope($actor, (int) $data['student_id']);
+            $this->guardOrderVisibility($actor, (int) $data['order_id']);
             $this->guardStudent($data['student_id']);
             $this->guardTutor($data['tutor_id']);
             $this->guardDuplicate((int) $data['order_id'], (int) $data['student_id']);
@@ -67,8 +73,16 @@ final class AssignmentService
      */
     public function update(Assignment $assignment, array $data, User $actor): Assignment
     {
+        $this->guardManageScope($assignment, $actor);
+        $this->guardCorrections($assignment, $actor, Response::HTTP_UNPROCESSABLE_ENTITY);
+
         if (array_key_exists('student_id', $data)) {
+            $this->guardWriteScope($actor, (int) $data['student_id']);
             $this->guardStudent($data['student_id']);
+        }
+
+        if (array_key_exists('order_id', $data)) {
+            $this->guardOrderVisibility($actor, (int) $data['order_id']);
         }
 
         if (array_key_exists('tutor_id', $data)) {
@@ -130,6 +144,9 @@ final class AssignmentService
 
     public function delete(Assignment $assignment, User $actor): void
     {
+        $this->guardManageScope($assignment, $actor);
+        $this->guardCorrections($assignment, $actor, Response::HTTP_FORBIDDEN);
+
         DB::transaction(function () use ($assignment, $actor): void {
             $this->audit->log($actor, 'assignment.deleted', $assignment, [
                 'order_id' => $assignment->order_id,
@@ -152,6 +169,56 @@ final class AssignmentService
 
             $assignment->delete();
         });
+    }
+
+    private function guardManageScope(Assignment $assignment, User $actor): void
+    {
+        if (! DataScope::canManageAssignment($actor, $assignment)) {
+            throw new AuthorizationException(__('messages.assignments.out_of_scope'));
+        }
+    }
+
+    private function guardWriteScope(User $actor, int $studentId): void
+    {
+        $student = User::query()->find($studentId);
+
+        if ($student !== null && ! DataScope::canManageStudent($actor, $student)) {
+            throw new AuthorizationException(__('messages.assignments.out_of_scope'));
+        }
+    }
+
+    private function guardOrderVisibility(User $actor, int $orderId): void
+    {
+        $order = Order::query()->find($orderId);
+
+        if ($order !== null && ! DataScope::canViewOrder($actor, $order)) {
+            throw new AuthorizationException(__('messages.assignments.order_not_visible'));
+        }
+    }
+
+    private function guardCorrections(Assignment $assignment, User $actor, int $status): void
+    {
+        if (DataScope::isGlobalAdmin($actor)) {
+            return;
+        }
+
+        $diary = $assignment->diary()->first();
+
+        if ($diary === null) {
+            return;
+        }
+
+        $hasActivity = $diary->weeks()
+            ->whereIn('status', ['submitted', 'checked'])
+            ->exists()
+            || $diary->reviewers()->whereNotNull('grade')->exists();
+
+        if ($hasActivity) {
+            throw new HttpResponseException(response()->json([
+                'message' => __('messages.assignments.assignment_locked'),
+                'code' => 'assignment_locked',
+            ], $status));
+        }
     }
 
     private function guardStudent(mixed $studentId): void

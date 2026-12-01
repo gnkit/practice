@@ -13,6 +13,7 @@ export interface InstitutionItem {
   bin: string | null
   region: string | null
   address: string | null
+  can_delete: boolean
   created_at: string | null
 }
 
@@ -27,6 +28,7 @@ export interface OrderItem {
   number: string
   has_document: boolean
   assignments_count: number
+  can_delete: boolean
   periods: OrderPeriodItem[]
   created_at: string | null
 }
@@ -43,6 +45,8 @@ export interface AssignmentItem {
   student?: AssignmentPerson | null
   institution?: { id: number; name: string } | null
   tutor?: AssignmentPerson | null
+  can_update: boolean
+  can_delete: boolean
   created_at: string | null
 }
 
@@ -93,6 +97,7 @@ export interface DiaryItem {
   } | null
   weeks: DiaryWeekItem[]
   reviewers: DiaryReviewerItem[]
+  can_manage: boolean
   can_manage_reviewers: boolean
   can_invite_reviewer: boolean
   can_publish: boolean

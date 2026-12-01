@@ -67,7 +67,6 @@ export function DiaryPage() {
   const { t } = useTranslation()
   const { user } = useUser()
   const permissions = user?.permissions ?? []
-  const canManage = can(permissions, PERMISSIONS.diariesManage)
   const canManagePast = can(permissions, PERMISSIONS.diariesManagePastSubmission)
 
   if (isLoading) {
@@ -84,7 +83,7 @@ export function DiaryPage() {
   }
 
   const hasSubmittedWeeks = diary.weeks.some((week) => week.status !== 'draft')
-  const canEditDates = canManage && (!hasSubmittedWeeks || canManagePast)
+  const canEditDates = diary.can_manage && (!hasSubmittedWeeks || canManagePast)
   const isStudentOwner = user?.id === diary.assignment?.student.id
 
   return (
@@ -130,7 +129,7 @@ export function DiaryPage() {
         />
       ) : null}
 
-      {canManage && !canEditDates ? (
+      {diary.can_manage && !canEditDates ? (
         <p className="text-sm text-muted-foreground">
           {t('orders.diary.datesLocked')}
         </p>
@@ -187,7 +186,7 @@ export function DiaryPage() {
                           week.is_open_for_submission
                         }
                         canOpenSubmission={
-                          canManage &&
+                          diary.can_manage &&
                           week.status === 'draft' &&
                           (week.submission_state === 'closed' ||
                             week.submission_open_until !== null)

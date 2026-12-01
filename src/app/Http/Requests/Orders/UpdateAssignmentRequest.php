@@ -15,7 +15,7 @@ class UpdateAssignmentRequest extends FormRequest
 
         return $assignment instanceof Assignment
             && $this->user() !== null
-            && $this->user()->can('assignments.manage');
+            && $this->user()->can('update', $assignment);
     }
 
     /** @return array<string, mixed> */

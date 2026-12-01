@@ -108,6 +108,9 @@ return [
         'duplicate' => 'The student is already assigned under this order.',
         'tutor_not_teacher' => 'The user is not a teacher.',
         'tutor_change_locked' => 'The tutor cannot be changed after the first submission or grade.',
+        'assignment_locked' => 'The assignment cannot be changed after the first submission or grade.',
+        'out_of_scope' => 'The student is outside your access scope.',
+        'order_not_visible' => 'The order is not available to your role.',
     ],
     'diaries' => [
         'duplicate' => 'A diary for this assignment already exists.',

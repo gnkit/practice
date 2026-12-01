@@ -237,17 +237,19 @@ export function OrdersPage() {
             <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
               {t('common.edit')}
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setDeleteError(null)
-                setDeleting(row)
-              }}
-            >
-              {t('common.delete')}
-            </Button>
           </>
+        ) : null}
+        {row.can_delete ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setDeleteError(null)
+              setDeleting(row)
+            }}
+          >
+            {t('common.delete')}
+          </Button>
         ) : null}
         <a className="text-sm underline" href={`/assignments?order_id=${row.id}`}>
           {t('nav.assignments')}

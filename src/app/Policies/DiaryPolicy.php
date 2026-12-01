@@ -36,12 +36,16 @@ class DiaryPolicy
 
     public function update(User $user, Diary $diary): bool
     {
-        return $user->can('diaries.manage') && $diary->final_grade === null;
+        return $user->can('diaries.manage')
+            && DataScope::canManageDiary($user, $diary)
+            && $diary->final_grade === null;
     }
 
     public function manageReviewers(User $user, Diary $diary): bool
     {
-        return $user->can('diaries.manage') && $diary->final_grade === null;
+        return $user->can('diaries.manage')
+            && DataScope::canManageDiary($user, $diary)
+            && $diary->final_grade === null;
     }
 
     public function publish(User $user, Diary $diary): bool
@@ -49,6 +53,7 @@ class DiaryPolicy
         // Blockers are returned by FinalGradeService as a 422 with reasons;
         // checking them here would turn every blocker into a generic 403.
         return $user->can('diaries.manage')
+            && DataScope::canManageDiary($user, $diary)
             && $diary->final_grade === null;
     }
 

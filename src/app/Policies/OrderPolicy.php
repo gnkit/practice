@@ -12,12 +12,12 @@ class OrderPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->can('orders.view');
+        return $user->can('orders.view') || $user->can('orders.manage');
     }
 
     public function view(User $user, Order $model): bool
     {
-        return $user->can('orders.view')
+        return ($user->can('orders.view') || $user->can('orders.manage'))
             && DataScope::canViewOrder($user, $model);
     }
 

@@ -66,7 +66,16 @@ class OrderController extends Controller
         };
     }
 
-    public function store(StoreOrderRequest $request): JsonResponse
+    private function resource(Order $order, User $user): OrderResource
+    {
+        return new OrderResource(
+            $order->load('periods')
+                ->loadCount('assignments as assignments_total_count')
+                ->loadCount(['assignments as assignments_count' => $this->assignmentsCountScope($user)]),
+        );
+    }
+
+    public function store(StoreOrderRequest $request, AuditLogger $audit): JsonResponse
     {
         $data = $request->validated();
         $periods = $data['periods'] ?? [];
@@ -86,7 +95,12 @@ class OrderController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        return (new OrderResource($order->load('periods')->loadCount(['assignments' => $this->assignmentsCountScope($user)])))
+        $audit->log($user, 'order.created', $order, [], [
+            'number' => $order->number,
+            'periods' => count($periods),
+        ]);
+
+        return $this->resource($order, $user)
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }
@@ -98,15 +112,24 @@ class OrderController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        return new OrderResource($order->load('periods')->loadCount(['assignments' => $this->assignmentsCountScope($user)]));
+        return $this->resource($order, $user);
     }
 
-    public function update(UpdateOrderRequest $request, Order $order): OrderResource
-    {
+    public function update(
+        UpdateOrderRequest $request,
+        Order $order,
+        AuditLogger $audit,
+    ): OrderResource {
         $data = $request->validated();
         $hasPeriods = array_key_exists('periods', $data);
         $periods = $data['periods'] ?? [];
         unset($data['periods']);
+
+        $before = [
+            'number' => $order->number,
+            'periods' => $order->periods()->count(),
+            'has_document' => $order->document_path !== null,
+        ];
 
         DB::transaction(function () use ($order, $data, $hasPeriods, $periods): void {
             if ($data !== []) {
@@ -125,7 +148,15 @@ class OrderController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        return new OrderResource($order->refresh()->load('periods')->loadCount(['assignments' => $this->assignmentsCountScope($user)]));
+        $order->refresh();
+
+        $audit->log($user, 'order.updated', $order, $before, [
+            'number' => $order->number,
+            'periods' => $order->periods()->count(),
+            'has_document' => $order->document_path !== null,
+        ]);
+
+        return $this->resource($order, $user);
     }
 
     public function destroy(Request $request, Order $order, AuditLogger $audit): Response|JsonResponse
@@ -193,7 +224,10 @@ class OrderController extends Controller
 
         $audit->log($request->user(), 'order.document_uploaded', $order);
 
-        return new OrderResource($order->refresh()->load('periods')->loadCount('assignments'));
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->resource($order->refresh(), $user);
     }
 
     public function downloadDocument(

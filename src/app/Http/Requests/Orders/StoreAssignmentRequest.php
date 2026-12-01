@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Orders;
 
+use App\Models\Assignment;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreAssignmentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null && $this->user()->can('assignments.manage');
+        return $this->user() !== null && $this->user()->can('create', Assignment::class);
     }
 
     /** @return array<string, mixed> */

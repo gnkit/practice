@@ -489,7 +489,8 @@
         "overlap_same_institution": "date overlap at this organization",
         "overlap_other_institution": "date overlap at another organization",
         "not_a_student": "user is not a student",
-        "inactive_student": "account is not activated"
+        "inactive_student": "account is not activated",
+        "out_of_scope": "student is outside your access scope"
       }
     },
     "diaryList": {

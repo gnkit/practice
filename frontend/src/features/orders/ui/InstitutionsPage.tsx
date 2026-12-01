@@ -53,6 +53,7 @@ export function InstitutionsPage() {
         address: row.address ?? '',
       })}
       canWrite={can(user?.permissions ?? [], PERMISSIONS.ordersManage)}
+      canDelete={(row) => row.can_delete}
       emptyDescription={t('orders.institution.emptyDescription')}
     />
   )

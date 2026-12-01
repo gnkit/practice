@@ -489,7 +489,8 @@
         "overlap_same_institution": "пересечение дат в этой организации",
         "overlap_other_institution": "пересечение дат в другой организации",
         "not_a_student": "пользователь не студент",
-        "inactive_student": "учётная запись не активирована"
+        "inactive_student": "учётная запись не активирована",
+        "out_of_scope": "студент вне вашей области доступа"
       }
     },
     "diaryList": {

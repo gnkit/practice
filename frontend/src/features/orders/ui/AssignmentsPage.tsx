@@ -282,23 +282,30 @@ export function AssignmentsPage() {
       key: 'actions',
       header: '',
       className: 'text-right',
-      render: (row) => (
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
-            {t('common.edit')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setDeleteError(null)
-              setDeleting(row)
-            }}
-          >
-            {t('common.delete')}
-          </Button>
-        </div>
-      ),
+      render: (row) =>
+        row.can_update || row.can_delete ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            {row.can_update ? (
+              <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
+                {t('common.edit')}
+              </Button>
+            ) : null}
+            {row.can_delete ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDeleteError(null)
+                  setDeleting(row)
+                }}
+              >
+                {t('common.delete')}
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          '—'
+        ),
     })
   }
 

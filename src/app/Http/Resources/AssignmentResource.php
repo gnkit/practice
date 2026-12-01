@@ -37,6 +37,8 @@ class AssignmentResource extends JsonResource
                 'full_name' => $assignment->tutor->full_name,
                 'iin' => $assignment->tutor->iin,
             ]),
+            'can_update' => $request->user()?->can('update', $assignment) ?? false,
+            'can_delete' => $request->user()?->can('delete', $assignment) ?? false,
             'created_at' => $assignment->created_at?->toIso8601String(),
         ];
     }

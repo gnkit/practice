@@ -23,16 +23,19 @@ class AssignmentPolicy
 
     public function create(User $user): bool
     {
-        return $user->can('assignments.manage');
+        return $user->can('assignments.manage')
+            && DataScope::hasWritePlacement($user);
     }
 
     public function update(User $user, Assignment $assignment): bool
     {
-        return $user->can('assignments.manage');
+        return $user->can('assignments.manage')
+            && DataScope::canManageAssignment($user, $assignment);
     }
 
     public function delete(User $user, Assignment $assignment): bool
     {
-        return $user->can('assignments.manage');
+        return $user->can('assignments.manage')
+            && DataScope::canManageAssignment($user, $assignment);
     }
 }

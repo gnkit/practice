@@ -104,9 +104,11 @@ return [
         'admin' => [
             'label' => 'Администратор',
             'permissions' => '*',
+            'scope' => 'global',
         ],
         'dean' => [
             'label' => 'Декан',
+            'scope' => 'faculty',
             'permissions' => [
                 'reference.view',
                 'users.view',
@@ -118,6 +120,7 @@ return [
         ],
         'department_head' => [
             'label' => 'Заведующий кафедрой',
+            'scope' => 'department',
             'permissions' => [
                 'reference.view',
                 'users.view',
@@ -129,6 +132,7 @@ return [
         ],
         'department_staff' => [
             'label' => 'Сотрудник кафедры',
+            'scope' => 'department',
             'permissions' => [
                 'reference.view',
                 'users.view',
@@ -141,14 +145,19 @@ return [
         'teacher' => [
             'label' => 'Преподаватель',
             'permissions' => ['diaries.view'],
+            'scope' => 'placement',
+            'combinable' => true,
         ],
         'student' => [
             'label' => 'Студент',
             'permissions' => ['diaries.view'],
+            'scope' => 'placement',
         ],
         'external_reviewer' => [
             'label' => 'Внешний оценивающий',
             'permissions' => ['diaries.view'],
+            'scope' => 'placement',
+            'combinable' => true,
         ],
     ],
 ];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Users;
 
+use App\Http\Middleware\ResolveActiveRole;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,7 +25,7 @@ class MultiRoleScopeTest extends TestCase
         $this->seed(RoleSeeder::class);
     }
 
-    public function test_staff_roles_union_their_visibility_scopes(): void
+    public function test_active_role_selects_visibility_scope(): void
     {
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
         [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
@@ -55,6 +56,22 @@ class MultiRoleScopeTest extends TestCase
 
         $this->actingAs($multi)
             ->getJson("/api/v1/diaries/{$diaryC->id}")
+            ->assertForbidden();
+
+        $teacherIds = array_column(
+            $this->withSession([ResolveActiveRole::SESSION_KEY => 'teacher'])
+                ->actingAs($multi)
+                ->getJson('/api/v1/diaries')
+                ->assertOk()
+                ->json('data'),
+            'id',
+        );
+
+        $this->assertSame([$diaryB->id], $teacherIds);
+
+        $this->withSession([ResolveActiveRole::SESSION_KEY => 'teacher'])
+            ->actingAs($multi)
+            ->getJson("/api/v1/diaries/{$diaryA->id}")
             ->assertForbidden();
     }
 }

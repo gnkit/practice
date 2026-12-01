@@ -196,7 +196,7 @@ class DiaryScopeTest extends TestCase
 
     public function test_student_with_staff_permission_keeps_own_diary_and_does_not_see_foreign(): void
     {
-        $this->studentA->givePermissionTo('orders.view');
+        $this->grantRolePermission($this->studentA, 'orders.view');
 
         $this->actingAs($this->studentA)
             ->getJson('/api/v1/diaries')
@@ -211,7 +211,7 @@ class DiaryScopeTest extends TestCase
 
     public function test_student_with_diaries_view_all_sees_all_diaries(): void
     {
-        $this->studentA->givePermissionTo('diaries.view_all');
+        $this->grantRolePermission($this->studentA, 'diaries.view_all');
 
         $this->actingAs($this->studentA)
             ->getJson('/api/v1/diaries')

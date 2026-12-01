@@ -79,7 +79,7 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
 
       if (
         apiError.code === 'role_family_mixed' ||
-        apiError.code === 'role_family_single_required' ||
+        apiError.code === 'role_position_conflict' ||
         apiError.code === 'role_last_required'
       ) {
         setFormError(apiError.message)

@@ -50,8 +50,11 @@ const TEMPLATE = /(?<![\w.$])(?:i18n\.)?t\(\s*`([^`]*)`/g
 /** Keys passed to helpers (`error('orders.validation.required')`, `LABELS[key]`). */
 const KEY_LIKE = /'([a-z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)'/g
 
-/** Technical codes, not translation keys. */
-const NON_KEYS = new Set<string>(Object.values(PERMISSIONS))
+/** Technical codes and storage keys, not translation keys. */
+const NON_KEYS = new Set<string>([
+  ...Object.values(PERMISSIONS),
+  'practice.active_role',
+])
 /** `roles.${name}` is assembled in auth/model/roles.ts before `i18n.t(key)`. */
 const DYNAMIC_PREFIXES = ['roles.']
 

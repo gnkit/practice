@@ -23,6 +23,24 @@ trait CreatesUsers
     }
 
     /**
+     * Grants a permission through the user's role, not directly to the user.
+     * Direct permissions deliberately do not bypass the active role.
+     *
+     * @param  string|list<string>  $permissions
+     */
+    protected function grantRolePermission(User $user, string|array $permissions): void
+    {
+        $role = $user->roles()->first();
+
+        if ($role === null) {
+            return;
+        }
+
+        $role->givePermissionTo($permissions);
+        $user->unsetRelation('roles');
+    }
+
+    /**
      * A custom staff role with an explicit permission set.
      *
      * @param  list<string>  $permissions

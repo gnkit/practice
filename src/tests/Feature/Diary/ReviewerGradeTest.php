@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Diary;
 
+use App\Enums\DiaryReviewerKind;
 use App\Enums\DiaryWeekStatus;
 use App\Models\Assignment;
 use App\Models\Diary;
@@ -108,6 +109,30 @@ class ReviewerGradeTest extends TestCase
 
         $this->assertDatabaseMissing('diary_reviewers', ['id' => $reviewer->id]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.removed']);
+    }
+
+    public function test_reviewer_kind_comes_from_the_assignment_tutor(): void
+    {
+        $diary = $this->diaryFor();
+        $external = $this->userWithRole('external_reviewer');
+        $externalReviewer = $this->addReviewer($diary, $external);
+
+        $this->assertSame(DiaryReviewerKind::Tutor, DiaryReviewerKind::for($this->tutorReviewer($diary)));
+        $this->assertSame(DiaryReviewerKind::External, DiaryReviewerKind::for($externalReviewer));
+    }
+
+    public function test_tutor_reviewer_cannot_be_removed(): void
+    {
+        $diary = $this->diaryFor();
+
+        $this->actingAs($this->admin)
+            ->deleteJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}")
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $this->tutor->id,
+        ]);
     }
 
     public function test_user_without_reviewer_role_cannot_be_added(): void

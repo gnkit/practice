@@ -15,6 +15,7 @@ return [
         'invalid_current_password' => 'The current password is incorrect.',
         'password_changed' => 'Password changed.',
         'logout' => 'Logged out.',
+        'role_not_assigned' => 'This role is not assigned to the user.',
     ],
     'common' => [
         'file_missing' => 'No file received.',
@@ -78,7 +79,7 @@ return [
         'matrix_saved' => 'Permission matrix saved.',
         'permission_forbidden' => 'Permission :permission is not allowed for role :role.',
         'role_family_mixed' => 'Administrator, student, external reviewer and staff roles cannot be mixed.',
-        'role_family_single_required' => 'An administrator, student or external reviewer must have exactly one role.',
+        'role_position_conflict' => 'A staff user may hold only one position: dean, department head, department staff or a custom role.',
         'role_last_required' => 'The user must keep at least one role.',
         'admin_immutable' => 'Administrator permissions are fixed and cannot be changed in the matrix.',
     ],
@@ -106,6 +107,7 @@ return [
         'student_not_active' => 'The user is not an active student.',
         'duplicate' => 'The student is already assigned under this order.',
         'tutor_not_teacher' => 'The user is not a teacher.',
+        'tutor_change_locked' => 'The tutor cannot be changed after the first submission or grade.',
     ],
     'diaries' => [
         'duplicate' => 'A diary for this assignment already exists.',
@@ -122,10 +124,10 @@ return [
     'reviewer' => [
         'tutor' => 'Supervisor',
         'external' => 'External reviewer',
-        'other' => 'Other',
     ],
     'grades' => [
         'reviewer_duplicate' => 'The user is already a reviewer.',
+        'tutor_removal_forbidden' => 'The tutor cannot be removed from the diary. Change the assignment tutor instead.',
         'not_published' => 'The final grade has not been published yet.',
         'published_locked' => 'The final grade is published: reviewers and grades are locked.',
         'blocker' => [

@@ -16,6 +16,8 @@ export interface AuthUser {
   must_change_password: boolean
   roles: string[]
   role_labels: Record<string, string>
+  active_role: string | null
+  active_role_label: string | null
   permissions: string[]
 }
 
@@ -79,6 +81,13 @@ export async function setPasswordByToken(payload: {
 }): Promise<AuthUser> {
   await initCsrf()
   const { data } = await axiosApi.post<UserEnvelope>('/api/v1/auth/set-password', payload)
+
+  return readUser(data)
+}
+
+export async function switchActiveRole(role: string): Promise<AuthUser> {
+  await initCsrf()
+  const { data } = await axiosApi.put<UserEnvelope>('/api/v1/auth/active-role', { role })
 
   return readUser(data)
 }

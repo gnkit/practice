@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\DiaryReviewerKind;
 use App\Models\DiaryReviewer;
 use App\Models\User;
 
@@ -24,6 +25,7 @@ class DiaryReviewerPolicy
     public function delete(User $user, DiaryReviewer $reviewer): bool
     {
         return $user->can('diaries.manage')
-            && $reviewer->diary?->final_grade === null;
+            && $reviewer->diary?->final_grade === null
+            && DiaryReviewerKind::for($reviewer, $reviewer->diary) !== DiaryReviewerKind::Tutor;
     }
 }

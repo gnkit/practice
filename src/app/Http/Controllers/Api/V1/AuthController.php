@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\ResolveActiveRole;
 use App\Http\Requests\Auth\ActivateRequest;
 use App\Http\Requests\Auth\ChangePasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\SetPasswordRequest;
-use App\Http\Resources\UserResource;
+use App\Http\Requests\Auth\SwitchActiveRoleRequest;
+use App\Http\Resources\AuthUserResource;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\AuditLogger;
@@ -88,7 +90,7 @@ class AuthController extends Controller
             return response()->json([
                 'message' => __('messages.auth.password_change_required'),
                 'code' => 'password_change_required',
-                'user' => new UserResource($user->load('roles.permissions')),
+                'user' => new AuthUserResource($user),
             ], 403);
         }
 
@@ -96,7 +98,7 @@ class AuthController extends Controller
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user->load('roles.permissions')),
+                'user' => new AuthUserResource($user),
             ],
         ]);
     }
@@ -148,7 +150,7 @@ class AuthController extends Controller
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user->load('roles.permissions')),
+                'user' => new AuthUserResource($user),
             ],
         ]);
     }
@@ -195,7 +197,7 @@ class AuthController extends Controller
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user->load('roles.permissions')),
+                'user' => new AuthUserResource($user),
             ],
         ]);
     }
@@ -207,7 +209,42 @@ class AuthController extends Controller
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user->load('roles.permissions')),
+                'user' => new AuthUserResource($user),
+            ],
+        ]);
+    }
+
+    public function switchRole(
+        SwitchActiveRoleRequest $request,
+        AuditLogger $audit,
+    ): JsonResponse {
+        /** @var User $user */
+        $user = $request->user();
+        $role = (string) $request->validated('role');
+
+        if (! $user->hasRole($role)) {
+            return response()->json([
+                'message' => __('messages.auth.role_not_assigned'),
+                'code' => 'role_not_assigned',
+            ], 422);
+        }
+
+        $from = $user->activeRole();
+
+        if ($from !== $role) {
+            $request->session()->put(ResolveActiveRole::SESSION_KEY, $role);
+            $user->setActiveRole($role);
+
+            $audit->log($user, 'user.active_role_changed', $user, [
+                'active_role' => $from,
+            ], [
+                'active_role' => $role,
+            ]);
+        }
+
+        return response()->json([
+            'data' => [
+                'user' => new AuthUserResource($user),
             ],
         ]);
     }

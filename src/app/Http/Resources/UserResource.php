@@ -53,11 +53,6 @@ class UserResource extends JsonResource
                     ->mapWithKeys(fn (string $name): array => [$name => RoleCatalog::label($name)])
                     ->all()
                 : [],
-            'permissions' => $user->getAllPermissions()
-                ->pluck('name')
-                ->sort()
-                ->values()
-                ->all(),
             'group' => $hasPlacement
                 ? ($placement['group'] === null ? null : [
                     'id' => $placement['group']->id,

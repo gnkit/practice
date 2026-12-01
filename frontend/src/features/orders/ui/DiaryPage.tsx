@@ -229,9 +229,7 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
   })
   const { rows: users } = useUsers({ perPage: 100 }, { enabled: diary.can_manage_reviewers })
 
-  const candidates = users.filter((user) =>
-    user.roles.some((item) => ['teacher', 'external_reviewer'].includes(item)),
-  )
+  const candidates = users.filter((user) => user.roles.includes('external_reviewer'))
 
   const handleAdd = async () => {
     setError(null)

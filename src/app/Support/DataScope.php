@@ -12,6 +12,7 @@ use App\Models\Group;
 use App\Models\Order;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\Rbac\RoleCatalog;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -161,6 +162,12 @@ final class DataScope
      */
     public static function facultyIds(User $user): array
     {
+        $scope = RoleCatalog::scope($user->activeRole() ?? '');
+
+        if (! in_array($scope, ['faculty', 'placement'], true)) {
+            return [];
+        }
+
         return $user->faculty_id === null ? [] : [(int) $user->faculty_id];
     }
 
@@ -169,6 +176,12 @@ final class DataScope
      */
     public static function departmentIds(User $user): array
     {
+        $scope = RoleCatalog::scope($user->activeRole() ?? '');
+
+        if (! in_array($scope, ['department', 'placement'], true)) {
+            return [];
+        }
+
         return $user->department_id === null ? [] : [(int) $user->department_id];
     }
 

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Reports;
 
+use App\Enums\DiaryReviewerKind;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Support\DataScope;
-use App\Support\DiaryReviewerRoles;
 use App\Support\UserPlacement;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -191,15 +191,15 @@ final class ReportQuery
 
         /** @var list<array{id: int, user_id: int, full_name: string, role: string, role_label: string, grade: int|null}> $reviewers */
         $reviewers = $diary->reviewers
-            ->map(function (DiaryReviewer $reviewer): array {
-                $role = DiaryReviewerRoles::forUser($reviewer->user);
+            ->map(function (DiaryReviewer $reviewer) use ($diary): array {
+                $kind = DiaryReviewerKind::for($reviewer, $diary);
 
                 return [
                     'id' => $reviewer->id,
                     'user_id' => $reviewer->user_id,
                     'full_name' => $reviewer->user->full_name,
-                    'role' => $role,
-                    'role_label' => DiaryReviewerRoles::label($role),
+                    'role' => $kind->value,
+                    'role_label' => $kind->label(),
                     'grade' => $reviewer->grade,
                 ];
             })

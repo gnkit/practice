@@ -56,8 +56,9 @@ final class RoleCompatibility
     }
 
     /**
-     * Validates a role set before assignment: one family, the right cardinality
-     * and no mixing of student, external and staff roles.
+     * Validates a role set before assignment: admin/student stay isolated and
+     * single; staff/external allow one position plus combinable teacher and/or
+     * external reviewer (ADR-043).
      *
      * @param  list<string>  $roles
      */
@@ -72,24 +73,31 @@ final class RoleCompatibility
             );
         }
 
-        $families = array_values(array_unique(array_map(
-            static fn (string $role): string => RoleCatalog::family($role),
-            $roles,
-        )));
+        // Admin and student are account types, not a hat: exactly one role,
+        // never mixed with staff or external.
+        if (in_array('admin', $roles, true) || in_array('student', $roles, true)) {
+            if (count($roles) !== 1) {
+                throw new RoleRuleException(
+                    'role_family_mixed',
+                    __('messages.roles.role_family_mixed'),
+                );
+            }
 
-        if (count($families) > 1) {
-            throw new RoleRuleException(
-                'role_family_mixed',
-                __('messages.roles.role_family_mixed'),
-            );
+            return;
         }
 
-        $family = $families[0];
+        // Staff positions are exclusive; teacher and external are hats that
+        // can be added to one position (or stand alone together).
+        $positions = array_values(array_filter(
+            $roles,
+            static fn (string $role): bool => RoleCatalog::family($role) === 'staff'
+                && ! RoleCatalog::combinable($role),
+        ));
 
-        if (in_array($family, ['admin', 'student', 'external'], true) && count($roles) !== 1) {
+        if (count($positions) > 1) {
             throw new RoleRuleException(
-                'role_family_single_required',
-                __('messages.roles.role_family_single_required'),
+                'role_position_conflict',
+                __('messages.roles.role_position_conflict'),
             );
         }
     }

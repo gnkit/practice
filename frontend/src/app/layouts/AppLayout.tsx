@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { logout } from '@/features/auth/api/authApi'
 import { authKeys, useUser } from '@/features/auth/model/useUser'
+import { ActiveRoleSelect } from '@/features/auth/ui/ActiveRoleSelect'
 import { AppSidebar } from './AppSidebar'
 import { MobileNav } from './MobileNav'
 import { navigationFor } from '../navigation'
@@ -39,18 +40,22 @@ export function AppLayout() {
       </aside>
 
       <div className="flex min-h-screen flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b bg-background px-4 py-3 lg:hidden">
+        <header className="flex items-center gap-3 border-b bg-background px-4 py-3">
           <Button
             variant="ghost"
             size="icon"
+            className="lg:hidden"
             aria-label={t('common.openMenu')}
             onClick={() => setMobileOpen(true)}
           >
             <Menu className="size-5" />
           </Button>
-          <div>
+          <div className="lg:hidden">
             <p className="text-sm font-semibold">{t('app.name')}</p>
             <p className="text-xs text-muted-foreground">{t('app.tagline')}</p>
+          </div>
+          <div className="ml-auto">
+            <ActiveRoleSelect />
           </div>
         </header>
 

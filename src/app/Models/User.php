@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Support\Rbac\RoleCatalog;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Contracts\Permission as PermissionContract;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable([
@@ -43,12 +48,95 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     /**
+     * The role used for this request/session. It is not an Eloquent attribute:
+     * it never touches the users table and is set by ResolveActiveRole or by
+     * the login flow.
+     */
+    protected ?string $activeRole = null;
+
+    /**
      * Permissions live under the "web" guard. Without this Spatie inspects
      * every guard bound to the model and would look for "sanctum" permissions.
      */
     public function guardName(): string
     {
         return 'web';
+    }
+
+    public function setActiveRole(?string $role): void
+    {
+        $this->activeRole = $role;
+    }
+
+    public function activeRole(): ?string
+    {
+        if ($this->activeRole !== null && $this->hasRole($this->activeRole)) {
+            return $this->activeRole;
+        }
+
+        return $this->defaultActiveRole();
+    }
+
+    public function defaultActiveRole(): ?string
+    {
+        /** @var list<string> $roles */
+        $roles = array_values(array_map(
+            static fn (mixed $role): string => (string) $role,
+            $this->getRoleNames()->all(),
+        ));
+
+        return RoleCatalog::defaultFor($roles);
+    }
+
+    /**
+     * @return Collection<int, Permission>
+     */
+    public function activeRolePermissions(): Collection
+    {
+        $role = $this->activeRole();
+
+        if ($role === null) {
+            return new Collection;
+        }
+
+        $this->loadMissing('roles.permissions');
+
+        $activeRole = $this->roles->firstWhere('name', $role);
+
+        if (! $activeRole instanceof Role) {
+            return new Collection;
+        }
+
+        return $activeRole->permissions;
+    }
+
+    /**
+     * Permission checks resolve against the active role only. There is no
+     * union fallback; direct permissions are not used either.
+     */
+    public function hasPermissionTo(mixed $permission, ?string $guardName = null): bool
+    {
+        $name = $permission instanceof PermissionContract ? $permission->name : $permission;
+
+        if (! is_string($name)) {
+            $stored = $this->getStoredPermission($permission);
+
+            if (! $stored instanceof PermissionContract) {
+                return false;
+            }
+
+            $name = $stored->name;
+        }
+
+        return $this->activeRolePermissions()->contains('name', $name);
+    }
+
+    /**
+     * @return Collection<int, Permission>
+     */
+    public function getAllPermissions(): Collection
+    {
+        return $this->activeRolePermissions();
     }
 
     /** @return Attribute<string, string> */

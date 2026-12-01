@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Orders;
 
+use App\Enums\DiaryReviewerKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\InviteReviewerByIinRequest;
 use App\Http\Requests\Orders\RegradeRequest;
@@ -15,7 +16,6 @@ use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Services\Grades\DiaryReviewerService;
 use App\Services\Grades\ReviewerInviteService;
-use App\Support\DiaryReviewerRoles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -56,7 +56,6 @@ class DiaryReviewerController extends Controller
             return response()->json(['data' => ['found' => false]]);
         }
 
-        $role = DiaryReviewerRoles::forUser($user);
         $alreadyReviewer = $diary->reviewers()->where('user_id', $user->id)->exists();
 
         return response()->json([
@@ -67,8 +66,8 @@ class DiaryReviewerController extends Controller
                 'user' => [
                     'id' => $user->id,
                     'full_name' => $user->full_name,
-                    'role' => $role,
-                    'role_label' => DiaryReviewerRoles::label($role),
+                    'role' => DiaryReviewerKind::External->value,
+                    'role_label' => DiaryReviewerKind::External->label(),
                 ],
             ],
         ]);

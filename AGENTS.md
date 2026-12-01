@@ -45,7 +45,7 @@ Local-only context (not in Git):
 2. Keep it simple. One feature/module, one responsibility. No speculative abstractions.
 3. No MoonShine, no Livewire, no Inertia. The UI is a separate React SPA.
 4. All authorization is server-side. UI hiding is never enough.
-5. One global role per user. Role changes are admin-only, with reason and audit.
+5. One active role per user at a time. Staff may hold 1+ roles; the active role is chosen per session and drives permissions and scope. Role changes are admin-only, with reason and audit.
 6. Never add default passwords (`123`, `123456`, IIN-derived) or show activation codes on screen.
 7. Activation codes and invitations are unique, hashed, expiring and delivered to the teacher/staff, never to the student.
 8. External reviewers (roles 6/7) see only their assigned students and only grade. They cannot check/return weeks.

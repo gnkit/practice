@@ -112,7 +112,7 @@ class UserRoleTest extends TestCase
             ->assertJsonValidationErrors('roles.0');
     }
 
-    public function test_staff_can_have_several_roles_with_union_permissions(): void
+    public function test_staff_can_have_a_position_and_teacher(): void
     {
         $teacher = $this->userWithRole('teacher');
 
@@ -127,8 +127,64 @@ class UserRoleTest extends TestCase
         $roles = $teacher->getRoleNames()->sort()->values()->all();
 
         $this->assertSame(['department_head', 'teacher'], $roles);
-        $this->assertTrue($teacher->can('diaries.view'));
-        $this->assertTrue($teacher->can('users.view'));
+    }
+
+    public function test_two_staff_positions_are_rejected(): void
+    {
+        $head = $this->userWithRole('department_head');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$head->id}/roles", $this->payload(
+                ['dean', 'department_head'],
+                'Проверка двух должностей',
+            ))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_position_conflict');
+    }
+
+    public function test_external_can_combine_with_teacher(): void
+    {
+        $external = $this->userWithRole('external_reviewer');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$external->id}/roles", $this->payload(
+                ['teacher', 'external_reviewer'],
+                'Внешний оценивающий и преподаватель',
+            ))
+            ->assertOk();
+
+        $roles = $external->refresh()->getRoleNames()->sort()->values()->all();
+        $this->assertSame(['external_reviewer', 'teacher'], $roles);
+    }
+
+    public function test_external_can_combine_with_a_staff_position(): void
+    {
+        $external = $this->userWithRole('external_reviewer');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->putJson("/api/v1/users/{$external->id}/roles", $this->payload(
+                ['dean', 'external_reviewer'],
+                'Декан и внешний оценивающий',
+            ))
+            ->assertOk();
+
+        $roles = $external->refresh()->getRoleNames()->sort()->values()->all();
+        $this->assertSame(['dean', 'external_reviewer'], $roles);
+    }
+
+    public function test_external_cannot_combine_with_student_or_admin(): void
+    {
+        $external = $this->userWithRole('external_reviewer');
+
+        foreach (['student', 'admin'] as $role) {
+            $this->actingAs($this->userWithRole('admin'))
+                ->putJson("/api/v1/users/{$external->id}/roles", $this->payload(
+                    ['external_reviewer', $role],
+                    'Проверка изоляции',
+                ))
+                ->assertStatus(422)
+                ->assertJsonPath('code', 'role_family_mixed');
+        }
     }
 
     public function test_student_cannot_have_two_roles(): void

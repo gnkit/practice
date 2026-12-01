@@ -34,6 +34,8 @@
     "teacher": "Teacher",
     "student": "Student",
     "external_reviewer": "External reviewer",
+    "active": "Active role",
+    "switched": "Role switched.",
     "page": {
       "description": "Roles are sets of permissions. Changes apply immediately after saving.",
       "add": "Add role",
@@ -250,16 +252,19 @@
       "reasonPlaceholder": "For example: promoted to teacher",
       "reasonHint": "The reason is stored in the audit and visible to administrators.",
       "submit": "Change role",
-      "familyStudent": "Student: exactly one role, no staff combinations.",
-      "familyExternal": "External reviewer: exactly one role, assigned diaries only.",
-      "familyStaff": "Staff: several roles can be combined; permissions are merged.",
-      "familyAdmin": "Administrator: exactly one role, no staff combinations.",
-      "family": {
+      "accountType": {
         "student": "Student",
-        "external": "External reviewer",
-        "staff": "Staff",
-        "admin": "Administrator"
-      }
+        "admin": "Administrator",
+        "staff": "Staff or external"
+      },
+      "accountTypeHint": {
+        "student": "Student: exactly one role, no combinations.",
+        "admin": "Administrator: exactly one role, no combinations.",
+        "staff": "One position plus teacher and/or external reviewer."
+      },
+      "position": "Position",
+      "noPosition": "No position",
+      "additional": "Additional roles"
     },
     "invitation": {
       "title": "Activation code",

@@ -111,6 +111,34 @@ class DataScopeTest extends TestCase
         $this->assertFalse(DataScope::canViewDiary($dean, $diaryB));
     }
 
+    public function test_active_role_selects_scope_for_combined_positions(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutor = $this->userWithRole('teacher');
+
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA, 'Студент А');
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б');
+
+        $user = $this->userWithRole('dean', [
+            'faculty_id' => $facultyA->id,
+            'department_id' => $departmentB->id,
+        ]);
+        $user->syncRoles(['dean', 'department_head']);
+
+        $user->setActiveRole('dean');
+        $this->assertSame([$facultyA->id], DataScope::facultyIds($user));
+        $this->assertSame([], DataScope::departmentIds($user));
+        $this->assertTrue(DataScope::canViewUser($user, $studentA));
+        $this->assertFalse(DataScope::canViewUser($user, $studentB));
+
+        $user->setActiveRole('department_head');
+        $this->assertSame([], DataScope::facultyIds($user));
+        $this->assertSame([$departmentB->id], DataScope::departmentIds($user));
+        $this->assertFalse(DataScope::canViewUser($user, $studentA));
+        $this->assertTrue(DataScope::canViewUser($user, $studentB));
+    }
+
     public function test_department_head_with_department_sees_only_own_department(): void
     {
         [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
@@ -147,7 +175,7 @@ class DataScopeTest extends TestCase
         $diaryB = $this->reportDiary($studentB, $tutor);
 
         $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
-        $dean->givePermissionTo('users.view_all');
+        $this->grantRolePermission($dean, 'users.view_all');
 
         $this->assertTrue(DataScope::canViewUser($dean, $studentB));
         $this->assertFalse(DataScope::canViewOrder($dean, $diaryB->assignment->order));
@@ -166,7 +194,7 @@ class DataScopeTest extends TestCase
         $diaryB = $this->reportDiary($studentB, $tutor);
 
         $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
-        $dean->givePermissionTo('orders.view_all');
+        $this->grantRolePermission($dean, 'orders.view_all');
 
         $this->assertTrue(DataScope::canViewOrder($dean, $diaryB->assignment->order));
         $this->assertTrue(DataScope::canViewAssignment($dean, $diaryB->assignment));
@@ -186,7 +214,7 @@ class DataScopeTest extends TestCase
         $diaryB = $this->reportDiary($studentB, $tutor);
 
         $head = $this->userWithRole('department_head', ['department_id' => $departmentB->id]);
-        $head->givePermissionTo('diaries.view_all');
+        $this->grantRolePermission($head, 'diaries.view_all');
 
         $this->assertTrue(DataScope::canViewDiary($head, $diaryA));
         $this->assertFalse(DataScope::canViewUser($head, $studentA));
@@ -200,7 +228,7 @@ class DataScopeTest extends TestCase
         $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
 
         $student = $this->userWithRole('student', ['group_id' => $groupA->id]);
-        $student->givePermissionTo(['users.view', 'users.view_all']);
+        $this->grantRolePermission($student, ['users.view', 'users.view_all']);
 
         $this->assertTrue(DataScope::canViewUser($student, $studentB));
         $this->assertTrue(DataScope::canViewUser($student, $studentA));
@@ -218,7 +246,7 @@ class DataScopeTest extends TestCase
         $diaryB = $this->reportDiary($studentB, $tutor);
 
         $student = $this->userWithRole('student', ['group_id' => $groupA->id]);
-        $student->givePermissionTo(['orders.view', 'orders.view_all']);
+        $this->grantRolePermission($student, ['orders.view', 'orders.view_all']);
 
         $this->assertTrue(DataScope::canViewOrder($student, $diaryB->assignment->order));
         $this->assertFalse(DataScope::canViewUser($student, $studentB));

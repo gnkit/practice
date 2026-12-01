@@ -1,4 +1,5 @@
 import { axiosApi } from '@/shared/api/axiosApi'
+import type { AuthUser } from '@/features/auth/api/authApi'
 import type { PaginationMeta, Paginated } from '@/features/reference-data/api/referenceApi'
 
 export type UserStatus = 'pending' | 'active' | 'blocked'
@@ -135,8 +136,8 @@ export async function updateUser(id: number, payload: UserProfilePayload): Promi
 
 export async function updateOwnProfile(payload: {
   email?: string | null
-}): Promise<AdminUser> {
-  const { data } = await axiosApi.patch<{ data: AdminUser }>('/api/v1/auth/me', payload)
+}): Promise<AuthUser> {
+  const { data } = await axiosApi.patch<{ data: AuthUser }>('/api/v1/auth/me', payload)
 
   return data.data
 }

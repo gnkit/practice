@@ -37,12 +37,22 @@ final class E2eFixtureSeeder extends Seeder
             role: 'student',
             firstName: 'Студент',
         );
+
+        $this->seedUser(
+            iinVariable: 'E2E_MULTI_IIN',
+            passwordVariable: 'E2E_MULTI_PASSWORD',
+            role: ['teacher', 'department_head'],
+            firstName: 'Сотрудник',
+        );
     }
 
+    /**
+     * @param  string|list<string>  $role
+     */
     private function seedUser(
         string $iinVariable,
         string $passwordVariable,
-        string $role,
+        string|array $role,
         string $firstName,
     ): void {
         $iin = $this->envString($iinVariable);
@@ -75,7 +85,7 @@ final class E2eFixtureSeeder extends Seeder
             ])->save();
         }
 
-        $user->syncRoles([$role]);
+        $user->syncRoles(is_array($role) ? $role : [$role]);
     }
 
     private function envString(string $key): string

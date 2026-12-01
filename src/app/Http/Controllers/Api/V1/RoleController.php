@@ -64,6 +64,8 @@ class RoleController extends Controller
             ->map(static fn (Role $role): array => [
                 'name' => $role->name,
                 'label' => RoleCatalog::label($role->name),
+                'family' => RoleCatalog::family($role->name),
+                'combinable' => RoleCatalog::combinable($role->name),
             ]);
 
         return response()->json(['data' => $roles]);

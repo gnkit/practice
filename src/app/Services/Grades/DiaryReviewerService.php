@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Grades;
 
+use App\Enums\DiaryReviewerKind;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Services\AuditLogger;
-use App\Support\DiaryReviewerRoles;
 use Illuminate\Validation\ValidationException;
 
 final class DiaryReviewerService
@@ -38,7 +38,7 @@ final class DiaryReviewerService
         $this->audit->log($actor, 'reviewer.added', $reviewer, [], [
             'diary_id' => $diary->id,
             'user_id' => $user->id,
-            'role' => DiaryReviewerRoles::forUser($user),
+            'role' => DiaryReviewerKind::External->value,
         ]);
 
         return $reviewer->load(['user', 'diary']);
@@ -48,12 +48,16 @@ final class DiaryReviewerService
     {
         $this->guardNotPublished($reviewer->diary);
 
+        if (DiaryReviewerKind::for($reviewer, $reviewer->diary) === DiaryReviewerKind::Tutor) {
+            throw ValidationException::withMessages([
+                'reviewer' => __('messages.grades.tutor_removal_forbidden'),
+            ]);
+        }
+
         $this->audit->log($actor, 'reviewer.removed', $reviewer, [
             'diary_id' => $reviewer->diary_id,
             'user_id' => $reviewer->user_id,
-            'role' => $reviewer->user !== null
-                ? DiaryReviewerRoles::forUser($reviewer->user)
-                : null,
+            'role' => DiaryReviewerKind::External->value,
             'grade' => $reviewer->grade,
         ]);
 

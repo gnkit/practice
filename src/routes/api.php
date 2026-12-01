@@ -48,7 +48,7 @@ Route::prefix('v1')->group(function (): void {
             // Always reachable: the user must be able to leave a session.
             Route::post('/logout', [AuthController::class, 'logout']);
 
-            Route::middleware('account.active')->group(function (): void {
+            Route::middleware(['active.role', 'account.active'])->group(function (): void {
                 // Reachable while a password change is pending, so the SPA can
                 // resolve the current user before redirecting to /password.
                 Route::get('/me', [AuthController::class, 'me']);
@@ -56,11 +56,16 @@ Route::prefix('v1')->group(function (): void {
                 // Reachable while a password change is pending by definition.
                 Route::post('/password', [AuthController::class, 'changePassword']);
                 Route::patch('/me', [ProfileController::class, 'update']);
+
+                // The switcher is not available on the password-change screen.
+                Route::middleware('password.changed')->group(function (): void {
+                    Route::put('/active-role', [AuthController::class, 'switchRole']);
+                });
             });
         });
     });
 
-    Route::middleware(['auth:sanctum', 'account.active', 'password.changed'])->group(function (): void {
+    Route::middleware(['auth:sanctum', 'active.role', 'account.active', 'password.changed'])->group(function (): void {
         Route::apiResource('faculties', FacultyController::class)
             ->parameters(['faculties' => 'faculty']);
         Route::apiResource('departments', DepartmentController::class)

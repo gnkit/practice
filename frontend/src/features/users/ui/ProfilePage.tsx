@@ -73,6 +73,9 @@ export function ProfilePage() {
           <div>
             <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.role')}</p>
             <p className="text-sm">{user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || '—'}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('roles.active')}: {user?.active_role_label ?? '—'}
+            </p>
           </div>
           <div>
             <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.status')}</p>

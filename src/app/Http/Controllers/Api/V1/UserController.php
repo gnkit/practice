@@ -25,7 +25,7 @@ class UserController extends Controller
 {
     /** @var list<string> */
     private const RELATIONS = [
-        'roles.permissions',
+        'roles',
         'group.program.department.faculty',
         'department.faculty',
         'faculty',

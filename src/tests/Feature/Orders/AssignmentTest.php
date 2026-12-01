@@ -203,6 +203,42 @@ class AssignmentTest extends TestCase
             'id' => $id,
             'tutor_id' => $otherTutor->id,
         ]);
+
+        $assignment = Assignment::query()->findOrFail($id);
+        $diary = $assignment->diary()->firstOrFail();
+
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $otherTutor->id,
+        ]);
+        $this->assertDatabaseMissing('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $this->tutor->id,
+        ]);
+    }
+
+    public function test_tutor_cannot_be_changed_after_submission(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $otherTutor = $this->userWithRole('teacher');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        $assignment = Assignment::query()->findOrFail($id);
+        $assignment->diary()->firstOrFail()->weeks()->update(['status' => 'submitted']);
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", ['tutor_id' => $otherTutor->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+
+        $this->assertDatabaseHas('assignments', [
+            'id' => $id,
+            'tutor_id' => $this->tutor->id,
+        ]);
     }
 
     public function test_update_rejects_a_tutor_without_the_teacher_role(): void

@@ -9,9 +9,21 @@ export interface Role {
   permissions: string[]
 }
 
+export type RoleFamily = 'admin' | 'student' | 'external' | 'staff'
+
 export interface RoleOption {
   name: string
   label: string
+  family: RoleFamily
+  combinable: boolean
+}
+
+/** A role option shaped for pickers: name and label become value and label. */
+export interface RoleChoice {
+  value: string
+  label: string
+  family: RoleFamily
+  combinable: boolean
 }
 
 export interface PermissionItem {

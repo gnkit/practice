@@ -164,7 +164,7 @@ class UserVisibilityTest extends TestCase
         $otherUser = User::factory()->create(['faculty_id' => $other->id]);
 
         $dean = $this->userWithRole('dean', ['faculty_id' => $own->id]);
-        $dean->givePermissionTo('users.view_all');
+        $this->grantRolePermission($dean, 'users.view_all');
 
         $this->actingAs($dean)
             ->getJson("/api/v1/users/{$ownUser->id}")

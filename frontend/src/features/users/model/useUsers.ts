@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
 import { roleKeys } from '@/features/roles/model/useRoles'
-import { listRoleOptions } from '@/features/roles/api/rolesApi'
+import { listRoleOptions, type RoleChoice } from '@/features/roles/api/rolesApi'
 import {
   blockUser,
   changeUserRoles,
@@ -17,6 +17,7 @@ import {
   type UserProfilePayload,
   type UsersQuery,
 } from '../api/usersApi'
+import type { AuthUser } from '@/features/auth/api/authApi'
 import { authKeys } from '@/features/auth/model/useUser'
 
 export const userKeys = {
@@ -85,7 +86,12 @@ export function useRoleOptions() {
     staleTime: 10 * 60 * 1000,
   })
 
-  return (query.data ?? []).map((role) => ({ value: role.name, label: role.label }))
+  return (query.data ?? []).map<RoleChoice>((role) => ({
+    value: role.name,
+    label: role.label,
+    family: role.family,
+    combinable: role.combinable,
+  }))
 }
 
 type Translate = (key: string) => string
@@ -107,7 +113,7 @@ export function useUpdateUser() {
 export function useUpdateOwnProfile() {
   const queryClient = useQueryClient()
 
-  return useMutation<AdminUser, ApiError, { email?: string | null }>({
+  return useMutation<AuthUser, ApiError, { email?: string | null }>({
     mutationFn: async (payload) => {
       try {
         return await updateOwnProfile(payload)

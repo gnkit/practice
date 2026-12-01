@@ -83,16 +83,49 @@ final class AssignmentService
             );
         }
 
-        $assignment->update(array_intersect_key($data, array_flip([
-            'order_id',
-            'student_id',
-            'institution_id',
-            'tutor_id',
-        ])));
+        $oldTutorId = $assignment->tutor_id;
 
-        $this->audit->log($actor, 'assignment.updated', $assignment);
+        DB::transaction(function () use ($assignment, $data, $actor, $oldTutorId): void {
+            $assignment->update(array_intersect_key($data, array_flip([
+                'order_id',
+                'student_id',
+                'institution_id',
+                'tutor_id',
+            ])));
+
+            $newTutorId = (int) $assignment->tutor_id;
+
+            if ($newTutorId !== (int) $oldTutorId) {
+                $this->syncTutorReviewer($assignment, (int) $oldTutorId, $newTutorId);
+            }
+
+            $this->audit->log($actor, 'assignment.updated', $assignment);
+        });
 
         return $assignment->refresh()->load(self::RELATIONS);
+    }
+
+    private function syncTutorReviewer(Assignment $assignment, int $oldTutorId, int $newTutorId): void
+    {
+        $diary = $assignment->diary()->first();
+
+        if ($diary === null) {
+            return;
+        }
+
+        $hasActivity = $diary->weeks()
+            ->whereIn('status', ['submitted', 'checked'])
+            ->exists()
+            || $diary->reviewers()->whereNotNull('grade')->exists();
+
+        if ($hasActivity) {
+            throw ValidationException::withMessages([
+                'tutor_id' => __('messages.assignments.tutor_change_locked'),
+            ]);
+        }
+
+        $diary->reviewers()->where('user_id', $oldTutorId)->delete();
+        $diary->reviewers()->firstOrCreate(['user_id' => $newTutorId]);
     }
 
     public function delete(Assignment $assignment, User $actor): void

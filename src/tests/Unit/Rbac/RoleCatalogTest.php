@@ -38,4 +38,32 @@ final class RoleCatalogTest extends TestCase
             'external_reviewer',
         ], array_keys(RoleCatalog::roles()));
     }
+
+    public function test_scope_follows_the_role(): void
+    {
+        $this->assertSame('global', RoleCatalog::scope('admin'));
+        $this->assertSame('faculty', RoleCatalog::scope('dean'));
+        $this->assertSame('department', RoleCatalog::scope('department_head'));
+        $this->assertSame('department', RoleCatalog::scope('department_staff'));
+        $this->assertSame('placement', RoleCatalog::scope('teacher'));
+        $this->assertSame('placement', RoleCatalog::scope('career_center'));
+    }
+
+    public function test_only_teacher_and_external_are_combinable(): void
+    {
+        $this->assertTrue(RoleCatalog::combinable('teacher'));
+        $this->assertTrue(RoleCatalog::combinable('external_reviewer'));
+        $this->assertFalse(RoleCatalog::combinable('dean'));
+        $this->assertFalse(RoleCatalog::combinable('department_head'));
+        $this->assertFalse(RoleCatalog::combinable('department_staff'));
+        $this->assertFalse(RoleCatalog::combinable('career_center'));
+    }
+
+    public function test_default_role_follows_the_config_order(): void
+    {
+        $this->assertSame('department_head', RoleCatalog::defaultFor(['teacher', 'department_head']));
+        $this->assertSame('dean', RoleCatalog::defaultFor(['teacher', 'dean']));
+        $this->assertSame('teacher', RoleCatalog::defaultFor(['external_reviewer', 'teacher']));
+        $this->assertSame('career_center', RoleCatalog::defaultFor(['career_center']));
+    }
 }

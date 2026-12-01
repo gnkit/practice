@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Grades;
 
+use App\Enums\DiaryReviewerKind;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Auth\AccountInvitationService;
-use App\Support\DiaryReviewerRoles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -104,7 +104,7 @@ final class ReviewerInviteService
             $this->audit->log($actor, 'reviewer.added_by_student', $reviewer, [], [
                 'diary_id' => $diary->id,
                 'user_id' => $user->id,
-                'role' => DiaryReviewerRoles::forUser($user),
+                'role' => DiaryReviewerKind::External->value,
             ]);
 
             $issued = $this->invitations->issue($user, $actor);
@@ -138,7 +138,7 @@ final class ReviewerInviteService
         $this->audit->log($actor, 'reviewer.added_by_student', $reviewer, [], [
             'diary_id' => $diary->id,
             'user_id' => $user->id,
-            'role' => DiaryReviewerRoles::forUser($user),
+            'role' => DiaryReviewerKind::External->value,
         ]);
 
         return $reviewer->load('user');

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Enums\DiaryReviewerKind;
 use App\Models\DiaryReviewer;
 use App\Models\User;
-use App\Support\DiaryReviewerRoles;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,14 +27,12 @@ class DiaryReviewerResource extends JsonResource
 
         $isOwn = $user !== null && $reviewer->user_id === $user->id;
 
-        $role = $reviewer->user !== null
-            ? DiaryReviewerRoles::forUser($reviewer->user)
-            : 'other';
+        $kind = DiaryReviewerKind::for($reviewer);
 
         return [
             'id' => $reviewer->id,
-            'role' => $role,
-            'role_label' => DiaryReviewerRoles::label($role),
+            'role' => $kind->value,
+            'role_label' => $kind->label(),
             'grade' => $seesAll || $isOwn ? $reviewer->grade : null,
             'can_grade' => $user?->can('grade', $reviewer) ?? false,
             'can_regrade' => $user?->can('regrade', $reviewer) ?? false,

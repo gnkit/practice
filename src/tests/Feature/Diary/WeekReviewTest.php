@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Diary;
 
 use App\Enums\DiaryWeekStatus;
+use App\Http\Middleware\ResolveActiveRole;
 use App\Models\Assignment;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
@@ -105,6 +106,42 @@ class WeekReviewTest extends TestCase
         $this->assertSame(DiaryWeekStatus::Checked, $week->status);
         $this->assertSame('Всё в порядке', $week->reviewer_comment);
         $this->assertDatabaseHas('audit_logs', ['action' => 'week.checked']);
+    }
+
+    public function test_combined_tutor_external_checks_only_in_the_staff_role(): void
+    {
+        $combined = $this->userWithRole('teacher');
+        $combined->syncRoles(['teacher', 'external_reviewer']);
+
+        $assignment = Assignment::factory()->create([
+            'student_id' => $this->student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $combined->id,
+        ]);
+
+        $diary = app(DiaryService::class)->createForAssignment(
+            $assignment,
+            CarbonImmutable::today()->subDays(3)->toDateString(),
+            CarbonImmutable::today()->addDays(3)->toDateString(),
+            $this->admin,
+        );
+
+        $week = $this->submittedWeek($diary);
+
+        $this->withSession([ResolveActiveRole::SESSION_KEY => 'external_reviewer'])
+            ->actingAs($combined)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check", [
+                'reviewer_comment' => 'Не должно пройти',
+            ])
+            ->assertForbidden();
+
+        $this->withSession([ResolveActiveRole::SESSION_KEY => 'teacher'])
+            ->actingAs($combined)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/check", [
+                'reviewer_comment' => 'Всё в порядке',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'checked');
     }
 
     public function test_staff_with_permission_checks_without_being_a_reviewer(): void

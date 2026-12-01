@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\DiaryReviewerKind;
 use App\Enums\DiaryWeekStatus;
 use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\Diaries\SubmissionWindow;
+use App\Support\Rbac\RoleCatalog;
 
 class DiaryWeekPolicy
 {
@@ -87,11 +89,17 @@ class DiaryWeekPolicy
             return true;
         }
 
-        if (! $user->hasRole('teacher') || $week->diary === null) {
+        if ($week->diary === null) {
             return false;
         }
 
-        return $week->diary->reviewers->contains('user_id', $user->id);
+        $reviewer = $week->diary->reviewers->firstWhere('user_id', $user->id);
+
+        if ($reviewer === null || DiaryReviewerKind::for($reviewer, $week->diary) !== DiaryReviewerKind::Tutor) {
+            return false;
+        }
+
+        return RoleCatalog::family($user->activeRole() ?? '') === 'staff';
     }
 
     private function ownedOpenDraft(User $user, DiaryWeek $week): bool

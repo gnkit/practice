@@ -13,7 +13,6 @@ use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryService;
 use App\Services\Diaries\WeekGenerator;
 use App\Support\DataScope;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -36,7 +35,7 @@ final class BulkAssignmentService
      */
     public function preview(array $data, User $actor): array
     {
-        $this->guardOrderVisibility($actor, (int) $data['order_id']);
+        DataScope::assertCanViewOrder($actor, (int) $data['order_id']);
 
         $rows = $this->evaluateMany($data, $actor);
 
@@ -62,7 +61,7 @@ final class BulkAssignmentService
             // Serialise concurrent creates for the same order.
             Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
 
-            $this->guardOrderVisibility($actor, (int) $data['order_id']);
+            DataScope::assertCanViewOrder($actor, (int) $data['order_id']);
 
             $rows = $this->evaluateMany($data, $actor);
 
@@ -223,15 +222,6 @@ final class BulkAssignmentService
         }
 
         return $this->row($student, 'create', $weeks, null);
-    }
-
-    private function guardOrderVisibility(User $actor, int $orderId): void
-    {
-        $order = Order::query()->find($orderId);
-
-        if ($order !== null && ! DataScope::canViewOrder($actor, $order)) {
-            throw new AuthorizationException(__('messages.assignments.order_not_visible'));
-        }
     }
 
     /**

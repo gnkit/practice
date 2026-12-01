@@ -43,9 +43,7 @@ class DiaryPolicy
 
     public function manageReviewers(User $user, Diary $diary): bool
     {
-        return $user->can('diaries.manage')
-            && DataScope::canManageDiary($user, $diary)
-            && $diary->final_grade === null;
+        return $this->update($user, $diary);
     }
 
     public function publish(User $user, Diary $diary): bool

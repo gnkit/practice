@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\Program;
 use App\Models\User;
 use App\Support\Rbac\RoleCatalog;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -155,6 +156,18 @@ final class DataScope
         self::applyToOrders($query, $viewer);
 
         return $query->exists();
+    }
+
+    /**
+     * Guards write paths: the actor may reference only an order they can read.
+     */
+    public static function assertCanViewOrder(User $viewer, int $orderId): void
+    {
+        $order = Order::query()->find($orderId);
+
+        if ($order !== null && ! self::canViewOrder($viewer, $order)) {
+            throw new AuthorizationException(__('messages.orders.not_visible'));
+        }
     }
 
     /**

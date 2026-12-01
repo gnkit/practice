@@ -43,13 +43,14 @@ class InstitutionController extends Controller
     public function store(StoreInstitutionRequest $request, AuditLogger $audit): JsonResponse
     {
         $institution = Institution::query()->create($request->validated());
+        $institution->setAttribute('assignments_count', 0);
 
         $audit->log($request->user(), 'institution.created', $institution, [], [
             'name' => $institution->name,
             'bin' => $institution->bin,
         ]);
 
-        return (new InstitutionResource($institution->loadCount('assignments')))
+        return (new InstitutionResource($institution))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }

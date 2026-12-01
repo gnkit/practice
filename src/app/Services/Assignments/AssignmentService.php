@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Assignments;
 
 use App\Models\Assignment;
+use App\Models\Diary;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -36,9 +37,8 @@ final class AssignmentService
             // guard and the insert must not interleave.
             Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
 
-            $this->guardWriteScope($actor, (int) $data['student_id']);
-            $this->guardOrderVisibility($actor, (int) $data['order_id']);
-            $this->guardStudent($data['student_id']);
+            $this->guardStudent($actor, $data['student_id']);
+            DataScope::assertCanViewOrder($actor, (int) $data['order_id']);
             $this->guardTutor($data['tutor_id']);
             $this->guardDuplicate((int) $data['order_id'], (int) $data['student_id']);
 
@@ -77,12 +77,11 @@ final class AssignmentService
         $this->guardCorrections($assignment, $actor, Response::HTTP_UNPROCESSABLE_ENTITY);
 
         if (array_key_exists('student_id', $data)) {
-            $this->guardWriteScope($actor, (int) $data['student_id']);
-            $this->guardStudent($data['student_id']);
+            $this->guardStudent($actor, $data['student_id']);
         }
 
         if (array_key_exists('order_id', $data)) {
-            $this->guardOrderVisibility($actor, (int) $data['order_id']);
+            DataScope::assertCanViewOrder($actor, (int) $data['order_id']);
         }
 
         if (array_key_exists('tutor_id', $data)) {
@@ -127,12 +126,7 @@ final class AssignmentService
             return;
         }
 
-        $hasActivity = $diary->weeks()
-            ->whereIn('status', ['submitted', 'checked'])
-            ->exists()
-            || $diary->reviewers()->whereNotNull('grade')->exists();
-
-        if ($hasActivity) {
+        if ($this->diaryHasActivity($diary)) {
             throw ValidationException::withMessages([
                 'tutor_id' => __('messages.assignments.tutor_change_locked'),
             ]);
@@ -178,24 +172,6 @@ final class AssignmentService
         }
     }
 
-    private function guardWriteScope(User $actor, int $studentId): void
-    {
-        $student = User::query()->find($studentId);
-
-        if ($student !== null && ! DataScope::canManageStudent($actor, $student)) {
-            throw new AuthorizationException(__('messages.assignments.out_of_scope'));
-        }
-    }
-
-    private function guardOrderVisibility(User $actor, int $orderId): void
-    {
-        $order = Order::query()->find($orderId);
-
-        if ($order !== null && ! DataScope::canViewOrder($actor, $order)) {
-            throw new AuthorizationException(__('messages.assignments.order_not_visible'));
-        }
-    }
-
     private function guardCorrections(Assignment $assignment, User $actor, int $status): void
     {
         if (DataScope::isGlobalAdmin($actor)) {
@@ -204,16 +180,7 @@ final class AssignmentService
 
         $diary = $assignment->diary()->first();
 
-        if ($diary === null) {
-            return;
-        }
-
-        $hasActivity = $diary->weeks()
-            ->whereIn('status', ['submitted', 'checked'])
-            ->exists()
-            || $diary->reviewers()->whereNotNull('grade')->exists();
-
-        if ($hasActivity) {
+        if ($diary !== null && $this->diaryHasActivity($diary)) {
             throw new HttpResponseException(response()->json([
                 'message' => __('messages.assignments.assignment_locked'),
                 'code' => 'assignment_locked',
@@ -221,16 +188,28 @@ final class AssignmentService
         }
     }
 
-    private function guardStudent(mixed $studentId): void
+    private function guardStudent(User $actor, mixed $studentId): void
     {
         /** @var User|null $student */
         $student = User::query()->find($studentId);
+
+        if ($student !== null && ! DataScope::canManageStudent($actor, $student)) {
+            throw new AuthorizationException(__('messages.assignments.out_of_scope'));
+        }
 
         if ($student === null || ! $student->hasRole('student') || $student->status !== 'active') {
             throw ValidationException::withMessages([
                 'student_id' => __('messages.assignments.student_not_active'),
             ]);
         }
+    }
+
+    private function diaryHasActivity(Diary $diary): bool
+    {
+        return $diary->weeks()
+            ->whereIn('status', ['submitted', 'checked'])
+            ->exists()
+            || $diary->reviewers()->whereNotNull('grade')->exists();
     }
 
     private function guardDuplicate(int $orderId, int $studentId, ?int $ignoreId = null): void

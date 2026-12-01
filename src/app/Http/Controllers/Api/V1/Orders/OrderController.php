@@ -69,9 +69,10 @@ class OrderController extends Controller
     private function resource(Order $order, User $user): OrderResource
     {
         return new OrderResource(
-            $order->load('periods')
-                ->loadCount('assignments as assignments_total_count')
-                ->loadCount(['assignments as assignments_count' => $this->assignmentsCountScope($user)]),
+            $order->load('periods')->loadCount([
+                'assignments as assignments_total_count',
+                'assignments as assignments_count' => $this->assignmentsCountScope($user),
+            ]),
         );
     }
 

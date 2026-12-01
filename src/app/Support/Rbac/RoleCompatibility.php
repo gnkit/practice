@@ -111,8 +111,7 @@ final class RoleCompatibility
         // can be added to one position (or stand alone together).
         $positions = array_values(array_filter(
             $roles,
-            static fn (string $role): bool => RoleCatalog::family($role) === 'staff'
-                && ! RoleCatalog::combinable($role),
+            fn (string $role): bool => $this->isStaffPosition($role),
         ));
 
         if (count($positions) > 1) {

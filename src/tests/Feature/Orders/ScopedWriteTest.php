@@ -85,6 +85,21 @@ class ScopedWriteTest extends TestCase
         );
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function assignmentPayload(int $studentId): array
+    {
+        return [
+            'order_id' => $this->orderB->id,
+            'student_id' => $studentId,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+            'starts_on' => '2026-03-02',
+            'ends_on' => '2026-03-15',
+        ];
+    }
+
     public function test_department_staff_creates_and_manages_orders(): void
     {
         $id = $this->actingAs($this->staffA)
@@ -173,21 +188,13 @@ class ScopedWriteTest extends TestCase
 
     public function test_assignments_are_scoped_by_student_department(): void
     {
-        $payload = [
-            'order_id' => $this->orderB->id,
-            'institution_id' => $this->institution->id,
-            'tutor_id' => $this->tutor->id,
-            'starts_on' => '2026-03-02',
-            'ends_on' => '2026-03-15',
-        ];
-
         $id = $this->actingAs($this->staffA)
-            ->postJson('/api/v1/assignments', $payload + ['student_id' => $this->studentA->id])
+            ->postJson('/api/v1/assignments', $this->assignmentPayload($this->studentA->id))
             ->assertCreated()
             ->json('data.id');
 
         $this->actingAs($this->staffA)
-            ->postJson('/api/v1/assignments', $payload + ['student_id' => $this->studentB->id])
+            ->postJson('/api/v1/assignments', $this->assignmentPayload($this->studentB->id))
             ->assertForbidden();
 
         $this->actingAs($this->staffA)

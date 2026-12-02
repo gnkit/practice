@@ -64,6 +64,7 @@ docker compose up -d
 
 docker compose exec php composer install
 docker compose exec php php artisan migrate --seed
+docker compose exec php php artisan db:seed --class=DemoSeeder
 docker compose exec php composer test
 docker compose exec php ./vendor/bin/phpstan analyse
 docker compose exec php ./vendor/bin/pint --test
@@ -73,6 +74,7 @@ cd frontend && npm run dev
 cd frontend && npm run build
 cd frontend && npm run test
 cd frontend && npm run e2e
+docker compose build nginx   # compose :8000 serves the SPA baked into the image
 ```
 
 ## Commit style

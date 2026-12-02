@@ -218,10 +218,17 @@ class UserIndexTest extends TestCase
             ->patchJson("/api/v1/users/{$student->id}", [
                 'last_name' => 'Петров',
                 'first_name' => 'Пётр',
+                'course' => 2,
             ])
             ->assertOk()
             ->assertJsonPath('data.last_name', 'Петров')
-            ->assertJsonPath('data.full_name', 'Петров Пётр');
+            ->assertJsonPath('data.full_name', 'Петров Пётр')
+            ->assertJsonPath('data.course', 2);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/users/{$student->id}", ['course' => 7])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('course');
     }
 
     public function test_unknown_group_is_rejected(): void

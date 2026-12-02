@@ -36,6 +36,7 @@ export const userProfileSchema = z.object({
   faculty_id: z.string().optional(),
   department_id: z.string().optional(),
   group_id: z.string().optional(),
+  course: z.string().optional(),
 })
 
 export const ownProfileSchema = z.object({
@@ -64,6 +65,7 @@ export function buildProfilePayload(values: UserProfileValues) {
     faculty_id: toNullableId(values.faculty_id),
     department_id: toNullableId(values.department_id),
     group_id: toNullableId(values.group_id),
+    course: toNullableId(values.course),
   }
 }
 
@@ -82,6 +84,7 @@ export const createUserSchema = z.object({
   faculty_id: z.string().optional(),
   department_id: z.string().optional(),
   group_id: z.string().optional(),
+  course: z.string().optional(),
 })
 
 export type CreateUserValues = z.infer<typeof createUserSchema>

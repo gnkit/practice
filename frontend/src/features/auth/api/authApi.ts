@@ -14,6 +14,7 @@ export interface AuthUser {
   status: UserStatus
   auth_provider: string
   must_change_password: boolean
+  course: number | null
   roles: string[]
   role_labels: Record<string, string>
   active_role: string | null

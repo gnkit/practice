@@ -11,6 +11,7 @@ describe('buildProfilePayload', () => {
         faculty_id: '',
         department_id: '',
         group_id: '',
+        course: '',
       }),
     ).toMatchObject({
       last_name: null,
@@ -19,13 +20,14 @@ describe('buildProfilePayload', () => {
       faculty_id: null,
       department_id: null,
       group_id: null,
+      course: null,
     })
   })
 
   it('converts select values to numbers', () => {
     expect(
-      buildProfilePayload({ faculty_id: '3', department_id: '7', group_id: '12' }),
-    ).toMatchObject({ faculty_id: 3, department_id: 7, group_id: 12 })
+      buildProfilePayload({ faculty_id: '3', department_id: '7', group_id: '12', course: '4' }),
+    ).toMatchObject({ faculty_id: 3, department_id: 7, group_id: 12, course: 4 })
   })
 
   it('ignores non numeric ids', () => {

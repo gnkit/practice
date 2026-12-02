@@ -14,6 +14,7 @@ export interface AdminUser {
   email: string | null
   status: UserStatus
   must_change_password: boolean
+  course: number | null
   created_at: string | null
   roles: string[]
   role_labels?: Record<string, string>
@@ -126,6 +127,7 @@ export interface UserProfilePayload {
   faculty_id?: number | null
   department_id?: number | null
   group_id?: number | null
+  course?: number | null
 }
 
 export async function updateUser(id: number, payload: UserProfilePayload): Promise<AdminUser> {

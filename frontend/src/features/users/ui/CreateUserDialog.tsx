@@ -42,6 +42,7 @@ const emptyValues: CreateUserValues = {
   faculty_id: '',
   department_id: '',
   group_id: '',
+  course: '',
 }
 
 export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogProps) {
@@ -82,6 +83,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
         last_name: apiError.errors?.last_name?.[0],
         first_name: apiError.errors?.first_name?.[0],
         roles: apiError.errors?.roles?.[0],
+        course: apiError.errors?.course?.[0],
       }
 
       for (const [field, message] of Object.entries(fields)) {
@@ -195,6 +197,19 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
                 </p>
               </div>
             ) : null}
+
+            <div className="space-y-2">
+              <Label htmlFor="create-course">{t('users.field.course')}</Label>
+              <Select id="create-course" {...form.register('course')}>
+                <option value="">{t('users.field.notSelectedF')}</option>
+                {[1, 2, 3, 4, 5, 6].map((course) => (
+                  <option key={course} value={course}>
+                    {course}
+                  </option>
+                ))}
+              </Select>
+              <FieldError message={form.formState.errors.course?.message} />
+            </div>
 
           </div>
 

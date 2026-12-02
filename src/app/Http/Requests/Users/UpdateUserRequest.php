@@ -38,6 +38,7 @@ class UpdateUserRequest extends FormRequest
             'faculty_id' => ['sometimes', 'nullable', 'integer', 'exists:faculties,id'],
             'department_id' => ['sometimes', 'nullable', 'integer', 'exists:departments,id'],
             'group_id' => ['sometimes', 'nullable', 'integer', Rule::exists('groups', 'id')],
+            'course' => ['sometimes', 'nullable', 'integer', 'between:1,6'],
         ];
     }
 }

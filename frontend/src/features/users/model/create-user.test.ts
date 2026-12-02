@@ -47,11 +47,13 @@ describe('buildCreateUserPayload', () => {
         faculty_id: '',
         department_id: '',
         group_id: '7',
+        course: '2',
       }),
     ).toMatchObject({
       iin: '990101300123',
       roles: ['student'],
       group_id: 7,
+      course: 2,
       email: null,
     })
   })

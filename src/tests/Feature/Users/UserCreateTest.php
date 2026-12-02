@@ -63,6 +63,26 @@ class UserCreateTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'user.created', 'entity_id' => $user->id]);
     }
 
+    public function test_course_is_optional_and_validated(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/users', $this->payload(['course' => 3]))
+            ->assertCreated()
+            ->assertJsonPath('data.course', 3);
+
+        foreach ([0, 7, 'abc'] as $index => $course) {
+            $this->actingAs($admin)
+                ->postJson('/api/v1/users', $this->payload([
+                    'iin' => '99010130012'.(4 + $index),
+                    'course' => $course,
+                ]))
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('course');
+        }
+    }
+
     public function test_project_fields_are_ignored(): void
     {
         $this->actingAs($this->userWithRole('admin'))

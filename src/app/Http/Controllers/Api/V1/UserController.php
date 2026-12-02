@@ -40,6 +40,7 @@ class UserController extends Controller
         'faculty_id',
         'department_id',
         'group_id',
+        'course',
     ];
 
     public function index(UserIndexRequest $request): AnonymousResourceCollection

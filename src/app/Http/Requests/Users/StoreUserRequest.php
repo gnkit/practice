@@ -29,6 +29,7 @@ class StoreUserRequest extends FormRequest
             'faculty_id' => ['nullable', 'integer', 'exists:faculties,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'group_id' => ['nullable', 'integer', Rule::exists('groups', 'id')],
+            'course' => ['nullable', 'integer', 'between:1,6'],
         ];
     }
 

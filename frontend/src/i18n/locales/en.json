@@ -230,7 +230,7 @@
     },
     "profile": {
       "title": "Profile",
-      "description": "Contact details. Name, IIN and role are changed by an administrator.",
+      "description": "Contact details. Name, IIN, course and role are changed by an administrator.",
       "credentials": "Account details",
       "readOnly": "Read only",
       "fullName": "Full name",
@@ -239,6 +239,7 @@
       "status": "Status",
       "contacts": "Contacts",
       "contactsDescription": "Email for contact and notifications.",
+      "passwordDescription": "Other sessions will be ended after the change.",
       "updatedToast": "Contact details updated."
     },
     "role": {
@@ -297,6 +298,7 @@
       "faculty": "Faculty",
       "department": "Department",
       "group": "Group",
+      "course": "Course",
       "notSelected": "Not selected",
       "notSelectedF": "Not selected",
       "roles": "Roles"

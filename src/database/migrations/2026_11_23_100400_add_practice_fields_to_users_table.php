@@ -28,6 +28,7 @@ return new class extends Migration
             $table->foreignId('faculty_id')->nullable()->constrained()->restrictOnDelete();
             $table->foreignId('department_id')->nullable()->constrained()->restrictOnDelete();
             $table->foreignId('group_id')->nullable()->constrained()->restrictOnDelete();
+            $table->unsignedTinyInteger('course')->nullable()->after('group_id');
         });
     }
 
@@ -50,6 +51,7 @@ return new class extends Migration
                 'faculty_id',
                 'department_id',
                 'group_id',
+                'course',
             ]);
 
             $table->string('email')->nullable(false)->change();

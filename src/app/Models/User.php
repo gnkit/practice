@@ -37,9 +37,11 @@ use Spatie\Permission\Traits\HasRoles;
     'faculty_id',
     'department_id',
     'group_id',
+    'course',
 ])]
 /**
  * @property-read string $full_name
+ * @property int|null $course
  */
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable

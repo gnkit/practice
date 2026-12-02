@@ -55,6 +55,7 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
       faculty_id: user?.faculty ? String(user.faculty.id) : '',
       department_id: user?.department ? String(user.department.id) : '',
       group_id: user?.group ? String(user.group.id) : '',
+      course: user?.course ? String(user.course) : '',
     },
   })
 
@@ -75,6 +76,7 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
         email: apiError.errors?.email?.[0],
         last_name: apiError.errors?.last_name?.[0],
         first_name: apiError.errors?.first_name?.[0],
+        course: apiError.errors?.course?.[0],
       }
 
       for (const [field, message] of Object.entries(fields)) {
@@ -164,6 +166,19 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
                   </option>
                 ))}
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-course">{t('users.field.course')}</Label>
+              <Select id="profile-course" {...form.register('course')}>
+                <option value="">{t('users.field.notSelectedF')}</option>
+                {[1, 2, 3, 4, 5, 6].map((course) => (
+                  <option key={course} value={course}>
+                    {course}
+                  </option>
+                ))}
+              </Select>
+              <FieldError message={form.formState.errors.course?.message} />
             </div>
 
           </div>

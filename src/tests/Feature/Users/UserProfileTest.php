@@ -96,7 +96,20 @@ class UserProfileTest extends TestCase
                 'email' => 'student@example.com',
             ])
             ->assertOk()
-            ->assertJsonPath('data.email', 'student@example.com');
+            ->assertJsonPath('data.email', 'student@example.com')
+            ->assertJsonPath('data.course', null);
+    }
+
+    public function test_self_service_cannot_change_course(): void
+    {
+        $student = $this->userWithRole('student', ['course' => 1]);
+
+        $this->actingAs($student)
+            ->patchJson('/api/v1/auth/me', ['course' => 5])
+            ->assertOk()
+            ->assertJsonPath('data.course', 1);
+
+        $this->assertSame(1, $student->refresh()->course);
     }
 
     public function test_self_service_cannot_change_role_or_status(): void

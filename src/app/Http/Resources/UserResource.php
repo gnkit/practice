@@ -42,6 +42,7 @@ class UserResource extends JsonResource
             'status' => $user->status,
             'auth_provider' => $user->auth_provider,
             'must_change_password' => (bool) $user->must_change_password,
+            'course' => $user->course,
             'created_at' => $user->created_at?->toIso8601String(),
             'roles' => $user->relationLoaded('roles')
                 ? $user->roles->pluck('name')->values()

@@ -12,6 +12,7 @@ import { SetPasswordPage } from '@/features/auth/ui/SetPasswordPage'
 import { DepartmentPage } from '@/features/reference-data/ui/DepartmentPage'
 import { FacultyPage } from '@/features/reference-data/ui/FacultyPage'
 import { GroupPage } from '@/features/reference-data/ui/GroupPage'
+import { ProgramGroupPage } from '@/features/reference-data/ui/ProgramGroupPage'
 import { ProgramPage } from '@/features/reference-data/ui/ProgramPage'
 import { ImportsPage } from '@/features/imports/ui/ImportsPage'
 import { AssignmentsPage } from '@/features/orders/ui/AssignmentsPage'
@@ -98,6 +99,10 @@ export default function App() {
             <Route
               path="reference/programs"
               element={<PermissionRoute permission={PERMISSIONS.referenceView}><ProgramPage /></PermissionRoute>}
+            />
+            <Route
+              path="reference/program-groups"
+              element={<PermissionRoute permission={PERMISSIONS.referenceView}><ProgramGroupPage /></PermissionRoute>}
             />
             <Route
               path="reference/groups"

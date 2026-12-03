@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\Reference\DepartmentController;
 use App\Http\Controllers\Api\V1\Reference\FacultyController;
 use App\Http\Controllers\Api\V1\Reference\GroupController;
 use App\Http\Controllers\Api\V1\Reference\ProgramController;
+use App\Http\Controllers\Api\V1\Reference\ProgramGroupController;
 use App\Http\Controllers\Api\V1\Reports\FacultyProgressController;
 use App\Http\Controllers\Api\V1\Reports\GradeSheetController;
 use App\Http\Controllers\Api\V1\Reports\PerformanceReportController;
@@ -72,6 +73,8 @@ Route::prefix('v1')->group(function (): void {
             ->parameters(['departments' => 'department']);
         Route::apiResource('programs', ProgramController::class)
             ->parameters(['programs' => 'program']);
+        Route::apiResource('program-groups', ProgramGroupController::class)
+            ->parameters(['program-groups' => 'program_group']);
         Route::apiResource('groups', GroupController::class)
             ->parameters(['groups' => 'group']);
 

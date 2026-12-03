@@ -19,6 +19,9 @@ export interface AdminUser {
   roles: string[]
   role_labels?: Record<string, string>
   group?: { id: number; name: string; code: string } | null
+  program?: { id: number; code: string; name: string } | null
+  program_group?: { id: number; code: string; name: string } | null
+  institution?: { id: number; name: string } | null
   department?: { id: number; name: string } | null
   faculty?: { id: number; name: string } | null
 }
@@ -34,6 +37,9 @@ export interface UsersQuery {
     group_id?: number | string
     faculty_id?: number | string
     department_id?: number | string
+    program_id?: number | string
+    program_group_id?: number | string
+    course?: number | string
   }
 }
 
@@ -126,7 +132,10 @@ export interface UserProfilePayload {
   email?: string | null
   faculty_id?: number | null
   department_id?: number | null
+  program_id?: number | null
+  program_group_id?: number | null
   group_id?: number | null
+  institution_id?: number | null
   course?: number | null
 }
 

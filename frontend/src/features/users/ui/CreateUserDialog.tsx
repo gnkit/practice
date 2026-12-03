@@ -19,7 +19,15 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
-import type { Department, Faculty, Group } from '@/features/reference-data/api/referenceApi'
+import { applyFieldErrors } from '@/lib/form-errors'
+import type {
+  Department,
+  Faculty,
+  Group,
+  Institution,
+  Program,
+  ProgramGroup,
+} from '@/features/reference-data/api/referenceApi'
 import { useReferenceList } from '@/features/reference-data/model/useReference'
 import type { AdminUser } from '../api/usersApi'
 import { buildCreateUserPayload, createUserSchema, type CreateUserValues } from '../model/schemas'
@@ -41,7 +49,10 @@ const emptyValues: CreateUserValues = {
   email: '',
   faculty_id: '',
   department_id: '',
+  program_id: '',
+  program_group_id: '',
   group_id: '',
+  institution_id: '',
   course: '',
 }
 
@@ -58,6 +69,17 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
     { enabled: open },
   )
   const { rows: groups } = useReferenceList<Group>('groups', { perPage: 100 }, { enabled: open })
+  const { rows: programs } = useReferenceList<Program>('programs', { perPage: 100 }, { enabled: open })
+  const { rows: programGroups } = useReferenceList<ProgramGroup>(
+    'program-groups',
+    { perPage: 100 },
+    { enabled: open },
+  )
+  const { rows: institutions, error: institutionsError } = useReferenceList<Institution>(
+    'institutions',
+    { perPage: 100 },
+    { enabled: open },
+  )
 
   const form = useForm<CreateUserValues>({
     resolver: zodResolver(createUserSchema),
@@ -77,20 +99,22 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
       onCreated(user)
     } catch (error) {
       const apiError = toApiError(error)
-      const fields: Record<string, string | undefined> = {
-        iin: apiError.errors?.iin?.[0],
-        email: apiError.errors?.email?.[0],
-        last_name: apiError.errors?.last_name?.[0],
-        first_name: apiError.errors?.first_name?.[0],
-        roles: apiError.errors?.roles?.[0],
-        course: apiError.errors?.course?.[0],
-      }
 
-      for (const [field, message] of Object.entries(fields)) {
-        if (message) {
-          form.setError(field as keyof CreateUserValues, { type: 'server', message })
-        }
-      }
+      applyFieldErrors(apiError, form.setError, [
+        'iin',
+        'last_name',
+        'first_name',
+        'middle_name',
+        'roles',
+        'email',
+        'faculty_id',
+        'department_id',
+        'program_id',
+        'program_group_id',
+        'group_id',
+        'institution_id',
+        'course',
+      ] as const)
 
       setFormError(apiError.message)
     }
@@ -181,6 +205,31 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
               </Select>
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="create-program">{t('users.field.program')}</Label>
+              <Select id="create-program" {...form.register('program_id')}>
+                <option value="">{t('users.field.notSelectedF')}</option>
+                {programs.map((program) => (
+                  <option key={program.id} value={program.id}>
+                    {program.code} · {program.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-program-group">{t('users.field.programGroup')}</Label>
+              <Select id="create-program-group" {...form.register('program_group_id')}>
+                <option value="">{t('users.field.notSelectedF')}</option>
+                {programGroups.map((programGroup) => (
+                  <option key={programGroup.id} value={programGroup.id}>
+                    {programGroup.code} · {programGroup.name}
+                  </option>
+                ))}
+              </Select>
+              <FieldError message={form.formState.errors.program_group_id?.message} />
+            </div>
+
             {isStudent ? (
               <div className="space-y-2">
                 <Label htmlFor="create-group">{t('users.field.group')}</Label>
@@ -209,6 +258,19 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
                 ))}
               </Select>
               <FieldError message={form.formState.errors.course?.message} />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-institution">{t('users.field.institution')}</Label>
+              <Select id="create-institution" {...form.register('institution_id')}>
+                <option value="">{t('users.field.notSelectedF')}</option>
+                {institutions.map((institution) => (
+                  <option key={institution.id} value={institution.id}>
+                    {institution.name}
+                  </option>
+                ))}
+              </Select>
+              <FieldError message={institutionsError?.message} />
             </div>
 
           </div>

@@ -8,6 +8,7 @@ use App\Models\Assignment;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\Order;
+use App\Models\ProgramGroup;
 use App\Models\User;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,6 +42,12 @@ class DemoSeederTest extends TestCase
         $this->assertTrue($student->hasRole('student'));
         $this->assertSame(2, $student->course);
         $this->assertNotNull($student->group_id);
+        $this->assertNotNull($student->program_id);
+        $this->assertNotNull($student->program_group_id);
+        $this->assertSame(
+            $student->program->program_group_id,
+            $student->program_group_id,
+        );
 
         $multi = User::query()->where('iin', '990000000009')->firstOrFail();
         $this->assertSame(
@@ -67,6 +74,7 @@ class DemoSeederTest extends TestCase
         $this->assertSame(2, Assignment::query()->count());
         $this->assertSame(2, Diary::query()->count());
         $this->assertSame(1, Order::query()->where('number', 'DEMO-1')->count());
+        $this->assertSame(2, ProgramGroup::query()->where('code', 'like', 'DEMO-%')->count());
     }
 
     public function test_demo_seeder_requires_a_password(): void

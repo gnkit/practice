@@ -23,9 +23,27 @@ class ImportBatchResource extends JsonResource
             'file_name' => $batch->file_name,
             'status' => $batch->status,
             'counts' => $batch->counts,
-            'rows' => $batch->rows,
+            'rows' => $this->publicRows($batch),
             'created_at' => $batch->created_at?->toIso8601String(),
             'created_by' => $batch->creator?->full_name,
         ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>|null
+     */
+    private function publicRows(ImportBatch $batch): ?array
+    {
+        if ($batch->rows === null) {
+            return null;
+        }
+
+        return array_map(static function (array $row): array {
+            if (isset($row['data']) && is_array($row['data'])) {
+                unset($row['data']['present_fields']);
+            }
+
+            return $row;
+        }, $batch->rows);
     }
 }

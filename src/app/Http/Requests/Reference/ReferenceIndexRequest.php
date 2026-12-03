@@ -29,6 +29,7 @@ class ReferenceIndexRequest extends FormRequest
             'filter.faculty_id' => ['nullable', 'integer', 'min:1'],
             'filter.department_id' => ['nullable', 'integer', 'min:1'],
             'filter.program_id' => ['nullable', 'integer', 'min:1'],
+            'filter.program_group_id' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }

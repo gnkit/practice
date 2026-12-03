@@ -27,7 +27,10 @@ class UserIndexRequest extends FormRequest
             'filter.status' => ['nullable', 'string', Rule::in(['pending', 'active', 'blocked'])],
             'filter.faculty_id' => ['nullable', 'integer', 'min:1'],
             'filter.department_id' => ['nullable', 'integer', 'min:1'],
+            'filter.program_id' => ['nullable', 'integer', 'min:1'],
+            'filter.program_group_id' => ['nullable', 'integer', 'min:1'],
             'filter.group_id' => ['nullable', 'integer', 'min:1'],
+            'filter.course' => ['nullable', 'integer', 'between:1,6'],
         ];
     }
 }

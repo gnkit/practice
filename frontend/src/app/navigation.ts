@@ -6,6 +6,7 @@ import {
   FileText,
   GraduationCap,
   LayoutDashboard,
+  Layers,
   School,
   ShieldCheck,
   TrendingUp,
@@ -71,6 +72,7 @@ export function navigationFor(permissions: string[], t: Translate = i18n.t): Nav
         { to: '/reference/faculties', label: t('nav.faculties'), icon: School },
         { to: '/reference/departments', label: t('nav.departments'), icon: Building2 },
         { to: '/reference/programs', label: t('nav.programs'), icon: GraduationCap },
+        { to: '/reference/program-groups', label: t('nav.programGroups'), icon: Layers },
         { to: '/reference/groups', label: t('nav.groups'), icon: Users },
       ],
     })

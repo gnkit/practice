@@ -9,6 +9,7 @@ use App\Models\Faculty;
 use App\Models\Group;
 use App\Models\ImportBatch;
 use App\Models\Program;
+use App\Models\ProgramGroup;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +26,10 @@ class StudentImportTest extends TestCase
 
     private Group $group;
 
+    private Program $program;
+
+    private ProgramGroup $programGroup;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -33,12 +38,20 @@ class StudentImportTest extends TestCase
         Storage::fake('local');
 
         $faculty = Faculty::factory()->create(['name_ru' => 'Факультет ИТ']);
-        $program = Program::factory()->create(['department_id' => Department::factory()->create([
-            'faculty_id' => $faculty->id,
-            'name_ru' => 'Кафедра ИТ',
-        ])->id]);
+        $this->programGroup = ProgramGroup::factory()->create([
+            'code' => 'B031',
+            'name_ru' => 'Педагогика',
+        ]);
+        $this->program = Program::factory()->create([
+            'department_id' => Department::factory()->create([
+                'faculty_id' => $faculty->id,
+                'name_ru' => 'Кафедра ИТ',
+            ])->id,
+            'program_group_id' => $this->programGroup->id,
+            'code' => '6B02113',
+        ]);
         $this->group = Group::factory()->create([
-            'program_id' => $program->id,
+            'program_id' => $this->program->id,
             'code' => 'ПИ-21-1',
         ]);
     }
@@ -236,6 +249,269 @@ class StudentImportTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.counts.created', 1)
             ->assertJsonPath('data.counts.errors', 0);
+    }
+
+    public function test_import_course_program_and_program_group(): void
+    {
+        $rows = [
+            [
+                'ИИН',
+                'Фамилия',
+                'Имя',
+                'Специализация/Образовательная программа',
+                'Специальность/Группа образовательных программ',
+                'Курс',
+            ],
+            ['990101300888', 'Смагулов', 'Ержан', '(6В02113) Дизайн интерьера', 'B031', '2'],
+        ];
+
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.rows.0.action', 'create')
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk();
+
+        $student = User::query()->where('iin', '990101300888')->firstOrFail();
+
+        $this->assertSame($this->program->id, $student->program_id);
+        $this->assertSame($this->programGroup->id, $student->program_group_id);
+        $this->assertSame(2, $student->course);
+    }
+
+    public function test_program_group_is_derived_from_the_program(): void
+    {
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Специализация/Образовательная программа', 'Курс'],
+            ['990101300889', 'Смагулов', 'Ержан', '6B02113', '3'],
+        ];
+
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk();
+
+        $student = User::query()->where('iin', '990101300889')->firstOrFail();
+
+        $this->assertSame($this->program->id, $student->program_id);
+        $this->assertSame($this->programGroup->id, $student->program_group_id);
+        $this->assertSame(3, $student->course);
+    }
+
+    public function test_reimport_clears_program_group_and_course_when_cells_are_blank(): void
+    {
+        $otherProgram = Program::factory()->create([
+            'department_id' => $this->program->department_id,
+            'code' => '6B99998',
+            'program_group_id' => null,
+        ]);
+
+        $headers = [
+            'ИИН',
+            'Фамилия',
+            'Имя',
+            'Специализация/Образовательная программа',
+            'Специальность/Группа образовательных программ',
+            'Курс',
+        ];
+
+        $admin = $this->userWithRole('admin');
+
+        $firstBatch = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', [
+                'file' => $this->spreadsheet([
+                    $headers,
+                    ['990101300893', 'Смагулов', 'Ержан', '6B02113', 'B031', '2'],
+                ]),
+            ], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$firstBatch}/commit")
+            ->assertOk();
+
+        $student = User::query()->where('iin', '990101300893')->firstOrFail();
+        $this->assertSame($this->program->id, $student->program_id);
+        $this->assertSame($this->programGroup->id, $student->program_group_id);
+        $this->assertSame(2, $student->course);
+
+        $secondBatch = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', [
+                'file' => $this->spreadsheet([
+                    $headers,
+                    ['990101300893', 'Смагулов', 'Ержан', $otherProgram->code, '', ''],
+                ]),
+            ], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('data.rows.0.action', 'update')
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$secondBatch}/commit")
+            ->assertOk();
+
+        $student->refresh();
+        $this->assertSame($otherProgram->id, $student->program_id);
+        $this->assertNull($student->program_group_id);
+        $this->assertNull($student->course);
+    }
+
+    public function test_import_without_new_columns_keeps_existing_profile_values(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $firstBatch = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', [
+                'file' => $this->spreadsheet([
+                    ['ИИН', 'Фамилия', 'Имя', 'Специализация/Образовательная программа', 'Курс'],
+                    ['990101300894', 'Смагулов', 'Ержан', '6B02113', '2'],
+                ]),
+            ], ['Accept' => 'application/json'])
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$firstBatch}/commit")
+            ->assertOk();
+
+        $secondBatch = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', [
+                'file' => $this->spreadsheet([
+                    ['ИИН', 'Фамилия', 'Имя'],
+                    ['990101300894', 'Смагулов', 'Ержан'],
+                ]),
+            ], ['Accept' => 'application/json'])
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$secondBatch}/commit")
+            ->assertOk();
+
+        $student = User::query()->where('iin', '990101300894')->firstOrFail();
+        $this->assertSame($this->program->id, $student->program_id);
+        $this->assertSame($this->programGroup->id, $student->program_group_id);
+        $this->assertSame(2, $student->course);
+    }
+
+    public function test_import_supports_english_aliases(): void
+    {
+        $rows = [
+            ['IIN', 'Last Name', 'First Name', 'course', 'program', 'program group'],
+            ['990101300895', 'Смагулов', 'Ержан', '4', '6B02113', 'B031'],
+        ];
+
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.rows.0.action', 'create')
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk();
+
+        $student = User::query()->where('iin', '990101300895')->firstOrFail();
+        $this->assertSame($this->program->id, $student->program_id);
+        $this->assertSame($this->programGroup->id, $student->program_group_id);
+        $this->assertSame(4, $student->course);
+    }
+
+    public function test_unknown_program_group_code_is_reported_per_row(): void
+    {
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Группа образовательных программ'],
+            ['990101300896', 'Смагулов', 'Ержан', 'B999'],
+        ];
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated();
+
+        $this->assertSame('error', $response->json('data.rows.0.action'));
+        $this->assertStringContainsString('не найдена', $response->json('data.rows.0.errors.0'));
+    }
+
+    public function test_unknown_program_code_is_reported_per_row(): void
+    {
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Специализация/Образовательная программа'],
+            ['990101300890', 'Смагулов', 'Ержан', '6B99999'],
+        ];
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated();
+
+        $this->assertSame('error', $response->json('data.rows.0.action'));
+        $this->assertStringContainsString('не найдена', $response->json('data.rows.0.errors.0'));
+    }
+
+    public function test_program_and_program_group_mismatch_is_reported(): void
+    {
+        ProgramGroup::factory()->create([
+            'code' => 'B099',
+            'name_ru' => 'Другая группа',
+        ]);
+
+        $rows = [
+            [
+                'ИИН',
+                'Фамилия',
+                'Имя',
+                'Специализация/Образовательная программа',
+                'Специальность/Группа образовательных программ',
+            ],
+            ['990101300891', 'Смагулов', 'Ержан', '6B02113', 'B099'],
+        ];
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated();
+
+        $this->assertSame('error', $response->json('data.rows.0.action'));
+        $this->assertStringContainsString('не согласованы', $response->json('data.rows.0.errors.0'));
+    }
+
+    public function test_invalid_course_is_reported_per_row(): void
+    {
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Курс'],
+            ['990101300892', 'Смагулов', 'Ержан', '7'],
+        ];
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated();
+
+        $this->assertSame('error', $response->json('data.rows.0.action'));
+        $this->assertStringContainsString('от 1 до 6', $response->json('data.rows.0.errors.0'));
     }
 
     public function test_committed_batch_cannot_be_reapplied(): void

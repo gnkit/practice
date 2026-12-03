@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useUser } from '@/features/auth/model/useUser'
 import type { DataColumn } from '@/shared/ui/DataTable'
-import type { Department, Program } from '../api/referenceApi'
+import type { Department, Program, ProgramGroup } from '../api/referenceApi'
 import { canManageReference } from '../model/roles'
 import { programSchema, programsLevels } from '../model/schemas'
 import { useReferenceList } from '../model/useReference'
@@ -19,6 +19,12 @@ export function ProgramPage() {
     label: department.name,
   }))
 
+  const { rows: programGroups } = useReferenceList<ProgramGroup>('program-groups', { perPage: 100 })
+  const programGroupOptions = programGroups.map((programGroup) => ({
+    value: String(programGroup.id),
+    label: `${programGroup.code} · ${programGroup.name}`,
+  }))
+
   const columns: DataColumn<Program>[] = [
     { key: 'code', header: t('reference.field.code'), render: (row) => row.code },
     { key: 'name_ru', header: t('reference.name.ru'), render: (row) => row.name_ru },
@@ -26,6 +32,12 @@ export function ProgramPage() {
       key: 'department',
       header: t('reference.field.department'),
       render: (row) => row.department?.name ?? '—',
+    },
+    {
+      key: 'program_group',
+      header: t('reference.field.programGroup'),
+      render: (row) =>
+        row.program_group ? `${row.program_group.code} · ${row.program_group.name}` : '—',
     },
     {
       key: 'level',
@@ -51,6 +63,12 @@ export function ProgramPage() {
           required: true,
         },
         {
+          name: 'program_group_id',
+          label: t('reference.field.programGroup'),
+          type: 'select',
+          options: programGroupOptions,
+        },
+        {
           name: 'code',
           label: t('reference.field.programCode'),
           required: true,
@@ -70,6 +88,7 @@ export function ProgramPage() {
       schema={programSchema}
       emptyValues={{
         department_id: '',
+        program_group_id: '',
         code: '',
         name_ru: '',
         name_kk: '',
@@ -78,6 +97,7 @@ export function ProgramPage() {
       }}
       toValues={(row) => ({
         department_id: String(row.department_id),
+        program_group_id: row.program_group_id ? String(row.program_group_id) : '',
         code: row.code,
         name_ru: row.name_ru,
         name_kk: row.name_kk ?? '',

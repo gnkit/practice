@@ -24,6 +24,7 @@ final class ReportQuery
         'assignment.student.faculty',
         'assignment.student.department',
         'assignment.student.group.program.department.faculty',
+        'assignment.student.program.department.faculty',
         'weeks',
         'reviewers.user.roles',
     ];
@@ -39,6 +40,7 @@ final class ReportQuery
         'assignment.student.faculty',
         'assignment.student.department',
         'assignment.student.group.program.department.faculty',
+        'assignment.student.program.department.faculty',
         'weeks',
     ];
 
@@ -89,10 +91,21 @@ final class ReportQuery
 
         $programId = (int) ($filters['program_id'] ?? 0);
         if ($programId > 0) {
-            $query->whereHas(
-                'assignment.student.group',
-                fn (Builder $group) => $group->where('program_id', $programId),
-            );
+            $query->whereHas('assignment.student', function (Builder $student) use ($programId): void {
+                $student->where(function (Builder $inner) use ($programId): void {
+                    // The group chain wins when it has a programme; a
+                    // group-less student falls back to users.program_id.
+                    $inner->whereHas(
+                        'group',
+                        fn (Builder $group) => $group
+                            ->where('program_id', $programId)
+                            ->whereHas('program.department'),
+                    )->orWhere(function (Builder $fallback) use ($programId): void {
+                        $fallback->whereDoesntHave('group.program.department')
+                            ->where('program_id', $programId);
+                    });
+                });
+            });
         }
 
         $facultyId = (int) ($filters['faculty_id'] ?? 0);

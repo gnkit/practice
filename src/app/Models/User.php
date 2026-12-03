@@ -36,7 +36,10 @@ use Spatie\Permission\Traits\HasRoles;
     'must_change_password',
     'faculty_id',
     'department_id',
+    'program_id',
+    'program_group_id',
     'group_id',
+    'institution_id',
     'course',
 ])]
 /**
@@ -169,10 +172,28 @@ class User extends Authenticatable
         return $this->belongsTo(Department::class);
     }
 
+    /** @return BelongsTo<Program, $this> */
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(Program::class);
+    }
+
+    /** @return BelongsTo<ProgramGroup, $this> */
+    public function programGroup(): BelongsTo
+    {
+        return $this->belongsTo(ProgramGroup::class);
+    }
+
     /** @return BelongsTo<Group, $this> */
     public function group(): BelongsTo
     {
         return $this->belongsTo(Group::class);
+    }
+
+    /** @return BelongsTo<Institution, $this> */
+    public function institution(): BelongsTo
+    {
+        return $this->belongsTo(Institution::class);
     }
 
     /**

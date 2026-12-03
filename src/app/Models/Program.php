@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $department_id
+ * @property int|null $program_group_id
  * @property string $code
  * @property string $name_ru
  * @property string|null $name_kk
@@ -23,8 +24,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Department $department
+ * @property-read ProgramGroup|null $programGroup
  */
-#[Fillable(['department_id', 'code', 'name_ru', 'name_kk', 'name_en', 'level'])]
+#[Fillable(['department_id', 'program_group_id', 'code', 'name_ru', 'name_kk', 'name_en', 'level'])]
 class Program extends Model
 {
     /** @use HasFactory<ProgramFactory> */
@@ -34,6 +36,12 @@ class Program extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    /** @return BelongsTo<ProgramGroup, $this> */
+    public function programGroup(): BelongsTo
+    {
+        return $this->belongsTo(ProgramGroup::class);
     }
 
     /** @return HasMany<Group, $this> */

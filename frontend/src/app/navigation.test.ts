@@ -47,7 +47,7 @@ const deanPermissions = [
 const ordersPages = ['Приказы', 'Назначения', 'Организации']
 const diaryPages = ['Дневники']
 
-const referencePages = ['Факультеты', 'Кафедры', 'Программы', 'Группы']
+const referencePages = ['Факультеты', 'Кафедры', 'Программы', 'Группы программ', 'Группы']
 const reportPages = ['Успеваемость', 'Ведомость', 'Прогресс факультетов']
 
 function labels(permissions: string[]): string[] {

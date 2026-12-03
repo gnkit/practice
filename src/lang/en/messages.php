@@ -63,6 +63,7 @@ return [
         'user' => [
             'iin_taken' => 'A user with this IIN already exists.',
             'email_taken' => 'This email is already taken.',
+            'program_group_mismatch' => 'The educational programme belongs to another programme group.',
         ],
         'password' => [
             'identity' => 'The password must not match the IIN, email or full name.',
@@ -94,9 +95,13 @@ return [
         'faculty_has_users' => 'Cannot delete the faculty: users are linked to it.',
         'department_in_use' => 'Cannot delete the department: delete or move its programs first.',
         'department_has_users' => 'Cannot delete the department: users are linked to it.',
+        'program_group_in_use' => 'Cannot delete the program group: delete or move its programs first.',
+        'program_group_has_users' => 'Cannot delete the program group: it has users.',
         'program_in_use' => 'Cannot delete the program: delete or move its groups first.',
+        'program_has_users' => 'Cannot delete the program: it has users.',
         'group_in_use' => 'Cannot delete the group: it has users.',
         'institution_in_use' => 'The institution is used in assignments.',
+        'institution_has_users' => 'The institution is set in user profiles.',
     ],
     'orders' => [
         'overlaps_confirmation' => 'There are date overlaps in other institutions. Confirm creation.',
@@ -154,6 +159,8 @@ return [
         'iin_duplicate' => 'IIN is duplicated in the file (line :line).',
         'field_required' => ':field is required.',
         'email_invalid' => 'Invalid email.',
+        'course_invalid' => 'Course ":value" must be a number from 1 to 6.',
+        'program_group_mismatch' => 'The programme and programme group do not match.',
         'lookup_not_found' => ':field «:value» was not found in the reference data.',
         'sheet_empty' => 'The file is empty: no header row found.',
         'field' => [
@@ -165,6 +172,8 @@ return [
             'faculty' => 'Faculty',
             'department' => 'Department',
             'group' => 'Group',
+            'program' => 'Educational programme',
+            'program_group' => 'Programme group',
         ],
     ],
 ];

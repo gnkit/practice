@@ -19,7 +19,15 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
-import type { Department, Faculty, Group } from '@/features/reference-data/api/referenceApi'
+import { applyFieldErrors } from '@/lib/form-errors'
+import type {
+  Department,
+  Faculty,
+  Group,
+  Institution,
+  Program,
+  ProgramGroup,
+} from '@/features/reference-data/api/referenceApi'
 import { useReferenceList } from '@/features/reference-data/model/useReference'
 import type { AdminUser, UserProfilePayload } from '../api/usersApi'
 import { buildProfilePayload, userProfileSchema, type UserProfileValues } from '../model/schemas'
@@ -44,6 +52,17 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
     { enabled: open },
   )
   const { rows: groups } = useReferenceList<Group>('groups', { perPage: 100 }, { enabled: open })
+  const { rows: programs } = useReferenceList<Program>('programs', { perPage: 100 }, { enabled: open })
+  const { rows: programGroups } = useReferenceList<ProgramGroup>(
+    'program-groups',
+    { perPage: 100 },
+    { enabled: open },
+  )
+  const { rows: institutions, error: institutionsError } = useReferenceList<Institution>(
+    'institutions',
+    { perPage: 100 },
+    { enabled: open },
+  )
 
   const form = useForm<UserProfileValues>({
     resolver: zodResolver(userProfileSchema),
@@ -54,7 +73,10 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
       email: user?.email ?? '',
       faculty_id: user?.faculty ? String(user.faculty.id) : '',
       department_id: user?.department ? String(user.department.id) : '',
+      program_id: user?.program ? String(user.program.id) : '',
+      program_group_id: user?.program_group ? String(user.program_group.id) : '',
       group_id: user?.group ? String(user.group.id) : '',
+      institution_id: user?.institution ? String(user.institution.id) : '',
       course: user?.course ? String(user.course) : '',
     },
   })
@@ -72,18 +94,20 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
       onClose()
     } catch (error) {
       const apiError = toApiError(error)
-      const fields: Record<string, string | undefined> = {
-        email: apiError.errors?.email?.[0],
-        last_name: apiError.errors?.last_name?.[0],
-        first_name: apiError.errors?.first_name?.[0],
-        course: apiError.errors?.course?.[0],
-      }
 
-      for (const [field, message] of Object.entries(fields)) {
-        if (message) {
-          form.setError(field as keyof UserProfileValues, { type: 'server', message })
-        }
-      }
+      applyFieldErrors(apiError, form.setError, [
+        'last_name',
+        'first_name',
+        'middle_name',
+        'email',
+        'faculty_id',
+        'department_id',
+        'program_id',
+        'program_group_id',
+        'group_id',
+        'institution_id',
+        'course',
+      ] as const)
 
       setFormError(apiError.message)
     }
@@ -157,6 +181,31 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="profile-program">{t('users.field.program')}</Label>
+              <Select id="profile-program" {...form.register('program_id')}>
+                <option value="">{t('users.field.notSelectedF')}</option>
+                {programs.map((program) => (
+                  <option key={program.id} value={program.id}>
+                    {program.code} · {program.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-program-group">{t('users.field.programGroup')}</Label>
+              <Select id="profile-program-group" {...form.register('program_group_id')}>
+                <option value="">{t('users.field.notSelectedF')}</option>
+                {programGroups.map((programGroup) => (
+                  <option key={programGroup.id} value={programGroup.id}>
+                    {programGroup.code} · {programGroup.name}
+                  </option>
+                ))}
+              </Select>
+              <FieldError message={form.formState.errors.program_group_id?.message} />
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="profile-group">{t('users.field.group')}</Label>
               <Select id="profile-group" {...form.register('group_id')}>
                 <option value="">{t('users.field.notSelectedF')}</option>
@@ -179,6 +228,19 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
                 ))}
               </Select>
               <FieldError message={form.formState.errors.course?.message} />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-institution">{t('users.field.institution')}</Label>
+              <Select id="profile-institution" {...form.register('institution_id')}>
+                <option value="">{t('users.field.notSelectedF')}</option>
+                {institutions.map((institution) => (
+                  <option key={institution.id} value={institution.id}>
+                    {institution.name}
+                  </option>
+                ))}
+              </Select>
+              <FieldError message={institutionsError?.message} />
             </div>
 
           </div>

@@ -24,6 +24,7 @@ class UserResource extends JsonResource
 
         $placement = ['group' => null, 'department' => null, 'faculty' => null];
         $hasPlacement = $user->relationLoaded('group')
+            || $user->relationLoaded('program')
             || $user->relationLoaded('department')
             || $user->relationLoaded('faculty');
 
@@ -43,6 +44,9 @@ class UserResource extends JsonResource
             'auth_provider' => $user->auth_provider,
             'must_change_password' => (bool) $user->must_change_password,
             'course' => $user->course,
+            'program_id' => $user->program_id,
+            'program_group_id' => $user->program_group_id,
+            'institution_id' => $user->institution_id,
             'created_at' => $user->created_at?->toIso8601String(),
             'roles' => $user->relationLoaded('roles')
                 ? $user->roles->pluck('name')->values()
@@ -85,6 +89,28 @@ class UserResource extends JsonResource
                     ),
                 ])
                 : $this->whenLoaded('faculty'),
+            'program' => $this->whenLoaded('program', fn (): ?array => $user->program === null ? null : [
+                'id' => $user->program->id,
+                'code' => $user->program->code,
+                'name' => LocalizedName::resolve(
+                    $user->program->name_ru,
+                    $user->program->name_kk,
+                    $user->program->name_en,
+                ),
+            ]),
+            'program_group' => $this->whenLoaded('programGroup', fn (): ?array => $user->programGroup === null ? null : [
+                'id' => $user->programGroup->id,
+                'code' => $user->programGroup->code,
+                'name' => LocalizedName::resolve(
+                    $user->programGroup->name_ru,
+                    $user->programGroup->name_kk,
+                    $user->programGroup->name_en,
+                ),
+            ]),
+            'institution' => $this->whenLoaded('institution', fn (): ?array => $user->institution === null ? null : [
+                'id' => $user->institution->id,
+                'name' => $user->institution->name,
+            ]),
         ];
     }
 }

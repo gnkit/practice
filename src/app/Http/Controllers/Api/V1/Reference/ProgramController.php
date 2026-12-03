@@ -10,6 +10,7 @@ use App\Http\Requests\Reference\StoreProgramRequest;
 use App\Http\Requests\Reference\UpdateProgramRequest;
 use App\Http\Resources\ProgramResource;
 use App\Models\Program;
+use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -22,7 +23,7 @@ class ProgramController extends Controller
     {
         $this->authorize('viewAny', Program::class);
 
-        $query = Program::query()->with('department');
+        $query = Program::query()->with(['department', 'programGroup']);
 
         $search = $request->string('q')->toString();
         if ($search !== '') {
@@ -32,6 +33,11 @@ class ProgramController extends Controller
         $departmentId = $request->integer('filter.department_id');
         if ($departmentId > 0) {
             $query->where('department_id', $departmentId);
+        }
+
+        $programGroupId = $request->integer('filter.program_group_id');
+        if ($programGroupId > 0) {
+            $query->where('program_group_id', $programGroupId);
         }
 
         $sort = $request->string('sort')->toString();
@@ -49,7 +55,7 @@ class ProgramController extends Controller
     public function store(StoreProgramRequest $request): JsonResponse
     {
         $program = Program::query()->create($request->validated());
-        $program->load('department');
+        $program->load(['department', 'programGroup']);
 
         return (new ProgramResource($program))->response()->setStatusCode(Response::HTTP_CREATED);
     }
@@ -58,14 +64,14 @@ class ProgramController extends Controller
     {
         $this->authorize('view', $program);
 
-        return new ProgramResource($program->load('department'));
+        return new ProgramResource($program->load(['department', 'programGroup']));
     }
 
     public function update(UpdateProgramRequest $request, Program $program): ProgramResource
     {
         $program->update($request->validated());
 
-        return new ProgramResource($program->refresh()->load('department'));
+        return new ProgramResource($program->refresh()->load(['department', 'programGroup']));
     }
 
     public function destroy(Program $program, AuditLogger $audit): Response|JsonResponse
@@ -75,6 +81,13 @@ class ProgramController extends Controller
         if ($program->groups()->exists()) {
             return response()->json([
                 'message' => __('messages.reference.program_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        if (User::query()->where('program_id', $program->id)->exists()) {
+            return response()->json([
+                'message' => __('messages.reference.program_has_users'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

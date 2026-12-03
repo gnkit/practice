@@ -35,14 +35,23 @@ final class UserPlacement
         $group?->loadMissing('program.department.faculty');
 
         $program = $group?->program;
-        $groupDepartment = $program?->department;
+        $program?->loadMissing('department.faculty');
 
-        if ($groupDepartment !== null) {
+        // A student may have a programme without a student group (Platonus
+        // exports do not always provide groups). The group chain still wins.
+        if ($program?->department === null) {
+            $program = $user->program;
+            $program?->loadMissing('department.faculty');
+        }
+
+        $programDepartment = $program?->department;
+
+        if ($programDepartment !== null) {
             return [
                 'group' => $group,
                 'program' => $program,
-                'department' => $groupDepartment,
-                'faculty' => $groupDepartment->faculty,
+                'department' => $programDepartment,
+                'faculty' => $programDepartment->faculty,
             ];
         }
 
@@ -105,8 +114,15 @@ final class UserPlacement
             $inner->whereHas(
                 'group.program.department.faculty',
                 fn (Builder $faculty) => $faculty->whereIn('id', $facultyIds),
-            )->orWhere(function (Builder $fallback) use ($facultyIds): void {
+            )->orWhere(function (Builder $programScope) use ($facultyIds): void {
+                $programScope->whereDoesntHave('group.program.department')
+                    ->whereHas(
+                        'program.department.faculty',
+                        fn (Builder $faculty) => $faculty->whereIn('id', $facultyIds),
+                    );
+            })->orWhere(function (Builder $fallback) use ($facultyIds): void {
                 $fallback->whereDoesntHave('group.program.department')
+                    ->whereDoesntHave('program.department')
                     ->where(function (Builder $explicit) use ($facultyIds): void {
                         $explicit->whereHas(
                             'department.faculty',
@@ -130,8 +146,15 @@ final class UserPlacement
             $inner->whereHas(
                 'group.program.department',
                 fn (Builder $department) => $department->whereIn('id', $departmentIds),
-            )->orWhere(function (Builder $fallback) use ($departmentIds): void {
+            )->orWhere(function (Builder $programScope) use ($departmentIds): void {
+                $programScope->whereDoesntHave('group.program.department')
+                    ->whereHas(
+                        'program.department',
+                        fn (Builder $department) => $department->whereIn('id', $departmentIds),
+                    );
+            })->orWhere(function (Builder $fallback) use ($departmentIds): void {
                 $fallback->whereDoesntHave('group.program.department')
+                    ->whereDoesntHave('program.department')
                     ->whereHas(
                         'department',
                         fn (Builder $department) => $department->whereIn('id', $departmentIds),

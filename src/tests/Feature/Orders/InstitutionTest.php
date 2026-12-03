@@ -7,6 +7,7 @@ namespace Tests\Feature\Orders;
 use App\Models\Assignment;
 use App\Models\AuditLog;
 use App\Models\Institution;
+use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesUsers;
@@ -43,6 +44,29 @@ class InstitutionTest extends TestCase
             ->assertJsonPath('code', 'reference_in_use');
 
         $this->assertDatabaseMissing('audit_logs', ['action' => 'institution.deleted']);
+    }
+
+    public function test_users_manager_can_list_institutions_for_profile_forms(): void
+    {
+        Institution::factory()->create(['name' => 'Школа №1']);
+
+        $this->actingAs($this->userWithPermissions(['users.manage']))
+            ->getJson('/api/v1/institutions')
+            ->assertOk()
+            ->assertJsonPath('data.0.name', 'Школа №1');
+    }
+
+    public function test_institution_with_users_cannot_be_deleted(): void
+    {
+        $institution = Institution::factory()->create();
+        User::factory()->create(['institution_id' => $institution->id]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/institutions/{$institution->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'reference_in_use');
+
+        $this->assertDatabaseHas('institutions', ['id' => $institution->id]);
     }
 
     public function test_unused_institution_is_deleted_physically(): void

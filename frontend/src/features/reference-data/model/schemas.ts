@@ -40,11 +40,20 @@ export const departmentSchema = z.object({
 
 export const programSchema = z.object({
   department_id: parentId,
+  program_group_id: z.union([z.literal(''), parentId]).optional(),
   code: requiredCode,
   name_ru: requiredText,
   name_kk: optionalText,
   name_en: optionalText,
   level: z.enum(['bachelor', 'master', 'phd']).optional(),
+})
+
+export const programGroupSchema = z.object({
+  code: requiredCode,
+  name_ru: requiredText,
+  name_kk: optionalText,
+  name_en: optionalText,
+  department_id: z.union([z.literal(''), parentId]).optional(),
 })
 
 export const groupSchema = z.object({

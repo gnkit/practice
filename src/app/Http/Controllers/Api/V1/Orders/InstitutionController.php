@@ -10,6 +10,7 @@ use App\Http\Requests\Orders\StoreInstitutionRequest;
 use App\Http\Requests\Orders\UpdateInstitutionRequest;
 use App\Http\Resources\InstitutionResource;
 use App\Models\Institution;
+use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class InstitutionController extends Controller
         }
 
         $institutions = $query
-            ->withCount('assignments')
+            ->withCount(['assignments', 'users'])
             ->orderBy('name')
             ->paginate($this->perPage($request));
 
@@ -44,6 +45,7 @@ class InstitutionController extends Controller
     {
         $institution = Institution::query()->create($request->validated());
         $institution->setAttribute('assignments_count', 0);
+        $institution->setAttribute('users_count', 0);
 
         $audit->log($request->user(), 'institution.created', $institution, [], [
             'name' => $institution->name,
@@ -59,7 +61,7 @@ class InstitutionController extends Controller
     {
         $this->authorize('view', $institution);
 
-        return new InstitutionResource($institution->loadCount('assignments'));
+        return new InstitutionResource($institution->loadCount(['assignments', 'users']));
     }
 
     public function update(
@@ -83,7 +85,7 @@ class InstitutionController extends Controller
             'address' => $institution->address,
         ]);
 
-        return new InstitutionResource($institution->refresh()->loadCount('assignments'));
+        return new InstitutionResource($institution->refresh()->loadCount(['assignments', 'users']));
     }
 
     public function destroy(Institution $institution, AuditLogger $audit): Response|JsonResponse
@@ -93,6 +95,13 @@ class InstitutionController extends Controller
         if ($institution->assignments()->exists()) {
             return response()->json([
                 'message' => __('messages.reference.institution_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        if (User::query()->where('institution_id', $institution->id)->exists()) {
+            return response()->json([
+                'message' => __('messages.reference.institution_has_users'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }

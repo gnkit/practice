@@ -4,6 +4,7 @@ export type ReferenceResource =
   | 'faculties'
   | 'departments'
   | 'programs'
+  | 'program-groups'
   | 'groups'
   | 'institutions'
 
@@ -36,11 +37,19 @@ export type Department = NamedEntity & {
   faculty?: { id: number; name: string }
 }
 
+export type ProgramGroup = NamedEntity & {
+  code: string
+  department_id: number | null
+  department?: { id: number; name: string } | null
+}
+
 export type Program = NamedEntity & {
   code: string
   level: 'bachelor' | 'master' | 'phd' | null
   department_id: number
   department?: { id: number; name: string }
+  program_group_id: number | null
+  program_group?: { id: number; code: string; name: string } | null
 }
 
 export type Group = NamedEntity & {
@@ -49,6 +58,11 @@ export type Group = NamedEntity & {
   language: string
   program_id: number
   program?: { id: number; code: string; name: string }
+}
+
+export type Institution = {
+  id: number
+  name: string
 }
 
 export interface ReferenceListQuery {

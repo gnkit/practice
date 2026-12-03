@@ -35,7 +35,10 @@ export const userProfileSchema = z.object({
   email: emailSchema.optional(),
   faculty_id: z.string().optional(),
   department_id: z.string().optional(),
+  program_id: z.string().optional(),
+  program_group_id: z.string().optional(),
   group_id: z.string().optional(),
+  institution_id: z.string().optional(),
   course: z.string().optional(),
 })
 
@@ -64,7 +67,10 @@ export function buildProfilePayload(values: UserProfileValues) {
     email: values.email ? values.email : null,
     faculty_id: toNullableId(values.faculty_id),
     department_id: toNullableId(values.department_id),
+    program_id: toNullableId(values.program_id),
+    program_group_id: toNullableId(values.program_group_id),
     group_id: toNullableId(values.group_id),
+    institution_id: toNullableId(values.institution_id),
     course: toNullableId(values.course),
   }
 }
@@ -83,7 +89,10 @@ export const createUserSchema = z.object({
   email: emailSchema.optional(),
   faculty_id: z.string().optional(),
   department_id: z.string().optional(),
+  program_id: z.string().optional(),
+  program_group_id: z.string().optional(),
   group_id: z.string().optional(),
+  institution_id: z.string().optional(),
   course: z.string().optional(),
 })
 

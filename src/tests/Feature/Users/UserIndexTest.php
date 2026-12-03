@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Group;
 use App\Models\Program;
+use App\Models\ProgramGroup;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -110,6 +111,40 @@ class UserIndexTest extends TestCase
             ->getJson("/api/v1/users?filter[group_id]={$group->id}")
             ->assertOk()
             ->assertJsonCount(1, 'data');
+    }
+
+    public function test_users_can_be_filtered_by_program_program_group_and_course(): void
+    {
+        $programGroup = ProgramGroup::factory()->create();
+        $program = Program::factory()->create(['program_group_id' => $programGroup->id]);
+
+        User::factory()->create([
+            'program_id' => $program->id,
+            'program_group_id' => $programGroup->id,
+            'course' => 2,
+        ]);
+        User::factory()->create([
+            'program_id' => $program->id,
+            'program_group_id' => $programGroup->id,
+            'course' => 4,
+        ]);
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/users?filter[program_id]={$program->id}")
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/users?filter[program_group_id]={$programGroup->id}")
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/users?filter[course]=4')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.course', 4);
     }
 
     public function test_dean_sees_only_users_of_own_faculties(): void

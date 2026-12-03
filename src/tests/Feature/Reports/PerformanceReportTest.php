@@ -236,6 +236,33 @@ class PerformanceReportTest extends TestCase
             ->assertJsonPath('data.0.department.name', 'Кафедра Инженерия');
     }
 
+    public function test_program_filter_matches_students_without_a_group(): void
+    {
+        $program = $this->academicUnit('Инженерия')[2];
+        $otherProgram = $this->academicUnit('Другая')[2];
+
+        $student = $this->userWithRole('student');
+        $student->forceFill([
+            'last_name' => 'Безгрупповой',
+            'first_name' => 'Иван',
+            'program_id' => $program->id,
+        ])->save();
+
+        $diary = $this->reportDiary($student, $this->userWithRole('teacher'));
+        $this->reportWeek($diary, 1, 'draft');
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/reports/performance?min_overdue=0&program_id={$program->id}")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.program.id', $program->id);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/reports/performance?min_overdue=0&program_id={$otherProgram->id}")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 0);
+    }
+
     public function test_status_filter_does_not_hide_completed_diaries(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Инженерия');

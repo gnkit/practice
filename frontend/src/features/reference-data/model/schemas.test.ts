@@ -3,6 +3,7 @@ import {
   departmentSchema,
   facultySchema,
   groupSchema,
+  programGroupSchema,
   programSchema,
 } from './schemas'
 
@@ -56,6 +57,36 @@ describe('programSchema', () => {
     expect(
       programSchema.safeParse({ department_id: '1', code: '', name_ru: 'Информатика' }).success,
     ).toBe(false)
+  })
+
+  it('accepts an empty or set programme group', () => {
+    const base = {
+      department_id: '1',
+      code: '6B01501',
+      name_ru: 'Информатика',
+      level: 'bachelor',
+    }
+
+    expect(programSchema.safeParse({ ...base, program_group_id: '' }).success).toBe(true)
+    expect(programSchema.safeParse({ ...base, program_group_id: '3' }).success).toBe(true)
+  })
+})
+
+describe('programGroupSchema', () => {
+  it('accepts a code and an optional department', () => {
+    expect(
+      programGroupSchema.safeParse({ code: 'B031', name_ru: 'Педагогика', department_id: '' })
+        .success,
+    ).toBe(true)
+    expect(
+      programGroupSchema.safeParse({ code: 'B031', name_ru: 'Педагогика', department_id: '2' })
+        .success,
+    ).toBe(true)
+  })
+
+  it('requires a code and a Russian name', () => {
+    expect(programGroupSchema.safeParse({ code: '', name_ru: 'Педагогика' }).success).toBe(false)
+    expect(programGroupSchema.safeParse({ code: 'B031', name_ru: '' }).success).toBe(false)
   })
 })
 

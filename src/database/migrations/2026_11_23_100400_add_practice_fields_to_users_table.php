@@ -14,10 +14,10 @@ return new class extends Migration
             $table->string('email')->nullable()->change();
             $table->string('password')->nullable()->change();
 
-            $table->string('iin', 12)->nullable()->unique()->after('name');
-            $table->string('last_name')->nullable()->after('iin');
-            $table->string('first_name')->nullable()->after('last_name');
-            $table->string('middle_name')->nullable()->after('first_name');
+            $table->string('iin', 12)->nullable()->unique();
+            $table->string('last_name')->nullable();
+            $table->string('first_name')->nullable();
+            $table->string('middle_name')->nullable();
 
             $table->string('status')->default('pending')->index();
             $table->string('auth_provider')->default('local')->index();
@@ -27,8 +27,14 @@ return new class extends Migration
 
             $table->foreignId('faculty_id')->nullable()->constrained()->restrictOnDelete();
             $table->foreignId('department_id')->nullable()->constrained()->restrictOnDelete();
+            $table->foreignId('program_id')->nullable()
+                ->constrained()->restrictOnDelete();
+            $table->foreignId('program_group_id')->nullable()
+                ->constrained('program_groups')->restrictOnDelete();
             $table->foreignId('group_id')->nullable()->constrained()->restrictOnDelete();
-            $table->unsignedTinyInteger('course')->nullable()->after('group_id');
+            $table->foreignId('institution_id')->nullable()
+                ->constrained()->restrictOnDelete();
+            $table->unsignedTinyInteger('course')->nullable();
         });
     }
 
@@ -37,7 +43,10 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table): void {
             $table->dropForeign(['faculty_id']);
             $table->dropForeign(['department_id']);
+            $table->dropForeign(['program_id']);
+            $table->dropForeign(['program_group_id']);
             $table->dropForeign(['group_id']);
+            $table->dropForeign(['institution_id']);
 
             $table->dropColumn([
                 'iin',
@@ -50,7 +59,10 @@ return new class extends Migration
                 'must_change_password',
                 'faculty_id',
                 'department_id',
+                'program_id',
+                'program_group_id',
                 'group_id',
+                'institution_id',
                 'course',
             ]);
 

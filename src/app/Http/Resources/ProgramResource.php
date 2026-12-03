@@ -27,6 +27,16 @@ class ProgramResource extends JsonResource
             'code' => $program->code,
             'level' => $program->level,
             'department_id' => $program->department_id,
+            'program_group_id' => $program->program_group_id,
+            'program_group' => $this->whenLoaded('programGroup', fn (): ?array => $program->programGroup === null ? null : [
+                'id' => $program->programGroup->id,
+                'code' => $program->programGroup->code,
+                'name' => LocalizedName::resolve(
+                    $program->programGroup->name_ru,
+                    $program->programGroup->name_kk,
+                    $program->programGroup->name_en,
+                ),
+            ]),
             'department' => $this->whenLoaded('department', fn (): array => [
                 'id' => $program->department->id,
                 'name' => LocalizedName::resolve(

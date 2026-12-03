@@ -103,6 +103,7 @@
     "faculties": "Faculties",
     "departments": "Departments",
     "programs": "Programs",
+    "programGroups": "Programme groups",
     "groups": "Groups"
   },
   "errors": {
@@ -285,7 +286,7 @@
       "issueCode": "Issue code"
     },
     "status": {
-      "pending": "Awaiting activation",
+      "pending": "Invited / not activated",
       "active": "Active",
       "blocked": "Blocked"
     },
@@ -297,7 +298,10 @@
       "middleName": "Middle name",
       "faculty": "Faculty",
       "department": "Department",
+      "program": "Program",
+      "programGroup": "Programme group",
       "group": "Group",
+      "institution": "Organization",
       "course": "Course",
       "notSelected": "Not selected",
       "notSelectedF": "Not selected",
@@ -339,6 +343,13 @@
       "create": "Add program",
       "emptyDescription": "Create a department first, then add a program."
     },
+    "programGroup": {
+      "title": "Programme groups",
+      "description": "Groups of educational programmes that combine programmes.",
+      "entity": "Programme group",
+      "create": "Add programme group",
+      "emptyDescription": "Create a programme group, then link programmes to it."
+    },
     "group": {
       "title": "Groups",
       "description": "Study groups of programs.",
@@ -350,8 +361,10 @@
       "faculty": "Faculty",
       "department": "Department",
       "program": "Program",
+      "programGroup": "Programme group",
       "code": "Code",
       "programCode": "Program code",
+      "programGroupCode": "Programme group code",
       "groupCode": "Group code",
       "level": "Level",
       "course": "Year",

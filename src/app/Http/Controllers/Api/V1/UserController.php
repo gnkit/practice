@@ -27,8 +27,12 @@ class UserController extends Controller
     private const RELATIONS = [
         'roles',
         'group.program.department.faculty',
+        'program.programGroup',
+        'programGroup',
+        'program.department.faculty',
         'department.faculty',
         'faculty',
+        'institution',
     ];
 
     /** @var list<string> */
@@ -39,7 +43,10 @@ class UserController extends Controller
         'email',
         'faculty_id',
         'department_id',
+        'program_id',
+        'program_group_id',
         'group_id',
+        'institution_id',
         'course',
     ];
 
@@ -82,9 +89,24 @@ class UserController extends Controller
             UserPlacement::whereDepartment($query, [$departmentFilter]);
         }
 
+        $programFilter = $request->integer('filter.program_id');
+        if ($programFilter > 0) {
+            $query->where('program_id', $programFilter);
+        }
+
+        $programGroupFilter = $request->integer('filter.program_group_id');
+        if ($programGroupFilter > 0) {
+            $query->where('program_group_id', $programGroupFilter);
+        }
+
         $groupFilter = $request->integer('filter.group_id');
         if ($groupFilter > 0) {
             $query->where('group_id', $groupFilter);
+        }
+
+        $courseFilter = $request->integer('filter.course');
+        if ($courseFilter > 0) {
+            $query->where('course', $courseFilter);
         }
 
         $sort = $request->string('sort')->toString();

@@ -7,6 +7,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { toApiError } from '@/lib/api-error'
+import type {
+  Department,
+  Faculty,
+  Group,
+  Program,
+  ProgramGroup,
+} from '@/features/reference-data/api/referenceApi'
+import { useReferenceList } from '@/features/reference-data/model/useReference'
 import { useUser } from '@/features/auth/model/useUser'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
@@ -63,6 +71,12 @@ export function UsersPage() {
   const [query, setQuery] = useState('')
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
+  const [facultyId, setFacultyId] = useState('')
+  const [departmentId, setDepartmentId] = useState('')
+  const [programId, setProgramId] = useState('')
+  const [programGroupId, setProgramGroupId] = useState('')
+  const [groupId, setGroupId] = useState('')
+  const [course, setCourse] = useState('')
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<AdminUser | null>(null)
@@ -80,11 +94,42 @@ export function UsersPage() {
     return () => clearTimeout(timer)
   }, [search])
 
+  const { rows: faculties } = useReferenceList<Faculty>('faculties', { perPage: 100 })
+  const dependent = { keepPreviousData: false }
+  const { rows: departments } = useReferenceList<Department>(
+    'departments',
+    { perPage: 100, filter: { faculty_id: facultyId || undefined } },
+    dependent,
+  )
+  const { rows: programs } = useReferenceList<Program>(
+    'programs',
+    { perPage: 100, filter: { department_id: departmentId || undefined } },
+    dependent,
+  )
+  const { rows: programGroups } = useReferenceList<ProgramGroup>(
+    'program-groups',
+    { perPage: 100, filter: { department_id: departmentId || undefined } },
+    dependent,
+  )
+  const { rows: groups } = useReferenceList<Group>(
+    'groups',
+    { perPage: 100, filter: { program_id: programId || undefined } },
+    dependent,
+  )
+
   const { rows, meta, isLoading, error, refetch } = useUsers({
     page,
     q: query || undefined,
     role: role || undefined,
     status: status || undefined,
+    filter: {
+      faculty_id: facultyId || undefined,
+      department_id: departmentId || undefined,
+      program_id: programId || undefined,
+      program_group_id: programGroupId || undefined,
+      group_id: groupId || undefined,
+      course: course || undefined,
+    },
   })
 
   const roleOptions = useRoleOptions()
@@ -249,6 +294,129 @@ export function UsersPage() {
             {Object.entries(statusLabels(t)).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="w-full max-w-48 space-y-2">
+          <Label htmlFor="users-faculty">{t('users.field.faculty')}</Label>
+          <Select
+            id="users-faculty"
+            value={facultyId}
+            onChange={(event) => {
+              setFacultyId(event.target.value)
+              setDepartmentId('')
+              setProgramId('')
+              setProgramGroupId('')
+              setGroupId('')
+              setPage(1)
+            }}
+          >
+            <option value="">{t('common.all')}</option>
+            {faculties.map((faculty) => (
+              <option key={faculty.id} value={faculty.id}>
+                {faculty.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="w-full max-w-48 space-y-2">
+          <Label htmlFor="users-department">{t('users.field.department')}</Label>
+          <Select
+            id="users-department"
+            value={departmentId}
+            onChange={(event) => {
+              setDepartmentId(event.target.value)
+              setProgramId('')
+              setProgramGroupId('')
+              setGroupId('')
+              setPage(1)
+            }}
+          >
+            <option value="">{t('common.all')}</option>
+            {departments.map((department) => (
+              <option key={department.id} value={department.id}>
+                {department.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="w-full max-w-48 space-y-2">
+          <Label htmlFor="users-program">{t('users.field.program')}</Label>
+          <Select
+            id="users-program"
+            value={programId}
+            onChange={(event) => {
+              setProgramId(event.target.value)
+              setProgramGroupId('')
+              setGroupId('')
+              setPage(1)
+            }}
+          >
+            <option value="">{t('common.all')}</option>
+            {programs.map((program) => (
+              <option key={program.id} value={program.id}>
+                {program.code} · {program.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="w-full max-w-48 space-y-2">
+          <Label htmlFor="users-program-group">{t('users.field.programGroup')}</Label>
+          <Select
+            id="users-program-group"
+            value={programGroupId}
+            onChange={(event) => {
+              setProgramGroupId(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">{t('common.all')}</option>
+            {programGroups.map((programGroup) => (
+              <option key={programGroup.id} value={programGroup.id}>
+                {programGroup.code} · {programGroup.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="w-full max-w-48 space-y-2">
+          <Label htmlFor="users-group">{t('users.field.group')}</Label>
+          <Select
+            id="users-group"
+            value={groupId}
+            onChange={(event) => {
+              setGroupId(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">{t('common.all')}</option>
+            {groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.code}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="w-full max-w-48 space-y-2">
+          <Label htmlFor="users-course">{t('users.field.course')}</Label>
+          <Select
+            id="users-course"
+            value={course}
+            onChange={(event) => {
+              setCourse(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">{t('common.all')}</option>
+            {[1, 2, 3, 4, 5, 6].map((value) => (
+              <option key={value} value={value}>
+                {value}
               </option>
             ))}
           </Select>

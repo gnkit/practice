@@ -28,4 +28,10 @@ class Institution extends Model
     {
         return $this->hasMany(Assignment::class);
     }
+
+    /** @return HasMany<User, $this> */
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
 }

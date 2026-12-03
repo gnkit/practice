@@ -12,6 +12,7 @@ use App\Models\Group;
 use App\Models\Institution;
 use App\Models\Order;
 use App\Models\Program;
+use App\Models\ProgramGroup;
 use App\Models\User;
 use App\Services\Assignments\AssignmentService;
 use App\Services\Grades\DiaryReviewerService;
@@ -45,13 +46,13 @@ final class DemoSeeder extends Seeder
 
         $this->call(RoleSeeder::class);
 
-        [$facultyA, $departmentA, $groupA] = $this->academicUnit(
+        [$facultyA, $departmentA, $groupA, $programA, $programGroupA] = $this->academicUnit(
             'Демо факультет А',
             'Демо кафедра А',
             'DEMO-A',
             2,
         );
-        [$facultyB, $departmentB, $groupB] = $this->academicUnit(
+        [$facultyB, $departmentB, $groupB, $programB, $programGroupB] = $this->academicUnit(
             'Демо факультет Б',
             'Демо кафедра Б',
             'DEMO-B',
@@ -78,12 +79,16 @@ final class DemoSeeder extends Seeder
         $studentA = $this->user('990000000007', 'Студент А', ['student'], $password, [
             'faculty_id' => $facultyA->id,
             'department_id' => $departmentA->id,
+            'program_id' => $programA->id,
+            'program_group_id' => $programGroupA->id,
             'group_id' => $groupA->id,
             'course' => 2,
         ]);
         $studentB = $this->user('990000000008', 'Студент Б', ['student'], $password, [
             'faculty_id' => $facultyB->id,
             'department_id' => $departmentB->id,
+            'program_id' => $programB->id,
+            'program_group_id' => $programGroupB->id,
             'group_id' => $groupB->id,
             'course' => 3,
         ]);
@@ -150,7 +155,7 @@ final class DemoSeeder extends Seeder
     }
 
     /**
-     * @return array{0: Faculty, 1: Department, 2: Group}
+     * @return array{0: Faculty, 1: Department, 2: Group, 3: Program, 4: ProgramGroup}
      */
     private function academicUnit(string $facultyName, string $departmentName, string $code, int $course): array
     {
@@ -161,9 +166,21 @@ final class DemoSeeder extends Seeder
             'name_ru' => $departmentName,
         ]);
 
-        $program = Program::query()->firstOrCreate(
+        $programGroup = ProgramGroup::query()->updateOrCreate(
+            ['code' => $code.'-PG'],
+            [
+                'department_id' => $department->id,
+                'name_ru' => $departmentName.' ГОП',
+            ],
+        );
+
+        $program = Program::query()->updateOrCreate(
             ['code' => $code],
-            ['department_id' => $department->id, 'name_ru' => $departmentName.' программа'],
+            [
+                'department_id' => $department->id,
+                'program_group_id' => $programGroup->id,
+                'name_ru' => $departmentName.' программа',
+            ],
         );
 
         $group = Group::query()->firstOrCreate(
@@ -176,7 +193,7 @@ final class DemoSeeder extends Seeder
             ],
         );
 
-        return [$faculty, $department, $group];
+        return [$faculty, $department, $group, $program, $programGroup];
     }
 
     /**

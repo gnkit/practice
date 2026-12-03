@@ -6,7 +6,9 @@ namespace Tests\Feature\Users;
 
 use App\Models\Department;
 use App\Models\Group;
+use App\Models\Institution;
 use App\Models\Program;
+use App\Models\ProgramGroup;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -81,6 +83,50 @@ class UserCreateTest extends TestCase
                 ->assertStatus(422)
                 ->assertJsonValidationErrors('course');
         }
+    }
+
+    public function test_student_program_program_group_and_institution_are_saved(): void
+    {
+        $programGroup = ProgramGroup::factory()->create();
+        $program = Program::factory()->create(['program_group_id' => $programGroup->id]);
+        $institution = Institution::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/users', $this->payload([
+                'program_id' => $program->id,
+                'program_group_id' => $programGroup->id,
+                'institution_id' => $institution->id,
+                'course' => 2,
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.program_id', $program->id)
+            ->assertJsonPath('data.program_group_id', $programGroup->id)
+            ->assertJsonPath('data.institution_id', $institution->id)
+            ->assertJsonPath('data.program.id', $program->id)
+            ->assertJsonPath('data.program_group.id', $programGroup->id)
+            ->assertJsonPath('data.institution.id', $institution->id)
+            ->assertJsonPath('data.course', 2);
+
+        $user = User::query()->where('iin', '990101300123')->firstOrFail();
+
+        $this->assertSame($program->id, $user->program_id);
+        $this->assertSame($programGroup->id, $user->program_group_id);
+        $this->assertSame($institution->id, $user->institution_id);
+    }
+
+    public function test_program_group_must_match_the_program(): void
+    {
+        $programGroup = ProgramGroup::factory()->create();
+        $otherGroup = ProgramGroup::factory()->create();
+        $program = Program::factory()->create(['program_group_id' => $programGroup->id]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/users', $this->payload([
+                'program_id' => $program->id,
+                'program_group_id' => $otherGroup->id,
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('program_group_id');
     }
 
     public function test_project_fields_are_ignored(): void

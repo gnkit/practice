@@ -7,6 +7,7 @@ namespace App\Policies;
 use App\Models\Diary;
 use App\Models\User;
 use App\Support\DataScope;
+use App\Support\SchoolRepresentative;
 
 class DiaryPolicy
 {
@@ -44,6 +45,19 @@ class DiaryPolicy
     public function manageReviewers(User $user, Diary $diary): bool
     {
         return $this->update($user, $diary);
+    }
+
+    public function manageSchoolCharacteristic(User $user, Diary $diary): bool
+    {
+        if ($diary->final_grade !== null) {
+            return false;
+        }
+
+        if ($user->can('diaries.manage') && DataScope::canManageDiary($user, $diary)) {
+            return true;
+        }
+
+        return SchoolRepresentative::matches($user, $diary);
     }
 
     public function publish(User $user, Diary $diary): bool

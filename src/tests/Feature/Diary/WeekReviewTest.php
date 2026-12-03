@@ -173,6 +173,15 @@ class WeekReviewTest extends TestCase
                 'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
             ])
             ->assertForbidden();
+
+        $week->update(['status' => DiaryWeekStatus::Checked->value]);
+
+        $this->actingAs($external)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Передумал',
+                'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
+            ])
+            ->assertForbidden();
     }
 
     public function test_dean_cannot_check(): void
@@ -288,7 +297,7 @@ class WeekReviewTest extends TestCase
             ->assertJsonPath('data.status', 'submitted');
     }
 
-    public function test_tutor_cannot_reopen_a_checked_week(): void
+    public function test_tutor_reopens_a_checked_week(): void
     {
         $week = $this->submittedWeek();
 
@@ -296,12 +305,23 @@ class WeekReviewTest extends TestCase
             ->postJson("/api/v1/diary-weeks/{$week->id}/check")
             ->assertOk();
 
+        $until = CarbonImmutable::today()->addDays(3)->toDateString();
+
         $this->actingAs($this->tutor)
             ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
-                'reviewer_comment' => 'Передумал',
-                'until' => CarbonImmutable::today()->addDays(3)->toDateString(),
+                'reviewer_comment' => 'Передумал, нужно исправить',
+                'until' => $until,
             ])
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.submission_open_until', $until);
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.reopened']);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'submitted');
     }
 
     public function test_published_diary_cannot_return_a_checked_week(): void

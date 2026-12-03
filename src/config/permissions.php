@@ -140,7 +140,6 @@ return [
                 'orders.manage',
                 'assignments.manage',
                 'diaries.view',
-                'diaries.manage',
                 'reports.view',
                 'reports.export',
             ],

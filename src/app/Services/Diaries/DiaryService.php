@@ -19,7 +19,7 @@ final class DiaryService
         'assignment.order',
         'assignment.student',
         'assignment.institution',
-        'weeks',
+        'weeks.schoolConfirmations.user',
         'reviewers.user',
     ];
 

@@ -128,6 +128,7 @@ return [
         'already_submitted' => 'The week has already been submitted.',
         'report_required' => 'Attach a report before submitting the week.',
         'file_type' => 'File type is not allowed.',
+        'confirm_school_state' => 'Only a submitted or checked week can be confirmed.',
     ],
     'reviewer' => [
         'tutor' => 'Supervisor',

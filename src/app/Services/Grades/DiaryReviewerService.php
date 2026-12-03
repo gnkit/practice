@@ -9,6 +9,9 @@ use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Contracts\Auth\Access\Gate;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class DiaryReviewerService
@@ -16,6 +19,7 @@ final class DiaryReviewerService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly FinalGradeService $grades,
+        private readonly Gate $gate,
     ) {}
 
     public function add(Diary $diary, User $user, User $actor): DiaryReviewer
@@ -54,18 +58,24 @@ final class DiaryReviewerService
             ]);
         }
 
-        $this->audit->log($actor, 'reviewer.removed', $reviewer, [
-            'diary_id' => $reviewer->diary_id,
-            'user_id' => $reviewer->user_id,
-            'role' => DiaryReviewerKind::External->value,
-            'grade' => $reviewer->grade,
-        ]);
+        DB::transaction(function () use ($reviewer, $actor): void {
+            $this->removeSchoolConfirmations($reviewer, $actor);
 
-        $reviewer->delete();
+            $this->audit->log($actor, 'reviewer.removed', $reviewer, [
+                'diary_id' => $reviewer->diary_id,
+                'user_id' => $reviewer->user_id,
+                'role' => DiaryReviewerKind::External->value,
+                'grade' => $reviewer->grade,
+            ]);
+
+            $reviewer->delete();
+        });
     }
 
     public function grade(DiaryReviewer $reviewer, ?int $grade, User $actor): DiaryReviewer
     {
+        $this->gate->forUser($actor)->authorize('grade', $reviewer);
+
         $this->guardNotPublished($reviewer->diary);
 
         $before = ['grade' => $reviewer->grade];
@@ -103,6 +113,41 @@ final class DiaryReviewerService
         $this->grades->recalculate($reviewer->diary, $actor, $reason);
 
         return $reviewer->refresh()->load(['user', 'diary']);
+    }
+
+    private function removeSchoolConfirmations(DiaryReviewer $reviewer, User $actor): void
+    {
+        $diary = $reviewer->diary;
+
+        if ($diary === null) {
+            return;
+        }
+
+        $weeks = $diary->weeks()
+            ->whereHas(
+                'schoolConfirmations',
+                fn (Builder $query) => $query->where('user_id', $reviewer->user_id),
+            )
+            ->get();
+
+        foreach ($weeks as $week) {
+            $confirmation = $week->schoolConfirmations()
+                ->where('user_id', $reviewer->user_id)
+                ->first();
+
+            if ($confirmation === null) {
+                continue;
+            }
+
+            $this->audit->log($actor, 'week.school_confirmation_removed', $week, [
+                'confirmation_id' => $confirmation->id,
+                'user_id' => $reviewer->user_id,
+                'comment' => $confirmation->comment,
+                'source' => 'reviewer_removed',
+            ]);
+
+            $confirmation->delete();
+        }
     }
 
     private function guardNotPublished(?Diary $diary): void

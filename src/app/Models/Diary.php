@@ -20,11 +20,20 @@ use Illuminate\Support\Facades\Storage;
  * @property Carbon $starts_on
  * @property Carbon $ends_on
  * @property float|null $final_grade
+ * @property string|null $school_characteristic
+ * @property string|null $school_characteristic_path
  * @property-read Assignment $assignment
  * @property-read Collection<int, DiaryWeek> $weeks
  * @property-read Collection<int, DiaryReviewer> $reviewers
  */
-#[Fillable(['assignment_id', 'starts_on', 'ends_on', 'final_grade'])]
+#[Fillable([
+    'assignment_id',
+    'starts_on',
+    'ends_on',
+    'final_grade',
+    'school_characteristic',
+    'school_characteristic_path',
+])]
 class Diary extends Model
 {
     /** @use HasFactory<DiaryFactory> */
@@ -41,6 +50,10 @@ class Diary extends Model
                         Storage::disk('local')->delete($path);
                     }
                 }
+            }
+
+            if ($diary->school_characteristic_path !== null) {
+                Storage::disk('local')->delete($diary->school_characteristic_path);
             }
         });
     }

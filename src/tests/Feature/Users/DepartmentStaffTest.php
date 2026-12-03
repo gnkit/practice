@@ -111,7 +111,7 @@ class DepartmentStaffTest extends TestCase
                 'starts_on' => '2026-01-05',
                 'ends_on' => '2026-01-11',
             ])
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($this->staff)
             ->patchJson("/api/v1/diaries/{$this->diaryB->id}", [

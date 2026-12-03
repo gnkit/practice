@@ -55,6 +55,16 @@ export interface WeekFileItem {
   file_name: string
 }
 
+export interface SchoolConfirmationItem {
+  id: number
+  comment: string | null
+  user: {
+    id: number
+    full_name: string
+  }
+  created_at: string | null
+}
+
 export interface DiaryWeekItem {
   id: number
   number: number
@@ -69,6 +79,10 @@ export interface DiaryWeekItem {
   submission_open_until: string | null
   can_review: boolean
   can_return: boolean
+  school_confirmations: SchoolConfirmationItem[]
+  school_confirmed: boolean
+  can_confirm_school: boolean
+  can_remove_school_confirmation: boolean
   report: WeekFileItem | null
   explanation: WeekFileItem | null
 }
@@ -97,6 +111,10 @@ export interface DiaryItem {
   } | null
   weeks: DiaryWeekItem[]
   reviewers: DiaryReviewerItem[]
+  school_characteristic: string | null
+  school_characteristic_file: WeekFileItem | null
+  can_manage_school_characteristic: boolean
+  all_weeks_checked: boolean
   can_manage: boolean
   can_manage_reviewers: boolean
   can_invite_reviewer: boolean
@@ -240,6 +258,61 @@ export async function updateDiaryDates(
   payload: { starts_on: string; ends_on: string },
 ): Promise<DiaryItem> {
   const { data } = await axiosApi.patch<{ data: DiaryItem }>(`/api/v1/diaries/${id}`, payload)
+
+  return data.data
+}
+
+export async function confirmSchoolWeek(
+  weekId: number,
+  comment?: string,
+): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.put<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/school-confirmation`,
+    { comment: comment && comment !== '' ? comment : null },
+  )
+
+  return data.data
+}
+
+export async function removeSchoolConfirmation(weekId: number): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.delete<{ data: DiaryWeekItem }>(
+    `/api/v1/diary-weeks/${weekId}/school-confirmation`,
+  )
+
+  return data.data
+}
+
+export async function updateSchoolCharacteristic(
+  diaryId: number,
+  text: string,
+): Promise<DiaryItem> {
+  const { data } = await axiosApi.patch<{ data: DiaryItem }>(
+    `/api/v1/diaries/${diaryId}/school-characteristic`,
+    { school_characteristic: text === '' ? null : text },
+  )
+
+  return data.data
+}
+
+export async function uploadSchoolCharacteristicFile(
+  diaryId: number,
+  file: File,
+): Promise<DiaryItem> {
+  const form = new FormData()
+  form.append('file', file)
+
+  const { data } = await axiosApi.post<{ data: DiaryItem }>(
+    `/api/v1/diaries/${diaryId}/school-characteristic/file`,
+    form,
+  )
+
+  return data.data
+}
+
+export async function deleteSchoolCharacteristicFile(diaryId: number): Promise<DiaryItem> {
+  const { data } = await axiosApi.delete<{ data: DiaryItem }>(
+    `/api/v1/diaries/${diaryId}/school-characteristic/file`,
+  )
 
   return data.data
 }

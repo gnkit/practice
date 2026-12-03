@@ -6,6 +6,7 @@ namespace App\Http\Resources;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\DiaryWeek;
+use App\Models\DiaryWeekSchoolConfirmation;
 use App\Models\User;
 use App\Services\Diaries\SubmissionWindow;
 use App\Services\Diaries\WeekGenerator;
@@ -21,6 +22,7 @@ class DiaryWeekResource extends JsonResource
     {
         /** @var DiaryWeek $week */
         $week = $this->resource;
+        $week->loadMissing('schoolConfirmations.user');
         $diary = $week->diary;
 
         [$startsOn, $endsOn] = WeekGenerator::boundsFor(
@@ -48,6 +50,21 @@ class DiaryWeekResource extends JsonResource
             'submission_state' => SubmissionWindow::state($week),
             'can_review' => $user?->can('uploadExplanation', $week) ?? false,
             'can_return' => $user?->can('returnWeek', $week) ?? false,
+            'school_confirmations' => $week->schoolConfirmations
+                ->map(fn (DiaryWeekSchoolConfirmation $confirmation): array => [
+                    'id' => $confirmation->id,
+                    'comment' => $confirmation->comment,
+                    'user' => [
+                        'id' => $confirmation->user->id,
+                        'full_name' => $confirmation->user->full_name,
+                    ],
+                    'created_at' => $confirmation->created_at?->toIso8601String(),
+                ])
+                ->values()
+                ->all(),
+            'school_confirmed' => $week->schoolConfirmed,
+            'can_confirm_school' => $user?->can('confirmSchool', $week) ?? false,
+            'can_remove_school_confirmation' => $user?->can('manageSchoolConfirmation', $week) ?? false,
             'submission_open_until' => $week->submission_open_until?->toDateString(),
             'report' => $this->file($week, $week->report_path, 'report'),
             'explanation' => $this->file($week, $week->explanation_path, 'explanation'),

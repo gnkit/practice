@@ -48,6 +48,12 @@ final class RoleCompatibility
         $family = RoleCatalog::family($role);
         $permissions = array_values(array_unique($permissions));
 
+        // Department staff keep the diary read-only even if the matrix tries
+        // to grant the write permission back (084).
+        if ($role === 'department_staff' && in_array('diaries.manage', $permissions, true)) {
+            throw $this->forbidden($role, 'diaries.manage');
+        }
+
         if ($family === 'student' || $family === 'external') {
             $this->assertSubset($role, $permissions, self::ISOLATED_ALLOWED);
         }

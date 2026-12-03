@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -20,7 +20,7 @@ import { useUser } from '@/features/auth/model/useUser'
 import { useUsers } from '@/features/users/model/useUsers'
 import { can } from '@/lib/access'
 import { toApiError } from '@/lib/api-error'
-import { formatIsoDate } from '@/lib/dates'
+import { formatIsoDate, formatIsoDateTime } from '@/lib/dates'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
@@ -42,7 +42,9 @@ import {
   useAddDiaryReviewer,
   useCheckWeek,
   useCloseWeekSubmission,
+  useConfirmSchoolWeek,
   useDeleteDiaryReviewer,
+  useDeleteSchoolCharacteristicFile,
   useDeleteWeekExplanation,
   useDeleteWeekReport,
   useDiary,
@@ -51,11 +53,14 @@ import {
   useOpenWeekSubmission,
   usePublishDiary,
   useRegradeReviewer,
+  useRemoveSchoolConfirmation,
   useReturnWeek,
   useSubmitWeek,
   useUpdateDiaryDates,
   useUpdateReviewerGrade,
+  useUpdateSchoolCharacteristic,
   useUpdateWeekComment,
+  useUploadSchoolCharacteristicFile,
   useUploadWeekExplanation,
   useUploadWeekReport,
 } from '../model/useOrders'
@@ -166,6 +171,9 @@ export function DiaryPage() {
                         {week.is_overdue ? (
                           <StatusBadge label={t('orders.status.overdue')} tone="danger" />
                         ) : null}
+                        {week.school_confirmed ? (
+                          <StatusBadge label={t('orders.diary.schoolConfirmed')} tone="success" />
+                        ) : null}
                       </div>
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">
@@ -200,6 +208,8 @@ export function DiaryPage() {
           </table>
         </div>
       </section>
+
+      <SchoolCharacteristicSection key={diary.id} diary={diary} />
 
       <ReviewersSection diary={diary} />
     </div>
@@ -323,6 +333,8 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
                 key={reviewer.id}
                 reviewer={reviewer}
                 canManage={diary.can_manage_reviewers}
+                allWeeksChecked={diary.all_weeks_checked}
+                isPublished={diary.final_grade !== null}
               />
             ))}
           </tbody>
@@ -571,14 +583,19 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
   )
 }
 
-function ReviewerRow({
+export function ReviewerRow({
   reviewer,
   canManage,
+  allWeeksChecked,
+  isPublished,
 }: {
   reviewer: DiaryReviewerItem
   canManage: boolean
+  allWeeksChecked: boolean
+  isPublished: boolean
 }) {
   const { t } = useTranslation()
+  const { user } = useUser()
   const [grade, setGrade] = useState(reviewer.grade === null ? '' : String(reviewer.grade))
   const [regradeOpen, setRegradeOpen] = useState(false)
   const [regradeValue, setRegradeValue] = useState(
@@ -589,6 +606,9 @@ function ReviewerRow({
   const update = useUpdateReviewerGrade()
   const regrade = useRegradeReviewer()
   const remove = useDeleteDiaryReviewer()
+
+  const isOwnReviewer = user?.id === reviewer.user?.id
+  const showGateHint = !allWeeksChecked && isOwnReviewer && !isPublished
 
   const saveGrade = async () => {
     setError(null)
@@ -668,6 +688,19 @@ function ReviewerRow({
               <Button size="sm" variant="outline" onClick={() => void saveGrade()}>
                 {t('common.save')}
               </Button>
+            </div>
+          ) : showGateHint ? (
+            <div className="space-y-1">
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                className="w-24"
+                aria-label={t('orders.label.grade')}
+                value={grade}
+                disabled
+              />
+              <p className="text-xs text-muted-foreground">{t('orders.diary.gradesAfterChecks')}</p>
             </div>
           ) : reviewer.grade === null ? (
             '—'
@@ -963,6 +996,8 @@ function WeekFiles({
       {(week.status === 'submitted' && week.can_review) || week.can_return ? (
         <ReviewControls week={week} />
       ) : null}
+
+      <SchoolConfirmationControls week={week} />
     </div>
   )
 }
@@ -1191,6 +1226,303 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+export function SchoolConfirmationControls({ week }: { week: DiaryWeekItem }) {
+  const { t } = useTranslation()
+  const { user } = useUser()
+  const [open, setOpen] = useState(false)
+  const [comment, setComment] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const confirm = useConfirmSchoolWeek()
+  const remove = useRemoveSchoolConfirmation()
+
+  const own = week.school_confirmations.find((item) => item.user.id === user?.id)
+  const canRemove = own !== undefined && week.can_remove_school_confirmation
+  const actionLabel = own
+    ? t('orders.diary.editConfirmation')
+    : t('orders.diary.confirmSchool')
+
+  if (week.school_confirmations.length === 0 && !week.can_confirm_school) {
+    return null
+  }
+
+  const openDialog = () => {
+    setError(null)
+    setComment(own?.comment ?? '')
+    setOpen(true)
+  }
+
+  const handleConfirm = async () => {
+    setError(null)
+
+    try {
+      await confirm.mutateAsync({ weekId: week.id, comment })
+      toast.success(t('orders.diary.confirmationSaved'))
+      setOpen(false)
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handleRemove = async () => {
+    setError(null)
+
+    try {
+      await remove.mutateAsync(week.id)
+      toast.success(t('orders.diary.confirmationRemoved'))
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-md border border-dashed p-3">
+      {error && !open ? <Alert variant="destructive">{error}</Alert> : null}
+
+      {week.school_confirmations.length > 0 ? (
+        <div className="space-y-1">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            {t('orders.diary.confirmations')}
+          </p>
+          <ul className="space-y-1 text-sm">
+            {week.school_confirmations.map((confirmation) => (
+              <li key={confirmation.id}>
+                <span className="font-medium">{confirmation.user.full_name}</span>
+                {confirmation.comment ? ` — ${confirmation.comment}` : ''}
+                {confirmation.created_at ? (
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {formatIsoDateTime(confirmation.created_at)}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {week.can_confirm_school || canRemove ? (
+        <div className="flex flex-wrap gap-2">
+          {week.can_confirm_school ? (
+            <Button size="sm" variant="outline" onClick={openDialog}>
+              {actionLabel}
+            </Button>
+          ) : null}
+
+          {canRemove ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={remove.isPending}
+              onClick={() => void handleRemove()}
+            >
+              {t('orders.diary.removeConfirmation')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{actionLabel}</DialogTitle>
+            <DialogDescription>{t('orders.diary.confirmationHint')}</DialogDescription>
+          </DialogHeader>
+
+          {error && open ? <Alert variant="destructive">{error}</Alert> : null}
+
+          <div className="space-y-2">
+            <Label htmlFor={`school-confirmation-${week.id}`}>
+              {t('orders.diary.confirmationComment')}
+            </Label>
+            <textarea
+              id={`school-confirmation-${week.id}`}
+              rows={3}
+              maxLength={1000}
+              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={comment}
+              onChange={(event) => setComment(event.target.value)}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button disabled={confirm.isPending} onClick={() => void handleConfirm()}>
+              {confirm.isPending ? <Spinner /> : null}
+              {actionLabel}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
+  const { t } = useTranslation()
+  const serverText = diary.school_characteristic ?? ''
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const serverTextRef = useRef(serverText)
+  const [dirty, setDirty] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement | null>(null)
+  const save = useUpdateSchoolCharacteristic()
+  const upload = useUploadSchoolCharacteristicFile()
+  const remove = useDeleteSchoolCharacteristicFile()
+
+  useEffect(() => {
+    if (serverTextRef.current === serverText) {
+      return
+    }
+
+    serverTextRef.current = serverText
+
+    if (!dirty && textareaRef.current !== null) {
+      textareaRef.current.value = serverText
+    }
+  }, [serverText, dirty])
+
+  const canManage = diary.can_manage_school_characteristic
+  const file = diary.school_characteristic_file
+  const hasFile = file !== null
+
+  const handleSave = async () => {
+    setError(null)
+
+    try {
+      await save.mutateAsync({
+        diaryId: diary.id,
+        text: textareaRef.current?.value ?? '',
+      })
+      setDirty(false)
+      toast.success(t('orders.diary.characteristicSaved'))
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handleUpload = async (selected: File) => {
+    setError(null)
+
+    try {
+      await upload.mutateAsync({ diaryId: diary.id, file: selected })
+      toast.success(
+        hasFile
+          ? t('orders.diary.characteristicReplaced')
+          : t('orders.diary.characteristicUploaded'),
+      )
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    } finally {
+      if (fileInput.current) {
+        fileInput.current.value = ''
+      }
+    }
+  }
+
+  const handleRemove = async () => {
+    setError(null)
+
+    try {
+      await remove.mutateAsync(diary.id)
+      toast.success(t('orders.diary.characteristicDeleted'))
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-lg border p-4">
+      <div>
+        <h2 className="text-lg font-semibold">{t('orders.diary.characteristic')}</h2>
+        <p className="text-sm text-muted-foreground">{t('orders.diary.characteristicHint')}</p>
+      </div>
+
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      {canManage ? (
+        <div className="space-y-2">
+          <textarea
+            ref={textareaRef}
+            id="school-characteristic"
+            aria-label={t('orders.diary.characteristic')}
+            rows={4}
+            maxLength={5000}
+            defaultValue={serverText}
+            className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onChange={(event) => {
+              setDirty(event.target.value !== serverText)
+            }}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={save.isPending || !dirty}
+            onClick={() => void handleSave()}
+          >
+            {save.isPending ? <Spinner /> : null}
+            {t('orders.diary.saveCharacteristic')}
+          </Button>
+        </div>
+      ) : (
+        <p className="whitespace-pre-wrap text-sm">{diary.school_characteristic || '—'}</p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {file ? (
+          <a className="underline" href={file.download_url}>
+            {t('orders.diary.downloadCharacteristic')} ({file.file_name})
+          </a>
+        ) : (
+          <span className="text-muted-foreground">{t('orders.diary.characteristicNotUploaded')}</span>
+        )}
+
+        {canManage ? (
+          <>
+            <input
+              ref={fileInput}
+              id={`school-characteristic-file-${diary.id}`}
+              type="file"
+              className="hidden"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip"
+              onChange={(event) => {
+                const selected = event.target.files?.[0]
+
+                if (selected) {
+                  void handleUpload(selected)
+                }
+              }}
+            />
+
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={upload.isPending}
+              onClick={() => fileInput.current?.click()}
+            >
+              {upload.isPending ? <Spinner /> : null}
+              {hasFile
+                ? t('orders.diary.replaceCharacteristic')
+                : t('orders.diary.uploadCharacteristic')}
+            </Button>
+
+            {hasFile ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={remove.isPending}
+                onClick={() => void handleRemove()}
+              >
+                {t('orders.diary.deleteCharacteristic')}
+              </Button>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </section>
   )
 }
 

@@ -162,7 +162,7 @@ class ReviewerGradeTest extends TestCase
 
     public function test_reviewer_grades_own_row_only(): void
     {
-        $diary = $this->diaryFor();
+        $diary = $this->finishedAndCheckedDiary();
         $external = $this->userWithRole('external_reviewer');
         $externalReviewer = $this->addReviewer($diary, $external);
         $tutorReviewer = $this->tutorReviewer($diary);
@@ -191,7 +191,7 @@ class ReviewerGradeTest extends TestCase
 
     public function test_student_sees_no_reviewer_grades_and_staff_sees_all(): void
     {
-        $diary = $this->diaryFor();
+        $diary = $this->finishedAndCheckedDiary();
         $tutorReviewer = $this->tutorReviewer($diary);
 
         $this->actingAs($this->tutor)

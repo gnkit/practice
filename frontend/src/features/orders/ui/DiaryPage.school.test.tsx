@@ -1,0 +1,236 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as OrdersModule from '../model/useOrders'
+import type { DiaryItem, DiaryReviewerItem, DiaryWeekItem } from '../api/ordersApi'
+import {
+  ReviewerRow,
+  SchoolCharacteristicSection,
+  SchoolConfirmationControls,
+} from './DiaryPage'
+
+const mocks = vi.hoisted(() => ({
+  confirm: vi.fn(),
+  remove: vi.fn(),
+  saveText: vi.fn(),
+  upload: vi.fn(),
+  removeFile: vi.fn(),
+  updateGrade: vi.fn(),
+  regrade: vi.fn(),
+  removeReviewer: vi.fn(),
+}))
+
+vi.mock('@/features/auth/model/useUser', () => ({
+  useUser: () => ({ user: { id: 1, full_name: 'Представитель школы' } }),
+}))
+
+vi.mock('../model/useOrders', async (importOriginal) => {
+  const original = await importOriginal<typeof OrdersModule>()
+
+  return {
+    ...original,
+    useConfirmSchoolWeek: () => ({ mutateAsync: mocks.confirm, isPending: false }),
+    useRemoveSchoolConfirmation: () => ({ mutateAsync: mocks.remove, isPending: false }),
+    useUpdateSchoolCharacteristic: () => ({ mutateAsync: mocks.saveText, isPending: false }),
+    useUploadSchoolCharacteristicFile: () => ({ mutateAsync: mocks.upload, isPending: false }),
+    useDeleteSchoolCharacteristicFile: () => ({ mutateAsync: mocks.removeFile, isPending: false }),
+    useUpdateReviewerGrade: () => ({ mutateAsync: mocks.updateGrade, isPending: false }),
+    useRegradeReviewer: () => ({ mutateAsync: mocks.regrade, isPending: false }),
+    useDeleteDiaryReviewer: () => ({ mutateAsync: mocks.removeReviewer, isPending: false }),
+  }
+})
+
+function week(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
+  return {
+    id: 5,
+    number: 1,
+    starts_on: '2026-01-05',
+    ends_on: '2026-01-11',
+    status: 'draft',
+    student_comment: null,
+    reviewer_comment: null,
+    is_overdue: false,
+    is_open_for_submission: false,
+    submission_state: 'closed',
+    submission_open_until: null,
+    can_review: false,
+    can_return: false,
+    school_confirmations: [],
+    school_confirmed: false,
+    can_confirm_school: false,
+    can_remove_school_confirmation: false,
+    report: null,
+    explanation: null,
+    ...overrides,
+  }
+}
+
+function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
+  return {
+    id: 7,
+    starts_on: '2026-01-05',
+    ends_on: '2026-01-18',
+    final_grade: null,
+    status: 'in_progress',
+    weeks: [],
+    reviewers: [],
+    school_characteristic: 'Старый текст',
+    school_characteristic_file: null,
+    can_manage_school_characteristic: true,
+    all_weeks_checked: false,
+    can_manage: false,
+    can_manage_reviewers: false,
+    can_invite_reviewer: false,
+    can_publish: false,
+    publish_blockers: [],
+    created_at: null,
+    ...overrides,
+  }
+}
+
+const ownConfirmation = {
+  id: 11,
+  comment: 'Замечаний нет',
+  user: { id: 1, full_name: 'Представитель школы' },
+  created_at: '2026-12-03T01:00:00+00:00',
+}
+
+describe('SchoolConfirmationControls', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('shows removal for an own confirmation on a returned draft week', async () => {
+    render(
+      <SchoolConfirmationControls
+        week={week({
+          school_confirmations: [ownConfirmation],
+          school_confirmed: true,
+          can_confirm_school: false,
+          can_remove_school_confirmation: true,
+        })}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: 'Подтвердить запись' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Снять подтверждение' }))
+
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(5))
+  })
+
+  it('hides removal without an own confirmation', () => {
+    const other = { ...ownConfirmation, id: 12, user: { id: 2, full_name: 'Другая школа' } }
+
+    render(
+      <SchoolConfirmationControls
+        week={week({
+          school_confirmations: [other],
+          school_confirmed: true,
+          can_confirm_school: false,
+          can_remove_school_confirmation: true,
+        })}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: 'Снять подтверждение' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Изменить подтверждение' })).not.toBeInTheDocument()
+  })
+
+  it('opens the dialog with the existing comment for editing', () => {
+    render(
+      <SchoolConfirmationControls
+        week={week({
+          school_confirmations: [ownConfirmation],
+          school_confirmed: true,
+          can_confirm_school: true,
+          can_remove_school_confirmation: true,
+        })}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить подтверждение' }))
+
+    expect(screen.getByRole('textbox')).toHaveValue('Замечаний нет')
+  })
+})
+
+describe('SchoolCharacteristicSection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('keeps typed text when the server value changes while dirty', () => {
+    const { rerender } = render(<SchoolCharacteristicSection diary={diary()} />)
+    const textarea = screen.getByRole('textbox', { name: 'Характеристика школы' })
+
+    fireEvent.change(textarea, { target: { value: 'Мой текст' } })
+    rerender(
+      <SchoolCharacteristicSection diary={diary({ school_characteristic: 'Текст коллеги' })} />,
+    )
+
+    expect(textarea).toHaveValue('Мой текст')
+  })
+
+  it('updates a clean field from the server', () => {
+    const { rerender } = render(<SchoolCharacteristicSection diary={diary()} />)
+    const textarea = screen.getByRole('textbox', { name: 'Характеристика школы' })
+
+    rerender(
+      <SchoolCharacteristicSection diary={diary({ school_characteristic: 'Текст коллеги' })} />,
+    )
+
+    expect(textarea).toHaveValue('Текст коллеги')
+  })
+
+  it('saves the current textarea value and clears the dirty state', async () => {
+    mocks.saveText.mockResolvedValue({})
+
+    render(<SchoolCharacteristicSection diary={diary()} />)
+
+    const textarea = screen.getByRole('textbox', { name: 'Характеристика школы' })
+    const save = screen.getByRole('button', { name: 'Сохранить характеристику' })
+
+    fireEvent.change(textarea, { target: { value: 'Новый текст' } })
+    fireEvent.click(save)
+
+    await waitFor(() =>
+      expect(mocks.saveText).toHaveBeenCalledWith({ diaryId: 7, text: 'Новый текст' }),
+    )
+    await waitFor(() => expect(save).toBeDisabled())
+  })
+})
+
+describe('ReviewerRow grade gate', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('disables the grade input and shows the hint until all weeks are checked', () => {
+    const reviewer: DiaryReviewerItem = {
+      id: 21,
+      role: 'external',
+      role_label: 'Внешний оценивающий',
+      grade: null,
+      can_grade: false,
+      can_regrade: false,
+      user: { id: 1, full_name: 'Представитель школы', iin: null },
+    }
+
+    render(
+      <table>
+        <tbody>
+          <ReviewerRow
+            reviewer={reviewer}
+            canManage={false}
+            allWeeksChecked={false}
+            isPublished={false}
+          />
+        </tbody>
+      </table>,
+    )
+
+    expect(screen.getByRole('spinbutton', { name: 'Оценка' })).toBeDisabled()
+    expect(
+      screen.getByText('Оценка откроется после проверки всех недель.'),
+    ).toBeInTheDocument()
+  })
+})

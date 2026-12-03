@@ -280,28 +280,33 @@ class ScopedWriteTest extends TestCase
 
     public function test_diary_actions_are_scoped_to_the_department(): void
     {
+        $managerA = $this->userWithPermissions(
+            ['diaries.view', 'diaries.manage'],
+            ['department_id' => $this->staffA->department_id],
+        );
+
         $weekA = $this->reportWeek($this->diaryA, 1, 'submitted');
         $weekB = $this->reportWeek($this->diaryB, 1, 'submitted');
 
-        $this->actingAs($this->staffA)
+        $this->actingAs($managerA)
             ->postJson("/api/v1/diary-weeks/{$weekA->id}/check", ['reviewer_comment' => 'Ок'])
             ->assertOk();
 
-        $this->actingAs($this->staffA)
+        $this->actingAs($managerA)
             ->postJson("/api/v1/diary-weeks/{$weekB->id}/check", ['reviewer_comment' => 'Чужой'])
             ->assertForbidden();
 
         $external = $this->userWithRole('external_reviewer');
 
-        $this->actingAs($this->staffA)
+        $this->actingAs($managerA)
             ->postJson("/api/v1/diaries/{$this->diaryA->id}/reviewers", ['user_id' => $external->id])
             ->assertCreated();
 
-        $this->actingAs($this->staffA)
+        $this->actingAs($managerA)
             ->postJson("/api/v1/diaries/{$this->diaryB->id}/reviewers", ['user_id' => $external->id])
             ->assertForbidden();
 
-        $this->actingAs($this->staffA)
+        $this->actingAs($managerA)
             ->getJson("/api/v1/diaries/{$this->diaryA->id}")
             ->assertOk()
             ->assertJsonPath('data.can_manage', true);

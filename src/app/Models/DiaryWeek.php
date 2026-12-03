@@ -8,9 +8,12 @@ use App\Enums\DiaryWeekStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\DiaryWeekFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -24,6 +27,8 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $report_path
  * @property string|null $explanation_path
  * @property-read Diary $diary
+ * @property-read Collection<int, DiaryWeekSchoolConfirmation> $schoolConfirmations
+ * @property-read bool $school_confirmed
  */
 #[Fillable(['diary_id', 'number', 'status', 'student_comment', 'reviewer_comment', 'report_path', 'explanation_path', 'submission_open_until'])]
 class DiaryWeek extends Model
@@ -57,6 +62,18 @@ class DiaryWeek extends Model
     public static function statuses(): array
     {
         return array_map(static fn (DiaryWeekStatus $status): string => $status->value, DiaryWeekStatus::cases());
+    }
+
+    /** @return HasMany<DiaryWeekSchoolConfirmation, $this> */
+    public function schoolConfirmations(): HasMany
+    {
+        return $this->hasMany(DiaryWeekSchoolConfirmation::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    /** @return Attribute<bool, bool> */
+    protected function schoolConfirmed(): Attribute
+    {
+        return Attribute::get(fn (): bool => $this->schoolConfirmations->isNotEmpty());
     }
 
     /** @return BelongsTo<Diary, $this> */

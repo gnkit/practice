@@ -3,8 +3,10 @@ import { toApiError, type ApiError } from '@/lib/api-error'
 import {
   addDiaryReviewer,
   checkWeek,
+  confirmSchoolWeek,
   inviteReviewerByIin,
   deleteDiaryReviewer,
+  deleteSchoolCharacteristicFile,
   closeWeekSubmission,
   createBulkAssignments,
   deleteWeekExplanation,
@@ -13,10 +15,13 @@ import {
   openWeekSubmission,
   publishDiary,
   regradeReviewer,
+  removeSchoolConfirmation,
   returnWeek,
   submitWeek,
+  updateSchoolCharacteristic,
   updateWeekComment,
   updateReviewerGrade,
+  uploadSchoolCharacteristicFile,
   uploadWeekExplanation,
   uploadWeekReport,
   createResource,
@@ -132,6 +137,36 @@ export function useDeleteResource(resource: OrdersResource) {
 export function useUpdateDiaryDates() {
   return useResourceMutation<{ id: number; payload: { starts_on: string; ends_on: string } }, DiaryItem>(
     ({ id, payload }) => updateDiaryDates(id, payload),
+  )
+}
+
+export function useConfirmSchoolWeek() {
+  return useResourceMutation<{ weekId: number; comment?: string }, DiaryWeekItem>(
+    ({ weekId, comment }) => confirmSchoolWeek(weekId, comment),
+  )
+}
+
+export function useRemoveSchoolConfirmation() {
+  return useResourceMutation<number, DiaryWeekItem>((weekId) =>
+    removeSchoolConfirmation(weekId),
+  )
+}
+
+export function useUpdateSchoolCharacteristic() {
+  return useResourceMutation<{ diaryId: number; text: string }, DiaryItem>(
+    ({ diaryId, text }) => updateSchoolCharacteristic(diaryId, text),
+  )
+}
+
+export function useUploadSchoolCharacteristicFile() {
+  return useResourceMutation<{ diaryId: number; file: File }, DiaryItem>(
+    ({ diaryId, file }) => uploadSchoolCharacteristicFile(diaryId, file),
+  )
+}
+
+export function useDeleteSchoolCharacteristicFile() {
+  return useResourceMutation<number, DiaryItem>((diaryId) =>
+    deleteSchoolCharacteristicFile(diaryId),
   )
 }
 

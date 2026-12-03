@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Diaries\SubmissionWindow;
 use App\Support\DataScope;
 use App\Support\Rbac\RoleCatalog;
+use App\Support\SchoolRepresentative;
 
 class DiaryWeekPolicy
 {
@@ -54,6 +55,23 @@ class DiaryWeekPolicy
             && $week->status === DiaryWeekStatus::Submitted;
     }
 
+    /**
+     * Broad school-representative check used for removal and to turn a
+     * confirmation of a draft week into a 422 instead of a 403.
+     */
+    public function manageSchoolConfirmation(User $user, DiaryWeek $week): bool
+    {
+        return $week->diary !== null
+            && $week->diary->final_grade === null
+            && SchoolRepresentative::matches($user, $week->diary);
+    }
+
+    public function confirmSchool(User $user, DiaryWeek $week): bool
+    {
+        return $this->manageSchoolConfirmation($user, $week)
+            && in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true);
+    }
+
     public function returnWeek(User $user, DiaryWeek $week): bool
     {
         if (! $this->canReview($user, $week)) {
@@ -64,13 +82,10 @@ class DiaryWeekPolicy
             return false;
         }
 
-        if ($week->status === DiaryWeekStatus::Submitted) {
-            return true;
-        }
-
-        // Reopening an already checked week is a correction: staff only.
-        return $week->status === DiaryWeekStatus::Checked
-            && $this->canManageDiary($user, $week);
+        // A checked week is accepted, but the tutor or staff with
+        // diaries.manage may still reopen it for a correction before
+        // publication. canReview() above already limits this to those actors.
+        return in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true);
     }
 
     public function uploadExplanation(User $user, DiaryWeek $week): bool

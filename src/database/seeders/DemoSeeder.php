@@ -102,6 +102,10 @@ final class DemoSeeder extends Seeder
             ['name' => 'Демо организация', 'region' => 'Алматы', 'address' => 'ул. Демо, 1'],
         );
 
+        // The external reviewer doubles as the school representative for the
+        // demo diary; the institution must match the assignment institution.
+        $external->forceFill(['institution_id' => $institution->id])->save();
+
         $order = Order::query()->firstOrCreate(['number' => 'DEMO-1']);
 
         $startsOn = CarbonImmutable::today()->subDays(14)->toDateString();

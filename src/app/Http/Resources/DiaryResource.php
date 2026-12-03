@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
 use App\Models\User;
 use App\Services\Grades\FinalGradeService;
@@ -25,6 +26,13 @@ class DiaryResource extends JsonResource
 
         $canManageReviewers = $user?->can('manageReviewers', $diary) ?? false;
         $publishBlockers = $canManageReviewers ? FinalGradeService::blockersFor($diary) : [];
+
+        $diary->loadMissing('weeks');
+
+        $allWeeksChecked = $diary->weeks->isNotEmpty()
+            && $diary->weeks->every(
+                fn ($week): bool => $week->status === DiaryWeekStatus::Checked,
+            );
 
         return [
             'id' => $diary->id,
@@ -50,6 +58,10 @@ class DiaryResource extends JsonResource
             ]),
             'weeks' => $this->weeks($diary),
             'reviewers' => $this->reviewers($diary),
+            'school_characteristic' => $diary->school_characteristic,
+            'school_characteristic_file' => $this->schoolCharacteristicFile($diary),
+            'can_manage_school_characteristic' => $user?->can('manageSchoolCharacteristic', $diary) ?? false,
+            'all_weeks_checked' => $allWeeksChecked,
             'can_manage' => $user?->can('update', $diary) ?? false,
             'can_manage_reviewers' => $canManageReviewers,
             'can_invite_reviewer' => $user?->can('inviteReviewer', $diary) ?? false,
@@ -58,6 +70,23 @@ class DiaryResource extends JsonResource
                 && $publishBlockers === [],
             'publish_blockers' => $publishBlockers,
             'created_at' => $diary->created_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array{download_url: string, file_name: string}|null
+     */
+    private function schoolCharacteristicFile(Diary $diary): ?array
+    {
+        $path = $diary->school_characteristic_path;
+
+        if ($path === null) {
+            return null;
+        }
+
+        return [
+            'download_url' => '/api/v1/diaries/'.$diary->id.'/school-characteristic/file',
+            'file_name' => 'characteristic.'.pathinfo($path, PATHINFO_EXTENSION),
         ];
     }
 

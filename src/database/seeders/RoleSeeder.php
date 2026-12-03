@@ -54,6 +54,14 @@ class RoleSeeder extends Seeder
                 $role->syncPermissions($definition['permissions']);
             }
         }
+
+        // Department staff diaries are read-only (084). Remove a grant left
+        // by an older seed or matrix without touching the rest of the role.
+        $departmentStaff = Role::findByName('department_staff', 'web');
+
+        if ($departmentStaff->hasPermissionTo('diaries.manage')) {
+            $departmentStaff->revokePermissionTo('diaries.manage');
+        }
     }
 
     /**

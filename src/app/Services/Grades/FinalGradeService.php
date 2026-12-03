@@ -102,7 +102,12 @@ final class FinalGradeService
             'final_grade' => $average,
         ]);
 
-        return $diary->refresh()->load(['assignment.order', 'assignment.student', 'weeks', 'reviewers.user']);
+        return $diary->refresh()->load([
+            'assignment.order',
+            'assignment.student',
+            'weeks.schoolConfirmations.user',
+            'reviewers.user',
+        ]);
     }
 
     public function recalculate(Diary $diary, User $actor, string $reason): void

@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentController;
 use App\Http\Controllers\Api\V1\Orders\DiaryController;
 use App\Http\Controllers\Api\V1\Orders\DiaryReviewerController;
+use App\Http\Controllers\Api\V1\Orders\DiarySchoolCharacteristicController;
+use App\Http\Controllers\Api\V1\Orders\DiarySchoolConfirmationController;
 use App\Http\Controllers\Api\V1\Orders\DiaryWeekController;
 use App\Http\Controllers\Api\V1\Orders\InstitutionController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
@@ -105,6 +107,10 @@ Route::prefix('v1')->group(function (): void {
         Route::get('diaries/{diary}', [DiaryController::class, 'show']);
         Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
         Route::post('diaries/{diary}/publish', [DiaryController::class, 'publish']);
+        Route::patch('diaries/{diary}/school-characteristic', [DiarySchoolCharacteristicController::class, 'update']);
+        Route::post('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'upload']);
+        Route::get('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'download']);
+        Route::delete('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'deleteFile']);
         Route::post('diaries/{diary}/reviewers', [DiaryReviewerController::class, 'store']);
         Route::get('diaries/{diary}/reviewer-lookup', [DiaryReviewerController::class, 'lookup'])
             ->middleware('throttle:20,1');
@@ -127,6 +133,8 @@ Route::prefix('v1')->group(function (): void {
         Route::get('diary-weeks/{week}/explanation/download', [DiaryWeekController::class, 'downloadExplanation']);
         Route::post('diary-weeks/{week}/open-submission', [DiaryWeekController::class, 'openSubmission']);
         Route::delete('diary-weeks/{week}/open-submission', [DiaryWeekController::class, 'closeSubmission']);
+        Route::put('diary-weeks/{week}/school-confirmation', [DiarySchoolConfirmationController::class, 'update']);
+        Route::delete('diary-weeks/{week}/school-confirmation', [DiarySchoolConfirmationController::class, 'destroy']);
 
         Route::prefix('reports')->group(function (): void {
             Route::get('filters', [ReportFilterController::class, 'index']);

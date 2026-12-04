@@ -11,7 +11,6 @@ import {
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   remove: vi.fn(),
-  saveText: vi.fn(),
   upload: vi.fn(),
   removeFile: vi.fn(),
   updateGrade: vi.fn(),
@@ -30,7 +29,6 @@ vi.mock('../model/useOrders', async (importOriginal) => {
     ...original,
     useConfirmSchoolWeek: () => ({ mutateAsync: mocks.confirm, isPending: false }),
     useRemoveSchoolConfirmation: () => ({ mutateAsync: mocks.remove, isPending: false }),
-    useUpdateSchoolCharacteristic: () => ({ mutateAsync: mocks.saveText, isPending: false }),
     useUploadSchoolCharacteristicFile: () => ({ mutateAsync: mocks.upload, isPending: false }),
     useDeleteSchoolCharacteristicFile: () => ({ mutateAsync: mocks.removeFile, isPending: false }),
     useUpdateReviewerGrade: () => ({ mutateAsync: mocks.updateGrade, isPending: false }),
@@ -75,7 +73,6 @@ function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
     status: 'in_progress',
     weeks: [],
     reviewers: [],
-    school_characteristic: 'Старый текст',
     school_characteristic_file: null,
     can_manage_school_characteristic: true,
     all_weeks_checked: false,
@@ -163,44 +160,73 @@ describe('SchoolCharacteristicSection', () => {
     vi.clearAllMocks()
   })
 
-  it('keeps typed text when the server value changes while dirty', () => {
-    const { rerender } = render(<SchoolCharacteristicSection diary={diary()} />)
-    const textarea = screen.getByRole('textbox', { name: 'Характеристика школы' })
+  const scan = {
+    download_url: '/api/v1/diaries/7/school-characteristic/file',
+    file_name: 'characteristic.pdf',
+  }
 
-    fireEvent.change(textarea, { target: { value: 'Мой текст' } })
-    rerender(
-      <SchoolCharacteristicSection diary={diary({ school_characteristic: 'Текст коллеги' })} />,
-    )
+  it('shows only an upload action when the scan is missing', () => {
+    render(<SchoolCharacteristicSection diary={diary()} />)
 
-    expect(textarea).toHaveValue('Мой текст')
+    expect(
+      screen.getByRole('heading', { name: 'Характеристика школы (подписанный скан)' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Скан не загружен')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Загрузить скан' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 
-  it('updates a clean field from the server', () => {
-    const { rerender } = render(<SchoolCharacteristicSection diary={diary()} />)
-    const textarea = screen.getByRole('textbox', { name: 'Характеристика школы' })
-
-    rerender(
-      <SchoolCharacteristicSection diary={diary({ school_characteristic: 'Текст коллеги' })} />,
-    )
-
-    expect(textarea).toHaveValue('Текст коллеги')
-  })
-
-  it('saves the current textarea value and clears the dirty state', async () => {
-    mocks.saveText.mockResolvedValue({})
+  it('uploads the selected scan with the file-only extension list', async () => {
+    mocks.upload.mockResolvedValue({})
 
     render(<SchoolCharacteristicSection diary={diary()} />)
 
-    const textarea = screen.getByRole('textbox', { name: 'Характеристика школы' })
-    const save = screen.getByRole('button', { name: 'Сохранить характеристику' })
+    const input = screen.getByLabelText('Загрузить скан')
 
-    fireEvent.change(textarea, { target: { value: 'Новый текст' } })
-    fireEvent.click(save)
+    expect(input).toHaveAttribute('accept', '.pdf,.jpg,.jpeg,.png')
+
+    const selected = new File(['scan'], 'scan.pdf', { type: 'application/pdf' })
+    fireEvent.change(input, { target: { files: [selected] } })
 
     await waitFor(() =>
-      expect(mocks.saveText).toHaveBeenCalledWith({ diaryId: 7, text: 'Новый текст' }),
+      expect(mocks.upload).toHaveBeenCalledWith({ diaryId: 7, file: selected }),
     )
-    await waitFor(() => expect(save).toBeDisabled())
+  })
+
+  it('offers download, replace and delete when a scan exists', async () => {
+    mocks.removeFile.mockResolvedValue({})
+
+    render(
+      <SchoolCharacteristicSection diary={diary({ school_characteristic_file: scan })} />,
+    )
+
+    expect(
+      screen.getByRole('link', { name: 'Скачать скан (characteristic.pdf)' }),
+    ).toHaveAttribute('href', '/api/v1/diaries/7/school-characteristic/file')
+    expect(screen.getByRole('button', { name: 'Заменить скан' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить скан' }))
+
+    await waitFor(() => expect(mocks.removeFile).toHaveBeenCalledWith(7))
+  })
+
+  it('keeps a published scan downloadable without write actions', () => {
+    render(
+      <SchoolCharacteristicSection
+        diary={diary({
+          school_characteristic_file: scan,
+          can_manage_school_characteristic: false,
+          final_grade: 85,
+        })}
+      />,
+    )
+
+    expect(
+      screen.getByRole('link', { name: 'Скачать скан (characteristic.pdf)' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Заменить скан' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Удалить скан' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Загрузить скан' })).not.toBeInTheDocument()
   })
 })
 

@@ -8,7 +8,6 @@ import {
   openWeekSubmission,
   removeSchoolConfirmation,
   updateDiaryDates,
-  updateSchoolCharacteristic,
   uploadSchoolCharacteristicFile,
 } from './ordersApi'
 
@@ -23,7 +22,7 @@ function body(call: CapturedCall): unknown {
   return typeof call.data === 'string' ? JSON.parse(call.data) : call.data
 }
 
-describe('school confirmation and characteristic API', () => {
+describe('school confirmation and characteristic scan API', () => {
   const originalAdapter = axiosApi.defaults.adapter
   let calls: CapturedCall[] = []
 
@@ -68,14 +67,6 @@ describe('school confirmation and characteristic API', () => {
       method: 'delete',
       url: '/api/v1/diary-weeks/5/school-confirmation',
     })
-  })
-
-  it('saves the characteristic text and sends null for an empty value', async () => {
-    await updateSchoolCharacteristic(7, 'Текст')
-    await updateSchoolCharacteristic(7, '')
-
-    expect(body(calls[0])).toEqual({ school_characteristic: 'Текст' })
-    expect(body(calls[1])).toEqual({ school_characteristic: null })
   })
 
   it('uploads the scan as multipart form data', async () => {

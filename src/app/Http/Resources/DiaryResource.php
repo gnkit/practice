@@ -59,7 +59,6 @@ class DiaryResource extends JsonResource
             ]),
             'weeks' => $this->weeks($diary),
             'reviewers' => $this->reviewers($diary),
-            'school_characteristic' => $diary->school_characteristic,
             'school_characteristic_file' => $this->schoolCharacteristicFile($diary),
             'can_manage_school_characteristic' => $user?->can('manageSchoolCharacteristic', $diary) ?? false,
             'all_weeks_checked' => $allWeeksChecked,

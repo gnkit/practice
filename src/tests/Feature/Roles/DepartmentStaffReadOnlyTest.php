@@ -11,6 +11,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -122,9 +123,11 @@ class DepartmentStaffReadOnlyTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($this->staff)
-            ->patchJson("/api/v1/diaries/{$this->diary->id}/school-characteristic", [
-                'school_characteristic' => 'Нельзя',
-            ])
+            ->post(
+                "/api/v1/diaries/{$this->diary->id}/school-characteristic/file",
+                ['file' => UploadedFile::fake()->create('scan.pdf', 100, 'application/pdf')],
+                ['Accept' => 'application/json'],
+            )
             ->assertForbidden();
     }
 

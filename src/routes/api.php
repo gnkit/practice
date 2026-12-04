@@ -110,7 +110,6 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
         Route::post('diaries/{diary}/period-correction', [DiaryPeriodCorrectionController::class, 'store']);
         Route::post('diaries/{diary}/publish', [DiaryController::class, 'publish']);
-        Route::patch('diaries/{diary}/school-characteristic', [DiarySchoolCharacteristicController::class, 'update']);
         Route::post('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'upload']);
         Route::get('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'download']);
         Route::delete('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'deleteFile']);

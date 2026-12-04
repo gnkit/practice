@@ -68,7 +68,6 @@ function diary(
     },
     weeks: [eligibleWeek({ id: id * 10 + 1 })],
     reviewers: [],
-    school_characteristic: null,
     school_characteristic_file: null,
     can_manage_school_characteristic: false,
     all_weeks_checked: false,

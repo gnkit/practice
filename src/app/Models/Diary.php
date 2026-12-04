@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\Storage;
  * @property Carbon $starts_on
  * @property Carbon $ends_on
  * @property float|null $final_grade
- * @property string|null $school_characteristic
  * @property string|null $school_characteristic_path
  * @property-read Assignment $assignment
  * @property-read Collection<int, DiaryWeek> $weeks
@@ -31,7 +30,6 @@ use Illuminate\Support\Facades\Storage;
     'starts_on',
     'ends_on',
     'final_grade',
-    'school_characteristic',
     'school_characteristic_path',
 ])]
 class Diary extends Model

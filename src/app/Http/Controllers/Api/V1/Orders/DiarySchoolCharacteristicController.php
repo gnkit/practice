@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Orders\UpdateSchoolCharacteristicRequest;
 use App\Http\Requests\Orders\UploadSchoolCharacteristicRequest;
 use App\Http\Resources\DiaryResource;
 use App\Models\Diary;
@@ -27,21 +26,6 @@ class DiarySchoolCharacteristicController extends Controller
         'weeks.schoolConfirmations.user',
         'reviewers.user',
     ];
-
-    public function update(
-        UpdateSchoolCharacteristicRequest $request,
-        Diary $diary,
-        DiarySchoolCharacteristicService $service,
-    ): DiaryResource {
-        /** @var User $actor */
-        $actor = $request->user();
-
-        $text = $request->validated('school_characteristic');
-
-        return $this->resource(
-            $service->updateText($diary, $text === null ? null : (string) $text, $actor),
-        );
-    }
 
     public function upload(
         UploadSchoolCharacteristicRequest $request,

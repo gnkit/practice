@@ -18,30 +18,13 @@ final class DiarySchoolCharacteristicService
 {
     /** @var list<string> */
     private const ALLOWED_EXTENSIONS = [
-        'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'zip',
+        'pdf', 'jpg', 'jpeg', 'png',
     ];
 
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly Gate $gate,
     ) {}
-
-    public function updateText(Diary $diary, ?string $text, User $actor): Diary
-    {
-        $this->gate->authorize('manageSchoolCharacteristic', $diary);
-
-        DB::transaction(function () use ($diary, $text, $actor): void {
-            $before = ['school_characteristic' => $diary->school_characteristic];
-
-            $diary->update(['school_characteristic' => $text]);
-
-            $this->audit->log($actor, 'diary.school_characteristic_updated', $diary, $before, [
-                'school_characteristic' => $text,
-            ]);
-        });
-
-        return $diary->refresh();
-    }
 
     public function upload(Diary $diary, UploadedFile $file, User $actor): Diary
     {

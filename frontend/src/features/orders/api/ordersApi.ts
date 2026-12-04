@@ -116,7 +116,6 @@ export interface DiaryItem {
   } | null
   weeks: DiaryWeekItem[]
   reviewers: DiaryReviewerItem[]
-  school_characteristic: string | null
   school_characteristic_file: WeekFileItem | null
   can_manage_school_characteristic: boolean
   all_weeks_checked: boolean
@@ -309,18 +308,6 @@ export async function confirmSchoolWeek(
 export async function removeSchoolConfirmation(weekId: number): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.delete<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/school-confirmation`,
-  )
-
-  return data.data
-}
-
-export async function updateSchoolCharacteristic(
-  diaryId: number,
-  text: string,
-): Promise<DiaryItem> {
-  const { data } = await axiosApi.patch<{ data: DiaryItem }>(
-    `/api/v1/diaries/${diaryId}/school-characteristic`,
-    { school_characteristic: text === '' ? null : text },
   )
 
   return data.data

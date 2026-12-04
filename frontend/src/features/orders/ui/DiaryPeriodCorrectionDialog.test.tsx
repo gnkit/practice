@@ -62,7 +62,6 @@ function diary(): DiaryItem {
       }),
     ],
     reviewers: [],
-    school_characteristic: null,
     school_characteristic_file: null,
     can_manage_school_characteristic: true,
     all_weeks_checked: false,

@@ -22,8 +22,6 @@ class SchoolCharacteristicTest extends TestCase
     use CreatesUsers;
     use RefreshDatabase;
 
-    private User $admin;
-
     private User $tutor;
 
     private User $student;
@@ -46,7 +44,6 @@ class SchoolCharacteristicTest extends TestCase
 
         [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
 
-        $this->admin = $this->userWithRole('admin');
         $this->tutor = $this->userWithRole('teacher');
         $this->student = $this->reportStudent($faculty, $department, $group);
         $this->external = $this->userWithRole('external_reviewer');
@@ -66,94 +63,86 @@ class SchoolCharacteristicTest extends TestCase
         $this->diary->reviewers()->create(['user_id' => $this->external->id]);
     }
 
-    private function upload(User $actor, string $name = 'scan.pdf', int $kilobytes = 100): TestResponse
-    {
+    private function upload(
+        User $actor,
+        string $name = 'scan.pdf',
+        int $kilobytes = 100,
+        string $mime = 'application/pdf',
+    ): TestResponse {
         return $this->actingAs($actor)->post(
             "/api/v1/diaries/{$this->diary->id}/school-characteristic/file",
-            ['file' => UploadedFile::fake()->create($name, $kilobytes, 'application/pdf')],
+            ['file' => UploadedFile::fake()->create($name, $kilobytes, $mime)],
             ['Accept' => 'application/json'],
         );
     }
 
-    public function test_school_representative_saves_and_reads_the_text(): void
+    public function test_school_representative_uploads_a_scan_and_reads_the_file_flags(): void
     {
-        $this->actingAs($this->external)
-            ->patchJson("/api/v1/diaries/{$this->diary->id}/school-characteristic", [
-                'school_characteristic' => 'Характеристика школы.',
-            ])
+        $this->upload($this->external)
             ->assertOk()
-            ->assertJsonPath('data.school_characteristic', 'Характеристика школы.')
-            ->assertJsonPath('data.school_characteristic_file', null)
+            ->assertJsonPath('data.school_characteristic_file.file_name', 'characteristic.pdf')
             ->assertJsonPath('data.can_manage_school_characteristic', true)
-            ->assertJsonPath('data.all_weeks_checked', true);
+            ->assertJsonPath('data.all_weeks_checked', true)
+            ->assertJsonMissingPath('data.school_characteristic');
 
-        $this->assertDatabaseHas('audit_logs', ['action' => 'diary.school_characteristic_updated']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'diary.school_characteristic_uploaded']);
 
         $this->actingAs($this->student)
             ->getJson("/api/v1/diaries/{$this->diary->id}")
             ->assertOk()
-            ->assertJsonPath('data.school_characteristic', 'Характеристика школы.')
-            ->assertJsonPath('data.can_manage_school_characteristic', false);
+            ->assertJsonPath('data.school_characteristic_file.file_name', 'characteristic.pdf')
+            ->assertJsonPath('data.can_manage_school_characteristic', false)
+            ->assertJsonMissingPath('data.school_characteristic');
     }
 
-    public function test_staff_with_manage_can_save_the_text(): void
+    public function test_staff_with_manage_can_upload_the_scan(): void
     {
         $manager = $this->userWithPermissions(
             ['diaries.view', 'diaries.manage'],
             ['department_id' => $this->departmentId],
         );
 
-        $this->actingAs($manager)
-            ->patchJson("/api/v1/diaries/{$this->diary->id}/school-characteristic", [
-                'school_characteristic' => 'Заполнил сотрудник.',
-            ])
+        $this->upload($manager)
             ->assertOk()
-            ->assertJsonPath('data.school_characteristic', 'Заполнил сотрудник.');
+            ->assertJsonPath('data.school_characteristic_file.file_name', 'characteristic.pdf');
     }
 
-    public function test_student_and_non_school_users_cannot_save_the_text(): void
+    public function test_student_and_non_school_users_cannot_upload_or_delete_the_scan(): void
     {
+        $this->upload($this->external)->assertOk();
+
         $otherExternal = $this->userWithRole('external_reviewer');
         $staff = $this->userWithRole('department_staff', ['department_id' => $this->departmentId]);
 
         foreach ([$this->student, $otherExternal, $staff] as $actor) {
+            $this->upload($actor)->assertForbidden();
+
             $this->actingAs($actor)
-                ->patchJson("/api/v1/diaries/{$this->diary->id}/school-characteristic", [
-                    'school_characteristic' => 'Нельзя',
-                ])
+                ->deleteJson("/api/v1/diaries/{$this->diary->id}/school-characteristic/file")
                 ->assertForbidden();
         }
+
+        $this->assertNotNull($this->diary->refresh()->school_characteristic_path);
     }
 
-    public function test_institution_mismatch_blocks_text_and_upload(): void
+    public function test_institution_mismatch_blocks_upload_and_null_or_matching_allows(): void
     {
         $otherInstitution = Institution::factory()->create();
 
         $this->external->forceFill(['institution_id' => $otherInstitution->id])->save();
 
-        $this->actingAs($this->external)
-            ->patchJson("/api/v1/diaries/{$this->diary->id}/school-characteristic", [
-                'school_characteristic' => 'Нельзя',
-            ])
-            ->assertForbidden();
-
         $this->upload($this->external)->assertForbidden();
 
-        $this->external->forceFill(['institution_id' => null])->save();
+        $this->external->forceFill(['institution_id' => $this->institution->id])->save();
+        $this->upload($this->external)->assertOk();
 
-        $this->actingAs($this->external)
-            ->patchJson("/api/v1/diaries/{$this->diary->id}/school-characteristic", [
-                'school_characteristic' => 'Можно',
-            ])
-            ->assertOk();
+        $this->external->forceFill(['institution_id' => null])->save();
+        $this->upload($this->external, 'second.png', 100, 'image/png')->assertOk();
     }
 
     public function test_upload_download_and_delete_the_scan(): void
     {
-        $this->upload($this->external)
-            ->assertOk()
-            ->assertJsonPath('data.school_characteristic_file.file_name', 'characteristic.pdf')
-            ->assertJsonPath('data.can_manage_school_characteristic', true);
+        $this->upload($this->external)->assertOk();
 
         $path = $this->diary->refresh()->school_characteristic_path;
 
@@ -176,6 +165,7 @@ class SchoolCharacteristicTest extends TestCase
         $this->assertNull($this->diary->refresh()->school_characteristic_path);
         Storage::disk('local')->assertMissing($path);
         $this->assertDatabaseHas('audit_logs', ['action' => 'diary.school_characteristic_deleted']);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'diary.school_characteristic_updated']);
     }
 
     public function test_replacing_the_scan_deletes_the_old_file(): void
@@ -185,7 +175,7 @@ class SchoolCharacteristicTest extends TestCase
 
         Storage::disk('local')->assertExists($oldPath);
 
-        $this->upload($this->external, 'second.pdf')->assertOk();
+        $this->upload($this->external, 'second.png', 100, 'image/png')->assertOk();
         $newPath = $this->diary->refresh()->school_characteristic_path;
 
         $this->assertNotSame($oldPath, $newPath);
@@ -193,24 +183,24 @@ class SchoolCharacteristicTest extends TestCase
         Storage::disk('local')->assertExists($newPath);
     }
 
-    public function test_published_diary_locks_writes_but_not_download(): void
+    public function test_published_diary_locks_upload_and_delete_but_not_download(): void
     {
         $this->upload($this->external)->assertOk();
         $path = $this->diary->refresh()->school_characteristic_path;
 
         $this->diary->update(['final_grade' => 85]);
 
-        $this->actingAs($this->external)
-            ->patchJson("/api/v1/diaries/{$this->diary->id}/school-characteristic", [
-                'school_characteristic' => 'Поздно',
-            ])
-            ->assertForbidden();
-
         $this->upload($this->external)->assertForbidden();
 
         $this->actingAs($this->external)
             ->deleteJson("/api/v1/diaries/{$this->diary->id}/school-characteristic/file")
             ->assertForbidden();
+
+        $this->actingAs($this->external)
+            ->getJson("/api/v1/diaries/{$this->diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.can_manage_school_characteristic', false)
+            ->assertJsonPath('data.school_characteristic_file.file_name', 'characteristic.pdf');
 
         $this->actingAs($this->student)
             ->get("/api/v1/diaries/{$this->diary->id}/school-characteristic/file")
@@ -237,24 +227,34 @@ class SchoolCharacteristicTest extends TestCase
         ]);
     }
 
-    public function test_text_and_file_limits_are_enforced(): void
+    public function test_only_pdf_jpg_jpeg_and_png_scans_are_accepted(): void
     {
-        $this->actingAs($this->external)
-            ->patchJson("/api/v1/diaries/{$this->diary->id}/school-characteristic", [
-                'school_characteristic' => str_repeat('а', 5001),
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('school_characteristic');
+        $accepted = [
+            ['scan.pdf', 'application/pdf'],
+            ['scan.jpg', 'image/jpeg'],
+            ['scan.jpeg', 'image/jpeg'],
+            ['scan.png', 'image/png'],
+        ];
 
-        $this->actingAs($this->external)
-            ->post(
-                "/api/v1/diaries/{$this->diary->id}/school-characteristic/file",
-                ['file' => UploadedFile::fake()->create('virus.exe', 5, 'application/x-msdownload')],
-                ['Accept' => 'application/json'],
-            )
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('file');
+        foreach ($accepted as [$name, $mime]) {
+            $this->upload($this->external, $name, 100, $mime)->assertOk();
+        }
 
+        $rejected = [
+            ['scan.doc', 'application/msword'],
+            ['scan.xls', 'application/vnd.ms-excel'],
+            ['scan.zip', 'application/zip'],
+        ];
+
+        foreach ($rejected as [$name, $mime]) {
+            $this->upload($this->external, $name, 100, $mime)
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('file');
+        }
+    }
+
+    public function test_the_scan_size_limit_is_10_mb(): void
+    {
         $this->upload($this->external, 'big.pdf', 10241)
             ->assertStatus(422)
             ->assertJsonValidationErrors('file');

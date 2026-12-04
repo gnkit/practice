@@ -23,7 +23,7 @@ test.describe('sidebar navigation', () => {
     await expect(page).toHaveURL(/\/reference\/faculties$/)
     await expect(page.getByRole('heading', { name: 'Факультеты' })).toBeVisible()
 
-    await page.getByRole('link', { name: 'Группы' }).click()
+    await page.getByRole('link', { name: 'Группы', exact: true }).click()
     await expect(page).toHaveURL(/\/reference\/groups$/)
   })
 

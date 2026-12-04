@@ -18,13 +18,13 @@ test.describe('profile editing', () => {
     await login(page)
     await page.goto('/users')
 
-    const row = page.getByRole('row').filter({ hasText: '000000000000' })
+    const row = page.getByRole('row').filter({ hasText: iin! })
     await row.getByRole('button', { name: 'Изменить' }).click()
 
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await expect(dialog.getByLabel('Фамилия')).toBeVisible()
-    await expect(dialog.getByLabel('Группа')).toBeVisible()
+    await expect(dialog.getByLabel('Группа', { exact: true })).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Отмена' }).click()
     await expect(dialog).toHaveCount(0)
@@ -38,7 +38,7 @@ test.describe('profile editing', () => {
     const original = await field.inputValue()
 
     await field.fill('e2e-admin@example.com')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
 
     // Reload instead of trusting the toast: two saves in a row would
     // otherwise match the same notification.
@@ -47,7 +47,7 @@ test.describe('profile editing', () => {
     await expect(page.getByLabel('Email')).toHaveValue('e2e-admin@example.com')
 
     await page.getByLabel('Email').fill(original)
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
 
     await page.waitForTimeout(300)
     await page.reload()
@@ -59,7 +59,7 @@ test.describe('profile editing', () => {
     await page.goto('/profile')
 
     await expect(page.getByRole('heading', { name: 'Профиль', level: 1 })).toBeVisible()
-    await expect(page.getByText('000000000000')).toBeVisible()
+    await expect(page.getByText(iin!)).toBeVisible()
     await expect(page.getByText('Только для чтения')).toBeVisible()
   })
 })

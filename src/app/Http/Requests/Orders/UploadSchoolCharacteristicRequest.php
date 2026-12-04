@@ -26,7 +26,7 @@ class UploadSchoolCharacteristicRequest extends FormRequest
                 'required',
                 'file',
                 'max:10240',
-                'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,zip',
+                'mimes:pdf,jpg,jpeg,png',
             ],
         ];
     }

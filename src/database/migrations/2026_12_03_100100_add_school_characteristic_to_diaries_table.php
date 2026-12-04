@@ -11,7 +11,6 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('diaries', function (Blueprint $table): void {
-            $table->text('school_characteristic')->nullable();
             $table->string('school_characteristic_path')->nullable();
         });
     }
@@ -19,7 +18,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('diaries', function (Blueprint $table): void {
-            $table->dropColumn(['school_characteristic', 'school_characteristic_path']);
+            $table->dropColumn('school_characteristic_path');
         });
     }
 };

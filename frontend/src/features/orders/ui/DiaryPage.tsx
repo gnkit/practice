@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -57,7 +57,6 @@ import {
   useSubmitWeek,
   useUpdateDiaryDates,
   useUpdateReviewerGrade,
-  useUpdateSchoolCharacteristic,
   useUpdateWeekComment,
   useUploadSchoolCharacteristicFile,
   useUploadWeekExplanation,
@@ -1355,46 +1354,14 @@ export function SchoolConfirmationControls({ week }: { week: DiaryWeekItem }) {
 
 export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
   const { t } = useTranslation()
-  const serverText = diary.school_characteristic ?? ''
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const serverTextRef = useRef(serverText)
-  const [dirty, setDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
-  const save = useUpdateSchoolCharacteristic()
   const upload = useUploadSchoolCharacteristicFile()
   const remove = useDeleteSchoolCharacteristicFile()
-
-  useEffect(() => {
-    if (serverTextRef.current === serverText) {
-      return
-    }
-
-    serverTextRef.current = serverText
-
-    if (!dirty && textareaRef.current !== null) {
-      textareaRef.current.value = serverText
-    }
-  }, [serverText, dirty])
 
   const canManage = diary.can_manage_school_characteristic
   const file = diary.school_characteristic_file
   const hasFile = file !== null
-
-  const handleSave = async () => {
-    setError(null)
-
-    try {
-      await save.mutateAsync({
-        diaryId: diary.id,
-        text: textareaRef.current?.value ?? '',
-      })
-      setDirty(false)
-      toast.success(t('orders.diary.characteristicSaved'))
-    } catch (failure) {
-      setError(toApiError(failure).message)
-    }
-  }
 
   const handleUpload = async (selected: File) => {
     setError(null)
@@ -1435,34 +1402,6 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
-      {canManage ? (
-        <div className="space-y-2">
-          <textarea
-            ref={textareaRef}
-            id="school-characteristic"
-            aria-label={t('orders.diary.characteristic')}
-            rows={4}
-            maxLength={5000}
-            defaultValue={serverText}
-            className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onChange={(event) => {
-              setDirty(event.target.value !== serverText)
-            }}
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={save.isPending || !dirty}
-            onClick={() => void handleSave()}
-          >
-            {save.isPending ? <Spinner /> : null}
-            {t('orders.diary.saveCharacteristic')}
-          </Button>
-        </div>
-      ) : (
-        <p className="whitespace-pre-wrap text-sm">{diary.school_characteristic || '—'}</p>
-      )}
-
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {file ? (
           <a className="underline" href={file.download_url}>
@@ -1479,7 +1418,8 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
               id={`school-characteristic-file-${diary.id}`}
               type="file"
               className="hidden"
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip"
+              accept=".pdf,.jpg,.jpeg,.png"
+              aria-label={hasFile ? t('orders.diary.replaceCharacteristic') : t('orders.diary.uploadCharacteristic')}
               onChange={(event) => {
                 const selected = event.target.files?.[0]
 

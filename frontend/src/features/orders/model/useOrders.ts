@@ -20,7 +20,6 @@ import {
   removeSchoolConfirmation,
   returnWeek,
   submitWeek,
-  updateSchoolCharacteristic,
   updateWeekComment,
   updateReviewerGrade,
   uploadSchoolCharacteristicFile,
@@ -161,12 +160,6 @@ export function useConfirmSchoolWeek() {
 export function useRemoveSchoolConfirmation() {
   return useResourceMutation<number, DiaryWeekItem>((weekId) =>
     removeSchoolConfirmation(weekId),
-  )
-}
-
-export function useUpdateSchoolCharacteristic() {
-  return useResourceMutation<{ diaryId: number; text: string }, DiaryItem>(
-    ({ diaryId, text }) => updateSchoolCharacteristic(diaryId, text),
   )
 }
 

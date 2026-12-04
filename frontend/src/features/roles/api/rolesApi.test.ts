@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { samePermissions, togglePermission } from './rolesApi'
+import { samePermissions, togglePermission, type Role } from './rolesApi'
 
 describe('samePermissions', () => {
   it('ignores order', () => {
@@ -26,5 +26,21 @@ describe('togglePermission', () => {
     togglePermission(input, 'b')
 
     expect(input).toEqual(['a'])
+  })
+})
+
+describe('Role shape', () => {
+  it('carries the server-driven grantable set for the matrix (092)', () => {
+    const role: Role = {
+      id: 1,
+      name: 'dean',
+      label: 'Декан',
+      is_system: true,
+      users_count: 2,
+      permissions: ['diaries.view'],
+      grantable_permissions: ['diaries.view', 'orders.manage'],
+    }
+
+    expect(role.grantable_permissions).toEqual(['diaries.view', 'orders.manage'])
   })
 })

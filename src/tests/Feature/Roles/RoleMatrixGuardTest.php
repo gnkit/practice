@@ -193,4 +193,35 @@ class RoleMatrixGuardTest extends TestCase
 
         $this->assertSame($before, $after);
     }
+
+    public function test_legacy_forbidden_permission_can_be_removed_through_the_matrix(): void
+    {
+        // Simulate old data: the write permission was granted before the
+        // guardrail existed. The matrix must accept the cleaned set (092).
+        $teacher = Role::findByName('teacher', 'web');
+        $teacher->syncPermissions(['diaries.view', 'diaries.manage']);
+
+        $this->saveMatrix([
+            'teacher' => ['diaries.view'],
+        ])->assertOk();
+
+        $teacher = $teacher->fresh();
+
+        $this->assertTrue($teacher->hasPermissionTo('diaries.view'));
+        $this->assertFalse($teacher->hasPermissionTo('diaries.manage'));
+    }
+
+    public function test_legacy_forbidden_permission_cannot_be_regranted(): void
+    {
+        $teacher = Role::findByName('teacher', 'web');
+        $teacher->syncPermissions(['diaries.view', 'diaries.manage']);
+
+        $this->saveMatrix([
+            'teacher' => ['diaries.view', 'diaries.manage', 'orders.manage'],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'role_permission_forbidden');
+
+        $this->assertTrue($teacher->fresh()->hasPermissionTo('diaries.manage'));
+    }
 }

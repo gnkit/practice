@@ -7,6 +7,11 @@ export interface Role {
   is_system: boolean
   users_count: number
   permissions: string[]
+  /**
+   * Server-driven guardrails (092): the permissions this role is allowed to
+   * receive. The SPA must not decide this on its own.
+   */
+  grantable_permissions: string[]
 }
 
 export type RoleFamily = 'admin' | 'student' | 'external' | 'staff'

@@ -41,37 +41,66 @@ final class RoleCompatibility
     public const ADMIN_ONLY_READ = ['roles.view'];
 
     /**
+     * Single source of truth for whether a role may receive a permission.
+     * Both the matrix guard (`assertAllowed`) and the UI-facing
+     * `grantablePermissions` derive from this evaluator, so the server check
+     * and the SPA matrix can never drift apart (092).
+     */
+    public function canGrant(string $role, string $permission): bool
+    {
+        if ($role === 'admin') {
+            return true;
+        }
+
+        $family = RoleCatalog::family($role);
+
+        // Student and external accounts exist only to read their diaries.
+        if (in_array($family, ['student', 'external'], true)) {
+            return in_array($permission, self::ISOLATED_ALLOWED, true);
+        }
+
+        if (in_array($permission, [...self::ADMIN_ONLY_WRITE, ...self::ADMIN_ONLY_READ], true)) {
+            return false;
+        }
+
+        // Department staff keep the diary read-only even if the matrix tries
+        // to grant the write permission back (084).
+        if ($role === 'department_staff' && $permission === 'diaries.manage') {
+            return false;
+        }
+
+        // Scoped writes stay with staff positions; combinable hats (teacher)
+        // and isolated families never receive them.
+        if (in_array($permission, self::STAFF_POSITION_WRITE, true)
+            && ! $this->isStaffPosition($role)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * The permissions the matrix UI may offer for a role: catalog keys only,
+     * sorted, unknown keys excluded (092).
+     *
+     * @return list<string>
+     */
+    public function grantablePermissions(string $role): array
+    {
+        return array_values(array_filter(
+            PermissionCatalog::names(),
+            fn (string $permission): bool => $this->canGrant($role, $permission),
+        ));
+    }
+
+    /**
      * @param  list<string>  $permissions
      */
     public function assertAllowed(string $role, array $permissions): void
     {
-        $family = RoleCatalog::family($role);
-        $permissions = array_values(array_unique($permissions));
-
-        // Department staff keep the diary read-only even if the matrix tries
-        // to grant the write permission back (084).
-        if ($role === 'department_staff' && in_array('diaries.manage', $permissions, true)) {
-            throw $this->forbidden($role, 'diaries.manage');
-        }
-
-        if ($family === 'student' || $family === 'external') {
-            $this->assertSubset($role, $permissions, self::ISOLATED_ALLOWED);
-        }
-
-        if ($role !== 'admin') {
-            $forbidden = array_values(array_intersect(
-                $permissions,
-                [...self::ADMIN_ONLY_WRITE, ...self::ADMIN_ONLY_READ],
-            ));
-
-            if ($forbidden !== []) {
-                throw $this->forbidden($role, $forbidden[0]);
-            }
-
-            $scoped = array_values(array_intersect($permissions, self::STAFF_POSITION_WRITE));
-
-            if ($scoped !== [] && ! $this->isStaffPosition($role)) {
-                throw $this->forbidden($role, $scoped[0]);
+        foreach (array_values(array_unique($permissions)) as $permission) {
+            if (! $this->canGrant($role, $permission)) {
+                throw $this->forbidden($role, $permission);
             }
         }
     }
@@ -125,19 +154,6 @@ final class RoleCompatibility
                 'role_position_conflict',
                 __('messages.roles.role_position_conflict'),
             );
-        }
-    }
-
-    /**
-     * @param  list<string>  $permissions
-     * @param  list<string>  $allowed
-     */
-    private function assertSubset(string $role, array $permissions, array $allowed): void
-    {
-        foreach ($permissions as $permission) {
-            if (! in_array($permission, $allowed, true)) {
-                throw $this->forbidden($role, $permission);
-            }
         }
     }
 

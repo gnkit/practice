@@ -6,6 +6,7 @@ namespace Tests\Feature\Roles;
 
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Rbac\PermissionCatalog;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesUsers;
@@ -50,6 +51,64 @@ class RoleTest extends TestCase
         $this->assertContains('reference', $keys);
         $this->assertContains('users', $keys);
         $this->assertContains('roles', $keys);
+    }
+
+    public function test_roles_include_server_driven_grantable_permissions(): void
+    {
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/roles')
+            ->assertOk();
+
+        $byName = collect($response->json('data'))->keyBy('name');
+
+        $this->assertSame(['diaries.view'], $byName['student']['grantable_permissions']);
+        $this->assertSame(
+            ['diaries.view'],
+            $byName['external_reviewer']['grantable_permissions'],
+        );
+        $this->assertSame(PermissionCatalog::names(), $byName['admin']['grantable_permissions']);
+
+        $dean = $byName['dean']['grantable_permissions'];
+        $this->assertContains('orders.manage', $dean);
+        $this->assertContains('assignments.manage', $dean);
+        $this->assertContains('diaries.manage', $dean);
+        $this->assertNotContains('roles.manage', $dean);
+        $this->assertNotContains('roles.view', $dean);
+        $this->assertNotContains('diaries.regrade', $dean);
+
+        $teacher = $byName['teacher']['grantable_permissions'];
+        $this->assertNotContains('orders.manage', $teacher);
+        $this->assertNotContains('assignments.manage', $teacher);
+        $this->assertNotContains('diaries.manage', $teacher);
+        $this->assertContains('diaries.view', $teacher);
+
+        $departmentStaff = $byName['department_staff']['grantable_permissions'];
+        $this->assertNotContains('diaries.manage', $departmentStaff);
+        $this->assertContains('orders.manage', $departmentStaff);
+        $this->assertContains('assignments.manage', $departmentStaff);
+
+        // 093 does not exist in the catalog yet; when it lands, staff
+        // positions must be able to grant it and teacher must not (092).
+        if (in_array('diaries.extend_submission', PermissionCatalog::names(), true)) {
+            $this->assertContains('diaries.extend_submission', $dean);
+            $this->assertContains('diaries.extend_submission', $departmentStaff);
+            $this->assertNotContains('diaries.extend_submission', $teacher);
+        }
+    }
+
+    public function test_legacy_permission_stays_listed_but_is_not_grantable(): void
+    {
+        $teacher = Role::findByName('teacher', 'web');
+        $teacher->syncPermissions(['diaries.view', 'diaries.manage']);
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/roles')
+            ->assertOk();
+
+        $teacher = collect($response->json('data'))->firstWhere('name', 'teacher');
+
+        $this->assertContains('diaries.manage', $teacher['permissions']);
+        $this->assertNotContains('diaries.manage', $teacher['grantable_permissions']);
     }
 
     public function test_admin_creates_a_custom_role(): void

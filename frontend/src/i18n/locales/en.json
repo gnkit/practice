@@ -54,6 +54,10 @@
       "permission": "Permission",
       "usersCount": "{{count}} users",
       "adminLocked": "Administrator permissions are fixed.",
+      "notGrantable": "Not available for this role",
+      "legacyPermission": "This permission is not allowed by the current rules; remove it",
+      "legend": "Grey permissions are not available for the role. Permissions marked as legacy can only be removed.",
+      "legacyWarning": "Some roles have permissions that are forbidden by the current rules. Remove them to bring the matrix into compliance.",
       "system": "system",
       "rename": "Rename"
     },

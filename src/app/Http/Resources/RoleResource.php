@@ -6,6 +6,7 @@ namespace App\Http\Resources;
 
 use App\Models\Role;
 use App\Support\Rbac\RoleCatalog;
+use App\Support\Rbac\RoleCompatibility;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -29,6 +30,10 @@ class RoleResource extends JsonResource
             'is_system' => RoleCatalog::isSystem($role->name),
             'users_count' => (int) $role->getAttribute('users_count'),
             'permissions' => $permissions,
+            // Server-driven guardrails for the matrix UI (092): the SPA never
+            // decides on its own what a role may receive.
+            'grantable_permissions' => app(RoleCompatibility::class)
+                ->grantablePermissions($role->name),
         ];
     }
 }

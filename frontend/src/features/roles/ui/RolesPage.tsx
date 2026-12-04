@@ -10,9 +10,11 @@ import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
 import { PERMISSIONS } from '@/lib/permissions'
 import { toApiError } from '@/lib/api-error'
+import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { samePermissions, togglePermission, type Role } from '../api/rolesApi'
+import { permissionMatrixState } from '../model/matrix'
 import { useDeleteRole, usePermissionCatalog, useRoles, useSaveMatrix } from '../model/useRoles'
 import { RoleDialog } from './RoleDialog'
 
@@ -43,8 +45,25 @@ export function RolesPage() {
     return role !== undefined && !samePermissions(role.permissions, permissions)
   })
 
+  const hasLegacyPermissions = roles.some((role) =>
+    groups.some((group) =>
+      group.permissions.some(
+        (permission) =>
+          permissionMatrixState(role, permission.name, permissionsFor(role)) === 'legacy',
+      ),
+    ),
+  )
+
   const toggle = (role: Role, permission: string) => {
     if (role.name === 'admin') {
+      return
+    }
+
+    const current = permissionsFor(role)
+    const state = permissionMatrixState(role, permission, current)
+
+    // `locked` cannot be granted at all; `legacy` can only be removed (092).
+    if (state === 'locked') {
       return
     }
 
@@ -126,6 +145,10 @@ export function RolesPage() {
 
       {saveError ? <Alert variant="destructive">{saveError}</Alert> : null}
 
+      {hasLegacyPermissions ? (
+        <Alert variant="warning">{t('roles.matrix.legacyWarning')}</Alert>
+      ) : null}
+
       {changedRoles.length > 0 ? (
         <Alert>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -151,6 +174,7 @@ export function RolesPage() {
             <span className="whitespace-nowrap"> {t('roles.matrix.permissionName')} </span>
             {t('roles.matrix.descriptionEnd')}
           </CardDescription>
+          <CardDescription className="text-xs">{t('roles.matrix.legend')}</CardDescription>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -239,22 +263,50 @@ export function RolesPage() {
                             </div>
                           </TableCell>
 
-                          {roles.map((role) => (
-                            <TableCell
-                              key={`${role.name}-${permission.name}`}
-                              className="text-center"
-                            >
-                              <input
-                                type="checkbox"
-                                className="size-4 align-middle"
-                                aria-label={`${role.label}: ${permission.label}`}
-                                checked={permissionsFor(role).includes(permission.name)}
-                                disabled={!canManage || role.name === 'admin'}
-                                title={role.name === 'admin' ? t('roles.matrix.adminLocked') : undefined}
-                                onChange={() => toggle(role, permission.name)}
-                              />
-                            </TableCell>
-                          ))}
+                          {roles.map((role) => {
+                            const state = permissionMatrixState(
+                              role,
+                              permission.name,
+                              permissionsFor(role),
+                            )
+                            const isAdmin = role.name === 'admin'
+                            const disabled = !canManage || isAdmin || state === 'locked'
+                            const hint =
+                              state === 'locked'
+                                ? t('roles.matrix.notGrantable')
+                                : state === 'legacy'
+                                  ? t('roles.matrix.legacyPermission')
+                                  : isAdmin
+                                    ? t('roles.matrix.adminLocked')
+                                    : null
+                            const hintId = `matrix-hint-${role.name}-${permission.name}`
+
+                            return (
+                              <TableCell
+                                key={`${role.name}-${permission.name}`}
+                                className="text-center"
+                              >
+                                <input
+                                  type="checkbox"
+                                  className={cn(
+                                    'size-4 align-middle',
+                                    state === 'locked' && 'cursor-not-allowed opacity-40',
+                                  )}
+                                  aria-label={`${role.label}: ${permission.label}`}
+                                  aria-describedby={hint ? hintId : undefined}
+                                  checked={permissionsFor(role).includes(permission.name)}
+                                  disabled={disabled}
+                                  title={hint ?? undefined}
+                                  onChange={() => toggle(role, permission.name)}
+                                />
+                                {hint ? (
+                                  <span id={hintId} className="sr-only">
+                                    {hint}
+                                  </span>
+                                ) : null}
+                              </TableCell>
+                            )
+                          })}
                         </TableRow>
                       ))}
                     </Fragment>

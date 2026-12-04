@@ -24,6 +24,30 @@ final class PermissionCatalog
         return $groups;
     }
 
+    /**
+     * Flat, sorted, unique list of every permission key in the catalog.
+     *
+     * The order is stable (sorted), so role resources and tests can compare
+     * lists without worrying about config ordering.
+     *
+     * @return list<string>
+     */
+    public static function names(): array
+    {
+        $names = [];
+
+        foreach (self::groups() as $group) {
+            foreach (array_keys($group['permissions']) as $name) {
+                $names[] = (string) $name;
+            }
+        }
+
+        $names = array_values(array_unique($names));
+        sort($names);
+
+        return $names;
+    }
+
     public static function groupLabel(string $key): string
     {
         $translationKey = 'permissions.groups.'.$key;

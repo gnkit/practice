@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentController;
 use App\Http\Controllers\Api\V1\Orders\DiaryController;
+use App\Http\Controllers\Api\V1\Orders\DiaryPeriodCorrectionController;
 use App\Http\Controllers\Api\V1\Orders\DiaryReviewerController;
 use App\Http\Controllers\Api\V1\Orders\DiarySchoolCharacteristicController;
 use App\Http\Controllers\Api\V1\Orders\DiarySchoolConfirmationController;
@@ -106,6 +107,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('diaries', [DiaryController::class, 'index']);
         Route::get('diaries/{diary}', [DiaryController::class, 'show']);
         Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
+        Route::post('diaries/{diary}/period-correction', [DiaryPeriodCorrectionController::class, 'store']);
         Route::post('diaries/{diary}/publish', [DiaryController::class, 'publish']);
         Route::patch('diaries/{diary}/school-characteristic', [DiarySchoolCharacteristicController::class, 'update']);
         Route::post('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'upload']);

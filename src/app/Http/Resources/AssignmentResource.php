@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\Assignment;
+use App\Models\User;
+use App\Support\DataScope;
+use App\Support\DiaryActivity;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -16,6 +19,16 @@ class AssignmentResource extends JsonResource
     {
         /** @var Assignment $assignment */
         $assignment = $this->resource;
+
+        $diary = $assignment->diary;
+        $locked = $diary !== null && DiaryActivity::hasActivity($diary);
+
+        /** @var User|null $user */
+        $user = $request->user();
+        $admin = $user !== null && DataScope::isGlobalAdmin($user);
+
+        $canUpdate = $user?->can('update', $assignment) ?? false;
+        $canDelete = $user?->can('delete', $assignment) ?? false;
 
         return [
             'id' => $assignment->id,
@@ -37,8 +50,11 @@ class AssignmentResource extends JsonResource
                 'full_name' => $assignment->tutor->full_name,
                 'iin' => $assignment->tutor->iin,
             ]),
-            'can_update' => $request->user()?->can('update', $assignment) ?? false,
-            'can_delete' => $request->user()?->can('delete', $assignment) ?? false,
+            'starts_on' => $diary?->starts_on->toDateString(),
+            'ends_on' => $diary?->ends_on->toDateString(),
+            'is_locked' => $locked,
+            'can_update' => $canUpdate && (! $locked || $admin),
+            'can_delete' => $canDelete && (! $locked || $admin),
             'created_at' => $assignment->created_at?->toIso8601String(),
         ];
     }

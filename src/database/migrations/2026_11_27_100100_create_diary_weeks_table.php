@@ -14,6 +14,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('diary_id')->constrained()->cascadeOnDelete();
             $table->unsignedSmallInteger('number');
+            $table->date('starts_on');
+            $table->date('ends_on');
             $table->string('status', 20)->default('draft');
             $table->text('student_comment')->nullable();
             $table->text('reviewer_comment')->nullable();

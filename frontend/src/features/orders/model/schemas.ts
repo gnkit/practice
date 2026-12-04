@@ -31,11 +31,18 @@ export const orderSchema = z.object({
   number: z.string().trim().min(1, error('orders.validation.required')).max(64),
 })
 
-export const assignmentSchema = z.object({
-  order_id: z.string().min(1, error('orders.validation.chooseOrder')),
-  student_id: z.string().min(1, error('orders.validation.chooseStudent')),
-  institution_id: z.string().min(1, error('orders.validation.chooseInstitution')),
-  tutor_id: z.string().min(1, error('orders.validation.chooseTutor')),
-})
+export const assignmentSchema = z
+  .object({
+    order_id: z.string().min(1, error('orders.validation.chooseOrder')),
+    student_id: z.string().min(1, error('orders.validation.chooseStudent')),
+    institution_id: z.string().min(1, error('orders.validation.chooseInstitution')),
+    tutor_id: z.string().min(1, error('orders.validation.chooseTutor')),
+    starts_on: z.string().min(1, error('orders.validation.choosePeriod')),
+    ends_on: z.string().min(1, error('orders.validation.choosePeriod')),
+  })
+  .refine((values) => values.ends_on >= values.starts_on, {
+    path: ['ends_on'],
+    error: () => i18n.t('orders.validation.endBeforeStart'),
+  })
 
 export type AssignmentValues = z.infer<typeof assignmentSchema>

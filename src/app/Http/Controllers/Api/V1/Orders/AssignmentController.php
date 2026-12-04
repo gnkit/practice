@@ -20,7 +20,14 @@ use Illuminate\Http\Response;
 class AssignmentController extends Controller
 {
     /** @var list<string> */
-    private const RELATIONS = ['order', 'student', 'institution', 'tutor'];
+    private const RELATIONS = [
+        'order',
+        'student',
+        'institution',
+        'tutor',
+        'diary.weeks.schoolConfirmations',
+        'diary.reviewers',
+    ];
 
     use ResolvesPerPage;
 

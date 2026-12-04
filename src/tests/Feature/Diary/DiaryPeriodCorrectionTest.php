@@ -1,0 +1,314 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Diary;
+
+use App\Enums\DiaryWeekStatus;
+use App\Models\Assignment;
+use App\Models\AuditLog;
+use App\Models\Department;
+use App\Models\Diary;
+use App\Models\Institution;
+use App\Models\User;
+use App\Services\Diaries\DiaryService;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Tests\Concerns\CreatesUsers;
+use Tests\TestCase;
+
+class DiaryPeriodCorrectionTest extends TestCase
+{
+    use CreatesUsers;
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $tutor;
+
+    private User $student;
+
+    private User $external;
+
+    private Institution $institution;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+        Storage::fake('local');
+
+        $this->admin = $this->userWithRole('admin');
+        $this->tutor = $this->userWithRole('teacher');
+        $this->student = $this->userWithRole('student');
+        $this->external = $this->userWithRole('external_reviewer');
+        $this->institution = Institution::factory()->create();
+    }
+
+    private function diaryFor(string $startsOn = '2026-01-05', string $endsOn = '2026-02-01'): Diary
+    {
+        $assignment = Assignment::factory()->create([
+            'student_id' => $this->student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        $diary = app(DiaryService::class)->createForAssignment(
+            $assignment,
+            $startsOn,
+            $endsOn,
+            $this->admin,
+        );
+
+        $diary->reviewers()->firstOrCreate(['user_id' => $this->external->id]);
+
+        return $diary->load('weeks');
+    }
+
+    /**
+     * @param  array<int, array{starts_on: string, ends_on: string}>  $dates
+     * @return list<array{id: int, starts_on: string, ends_on: string}>
+     */
+    private function payload(Diary $diary, array $dates): array
+    {
+        $weeks = $diary->weeks()->orderBy('number')->get()->values();
+
+        return $weeks->map(static fn ($week, int $index): array => [
+            'id' => $week->id,
+            'starts_on' => $dates[$index]['starts_on'],
+            'ends_on' => $dates[$index]['ends_on'],
+        ])->all();
+    }
+
+    private function correct(Diary $diary, array $payload, ?User $actor = null): TestResponse
+    {
+        return $this->actingAs($actor ?? $this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $payload,
+                'reason' => 'Ошибка в датах приказа',
+                'confirm' => true,
+            ]);
+    }
+
+    public function test_admin_correction_moves_dates_and_preserves_statuses_files_and_confirmations(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $first = $weeks[0];
+        $second = $weeks[1];
+        $third = $weeks[2];
+
+        $reportPath = "diaries/{$diary->id}/weeks/{$first->id}/report/report.pdf";
+        Storage::disk('local')->put($reportPath, 'report body');
+
+        $first->update([
+            'status' => DiaryWeekStatus::Submitted->value,
+            'report_path' => $reportPath,
+            'student_comment' => 'Комментарий студента',
+        ]);
+        $second->update([
+            'status' => DiaryWeekStatus::Submitted->value,
+            'reviewer_comment' => 'Проверено',
+        ]);
+        $third->update([
+            'status' => DiaryWeekStatus::Submitted->value,
+            'submission_open_until' => '2026-03-01',
+        ]);
+        $third->schoolConfirmations()->create([
+            'user_id' => $this->external->id,
+            'comment' => 'Замечаний нет',
+        ]);
+
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-08', 'ends_on' => '2026-01-14'],
+            ['starts_on' => '2026-01-15', 'ends_on' => '2026-01-21'],
+            ['starts_on' => '2026-01-22', 'ends_on' => '2026-01-28'],
+            ['starts_on' => '2026-01-29', 'ends_on' => '2026-02-04'],
+        ]);
+
+        $this->correct($diary, array_reverse($payload))
+            ->assertOk()
+            ->assertJsonPath('data.starts_on', '2026-01-08')
+            ->assertJsonPath('data.ends_on', '2026-02-04')
+            ->assertJsonPath('data.weeks.0.starts_on', '2026-01-08')
+            ->assertJsonPath('data.weeks.0.ends_on', '2026-01-14')
+            ->assertJsonPath('data.weeks.1.starts_on', '2026-01-15')
+            ->assertJsonPath('data.weeks.2.starts_on', '2026-01-22')
+            ->assertJsonPath('data.weeks.3.ends_on', '2026-02-04');
+
+        $diary->refresh();
+
+        $this->assertSame('2026-01-08', $diary->starts_on->toDateString());
+        $this->assertSame('2026-02-04', $diary->ends_on->toDateString());
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'id' => $first->id,
+            'status' => DiaryWeekStatus::Submitted->value,
+            'report_path' => $reportPath,
+            'student_comment' => 'Комментарий студента',
+            'starts_on' => '2026-01-08',
+            'ends_on' => '2026-01-14',
+        ]);
+        $this->assertDatabaseHas('diary_weeks', [
+            'id' => $second->id,
+            'status' => DiaryWeekStatus::Submitted->value,
+            'reviewer_comment' => 'Проверено',
+            'starts_on' => '2026-01-15',
+            'ends_on' => '2026-01-21',
+        ]);
+        $this->assertDatabaseHas('diary_weeks', [
+            'id' => $third->id,
+            'status' => DiaryWeekStatus::Submitted->value,
+            'submission_open_until' => '2026-03-01',
+            'starts_on' => '2026-01-22',
+            'ends_on' => '2026-01-28',
+        ]);
+        $this->assertDatabaseHas('diary_week_school_confirmations', [
+            'diary_week_id' => $third->id,
+            'user_id' => $this->external->id,
+            'comment' => 'Замечаний нет',
+        ]);
+        Storage::disk('local')->assertExists($reportPath);
+
+        $audit = AuditLog::query()
+            ->where('action', 'diary.period_corrected')
+            ->where('entity_id', $diary->id)
+            ->firstOrFail();
+
+        $this->assertSame('Ошибка в датах приказа', $audit->after['reason']);
+        $this->assertSame('2026-01-05', $audit->before['weeks'][0]['starts_on']);
+        $this->assertSame('2026-01-08', $audit->after['weeks'][0]['starts_on']);
+        $this->assertCount(4, $audit->before['weeks']);
+        $this->assertCount(4, $audit->after['weeks']);
+    }
+
+    public function test_correction_works_without_activity(): void
+    {
+        $diary = $this->diaryFor();
+
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->correct($diary, $payload)->assertOk();
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'diary.period_corrected']);
+    }
+
+    public function test_non_admin_cannot_correct_the_period(): void
+    {
+        $department = Department::factory()->create();
+        $manager = $this->userWithPermissions(
+            ['diaries.view', 'diaries.manage'],
+            ['department_id' => $department->id],
+        );
+
+        $diary = $this->diaryFor();
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->correct($diary, $payload, $manager)->assertForbidden();
+        $this->correct($diary, $payload, $this->tutor)->assertForbidden();
+        $this->correct($diary, $payload, $this->student)->assertForbidden();
+    }
+
+    public function test_published_diary_period_is_locked(): void
+    {
+        $diary = $this->diaryFor();
+        $diary->update(['final_grade' => 85]);
+
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->correct($diary, $payload)
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'published_period_locked');
+
+        $this->assertSame('2026-01-05', $diary->fresh()->starts_on->toDateString());
+    }
+
+    public function test_all_weeks_must_be_present_and_belong_to_the_diary(): void
+    {
+        $diary = $this->diaryFor();
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->correct($diary, array_slice($payload, 0, 3))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('weeks');
+
+        $foreign = $this->diaryFor('2026-03-02', '2026-03-08');
+        $extra = $this->payload($foreign, [['starts_on' => '2026-03-03', 'ends_on' => '2026-03-09']])[0];
+
+        $this->correct($diary, [...$payload, $extra])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('weeks');
+    }
+
+    public function test_week_dates_must_be_contiguous_without_gaps_or_overlaps(): void
+    {
+        $diary = $this->diaryFor();
+
+        $overlap = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-12', 'ends_on' => '2026-01-18'],
+            ['starts_on' => '2026-01-19', 'ends_on' => '2026-01-25'],
+            ['starts_on' => '2026-01-26', 'ends_on' => '2026-02-01'],
+        ]);
+
+        $this->correct($diary, $overlap)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('weeks');
+
+        $gap = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-14', 'ends_on' => '2026-01-20'],
+            ['starts_on' => '2026-01-21', 'ends_on' => '2026-01-27'],
+            ['starts_on' => '2026-01-28', 'ends_on' => '2026-02-03'],
+        ]);
+
+        $this->correct($diary, $gap)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('weeks');
+    }
+
+    public function test_reversed_dates_reason_and_confirmation_are_validated(): void
+    {
+        $diary = $this->diaryFor();
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-04'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $payload,
+                'reason' => 'abc',
+                'confirm' => false,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['weeks.0.ends_on', 'reason', 'confirm']);
+
+        $this->assertSame('2026-01-05', $diary->fresh()->starts_on->toDateString());
+    }
+}

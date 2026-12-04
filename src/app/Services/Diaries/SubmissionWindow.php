@@ -10,7 +10,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * A week accepts files and submission from its first day until its last day.
- * After that only a staff-opened window extends the deadline.
+ * Dates are persisted on the week; after the natural window only a staff-opened
+ * window can extend the deadline.
  */
 final class SubmissionWindow
 {
@@ -22,24 +23,13 @@ final class SubmissionWindow
 
     public static function state(DiaryWeek $week): string
     {
-        $bounds = self::bounds($week);
-
-        if ($bounds === null) {
-            return self::STATE_CLOSED;
-        }
-
-        [$startsOn, $endsOn] = $bounds;
         $today = CarbonImmutable::today();
 
-        if ($today->lt($startsOn)) {
+        if ($today->lt($week->starts_on)) {
             return self::STATE_NOT_STARTED;
         }
 
-        if ($today->lte($endsOn)) {
-            return self::STATE_OPEN;
-        }
-
-        if ($week->submission_open_until !== null && $today->lte($week->submission_open_until)) {
+        if ($today->lte(self::deadline($week))) {
             return self::STATE_OPEN;
         }
 
@@ -58,43 +48,18 @@ final class SubmissionWindow
      */
     public static function canBeOpened(DiaryWeek $week): bool
     {
-        $bounds = self::bounds($week);
-
-        if ($bounds === null) {
-            return false;
-        }
-
-        [, $endsOn] = $bounds;
-
-        return CarbonImmutable::today()->gt($endsOn)
+        return CarbonImmutable::today()->gt($week->ends_on)
             || $week->submission_open_until !== null;
     }
 
     public static function deadline(DiaryWeek $week): CarbonImmutable
     {
-        $bounds = self::bounds($week);
-        $endsOn = $bounds[1] ?? CarbonImmutable::today();
-
         $openUntil = $week->submission_open_until;
 
-        return $openUntil !== null && $openUntil->gt($endsOn) ? $openUntil : $endsOn;
-    }
-
-    /**
-     * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null
-     */
-    private static function bounds(DiaryWeek $week): ?array
-    {
-        $diary = $week->diary;
-
-        if ($diary === null) {
-            return null;
+        if ($openUntil !== null && $openUntil->gt($week->ends_on)) {
+            return $openUntil;
         }
 
-        return WeekGenerator::boundsFor(
-            $diary->starts_on->toDateString(),
-            $diary->ends_on->toDateString(),
-            $week->number,
-        );
+        return $week->ends_on;
     }
 }

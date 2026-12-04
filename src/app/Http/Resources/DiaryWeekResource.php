@@ -9,7 +9,6 @@ use App\Models\DiaryWeek;
 use App\Models\DiaryWeekSchoolConfirmation;
 use App\Models\User;
 use App\Services\Diaries\SubmissionWindow;
-use App\Services\Diaries\WeekGenerator;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -23,13 +22,6 @@ class DiaryWeekResource extends JsonResource
         /** @var DiaryWeek $week */
         $week = $this->resource;
         $week->loadMissing('schoolConfirmations.user');
-        $diary = $week->diary;
-
-        [$startsOn, $endsOn] = WeekGenerator::boundsFor(
-            $diary->starts_on->toDateString(),
-            $diary->ends_on->toDateString(),
-            $week->number,
-        );
 
         $isOverdue = $week->status === DiaryWeekStatus::Draft
             && CarbonImmutable::today()->gt(SubmissionWindow::deadline($week));
@@ -40,8 +32,8 @@ class DiaryWeekResource extends JsonResource
         return [
             'id' => $week->id,
             'number' => $week->number,
-            'starts_on' => $startsOn->toDateString(),
-            'ends_on' => $endsOn->toDateString(),
+            'starts_on' => $week->starts_on->toDateString(),
+            'ends_on' => $week->ends_on->toDateString(),
             'status' => $week->status->value,
             'student_comment' => $week->student_comment,
             'reviewer_comment' => $week->reviewer_comment,

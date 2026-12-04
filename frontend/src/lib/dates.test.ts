@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatIsoDate, formatIsoDateTime } from './dates'
+import { addDaysIso, formatIsoDate, formatIsoDateTime } from './dates'
 
 describe('formatIsoDate', () => {
   it('formats a date-only value', () => {
@@ -8,6 +8,20 @@ describe('formatIsoDate', () => {
 
   it('returns malformed input unchanged', () => {
     expect(formatIsoDate('2026-12')).toBe('2026-12')
+  })
+})
+
+describe('addDaysIso', () => {
+  it('adds days across a month boundary', () => {
+    expect(addDaysIso('2026-01-31', 1)).toBe('2026-02-01')
+  })
+
+  it('subtracts days across a year boundary', () => {
+    expect(addDaysIso('2026-01-01', -1)).toBe('2025-12-31')
+  })
+
+  it('returns malformed input unchanged', () => {
+    expect(addDaysIso('2026-01', 1)).toBe('2026-01')
   })
 })
 

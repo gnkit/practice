@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Storage;
  * @property int $id
  * @property int $diary_id
  * @property int $number
+ * @property CarbonImmutable $starts_on
+ * @property CarbonImmutable $ends_on
  * @property DiaryWeekStatus $status
  * @property string|null $student_comment
  * @property string|null $reviewer_comment
@@ -30,7 +32,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Collection<int, DiaryWeekSchoolConfirmation> $schoolConfirmations
  * @property-read bool $school_confirmed
  */
-#[Fillable(['diary_id', 'number', 'status', 'student_comment', 'reviewer_comment', 'report_path', 'explanation_path', 'submission_open_until'])]
+#[Fillable(['diary_id', 'number', 'starts_on', 'ends_on', 'status', 'student_comment', 'reviewer_comment', 'report_path', 'explanation_path', 'submission_open_until'])]
 class DiaryWeek extends Model
 {
     /** @use HasFactory<DiaryWeekFactory> */
@@ -53,6 +55,8 @@ class DiaryWeek extends Model
     protected function casts(): array
     {
         return [
+            'starts_on' => 'immutable_date:Y-m-d',
+            'ends_on' => 'immutable_date:Y-m-d',
             'status' => DiaryWeekStatus::class,
             'submission_open_until' => 'immutable_date:Y-m-d',
         ];

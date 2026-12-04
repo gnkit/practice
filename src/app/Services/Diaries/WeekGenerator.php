@@ -7,9 +7,12 @@ namespace App\Services\Diaries;
 use Carbon\CarbonImmutable;
 
 /**
- * Week boundaries are derived from the diary period, never stored:
- * week N starts at `starts_on + 7 * (N - 1)` and ends six days later,
- * the last week is cut at `ends_on`.
+ * Initial week boundaries come from the approved diary period.
+ *
+ * Week N starts at `starts_on + 7 * (N - 1)` and ends six days later; the last
+ * week is cut at `ends_on`. Dates are persisted on `diary_weeks` when the
+ * diary is created — runtime display, deadlines and reports must read the
+ * stored columns, never call this class.
  */
 final class WeekGenerator
 {

@@ -18,10 +18,8 @@ import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
 import { useUsers } from '@/features/users/model/useUsers'
-import { can } from '@/lib/access'
 import { toApiError } from '@/lib/api-error'
 import { formatIsoDate, formatIsoDateTime } from '@/lib/dates'
-import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
@@ -38,6 +36,7 @@ import {
   reviewerRoleLabels,
   weekStatusLabels,
 } from '../model/labels'
+import { DiaryPeriodCorrectionDialog } from './DiaryPeriodCorrectionDialog'
 import {
   useAddDiaryReviewer,
   useCheckWeek,
@@ -71,8 +70,6 @@ export function DiaryPage() {
   const { diary, isLoading, error } = useDiary(diaryId)
   const { t } = useTranslation()
   const { user } = useUser()
-  const permissions = user?.permissions ?? []
-  const canManagePast = can(permissions, PERMISSIONS.diariesManagePastSubmission)
 
   if (isLoading) {
     return (
@@ -87,8 +84,8 @@ export function DiaryPage() {
     return <Alert variant="destructive">{error?.message ?? t('orders.diary.notFound')}</Alert>
   }
 
-  const hasSubmittedWeeks = diary.weeks.some((week) => week.status !== 'draft')
-  const canEditDates = diary.can_manage && (!hasSubmittedWeeks || canManagePast)
+  const canEditDates =
+    diary.can_manage && (!diary.is_period_locked || diary.can_correct_period)
   const isStudentOwner = user?.id === diary.assignment?.student.id
 
   return (
@@ -99,9 +96,12 @@ export function DiaryPage() {
           diary.assignment?.institution.name ?? ''
         }`}
         actions={
-          <Link className="text-sm underline" to="/diaries">
-            {t('orders.diary.backToList')}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {diary.can_correct_period ? <DiaryPeriodCorrectionDialog diary={diary} /> : null}
+            <Link className="text-sm underline" to="/diaries">
+              {t('orders.diary.backToList')}
+            </Link>
+          </div>
         }
       />
 
@@ -1619,6 +1619,7 @@ function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
   const [error, setError] = useState<string | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const mutation = useUpdateDiaryDates()
+  const locked = diary.is_period_locked
 
   const changed = startsOn !== diary.starts_on || endsOn !== diary.ends_on
 
@@ -1656,6 +1657,10 @@ function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
+      {locked ? (
+        <p className="text-sm text-muted-foreground">{t('orders.diary.periodLockedHint')}</p>
+      ) : null}
+
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="diary-starts">{t('orders.label.from')}</Label>
@@ -1685,7 +1690,11 @@ function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t('orders.diary.periodConfirmTitle')}
-        description={t('orders.diary.periodConfirmDescription')}
+        description={
+          locked
+            ? t('orders.diary.periodConfirmLockedDescription')
+            : t('orders.diary.periodConfirmDescription')
+        }
         confirmLabel={t('common.save')}
         isPending={mutation.isPending}
         onConfirm={() => {

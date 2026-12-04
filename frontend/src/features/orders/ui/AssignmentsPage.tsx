@@ -118,7 +118,14 @@ export function AssignmentsPage() {
 
   const editForm = useForm<AssignmentValues>({
     resolver: zodResolver(assignmentSchema),
-    defaultValues: { order_id: '', student_id: '', institution_id: '', tutor_id: '' },
+    defaultValues: {
+      order_id: '',
+      student_id: '',
+      institution_id: '',
+      tutor_id: '',
+      starts_on: '',
+      ends_on: '',
+    },
   })
 
   const editOrderValue = useWatch({ control: editForm.control, name: 'order_id' })
@@ -134,6 +141,8 @@ export function AssignmentsPage() {
       student_id: row.student ? String(row.student.id) : '',
       institution_id: row.institution ? String(row.institution.id) : '',
       tutor_id: row.tutor ? String(row.tutor.id) : '',
+      starts_on: row.starts_on ?? '',
+      ends_on: row.ends_on ?? '',
     })
     setEditOpen(true)
   }
@@ -153,6 +162,8 @@ export function AssignmentsPage() {
           student_id: Number(values.student_id),
           institution_id: Number(values.institution_id),
           tutor_id: Number(values.tutor_id),
+          starts_on: values.starts_on,
+          ends_on: values.ends_on,
         },
       })
       toast.success(t('orders.assignment.updatedToast'))
@@ -274,6 +285,14 @@ export function AssignmentsPage() {
           <p className="text-xs text-muted-foreground">{row.tutor?.iin ?? ''}</p>
         </div>
       ),
+    },
+    {
+      key: 'period',
+      header: t('orders.label.period'),
+      render: (row) =>
+        row.starts_on && row.ends_on
+          ? `${formatIsoDate(row.starts_on)} — ${formatIsoDate(row.ends_on)}`
+          : '—',
     },
   ]
 
@@ -676,7 +695,25 @@ export function AssignmentsPage() {
                 />
                 <FieldError message={editForm.formState.errors.tutor_id?.message} />
               </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="edit-starts">{t('orders.label.from')}</Label>
+                <Input id="edit-starts" type="date" {...editForm.register('starts_on')} />
+                <FieldError message={editForm.formState.errors.starts_on?.message} />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="edit-ends">{t('orders.label.to')}</Label>
+                <Input id="edit-ends" type="date" {...editForm.register('ends_on')} />
+                <FieldError message={editForm.formState.errors.ends_on?.message} />
+              </div>
             </div>
+
+            {editing?.is_locked ? (
+              <p className="text-sm text-muted-foreground">
+                {t('orders.assignment.periodLockedHint')}
+              </p>
+            ) : null}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>

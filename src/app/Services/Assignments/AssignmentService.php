@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Assignments;
 
 use App\Models\Assignment;
-use App\Models\Diary;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryService;
 use App\Support\DataScope;
+use App\Support\DiaryActivity;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +20,14 @@ use Symfony\Component\HttpFoundation\Response;
 final class AssignmentService
 {
     /** @var list<string> */
-    private const RELATIONS = ['order', 'student', 'institution', 'tutor'];
+    private const RELATIONS = [
+        'order',
+        'student',
+        'institution',
+        'tutor',
+        'diary.weeks.schoolConfirmations',
+        'diary.reviewers',
+    ];
 
     public function __construct(
         private readonly DiaryService $diaries,
@@ -96,9 +103,19 @@ final class AssignmentService
             );
         }
 
+        $startsOn = isset($data['starts_on']) ? (string) $data['starts_on'] : null;
+        $endsOn = isset($data['ends_on']) ? (string) $data['ends_on'] : null;
+
+        if (($startsOn === null) !== ($endsOn === null)) {
+            throw ValidationException::withMessages([
+                'starts_on' => __('validation.required', ['attribute' => 'starts_on']),
+            ]);
+        }
+
+        $hasDates = $startsOn !== null && $endsOn !== null;
         $oldTutorId = $assignment->tutor_id;
 
-        DB::transaction(function () use ($assignment, $data, $actor, $oldTutorId): void {
+        DB::transaction(function () use ($assignment, $data, $actor, $oldTutorId, $hasDates, $startsOn, $endsOn): void {
             $assignment->update(array_intersect_key($data, array_flip([
                 'order_id',
                 'student_id',
@@ -110,6 +127,10 @@ final class AssignmentService
 
             if ($newTutorId !== (int) $oldTutorId) {
                 $this->syncTutorReviewer($assignment, (int) $oldTutorId, $newTutorId);
+            }
+
+            if ($hasDates) {
+                $this->updateDiaryDates($assignment, (string) $startsOn, (string) $endsOn, $actor);
             }
 
             $this->audit->log($actor, 'assignment.updated', $assignment);
@@ -126,7 +147,7 @@ final class AssignmentService
             return;
         }
 
-        if ($this->diaryHasActivity($diary)) {
+        if (DiaryActivity::hasActivity($diary)) {
             throw ValidationException::withMessages([
                 'tutor_id' => __('messages.assignments.tutor_change_locked'),
             ]);
@@ -134,6 +155,28 @@ final class AssignmentService
 
         $diary->reviewers()->where('user_id', $oldTutorId)->delete();
         $diary->reviewers()->firstOrCreate(['user_id' => $newTutorId]);
+    }
+
+    private function updateDiaryDates(
+        Assignment $assignment,
+        string $startsOn,
+        string $endsOn,
+        User $actor,
+    ): void {
+        $diary = $assignment->diary()->lockForUpdate()->first();
+
+        if ($diary === null) {
+            throw ValidationException::withMessages([
+                'starts_on' => __('messages.diaries.missing'),
+            ]);
+        }
+
+        if ($diary->starts_on->toDateString() === $startsOn
+            && $diary->ends_on->toDateString() === $endsOn) {
+            return;
+        }
+
+        $this->diaries->updateDates($diary, $startsOn, $endsOn, $actor);
     }
 
     public function delete(Assignment $assignment, User $actor): void
@@ -180,7 +223,7 @@ final class AssignmentService
 
         $diary = $assignment->diary()->first();
 
-        if ($diary !== null && $this->diaryHasActivity($diary)) {
+        if ($diary !== null && DiaryActivity::hasActivity($diary)) {
             throw new HttpResponseException(response()->json([
                 'message' => __('messages.assignments.assignment_locked'),
                 'code' => 'assignment_locked',
@@ -202,14 +245,6 @@ final class AssignmentService
                 'student_id' => __('messages.assignments.student_not_active'),
             ]);
         }
-    }
-
-    private function diaryHasActivity(Diary $diary): bool
-    {
-        return $diary->weeks()
-            ->whereIn('status', ['submitted', 'checked'])
-            ->exists()
-            || $diary->reviewers()->whereNotNull('grade')->exists();
     }
 
     private function guardDuplicate(int $orderId, int $studentId, ?int $ignoreId = null): void

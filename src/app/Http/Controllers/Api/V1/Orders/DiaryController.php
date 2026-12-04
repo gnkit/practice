@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Orders;
 
-use App\Enums\DiaryWeekStatus;
 use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\PublishDiaryRequest;
@@ -18,7 +17,6 @@ use App\Support\DataScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Http\Response;
 
 class DiaryController extends Controller
 {
@@ -82,14 +80,6 @@ class DiaryController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-
-        $hasSubmitted = $diary->weeks()
-            ->where('status', '!=', DiaryWeekStatus::Draft->value)
-            ->exists();
-
-        if ($hasSubmitted && ! $user->can('diaries.manage_past_submission')) {
-            abort(Response::HTTP_FORBIDDEN, __('messages.orders.dates_locked_after_submission'));
-        }
 
         $startsOn = (string) $request->validated('starts_on');
         $endsOn = (string) $request->validated('ends_on');

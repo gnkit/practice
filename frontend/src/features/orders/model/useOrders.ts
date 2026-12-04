@@ -4,6 +4,7 @@ import {
   addDiaryReviewer,
   checkWeek,
   confirmSchoolWeek,
+  correctDiaryPeriod,
   inviteReviewerByIin,
   deleteDiaryReviewer,
   deleteSchoolCharacteristicFile,
@@ -36,6 +37,7 @@ import {
   type BulkPayload,
   type BulkPreviewResult,
   type DiaryItem,
+  type DiaryPeriodCorrectionPayload,
   type DiaryReviewerItem,
   type DiaryWeekItem,
   type ReviewerLookup,
@@ -138,6 +140,13 @@ export function useUpdateDiaryDates() {
   return useResourceMutation<{ id: number; payload: { starts_on: string; ends_on: string } }, DiaryItem>(
     ({ id, payload }) => updateDiaryDates(id, payload),
   )
+}
+
+export function useCorrectDiaryPeriod() {
+  return useResourceMutation<
+    { id: number; payload: DiaryPeriodCorrectionPayload },
+    DiaryItem
+  >(({ id, payload }) => correctDiaryPeriod(id, payload))
 }
 
 export function useConfirmSchoolWeek() {

@@ -6,6 +6,7 @@ namespace Tests\Feature\Orders;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\Assignment;
+use App\Models\Department;
 use App\Models\Diary;
 use App\Models\Institution;
 use App\Models\Order;
@@ -239,7 +240,7 @@ class DiaryTest extends TestCase
                 'ends_on' => '2026-01-25',
             ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors('ends_on');
+            ->assertJsonPath('code', 'period_locked');
     }
 
     public function test_blocked_shortening_keeps_the_original_dates(): void
@@ -260,7 +261,7 @@ class DiaryTest extends TestCase
         $this->assertSame(2, $diary->weeks()->count());
     }
 
-    public function test_shortening_the_period_deletes_trailing_week_files(): void
+    public function test_shortening_cannot_drop_a_week_with_file(): void
     {
         Storage::fake('local');
 
@@ -275,8 +276,44 @@ class DiaryTest extends TestCase
         $firstPath = $first->refresh()->report_path;
         $secondPath = $second->refresh()->report_path;
 
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-01-25',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'period_locked');
+
+        $this->assertDatabaseCount('diary_weeks', 2);
         Storage::disk('local')->assertExists($firstPath);
         Storage::disk('local')->assertExists($secondPath);
+    }
+
+    public function test_trailing_draft_week_with_comment_blocks_shortening(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->weeks()->where('number', 2)->update(['student_comment' => 'Не удалять']);
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-01-25',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('ends_on');
+
+        $this->assertSame(2, $diary->weeks()->count());
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 2,
+            'student_comment' => 'Не удалять',
+        ]);
+    }
+
+    public function test_admin_can_shorten_only_empty_trailing_drafts_after_activity(): void
+    {
+        $diary = $this->diaryFor($this->student, '2026-01-19', '2026-02-02');
+        $diary->weeks()->where('number', 1)->update(['status' => DiaryWeekStatus::Submitted->value]);
 
         $this->actingAs($this->admin)
             ->patchJson("/api/v1/diaries/{$diary->id}", [
@@ -284,12 +321,150 @@ class DiaryTest extends TestCase
                 'ends_on' => '2026-01-25',
             ])
             ->assertOk()
-            ->assertJsonCount(1, 'data.weeks');
+            ->assertJsonCount(1, 'data.weeks')
+            ->assertJsonPath('data.weeks.0.ends_on', '2026-01-25');
 
         $this->assertDatabaseCount('diary_weeks', 1);
-        Storage::disk('local')->assertMissing($secondPath);
-        Storage::disk('local')->assertExists($firstPath);
-        $this->assertSame($firstPath, $first->fresh()->report_path);
+    }
+
+    public function test_admin_extension_appends_weeks_without_moving_existing_dates(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->weeks()->where('number', 1)->update(['status' => DiaryWeekStatus::Submitted->value]);
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-15',
+            ])
+            ->assertOk()
+            ->assertJsonCount(4, 'data.weeks')
+            ->assertJsonPath('data.weeks.0.ends_on', '2026-01-25')
+            ->assertJsonPath('data.weeks.1.ends_on', '2026-02-01')
+            ->assertJsonPath('data.weeks.2.starts_on', '2026-02-02')
+            ->assertJsonPath('data.weeks.2.ends_on', '2026-02-08')
+            ->assertJsonPath('data.weeks.3.starts_on', '2026-02-09')
+            ->assertJsonPath('data.weeks.3.ends_on', '2026-02-15');
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 1,
+            'status' => DiaryWeekStatus::Submitted->value,
+            'starts_on' => '2026-01-19',
+            'ends_on' => '2026-01-25',
+        ]);
+    }
+
+    public function test_admin_cannot_shift_the_start_after_activity(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->weeks()->where('number', 1)->update(['status' => DiaryWeekStatus::Submitted->value]);
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-20',
+                'ends_on' => '2026-02-02',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'period_locked');
+
+        $this->assertSame('2026-01-19', $diary->fresh()->starts_on->toDateString());
+    }
+
+    public function test_activity_locks_the_period_for_a_scoped_non_admin(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $manager = $this->userWithPermissions(
+            ['diaries.view', 'diaries.manage'],
+            ['department_id' => $department->id],
+        );
+
+        $diary = $this->diaryFor($student);
+        $diary->weeks()->where('number', 1)->update(['status' => DiaryWeekStatus::Submitted->value]);
+
+        $this->actingAs($manager)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-08',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'period_locked');
+
+        $this->actingAs($manager)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.is_period_locked', true)
+            ->assertJsonPath('data.can_correct_period', false);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.is_period_locked', true)
+            ->assertJsonPath('data.can_correct_period', true);
+
+        $this->assertSame('2026-02-01', $diary->fresh()->ends_on->toDateString());
+        $this->assertSame(2, $diary->weeks()->count());
+    }
+
+    public function test_period_update_without_activity_shifts_drafts_and_keeps_comments(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->weeks()->where('number', 1)->update(['student_comment' => 'Комментарий']);
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-26',
+                'ends_on' => '2026-02-08',
+            ])
+            ->assertOk()
+            ->assertJsonCount(2, 'data.weeks')
+            ->assertJsonPath('data.weeks.0.starts_on', '2026-01-26')
+            ->assertJsonPath('data.weeks.0.ends_on', '2026-02-01')
+            ->assertJsonPath('data.weeks.1.starts_on', '2026-02-02')
+            ->assertJsonPath('data.weeks.1.ends_on', '2026-02-08');
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 1,
+            'student_comment' => 'Комментарий',
+            'starts_on' => '2026-01-26',
+        ]);
+    }
+
+    public function test_week_resource_returns_persisted_dates_not_derived_ones(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $week = $diary->weeks()->firstOrFail();
+
+        $week->update([
+            'starts_on' => '2026-01-20',
+            'ends_on' => '2026-01-22',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.starts_on', '2026-01-20')
+            ->assertJsonPath('data.weeks.0.ends_on', '2026-01-22');
+    }
+
+    public function test_creating_a_diary_persists_week_dates(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 1,
+            'starts_on' => '2026-01-19',
+            'ends_on' => '2026-01-25',
+        ]);
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 2,
+            'starts_on' => '2026-01-26',
+            'ends_on' => '2026-02-01',
+        ]);
     }
 
     public function test_deleting_an_assignment_removes_its_diary(): void

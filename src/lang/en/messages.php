@@ -105,7 +105,6 @@ return [
     ],
     'orders' => [
         'overlaps_confirmation' => 'There are date overlaps in other institutions. Confirm creation.',
-        'dates_locked_after_submission' => 'After the first submission only an administrator may change the dates.',
         'in_use' => 'The order has assignments. Delete them first.',
         'not_visible' => 'The order is not available to your role.',
     ],
@@ -119,8 +118,13 @@ return [
     ],
     'diaries' => [
         'duplicate' => 'A diary for this assignment already exists.',
+        'missing' => 'The diary for this assignment was not found.',
         'published_dates_locked' => 'Dates cannot be changed after the final grade is published.',
-        'shorten_blocked' => 'The period cannot be shortened: submitted weeks lie beyond it.',
+        'published_period_locked' => 'The final grade is published: the period and weeks are locked.',
+        'period_locked' => 'Week dates no longer move after the first submission. Only an administrator can correct the period.',
+        'shorten_blocked' => 'The period cannot be shortened: the removed weeks contain data.',
+        'correction_weeks_mismatch' => 'Send every diary week exactly once.',
+        'correction_dates_invalid' => 'Week dates must be contiguous without overlaps or gaps.',
     ],
     'weeks' => [
         'check_draft_only' => 'Only a submitted week can be checked.',

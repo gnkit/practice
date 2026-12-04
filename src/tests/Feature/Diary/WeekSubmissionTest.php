@@ -12,6 +12,7 @@ use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
 use App\Services\Diaries\DiaryWeekService;
+use App\Services\Reports\WeekMetrics;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -246,6 +247,45 @@ class WeekSubmissionTest extends TestCase
             ->getJson("/api/v1/diaries/{$future->id}")
             ->assertOk()
             ->assertJsonPath('data.weeks.0.submission_state', 'not_started');
+    }
+
+    public function test_submission_window_uses_the_stored_week_dates(): void
+    {
+        $diary = $this->pastDiary($this->student);
+        $week = $diary->weeks->first();
+
+        $week->update([
+            'starts_on' => CarbonImmutable::today()->toDateString(),
+            'ends_on' => CarbonImmutable::today()->addDays(2)->toDateString(),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.starts_on', CarbonImmutable::today()->toDateString())
+            ->assertJsonPath('data.weeks.0.ends_on', CarbonImmutable::today()->addDays(2)->toDateString())
+            ->assertJsonPath('data.weeks.0.submission_state', 'open')
+            ->assertJsonPath('data.weeks.0.is_overdue', false);
+
+        $this->upload($week)->assertOk();
+    }
+
+    public function test_week_metrics_follow_the_stored_week_dates(): void
+    {
+        $diary = $this->pastDiary($this->student);
+        $week = $diary->weeks->first();
+
+        $this->assertSame(1, WeekMetrics::for($diary->fresh())['overdue_weeks']);
+
+        $week->update([
+            'starts_on' => CarbonImmutable::today()->toDateString(),
+            'ends_on' => CarbonImmutable::today()->addDays(2)->toDateString(),
+        ]);
+
+        $metrics = WeekMetrics::for($diary->fresh());
+
+        $this->assertSame(0, $metrics['past_weeks']);
+        $this->assertSame(0, $metrics['overdue_weeks']);
     }
 
     public function test_current_week_cannot_be_opened(): void

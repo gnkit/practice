@@ -175,7 +175,7 @@ test.describe('orders and assignments', () => {
     const confirm = page.getByRole('dialog')
     await expect(confirm.getByRole('heading', { name: 'Изменить период практики?' })).toBeVisible()
     await confirm.getByRole('button', { name: 'Сохранить', exact: true }).click()
-    await expect(page.getByText('Период обновлён, недели пересчитаны.')).toBeVisible()
+    await expect(page.getByText('Период обновлён.')).toBeVisible()
 
     // Edit: switch the institution
     await page.goto('/assignments')

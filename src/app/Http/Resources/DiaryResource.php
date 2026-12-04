@@ -8,6 +8,7 @@ use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
 use App\Models\User;
 use App\Services\Grades\FinalGradeService;
+use App\Support\DiaryActivity;
 use App\Support\DiaryStatus;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -62,7 +63,10 @@ class DiaryResource extends JsonResource
             'school_characteristic_file' => $this->schoolCharacteristicFile($diary),
             'can_manage_school_characteristic' => $user?->can('manageSchoolCharacteristic', $diary) ?? false,
             'all_weeks_checked' => $allWeeksChecked,
+            'is_period_locked' => DiaryActivity::hasActivity($diary),
             'can_manage' => $user?->can('update', $diary) ?? false,
+            'can_correct_period' => $diary->final_grade === null
+                && ($user?->can('correctPeriod', $diary) ?? false),
             'can_manage_reviewers' => $canManageReviewers,
             'can_invite_reviewer' => $user?->can('inviteReviewer', $diary) ?? false,
             'can_publish' => $canManageReviewers

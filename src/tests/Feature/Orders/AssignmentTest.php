@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Orders;
 
 use App\Models\Assignment;
+use App\Models\Department;
 use App\Models\Diary;
 use App\Models\Institution;
 use App\Models\Order;
@@ -444,5 +445,164 @@ class AssignmentTest extends TestCase
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments', $this->payload())
             ->assertCreated();
+    }
+
+    public function test_assignment_resource_exposes_the_diary_period_and_lock_flags(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->assertJsonPath('data.starts_on', '2026-01-19')
+            ->assertJsonPath('data.ends_on', '2026-02-01')
+            ->assertJsonPath('data.is_locked', false)
+            ->assertJsonPath('data.can_update', true)
+            ->assertJsonPath('data.can_delete', true)
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/assignments/{$id}")
+            ->assertOk()
+            ->assertJsonPath('data.starts_on', '2026-01-19')
+            ->assertJsonPath('data.ends_on', '2026-02-01')
+            ->assertJsonPath('data.is_locked', false);
+    }
+
+    public function test_assignment_dates_can_be_changed_before_activity(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-08',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.ends_on', '2026-02-08');
+
+        /** @var Assignment $assignment */
+        $assignment = Assignment::query()->findOrFail($id);
+        $diary = $assignment->diary()->firstOrFail();
+
+        $this->assertSame('2026-02-08', $diary->ends_on->toDateString());
+        $this->assertSame(3, $diary->weeks()->count());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'diary.dates_updated']);
+    }
+
+    public function test_assignment_dates_are_locked_for_non_admin_after_activity(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $staff = $this->userWithPermissions(
+            ['orders.view', 'assignments.manage'],
+            ['department_id' => $department->id],
+        );
+
+        $id = $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload(['student_id' => $student->id]))
+            ->assertCreated()
+            ->json('data.id');
+
+        /** @var Assignment $assignment */
+        $assignment = Assignment::query()->findOrFail($id);
+        $assignment->diary()->firstOrFail()->weeks()->update(['status' => 'submitted']);
+
+        $this->actingAs($staff)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-08',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'assignment_locked');
+
+        $this->actingAs($staff)
+            ->getJson("/api/v1/assignments/{$id}")
+            ->assertOk()
+            ->assertJsonPath('data.is_locked', true)
+            ->assertJsonPath('data.can_update', false)
+            ->assertJsonPath('data.can_delete', false);
+
+        $this->assertSame('2026-02-01', $assignment->diary()->firstOrFail()->ends_on->toDateString());
+    }
+
+    public function test_admin_assignment_dates_stay_boundary_only_after_activity(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        /** @var Assignment $assignment */
+        $assignment = Assignment::query()->findOrFail($id);
+        $assignment->diary()->firstOrFail()->weeks()->update(['status' => 'submitted']);
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'starts_on' => '2026-01-20',
+                'ends_on' => '2026-02-01',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'period_locked');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-08',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.ends_on', '2026-02-08');
+
+        $diary = $assignment->diary()->firstOrFail();
+        $this->assertSame(3, $diary->weeks()->count());
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 1,
+            'starts_on' => '2026-01-19',
+            'ends_on' => '2026-01-25',
+        ]);
+    }
+
+    public function test_changing_an_assignment_with_equal_dates_writes_no_dates_audit(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-01',
+                'institution_id' => Institution::factory()->create()->id,
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'diary.dates_updated']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.updated']);
+    }
+
+    public function test_assignment_dates_require_both_bounds(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", ['starts_on' => '2026-01-20'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('starts_on');
     }
 }

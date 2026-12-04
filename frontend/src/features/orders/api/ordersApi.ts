@@ -45,6 +45,9 @@ export interface AssignmentItem {
   student?: AssignmentPerson | null
   institution?: { id: number; name: string } | null
   tutor?: AssignmentPerson | null
+  starts_on: string | null
+  ends_on: string | null
+  is_locked: boolean
   can_update: boolean
   can_delete: boolean
   created_at: string | null
@@ -115,7 +118,9 @@ export interface DiaryItem {
   school_characteristic_file: WeekFileItem | null
   can_manage_school_characteristic: boolean
   all_weeks_checked: boolean
+  is_period_locked: boolean
   can_manage: boolean
+  can_correct_period: boolean
   can_manage_reviewers: boolean
   can_invite_reviewer: boolean
   can_publish: boolean
@@ -258,6 +263,30 @@ export async function updateDiaryDates(
   payload: { starts_on: string; ends_on: string },
 ): Promise<DiaryItem> {
   const { data } = await axiosApi.patch<{ data: DiaryItem }>(`/api/v1/diaries/${id}`, payload)
+
+  return data.data
+}
+
+export interface DiaryPeriodCorrectionWeek {
+  id: number
+  starts_on: string
+  ends_on: string
+}
+
+export interface DiaryPeriodCorrectionPayload {
+  weeks: DiaryPeriodCorrectionWeek[]
+  reason: string
+  confirm: boolean
+}
+
+export async function correctDiaryPeriod(
+  id: number,
+  payload: DiaryPeriodCorrectionPayload,
+): Promise<DiaryItem> {
+  const { data } = await axiosApi.post<{ data: DiaryItem }>(
+    `/api/v1/diaries/${id}/period-correction`,
+    payload,
+  )
 
   return data.data
 }

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { axiosApi } from '@/shared/api/axiosApi'
 import {
   confirmSchoolWeek,
+  correctDiaryPeriod,
   deleteSchoolCharacteristicFile,
   removeSchoolConfirmation,
+  updateDiaryDates,
   updateSchoolCharacteristic,
   uploadSchoolCharacteristicFile,
 } from './ordersApi'
@@ -87,6 +89,42 @@ describe('school confirmation and characteristic API', () => {
     expect(calls[0]).toMatchObject({
       method: 'delete',
       url: '/api/v1/diaries/7/school-characteristic/file',
+    })
+  })
+
+  it('sends the period correction with weeks, reason and confirmation', async () => {
+    const weeks = [
+      { id: 10, starts_on: '2026-09-08', ends_on: '2026-09-14' },
+      { id: 11, starts_on: '2026-09-15', ends_on: '2026-09-21' },
+    ]
+
+    await correctDiaryPeriod(7, {
+      weeks,
+      reason: 'Ошибка в датах приказа',
+      confirm: true,
+    })
+
+    expect(calls[0]).toMatchObject({
+      method: 'post',
+      url: '/api/v1/diaries/7/period-correction',
+    })
+    expect(body(calls[0])).toEqual({
+      weeks,
+      reason: 'Ошибка в датах приказа',
+      confirm: true,
+    })
+  })
+
+  it('updates the diary period through the ordinary endpoint', async () => {
+    await updateDiaryDates(7, { starts_on: '2026-01-19', ends_on: '2026-02-08' })
+
+    expect(calls[0]).toMatchObject({
+      method: 'patch',
+      url: '/api/v1/diaries/7',
+    })
+    expect(body(calls[0])).toEqual({
+      starts_on: '2026-01-19',
+      ends_on: '2026-02-08',
     })
   })
 })

@@ -47,6 +47,17 @@ class DiaryPolicy
         return $this->update($user, $diary);
     }
 
+    /**
+     * Correcting persisted week dates is an explicit admin-only operation.
+     * A published diary is rejected by the service with 422, not 403, so the
+     * client gets the precise `published_period_locked` code.
+     */
+    public function correctPeriod(User $user, Diary $diary): bool
+    {
+        return $user->can('diaries.manage_past_submission')
+            && DataScope::isGlobalAdmin($user);
+    }
+
     public function manageSchoolCharacteristic(User $user, Diary $diary): bool
     {
         if ($diary->final_grade !== null) {

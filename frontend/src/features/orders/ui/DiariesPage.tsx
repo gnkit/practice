@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
@@ -13,13 +15,77 @@ import { StatusBadge } from '@/shared/ui/StatusBadge'
 import type { DiaryItem, OrderItem } from '../api/ordersApi'
 import { DIARY_STATUS_TONES, diaryStatusLabels } from '../model/labels'
 import { useResourceList } from '../model/useOrders'
+import { OpenSubmissionBulkDialog } from './OpenSubmissionBulkDialog'
+
+/** Server limit for one group extension (BulkOpenSubmissionRequest). */
+const MAX_BULK_DIARIES = 100
+
+/**
+ * A diary the server will actually extend: the actor may manage its window
+ * and it has at least one closed, never-extended draft week. The server
+ * recomputes eligibility and stays authoritative.
+ */
+function isSelectable(diary: DiaryItem): boolean {
+  if (!diary.can_extend_submission) {
+    return false
+  }
+
+  return diary.weeks.some(
+    (week) =>
+      week.status === 'draft' &&
+      week.submission_state === 'closed' &&
+      week.submission_open_until === null,
+  )
+}
+
+function PageSelectAll({
+  checked,
+  indeterminate,
+  onChange,
+  label,
+  disabled = false,
+}: {
+  checked: boolean
+  indeterminate: boolean
+  onChange: () => void
+  label: string
+  disabled?: boolean
+}) {
+  const ref = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    if (ref.current !== null) {
+      ref.current.indeterminate = indeterminate
+    }
+  }, [indeterminate])
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  )
+}
 
 export function DiariesPage() {
   const { user } = useUser()
   const { t } = useTranslation()
-  const canSeeOrders = can(user?.permissions ?? [], PERMISSIONS.ordersView)
+  const permissions = user?.permissions ?? []
+  const canSeeOrders = can(permissions, PERMISSIONS.ordersView)
+  // 093: staff with the narrow window permission get the bulk extension even
+  // though their diary access is otherwise read-only (department_staff).
+  const canExtendSubmission =
+    can(permissions, PERMISSIONS.diariesView) &&
+    (can(permissions, PERMISSIONS.diariesManage) ||
+      can(permissions, PERMISSIONS.diariesExtendSubmission))
   const [page, setPage] = useState(1)
   const [orderFilter, setOrderFilter] = useState('')
+  /** Snapshot of the ticked rows, so selection survives pagination. */
+  const [selected, setSelected] = useState<Map<number, DiaryItem>>(new Map())
 
   const { rows: orders } = useResourceList<OrderItem>(
     'orders',
@@ -32,7 +98,116 @@ export function DiariesPage() {
     filter: { order_id: orderFilter || undefined },
   })
 
-  const columns: DataColumn<DiaryItem>[] = [
+  const selectableRows = useMemo(() => rows.filter(isSelectable), [rows])
+  const onPage = useMemo(
+    () => new Map(rows.map((row) => [row.id, row])),
+    [rows],
+  )
+
+  // A row can stop being selectable after a background refetch (window
+  // opened, diary published, scope changed). Such on-page ids are excluded
+  // from the effective selection and rendered unchecked without mutating the
+  // snapshot; off-page snapshots stay for pagination.
+  const selectedDiaries = useMemo(
+    () =>
+      [...selected.values()].filter((diary) => {
+        const row = onPage.get(diary.id)
+
+        return row === undefined || isSelectable(row)
+      }),
+    [selected, onPage],
+  )
+
+  const toggle = (diary: DiaryItem, checked: boolean) => {
+    const capped = checked && !selected.has(diary.id) && selected.size >= MAX_BULK_DIARIES
+
+    setSelected((current) => {
+      const next = new Map(current)
+
+      if (!checked) {
+        next.delete(diary.id)
+
+        return next
+      }
+
+      if (next.has(diary.id) || next.size >= MAX_BULK_DIARIES) {
+        return next
+      }
+
+      next.set(diary.id, diary)
+
+      return next
+    })
+
+    if (capped) {
+      toast.warning(t('orders.diaryList.selectionLimit', { max: MAX_BULK_DIARIES }))
+    }
+  }
+
+  const allOnPageSelected =
+    selectableRows.length > 0 && selectableRows.every((row) => selected.has(row.id))
+  const someOnPageSelected = selectableRows.some((row) => selected.has(row.id))
+
+  const toggleAllOnPage = () => {
+    const removing = allOnPageSelected
+
+    setSelected((current) => {
+      const next = new Map(current)
+
+      if (removing) {
+        for (const row of selectableRows) {
+          next.delete(row.id)
+        }
+
+        return next
+      }
+
+      for (const row of selectableRows) {
+        if (next.size >= MAX_BULK_DIARIES) {
+          break
+        }
+
+        next.set(row.id, row)
+      }
+
+      return next
+    })
+
+    if (!removing && selected.size + selectableRows.length > MAX_BULK_DIARIES) {
+      toast.warning(t('orders.diaryList.selectionLimit', { max: MAX_BULK_DIARIES }))
+    }
+  }
+
+  const columns: DataColumn<DiaryItem>[] = []
+
+  if (canExtendSubmission) {
+    columns.push({
+      key: 'select',
+      header: (
+        <PageSelectAll
+          label={t('orders.diaryList.selectAllOnPage')}
+          checked={allOnPageSelected}
+          disabled={selectableRows.length === 0}
+          indeterminate={someOnPageSelected && !allOnPageSelected}
+          onChange={toggleAllOnPage}
+        />
+      ),
+      render: (row) => (
+        <input
+          type="checkbox"
+          aria-label={t('orders.diaryList.selectDiary', {
+            student: row.assignment?.student.full_name ?? row.id,
+          })}
+          checked={selected.has(row.id) && isSelectable(row)}
+          disabled={!isSelectable(row)}
+          title={isSelectable(row) ? undefined : t('orders.diaryList.notExtendable')}
+          onChange={(event) => toggle(row, event.target.checked)}
+        />
+      ),
+    })
+  }
+
+  columns.push(
     {
       key: 'student',
       header: t('orders.label.student'),
@@ -80,11 +255,41 @@ export function DiariesPage() {
         </Link>
       ),
     },
-  ]
+  )
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('nav.diaries')} description={t('orders.diaryList.description')} />
+      <PageHeader
+        title={t('nav.diaries')}
+        description={t('orders.diaryList.description')}
+        actions={
+          canExtendSubmission ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedDiaries.length > 0 ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelected(new Map())}
+                >
+                  {t('orders.diaryList.clearSelection')}
+                </Button>
+              ) : rows.length > 0 && selectableRows.length === 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  {t('orders.diaryList.noneExtendable')}
+                </span>
+              ) : rows.length > 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  {t('orders.diaryList.extendSelectHint')}
+                </span>
+              ) : null}
+              <OpenSubmissionBulkDialog
+                diaries={selectedDiaries}
+                onDone={() => setSelected(new Map())}
+              />
+            </div>
+          ) : undefined
+        }
+      />
 
       {canSeeOrders ? (
         <div className="w-full max-w-xs space-y-2">
@@ -95,6 +300,9 @@ export function DiariesPage() {
             onChange={(event) => {
               setOrderFilter(event.target.value)
               setPage(1)
+              // The snapshot is kept for pagination only; a new filter is a
+              // new selection context, so hidden rows must not leak into it.
+              setSelected(new Map())
             }}
           >
             <option value="">{t('common.all')}</option>

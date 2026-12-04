@@ -39,6 +39,11 @@ return [
             'until_required' => 'Enter a date.',
             'until_past' => 'The date cannot be in the past.',
             'too_long' => 'Extension cannot be longer than 30 days.',
+            'reason_required' => 'State the reason for the extension.',
+            'reason_min' => 'Reason: at least 5 characters.',
+            'reason_max' => 'Reason: at most 500 characters.',
+            'diaries_required' => 'Select at least one diary.',
+            'diaries_max' => 'No more than 100 diaries at a time.',
         ],
         'return' => [
             'comment_required' => 'Describe what needs to be fixed.',
@@ -125,6 +130,10 @@ return [
         'shorten_blocked' => 'The period cannot be shortened: the removed weeks contain data.',
         'correction_weeks_mismatch' => 'Send every diary week exactly once.',
         'correction_dates_invalid' => 'Week dates must be contiguous without overlaps or gaps.',
+        'not_visible' => 'The diary is not available to your role.',
+        'no_eligible_weeks' => 'No weeks to extend: select diaries with overdue weeks still in draft.',
+        'window_state_changed' => 'The week state changed. Refresh the page and try again.',
+        'until_before_current' => 'The new deadline cannot be earlier than the current extension. Close the submission first.',
     ],
     'weeks' => [
         'check_draft_only' => 'Only a submitted week can be checked.',

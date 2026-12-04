@@ -47,6 +47,7 @@ return [
                 'diaries.view_all' => 'Просмотр всех дневников и недель',
                 'diaries.manage' => 'Изменение дневников и периодов практики',
                 'diaries.manage_past_submission' => 'Правка периода после первой сдачи',
+                'diaries.extend_submission' => 'Продление срока сдачи недель',
                 'diaries.regrade' => 'Переоценка после публикации итога',
             ],
         ],
@@ -140,6 +141,10 @@ return [
                 'orders.manage',
                 'assignments.manage',
                 'diaries.view',
+                // The one deliberate diary write (TZ v4 §10.1): extending
+                // submission windows for the department's students. The role
+                // stays read-only otherwise and never receives diaries.manage.
+                'diaries.extend_submission',
                 'reports.view',
                 'reports.export',
             ],

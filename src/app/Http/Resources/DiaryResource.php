@@ -65,6 +65,7 @@ class DiaryResource extends JsonResource
             'all_weeks_checked' => $allWeeksChecked,
             'is_period_locked' => DiaryActivity::hasActivity($diary),
             'can_manage' => $user?->can('update', $diary) ?? false,
+            'can_extend_submission' => $user?->can('extendSubmission', $diary) ?? false,
             'can_correct_period' => $diary->final_grade === null
                 && ($user?->can('correctPeriod', $diary) ?? false),
             'can_manage_reviewers' => $canManageReviewers,

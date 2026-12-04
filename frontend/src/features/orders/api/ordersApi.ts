@@ -82,6 +82,8 @@ export interface DiaryWeekItem {
   submission_open_until: string | null
   can_review: boolean
   can_return: boolean
+  can_open_submission: boolean
+  can_close_submission: boolean
   school_confirmations: SchoolConfirmationItem[]
   school_confirmed: boolean
   can_confirm_school: boolean
@@ -120,6 +122,7 @@ export interface DiaryItem {
   all_weeks_checked: boolean
   is_period_locked: boolean
   can_manage: boolean
+  can_extend_submission: boolean
   can_correct_period: boolean
   can_manage_reviewers: boolean
   can_invite_reviewer: boolean
@@ -481,10 +484,42 @@ export async function deleteWeekExplanation(weekId: number): Promise<DiaryWeekIt
 export async function openWeekSubmission(
   weekId: number,
   until: string,
+  reason: string,
 ): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/open-submission`,
-    { until },
+    { until, reason },
+  )
+
+  return data.data
+}
+
+export interface BulkOpenSubmissionPayload {
+  diary_ids: number[]
+  until: string
+  reason: string
+}
+
+export interface BulkOpenSubmissionSkipped {
+  diary_id: number
+  reason: 'no_closed_draft_weeks'
+}
+
+export interface BulkOpenSubmissionResult {
+  opened: number
+  weeks: DiaryWeekItem[]
+  skipped: BulkOpenSubmissionSkipped[]
+}
+
+export async function bulkOpenSubmission(
+  payload: BulkOpenSubmissionPayload,
+): Promise<BulkOpenSubmissionResult> {
+  const { data } = await axiosApi.post<{ data: BulkOpenSubmissionResult }>(
+    '/api/v1/diaries/open-submission/bulk',
+    payload,
+    // A single out-of-scope diary is a normal 403 for this mutation; show it
+    // in the dialog instead of leaving the page for /forbidden.
+    { skipAuthRedirect: true },
   )
 
   return data.data

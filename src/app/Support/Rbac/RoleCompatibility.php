@@ -18,6 +18,8 @@ final class RoleCompatibility
     /**
      * Writes that a staff position may receive; actual rows are scoped in
      * DataScope/policies (assignments/diaries) or permission-only (orders).
+     * `diaries.extend_submission` is the narrow window-only write (093): it
+     * never grants check/return/publish or date edits.
      *
      * @var list<string>
      */
@@ -25,6 +27,7 @@ final class RoleCompatibility
         'orders.manage',
         'assignments.manage',
         'diaries.manage',
+        'diaries.extend_submission',
     ];
 
     /** @var list<string> */

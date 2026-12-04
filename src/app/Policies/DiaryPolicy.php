@@ -29,10 +29,25 @@ class DiaryPolicy
 
         $staff = ($user->can('orders.view')
                 || $user->can('diaries.manage')
-                || $user->can('diaries.view_all'))
+                || $user->can('diaries.view_all')
+                // 093: a scoped staff role that may extend submission windows
+                // gets the same scoped read path as the other staff markers.
+                || $user->can('diaries.extend_submission'))
             && DataScope::canViewDiary($user, $diary);
 
         return $own || $reviewer || $staff;
+    }
+
+    /**
+     * Narrow submission-window write (093). Requires the ordinary diary read
+     * permission so the window write never becomes a read path of its own.
+     */
+    public function extendSubmission(User $user, Diary $diary): bool
+    {
+        return $user->can('diaries.view')
+            && ($user->can('diaries.manage') || $user->can('diaries.extend_submission'))
+            && $diary->final_grade === null
+            && DataScope::canManageDiary($user, $diary);
     }
 
     public function update(User $user, Diary $diary): bool

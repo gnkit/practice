@@ -157,6 +157,7 @@ test.describe('week submission', () => {
     await expect(diaryRow).toBeVisible()
     await diaryRow.getByRole('link', { name: 'Открыть' }).click()
 
+    await page.getByLabel('Причина продления').fill('Студент болел, продление по заявлению')
     await page.getByRole('button', { name: 'Открыть сдачу' }).click()
     await expect(page.getByText('Сдача открыта.')).toBeVisible()
 

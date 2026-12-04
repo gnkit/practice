@@ -13,6 +13,7 @@ import {
   deleteWeekExplanation,
   deleteWeekReport,
   lookupReviewer,
+  bulkOpenSubmission,
   openWeekSubmission,
   publishDiary,
   regradeReviewer,
@@ -34,6 +35,8 @@ import {
   updateDiaryDates,
   updateResource,
   type BulkCreateResult,
+  type BulkOpenSubmissionPayload,
+  type BulkOpenSubmissionResult,
   type BulkPayload,
   type BulkPreviewResult,
   type DiaryItem,
@@ -227,8 +230,15 @@ export function useUpdateWeekComment() {
 }
 
 export function useOpenWeekSubmission() {
-  return useResourceMutation<{ weekId: number; until: string }, DiaryWeekItem>(
-    ({ weekId, until }) => openWeekSubmission(weekId, until),
+  return useResourceMutation<
+    { weekId: number; until: string; reason: string },
+    DiaryWeekItem
+  >(({ weekId, until, reason }) => openWeekSubmission(weekId, until, reason))
+}
+
+export function useBulkOpenSubmission() {
+  return useResourceMutation<BulkOpenSubmissionPayload, BulkOpenSubmissionResult>(
+    (payload) => bulkOpenSubmission(payload),
   )
 }
 

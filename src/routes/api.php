@@ -105,6 +105,7 @@ Route::prefix('v1')->group(function (): void {
             ->parameters(['assignments' => 'assignment']);
 
         Route::get('diaries', [DiaryController::class, 'index']);
+        Route::post('diaries/open-submission/bulk', [DiaryWeekController::class, 'openSubmissionBulk']);
         Route::get('diaries/{diary}', [DiaryController::class, 'show']);
         Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
         Route::post('diaries/{diary}/period-correction', [DiaryPeriodCorrectionController::class, 'store']);

@@ -58,6 +58,8 @@ class DiaryWeekResource extends JsonResource
             'can_confirm_school' => $user?->can('confirmSchool', $week) ?? false,
             'can_remove_school_confirmation' => $user?->can('manageSchoolConfirmation', $week) ?? false,
             'submission_open_until' => $week->submission_open_until?->toDateString(),
+            'can_open_submission' => $user?->can('openSubmission', $week) ?? false,
+            'can_close_submission' => $user?->can('closeSubmission', $week) ?? false,
             'report' => $this->file($week, $week->report_path, 'report'),
             'explanation' => $this->file($week, $week->explanation_path, 'explanation'),
         ];

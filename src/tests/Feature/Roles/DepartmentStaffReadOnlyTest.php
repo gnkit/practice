@@ -8,6 +8,7 @@ use App\Models\Diary;
 use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesReportData;
@@ -66,6 +67,10 @@ class DepartmentStaffReadOnlyTest extends TestCase
         $this->assertFalse($role->hasPermissionTo('diaries.manage'));
         $this->assertTrue($role->hasPermissionTo('orders.manage'));
         $this->assertTrue($role->hasPermissionTo('assignments.manage'));
+
+        // 093: the one deliberate diary write is the narrow submission-window
+        // extension; everything else on the diary stays read-only.
+        $this->assertTrue($role->hasPermissionTo('diaries.extend_submission'));
     }
 
     public function test_department_staff_diaries_are_read_only(): void
@@ -123,6 +128,54 @@ class DepartmentStaffReadOnlyTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_department_staff_extends_only_the_submission_window(): void
+    {
+        $week = $this->reportWeek($this->diary, 2, 'draft');
+        $week->update([
+            'starts_on' => CarbonImmutable::today()->subDays(14)->toDateString(),
+            'ends_on' => CarbonImmutable::today()->subDays(8)->toDateString(),
+        ]);
+
+        $this->actingAs($this->staff)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+                'reason' => 'Продление для группы по приказу',
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            CarbonImmutable::today()->addDays(7)->toDateString(),
+            $week->fresh()->submission_open_until?->toDateString(),
+        );
+    }
+
+    public function test_department_staff_cannot_close_without_the_narrow_permission(): void
+    {
+        $week = $this->reportWeek($this->diary, 3, 'draft', openUntil: CarbonImmutable::today()->addDays(3)->toDateString());
+
+        Role::findByName('department_staff', 'web')->revokePermissionTo('diaries.extend_submission');
+
+        $this->actingAs($this->staff)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/open-submission")
+            ->assertForbidden();
+    }
+
+    public function test_department_staff_closes_a_scoped_window(): void
+    {
+        $week = $this->reportWeek(
+            $this->diary,
+            4,
+            'draft',
+            openUntil: CarbonImmutable::today()->addDays(3)->toDateString(),
+        );
+
+        $this->actingAs($this->staff)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/open-submission")
+            ->assertOk();
+
+        $this->assertNull($week->fresh()->submission_open_until);
+    }
+
     public function test_role_matrix_cannot_grant_diaries_manage_to_department_staff(): void
     {
         $role = Role::findByName('department_staff', 'web');
@@ -151,5 +204,7 @@ class DepartmentStaffReadOnlyTest extends TestCase
 
         $this->assertFalse($role->fresh()->hasPermissionTo('diaries.manage'));
         $this->assertTrue($role->fresh()->hasPermissionTo('diaries.view'));
+        // The narrow 093 permission is a default and survives reseeding.
+        $this->assertTrue($role->fresh()->hasPermissionTo('diaries.extend_submission'));
     }
 }

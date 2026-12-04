@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\BulkOpenSubmissionRequest;
 use App\Http\Requests\Orders\CheckDiaryWeekRequest;
 use App\Http\Requests\Orders\OpenSubmissionRequest;
 use App\Http\Requests\Orders\ReturnDiaryWeekRequest;
@@ -12,6 +13,7 @@ use App\Http\Requests\Orders\SubmitDiaryWeekRequest;
 use App\Http\Requests\Orders\UpdateDiaryWeekRequest;
 use App\Http\Requests\Orders\UploadExplanationRequest;
 use App\Http\Requests\Orders\UploadReportRequest;
+use App\Http\Resources\BulkOpenSubmissionResource;
 use App\Http\Resources\DiaryWeekResource;
 use App\Models\DiaryWeek;
 use App\Models\User;
@@ -181,7 +183,39 @@ class DiaryWeekController extends Controller
 
         $until = CarbonImmutable::parse((string) $request->validated('until'));
 
-        return new DiaryWeekResource($service->openSubmission($week, $until, $actor));
+        return new DiaryWeekResource($service->openSubmission(
+            $week,
+            $until,
+            (string) $request->validated('reason'),
+            $actor,
+        ));
+    }
+
+    public function openSubmissionBulk(
+        BulkOpenSubmissionRequest $request,
+        DiaryWeekService $service,
+    ): BulkOpenSubmissionResource {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        /**
+         * Validation guarantees a non-empty list of distinct integers.
+         *
+         * @var list<int> $diaryIds
+         */
+        $diaryIds = array_map(
+            static fn (mixed $id): int => (int) $id,
+            (array) $request->validated('diary_ids'),
+        );
+
+        $until = CarbonImmutable::parse((string) $request->validated('until'));
+
+        return new BulkOpenSubmissionResource($service->openSubmissionForDiaries(
+            $diaryIds,
+            $until,
+            (string) $request->validated('reason'),
+            $actor,
+        ));
     }
 
     public function closeSubmission(

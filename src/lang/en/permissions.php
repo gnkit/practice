@@ -35,6 +35,7 @@ return [
             'view_all' => 'View all diaries and weeks',
             'manage' => 'Edit diaries and practice periods',
             'manage_past_submission' => 'Edit the period after the first submission',
+            'extend_submission' => 'Extend week submission deadlines',
             'regrade' => 'Re-grade after the final grade is published',
         ],
         'reports' => [

@@ -37,7 +37,7 @@ class DiaryWeekPolicy
 
     public function openSubmission(User $user, DiaryWeek $week): bool
     {
-        return $this->canManageDiary($user, $week)
+        return $this->canManageWindow($user, $week)
             && $week->diary?->final_grade === null
             && $week->status === DiaryWeekStatus::Draft
             && SubmissionWindow::canBeOpened($week);
@@ -45,7 +45,28 @@ class DiaryWeekPolicy
 
     public function closeSubmission(User $user, DiaryWeek $week): bool
     {
-        return $this->canManageDiary($user, $week);
+        return $this->canManageWindow($user, $week);
+    }
+
+    /**
+     * Who may open or close the submission window of a week (093):
+     * staff with diaries.manage in scope, the assignment tutor in an active
+     * staff role (canReview already limits that branch to kind tutor and
+     * excludes external/student), or staff holding the narrow
+     * diaries.extend_submission in the diary's placement scope. Every branch
+     * also needs the ordinary diaries.view permission.
+     */
+    private function canManageWindow(User $user, DiaryWeek $week): bool
+    {
+        if ($week->diary === null || ! $user->can('diaries.view')) {
+            return false;
+        }
+
+        if ($this->canReview($user, $week)) {
+            return true;
+        }
+
+        return $user->can('extendSubmission', $week->diary);
     }
 
     public function check(User $user, DiaryWeek $week): bool

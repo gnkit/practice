@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace Tests\Feature\Diary;
 
 use App\Enums\DiaryWeekStatus;
+use App\Exceptions\SubmissionWindowException;
 use App\Models\Assignment;
+use App\Models\AuditLog;
+use App\Models\Department;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\Institution;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
 use App\Services\Diaries\DiaryWeekService;
 use App\Services\Reports\WeekMetrics;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -51,12 +56,16 @@ class WeekSubmissionTest extends TestCase
         $this->institution = Institution::factory()->create();
     }
 
-    private function diaryFor(User $student, ?string $startsOn = null, ?string $endsOn = null): Diary
-    {
+    private function diaryFor(
+        User $student,
+        ?string $startsOn = null,
+        ?string $endsOn = null,
+        ?User $tutor = null,
+    ): Diary {
         $assignment = Assignment::factory()->create([
             'student_id' => $student->id,
             'institution_id' => $this->institution->id,
-            'tutor_id' => $this->tutor->id,
+            'tutor_id' => ($tutor ?? $this->tutor)->id,
         ]);
 
         return app(DiaryService::class)->createForAssignment(
@@ -85,11 +94,14 @@ class WeekSubmissionTest extends TestCase
         );
     }
 
-    private function openSubmission(DiaryWeek $week, ?string $until = null): TestResponse
+    private function openSubmission(DiaryWeek $week, ?string $until = null, ?string $reason = null): TestResponse
     {
         return $this->actingAs($this->admin)->postJson(
             "/api/v1/diary-weeks/{$week->id}/open-submission",
-            ['until' => $until ?? CarbonImmutable::today()->addDays(7)->toDateString()],
+            [
+                'until' => $until ?? CarbonImmutable::today()->addDays(7)->toDateString(),
+                'reason' => $reason ?? 'Студент болел, продление по заявлению',
+            ],
         );
     }
 
@@ -345,23 +357,485 @@ class WeekSubmissionTest extends TestCase
     {
         $week = $this->pastDiary($this->student)->weeks->first();
 
+        $payload = [
+            'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+            'reason' => 'Студент болел, продление по заявлению',
+        ];
+
         $this->actingAs($this->student)
-            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
-                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-            ])
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", $payload)
             ->assertForbidden();
 
         $this->actingAs($this->userWithRole('dean'))
-            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
-                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-            ])
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", $payload)
             ->assertForbidden();
 
         $this->actingAs($this->admin)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", $payload)
+            ->assertOk();
+    }
+
+    public function test_reason_is_required_and_bounded(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+        $until = CarbonImmutable::today()->addDays(7)->toDateString();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => $until,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('reason');
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => $until,
+                'reason' => 'мало',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('reason');
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => $until,
+                'reason' => str_repeat('причина ', 101),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('reason');
+
+        $this->assertNull($week->fresh()->submission_open_until);
+    }
+
+    public function test_open_until_is_audited_with_reason_and_source(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->openSubmission($week)->assertOk();
+
+        $audit = AuditLog::query()
+            ->where('action', 'week.submission_opened')
+            ->where('entity_id', $week->id)
+            ->firstOrFail();
+
+        // MySQL normalises JSON object key order, so compare canonically.
+        $this->assertEqualsCanonicalizing([
+            'submission_open_until' => null,
+        ], $audit->before);
+
+        $this->assertEqualsCanonicalizing([
+            'submission_open_until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+            'reason' => 'Студент болел, продление по заявлению',
+            'source' => 'single',
+            'previous_until' => null,
+        ], $audit->after);
+    }
+
+    public function test_tutor_opens_own_overdue_week_individually(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(5)->toDateString(),
+                'reason' => 'Студент болел, продление по заявлению',
+            ])
+            ->assertOk()
+            ->assertJsonPath(
+                'data.submission_open_until',
+                CarbonImmutable::today()->addDays(5)->toDateString(),
+            );
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'week.submission_opened',
+            'user_id' => $this->tutor->id,
+        ]);
+
+        // The opened window lets the student act again.
+        $this->upload($week)->assertOk();
+    }
+
+    public function test_tutor_cannot_open_a_foreign_week(): void
+    {
+        $otherTutor = $this->userWithRole('teacher');
+        $otherStudent = $this->userWithRole('student');
+        $week = $this->diaryFor($otherStudent, tutor: $otherTutor)
+            ->weeks->first();
+        $week->update([
+            'starts_on' => CarbonImmutable::today()->subDays(14)->toDateString(),
+            'ends_on' => CarbonImmutable::today()->subDays(8)->toDateString(),
+        ]);
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(5)->toDateString(),
+                'reason' => 'Студент болел, продление по заявлению',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_department_staff_opens_a_scoped_week_with_the_narrow_permission(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $staff = $this->userWithRole('department_staff', [
+            'department_id' => $department->id,
+        ]);
+
+        $role = Role::findByName('department_staff', 'web');
+        $this->assertTrue($role->hasPermissionTo('diaries.extend_submission'));
+        $this->assertFalse($role->hasPermissionTo('diaries.manage'));
+
+        $week = $this->pastDiary($student)->weeks->first();
+
+        $this->actingAs($staff)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+                'reason' => 'Продление для группы по приказу',
+            ])
+            ->assertOk()
+            ->assertJsonPath(
+                'data.submission_open_until',
+                CarbonImmutable::today()->addDays(7)->toDateString(),
+            );
+
+        // The opened window lets the owner student act again.
+        $this->actingAs($student)
+            ->post(
+                "/api/v1/diary-weeks/{$week->id}/report",
+                ['file' => UploadedFile::fake()->create('report.pdf', 100, 'application/pdf')],
+                ['Accept' => 'application/json'],
+            )
+            ->assertOk();
+    }
+
+    public function test_department_staff_cannot_open_a_foreign_department_week(): void
+    {
+        $own = Department::factory()->create();
+        $foreign = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $foreign->id]);
+        $staff = $this->userWithRole('department_staff', [
+            'department_id' => $own->id,
+        ]);
+
+        $week = $this->pastDiary($student)->weeks->first();
+
+        $this->actingAs($staff)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+                'reason' => 'Продление для группы по приказу',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_department_staff_without_the_narrow_permission_is_forbidden(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $staff = $this->userWithRole('department_staff', [
+            'department_id' => $department->id,
+        ]);
+
+        Role::findByName('department_staff', 'web')
+            ->revokePermissionTo('diaries.extend_submission');
+
+        $week = $this->pastDiary($student)->weeks->first();
+
+        $this->actingAs($staff)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+                'reason' => 'Продление для группы по приказу',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_staff_position_with_the_narrow_permission_opens_a_scoped_week(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $head = $this->userWithRole('department_head', [
+            'department_id' => $department->id,
+        ]);
+        $this->grantRolePermission($head, 'diaries.extend_submission');
+
+        $week = $this->pastDiary($student)->weeks->first();
+
+        $this->actingAs($head)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
+                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+                'reason' => 'Продление для группы по приказу',
             ])
             ->assertOk();
+    }
+
+    public function test_a_submitted_or_checked_week_cannot_be_opened(): void
+    {
+        $diary = $this->diaryFor(
+            $this->student,
+            CarbonImmutable::today()->subDays(20)->toDateString(),
+            CarbonImmutable::today()->subDays(8)->toDateString(),
+        );
+
+        $submitted = $diary->weeks->first();
+        $submitted->update(['status' => DiaryWeekStatus::Submitted->value]);
+
+        $checked = $diary->weeks->last();
+        $checked->update(['status' => DiaryWeekStatus::Checked->value]);
+
+        $this->openSubmission($submitted)->assertForbidden();
+        $this->openSubmission($checked)->assertForbidden();
+
+        $this->assertNull($submitted->fresh()->submission_open_until);
+        $this->assertNull($checked->fresh()->submission_open_until);
+    }
+
+    public function test_week_resource_exposes_submission_flags(): void
+    {
+        $diary = $this->pastDiary($this->student);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.can_open_submission', true)
+            ->assertJsonPath('data.weeks.0.can_close_submission', true)
+            ->assertJsonPath('data.can_extend_submission', true);
+
+        $this->actingAs($this->tutor)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.can_open_submission', true)
+            ->assertJsonPath('data.weeks.0.can_close_submission', true);
+
+        $this->actingAs($this->student)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.can_open_submission', false)
+            ->assertJsonPath('data.weeks.0.can_close_submission', false)
+            ->assertJsonPath('data.can_extend_submission', false);
+    }
+
+    public function test_week_flags_follow_the_state_and_the_scope(): void
+    {
+        $published = $this->pastDiary($this->student);
+        $published->update(['final_grade' => 91.0]);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$published->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.can_open_submission', false)
+            ->assertJsonPath('data.can_extend_submission', false);
+
+        $future = $this->diaryFor(
+            $this->student,
+            CarbonImmutable::today()->addDays(5)->toDateString(),
+            CarbonImmutable::today()->addDays(11)->toDateString(),
+        );
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$future->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.can_open_submission', false);
+
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $scoped = $this->pastDiary($student);
+        $staff = $this->userWithRole('department_staff', ['department_id' => $department->id]);
+        $foreignStaff = $this->userWithRole('department_staff', [
+            'department_id' => Department::factory()->create()->id,
+        ]);
+
+        $this->actingAs($staff)
+            ->getJson("/api/v1/diaries/{$scoped->id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.can_open_submission', true)
+            ->assertJsonPath('data.weeks.0.can_close_submission', true)
+            ->assertJsonPath('data.can_extend_submission', true);
+
+        $this->actingAs($foreignStaff)
+            ->getJson("/api/v1/diaries/{$scoped->id}")
+            ->assertForbidden();
+    }
+
+    public function test_reopening_an_open_window_audits_the_previous_deadline(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+        $first = CarbonImmutable::today()->addDays(5)->toDateString();
+        $second = CarbonImmutable::today()->addDays(10)->toDateString();
+
+        $this->openSubmission($week, $first)->assertOk();
+        $this->openSubmission($week, $second, 'Продление по заявлению студента')->assertOk();
+
+        $audits = AuditLog::query()
+            ->where('action', 'week.submission_opened')
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(2, $audits);
+        $this->assertSame($first, $audits[1]->before['submission_open_until']);
+        $this->assertSame($first, $audits[1]->after['previous_until']);
+        $this->assertSame($second, $audits[1]->after['submission_open_until']);
+    }
+
+    public function test_open_rejects_a_week_that_changed_after_loading(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        // Another request submits the week after the model was loaded.
+        DiaryWeek::query()
+            ->whereKey($week->id)
+            ->update(['status' => DiaryWeekStatus::Submitted->value]);
+
+        try {
+            app(DiaryWeekService::class)->openSubmission(
+                $week,
+                CarbonImmutable::today()->addDays(7),
+                'Студент болел, продление по заявлению',
+                $this->admin,
+            );
+            $this->fail('Ожидалось отклонение устаревшего состояния недели.');
+        } catch (SubmissionWindowException $exception) {
+            $this->assertSame('window_state_changed', $exception->errorCode);
+        }
+
+        $this->assertNull($week->fresh()->submission_open_until);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.submission_opened']);
+    }
+
+    public function test_extension_cannot_shorten_an_active_window(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+        $longUntil = CarbonImmutable::today()->addDays(20)->toDateString();
+
+        $this->openSubmission($week, $longUntil)->assertOk();
+
+        $this->openSubmission($week, CarbonImmutable::today()->addDays(7)->toDateString())
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'until_before_current');
+
+        $this->assertSame(
+            $longUntil,
+            $week->fresh()->submission_open_until?->toDateString(),
+        );
+    }
+
+    public function test_audit_failure_rolls_back_the_window_change(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        // An unsaved actor id violates audit_logs.user_id → users.id, so the
+        // audit insert fails after the window update was issued.
+        $ghost = new User;
+        $ghost->id = 999999;
+
+        try {
+            app(DiaryWeekService::class)->openSubmission(
+                $week,
+                CarbonImmutable::today()->addDays(7),
+                'Студент болел, продление по заявлению',
+                $ghost,
+            );
+            $this->fail('Ожидалась ошибка записи аудита.');
+        } catch (QueryException) {
+            // Expected: the FK rejects the ghost actor inside the transaction.
+        }
+
+        $this->assertNull($week->fresh()->submission_open_until);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.submission_opened']);
+    }
+
+    public function test_audit_failure_rolls_back_the_close(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->openSubmission($week)->assertOk();
+
+        $ghost = new User;
+        $ghost->id = 999999;
+
+        try {
+            app(DiaryWeekService::class)->closeSubmission($week, $ghost);
+            $this->fail('Ожидалась ошибка записи аудита.');
+        } catch (QueryException) {
+            // Expected: the FK rejects the ghost actor inside the transaction.
+        }
+
+        $this->assertSame(
+            CarbonImmutable::today()->addDays(7)->toDateString(),
+            $week->fresh()->submission_open_until?->toDateString(),
+        );
+    }
+
+    public function test_tutor_closes_own_window(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->openSubmission($week)->assertOk();
+
+        $this->actingAs($this->tutor)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/open-submission")
+            ->assertOk();
+
+        $this->assertNull($week->fresh()->submission_open_until);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'week.submission_closed',
+            'user_id' => $this->tutor->id,
+        ]);
+    }
+
+    public function test_external_reviewer_cannot_manage_the_window(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+        $external = $this->userWithRole('external_reviewer');
+        $week->diary->reviewers()->create(['user_id' => $external->id]);
+
+        $payload = [
+            'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+            'reason' => 'Студент болел, продление по заявлению',
+        ];
+
+        $this->actingAs($external)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", $payload)
+            ->assertForbidden();
+
+        $this->actingAs($external)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/open-submission")
+            ->assertForbidden();
+    }
+
+    public function test_department_staff_cannot_close_a_foreign_window(): void
+    {
+        $foreign = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $foreign->id]);
+        $week = $this->pastDiary($student)->weeks->first();
+        $week->update(['submission_open_until' => CarbonImmutable::today()->addDays(3)->toDateString()]);
+
+        $staff = $this->userWithRole('department_staff', [
+            'department_id' => Department::factory()->create()->id,
+        ]);
+
+        $this->actingAs($staff)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/open-submission")
+            ->assertForbidden();
+
+        $this->assertNotNull($week->fresh()->submission_open_until);
+    }
+
+    public function test_open_until_boundaries_are_inclusive(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+
+        $this->openSubmission($week, CarbonImmutable::today()->toDateString())
+            ->assertOk();
+
+        $this->openSubmission(
+            $week,
+            CarbonImmutable::today()->addDays(30)->toDateString(),
+            str_repeat('продление ', 50),
+        )
+            ->assertOk()
+            ->assertJsonPath(
+                'data.submission_open_until',
+                CarbonImmutable::today()->addDays(30)->toDateString(),
+            );
     }
 
     public function test_closing_submission_blocks_again(): void

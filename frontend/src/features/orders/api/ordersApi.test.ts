@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { axiosApi } from '@/shared/api/axiosApi'
 import {
+  bulkOpenSubmission,
   confirmSchoolWeek,
   correctDiaryPeriod,
   deleteSchoolCharacteristicFile,
+  openWeekSubmission,
   removeSchoolConfirmation,
   updateDiaryDates,
   updateSchoolCharacteristic,
@@ -14,6 +16,7 @@ interface CapturedCall {
   method?: string
   url?: string
   data: unknown
+  skipAuthRedirect?: boolean
 }
 
 function body(call: CapturedCall): unknown {
@@ -27,7 +30,12 @@ describe('school confirmation and characteristic API', () => {
   beforeEach(() => {
     calls = []
     axiosApi.defaults.adapter = async (config) => {
-      calls.push({ method: config.method, url: config.url, data: config.data })
+      calls.push({
+        method: config.method,
+        url: config.url,
+        data: config.data,
+        skipAuthRedirect: config.skipAuthRedirect,
+      })
 
       return { data: { data: {} }, status: 200, statusText: 'OK', headers: {}, config }
     }
@@ -125,6 +133,61 @@ describe('school confirmation and characteristic API', () => {
     expect(body(calls[0])).toEqual({
       starts_on: '2026-01-19',
       ends_on: '2026-02-08',
+    })
+  })
+})
+
+describe('submission window API', () => {
+  const originalAdapter = axiosApi.defaults.adapter
+  let calls: CapturedCall[] = []
+
+  beforeEach(() => {
+    calls = []
+    axiosApi.defaults.adapter = async (config) => {
+      calls.push({
+        method: config.method,
+        url: config.url,
+        data: config.data,
+        skipAuthRedirect: config.skipAuthRedirect,
+      })
+
+      return { data: { data: {} }, status: 200, statusText: 'OK', headers: {}, config }
+    }
+  })
+
+  afterEach(() => {
+    axiosApi.defaults.adapter = originalAdapter
+  })
+
+  it('opens a single week with until and reason', async () => {
+    await openWeekSubmission(5, '2026-12-11', 'Студент болел, продление по заявлению')
+
+    expect(calls[0]).toMatchObject({
+      method: 'post',
+      url: '/api/v1/diary-weeks/5/open-submission',
+    })
+    expect(body(calls[0])).toEqual({
+      until: '2026-12-11',
+      reason: 'Студент болел, продление по заявлению',
+    })
+  })
+
+  it('bulk-opens submission for the selected diaries', async () => {
+    await bulkOpenSubmission({
+      diary_ids: [10, 11, 12],
+      until: '2026-12-11',
+      reason: 'Продление для группы по приказу',
+    })
+
+    expect(calls[0]).toMatchObject({
+      method: 'post',
+      url: '/api/v1/diaries/open-submission/bulk',
+      skipAuthRedirect: true,
+    })
+    expect(body(calls[0])).toEqual({
+      diary_ids: [10, 11, 12],
+      until: '2026-12-11',
+      reason: 'Продление для группы по приказу',
     })
   })
 })

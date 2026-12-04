@@ -193,12 +193,6 @@ export function DiaryPage() {
                           week.status === 'draft' &&
                           week.is_open_for_submission
                         }
-                        canOpenSubmission={
-                          diary.can_manage &&
-                          week.status === 'draft' &&
-                          (week.submission_state === 'closed' ||
-                            week.submission_open_until !== null)
-                        }
                       />
                     </td>
                   </tr>
@@ -793,12 +787,10 @@ function WeekFiles({
   week,
   isStudentOwner,
   canManage,
-  canOpenSubmission,
 }: {
   week: DiaryWeekItem
   isStudentOwner: boolean
   canManage: boolean
-  canOpenSubmission: boolean
 }) {
   const { t } = useTranslation()
   const [comment, setComment] = useState(week.student_comment ?? '')
@@ -989,7 +981,7 @@ function WeekFiles({
         </div>
       ) : null}
 
-      {canOpenSubmission ? <OpenSubmissionControl week={week} /> : null}
+      {week.can_open_submission ? <OpenSubmissionControl week={week} /> : null}
 
       {week.can_review ? <ExplanationControls week={week} /> : null}
 
@@ -1535,23 +1527,57 @@ function localIsoDate(offsetDays: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-function defaultOpenUntil(): string {
-  return localIsoDate(7)
+function defaultOpenUntil(currentOpenUntil: string | null = null): string {
+  const nextWeek = localIsoDate(7)
+
+  return currentOpenUntil !== null && currentOpenUntil > nextWeek
+    ? currentOpenUntil
+    : nextWeek
 }
 
-function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
+export function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
   const { t } = useTranslation()
-  const [until, setUntil] = useState(defaultOpenUntil())
+  const [until, setUntil] = useState(() => defaultOpenUntil(week.submission_open_until))
+  const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const open = useOpenWeekSubmission()
   const close = useCloseWeekSubmission()
 
+  const openUntil = week.submission_open_until
+  const extend = openUntil !== null
+  const reasonHintId = `open-reason-hint-${week.id}`
+  const untilHintId = `open-until-hint-${week.id}`
+
   const handleOpen = async () => {
     setError(null)
 
+    if (!until) {
+      setError(t('orders.validation.submissionUntilRequired'))
+      return
+    }
+
+    if (until < localIsoDate(0)) {
+      setError(t('orders.validation.submissionUntilPast'))
+      return
+    }
+
+    if (openUntil !== null && until < openUntil) {
+      setError(t('orders.validation.submissionUntilShrink'))
+      return
+    }
+
+    if (reason.trim().length < 5) {
+      setError(t('orders.validation.submissionReasonMin'))
+      return
+    }
+
     try {
-      await open.mutateAsync({ weekId: week.id, until })
-      toast.success(t('orders.diary.submissionOpened'))
+      await open.mutateAsync({ weekId: week.id, until, reason: reason.trim() })
+      toast.success(
+        extend
+          ? t('orders.diary.submissionExtended')
+          : t('orders.diary.submissionOpened'),
+      )
     } catch (failure) {
       setError(toApiError(failure).message)
     }
@@ -1572,42 +1598,87 @@ function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
     <div className="space-y-2 rounded-md border border-dashed p-3">
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
-      {week.submission_open_until ? (
+      {openUntil ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span>
-            {t('orders.diary.submissionOpenShort', {
-              date: formatIsoDate(week.submission_open_until),
-            })}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={close.isPending}
-            onClick={() => void handleClose()}
-          >
-            {close.isPending ? <Spinner /> : null}
-            {t('orders.diary.closeSubmission')}
-          </Button>
+          {week.is_open_for_submission ? (
+            <span>
+              {t('orders.diary.submissionOpenShort', {
+                date: formatIsoDate(openUntil),
+              })}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              {t('orders.diary.extensionExpired', {
+                date: formatIsoDate(openUntil),
+              })}
+            </span>
+          )}
+          {week.can_close_submission ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={close.isPending}
+              onClick={() => void handleClose()}
+            >
+              {close.isPending ? <Spinner /> : null}
+              {t('orders.diary.closeSubmission')}
+            </Button>
+          ) : null}
         </div>
-      ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
-            <Label htmlFor={`open-until-${week.id}`}>{t('orders.diary.openSubmissionUntil')}</Label>
-            <Input
-              id={`open-until-${week.id}`}
-              type="date"
-              value={until}
-              max={localIsoDate(30)}
-              onChange={(event) => setUntil(event.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">{t('orders.diary.maxDays')}</p>
+      ) : null}
+
+      {week.can_open_submission ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <Label htmlFor={`open-until-${week.id}`}>
+                {extend
+                  ? t('orders.diary.extendSubmissionUntil')
+                  : t('orders.diary.openSubmissionUntil')}
+              </Label>
+              <Input
+                id={`open-until-${week.id}`}
+                type="date"
+                value={until}
+                min={localIsoDate(0)}
+                max={localIsoDate(30)}
+                aria-required="true"
+                aria-describedby={untilHintId}
+                onChange={(event) => setUntil(event.target.value)}
+              />
+              <p id={untilHintId} className="text-xs text-muted-foreground">
+                {t('orders.diary.maxDays')}
+              </p>
+            </div>
           </div>
+
+          <div className="space-y-1">
+            <Label htmlFor={`open-reason-${week.id}`}>
+              {t('orders.diary.submissionReason')}
+            </Label>
+            <textarea
+              id={`open-reason-${week.id}`}
+              rows={2}
+              maxLength={500}
+              aria-required="true"
+              aria-describedby={reasonHintId}
+              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+            <p id={reasonHintId} className="text-xs text-muted-foreground">
+              {t('orders.diary.submissionReasonHint')}
+            </p>
+          </div>
+
           <Button size="sm" disabled={open.isPending} onClick={() => void handleOpen()}>
             {open.isPending ? <Spinner /> : null}
-            {t('orders.diary.openSubmission')}
+            {extend
+              ? t('orders.diary.extendSubmission')
+              : t('orders.diary.openSubmission')}
           </Button>
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

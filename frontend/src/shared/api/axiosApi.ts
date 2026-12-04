@@ -24,6 +24,13 @@ export const axiosApi = axios.create({
   },
 })
 
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    /** Keep a 403 on this request local instead of redirecting to /forbidden. */
+    skipAuthRedirect?: boolean
+  }
+}
+
 export async function initCsrf() {
   await axiosApi.get('/sanctum/csrf-cookie')
 }
@@ -57,8 +64,15 @@ axiosApi.interceptors.response.use(
       const status = error.response?.status
 
       // 401 → login, 403 → /forbidden (or a more specific screen, decided by
-      // the handler). Auth endpoints handle their own codes on the page.
-      if (!isAuthEndpoint && (status === 401 || status === 403)) {
+      // the handler). Auth endpoints handle their own codes on the page; a
+      // request may opt out of the 403 redirect to show a policy error inline
+      // (093 bulk), but never out of the 401 session redirect.
+      const isForbidden = status === 403
+
+      if (
+        !isAuthEndpoint &&
+        (status === 401 || (isForbidden && !error.config?.skipAuthRedirect))
+      ) {
         authErrorHandler(toApiError(error))
       }
     }

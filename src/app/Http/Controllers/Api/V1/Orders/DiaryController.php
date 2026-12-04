@@ -31,6 +31,20 @@ class DiaryController extends Controller
         'reviewers.user',
     ];
 
+    /**
+     * The placement chain is only needed when a scope-bound diary flag has to
+     * be computed (window extension, 093), so it is not loaded for students,
+     * reviewers or `view_all` readers.
+     *
+     * @var list<string>
+     */
+    private const PLACEMENT_RELATIONS = [
+        'assignment.student.group.program.department.faculty',
+        'assignment.student.program.department.faculty',
+        'assignment.student.department.faculty',
+        'assignment.student.faculty',
+    ];
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Diary::class);
@@ -38,7 +52,7 @@ class DiaryController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $query = Diary::query()->with(self::RELATIONS);
+        $query = Diary::query()->with($this->relationsFor($user));
 
         $this->scope($query, $user);
 
@@ -64,11 +78,14 @@ class DiaryController extends Controller
         return DiaryResource::collection($diaries);
     }
 
-    public function show(Diary $diary): DiaryResource
+    public function show(Request $request, Diary $diary): DiaryResource
     {
         $this->authorize('view', $diary);
 
-        return new DiaryResource($diary->load(self::RELATIONS));
+        /** @var User $user */
+        $user = $request->user();
+
+        return new DiaryResource($diary->load($this->relationsFor($user)));
     }
 
     public function update(
@@ -99,6 +116,19 @@ class DiaryController extends Controller
     }
 
     /**
+     * @return list<string>
+     */
+    private function relationsFor(User $user): array
+    {
+        $needsPlacement = ! $user->can('diaries.view_all')
+            && ($user->can('diaries.manage') || $user->can('diaries.extend_submission'));
+
+        return $needsPlacement
+            ? [...self::RELATIONS, ...self::PLACEMENT_RELATIONS]
+            : self::RELATIONS;
+    }
+
+    /**
      * @param  Builder<Diary>  $query
      */
     private function scope(Builder $query, User $user): void
@@ -107,7 +137,9 @@ class DiaryController extends Controller
             return;
         }
 
-        $staff = $user->can('orders.view') || $user->can('diaries.manage');
+        $staff = $user->can('orders.view')
+            || $user->can('diaries.manage')
+            || $user->can('diaries.extend_submission');
 
         if ($staff) {
             $query->where(function (Builder $inner) use ($user): void {

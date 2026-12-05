@@ -48,7 +48,7 @@ final class DiaryWeekService
         $old = $week->report_path;
 
         // Keep the old file until the new one is stored and the row is updated.
-        $path = $this->store($week, $file, 'report');
+        $path = $this->store($week, $file);
 
         $week->update(['report_path' => $path]);
 
@@ -77,45 +77,6 @@ final class DiaryWeekService
             Storage::disk('local')->delete($week->report_path);
 
             $week->update(['report_path' => null]);
-        }
-
-        return $week->refresh()->load('diary');
-    }
-
-    public function uploadExplanation(DiaryWeek $week, UploadedFile $file, User $actor): DiaryWeek
-    {
-        $old = $week->explanation_path;
-
-        // Keep the old file until the new one is stored and the row is updated.
-        $path = $this->store($week, $file, 'explanation');
-
-        $week->update(['explanation_path' => $path]);
-
-        if ($old !== null && $old !== $path) {
-            Storage::disk('local')->delete($old);
-        }
-
-        $this->audit->log(
-            $actor,
-            $old === null ? 'week.explanation_uploaded' : 'week.explanation_replaced',
-            $week,
-            $old === null ? [] : ['explanation_path' => $old],
-            ['explanation_path' => $path],
-        );
-
-        return $week->refresh()->load('diary');
-    }
-
-    public function deleteExplanation(DiaryWeek $week, User $actor): DiaryWeek
-    {
-        if ($week->explanation_path !== null) {
-            $this->audit->log($actor, 'week.explanation_deleted', $week, [
-                'explanation_path' => $week->explanation_path,
-            ]);
-
-            Storage::disk('local')->delete($week->explanation_path);
-
-            $week->update(['explanation_path' => null]);
         }
 
         return $week->refresh()->load('diary');
@@ -453,7 +414,7 @@ final class DiaryWeekService
             && SubmissionWindow::canBeOpened($week);
     }
 
-    private function store(DiaryWeek $week, UploadedFile $file, string $slot): string
+    private function store(DiaryWeek $week, UploadedFile $file): string
     {
         $extension = strtolower((string) $file->getClientOriginalExtension());
 
@@ -464,7 +425,7 @@ final class DiaryWeekService
         }
 
         $path = $file->storeAs(
-            'diaries/'.$week->diary_id.'/weeks/'.$week->id.'/'.$slot,
+            'diaries/'.$week->diary_id.'/weeks/'.$week->id.'/report',
             $file->hashName(),
             'local',
         );

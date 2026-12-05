@@ -40,7 +40,8 @@ class DiaryWeekResource extends JsonResource
             'is_overdue' => $isOverdue,
             'is_open_for_submission' => SubmissionWindow::isOpen($week),
             'submission_state' => SubmissionWindow::state($week),
-            'can_review' => $user?->can('uploadExplanation', $week) ?? false,
+            'can_review' => ($user?->can('check', $week) ?? false)
+                || ($user?->can('returnWeek', $week) ?? false),
             'can_return' => $user?->can('returnWeek', $week) ?? false,
             'school_confirmations' => $week->schoolConfirmations
                 ->map(fn (DiaryWeekSchoolConfirmation $confirmation): array => [
@@ -60,23 +61,22 @@ class DiaryWeekResource extends JsonResource
             'submission_open_until' => $week->submission_open_until?->toDateString(),
             'can_open_submission' => $user?->can('openSubmission', $week) ?? false,
             'can_close_submission' => $user?->can('closeSubmission', $week) ?? false,
-            'report' => $this->file($week, $week->report_path, 'report'),
-            'explanation' => $this->file($week, $week->explanation_path, 'explanation'),
+            'report' => $this->file($week, $week->report_path),
         ];
     }
 
     /**
      * @return array{download_url: string, file_name: string}|null
      */
-    private function file(DiaryWeek $week, ?string $path, string $type): ?array
+    private function file(DiaryWeek $week, ?string $path): ?array
     {
         if ($path === null) {
             return null;
         }
 
         return [
-            'download_url' => '/api/v1/diary-weeks/'.$week->id.'/'.$type.'/download',
-            'file_name' => $type.'.'.pathinfo($path, PATHINFO_EXTENSION),
+            'download_url' => '/api/v1/diary-weeks/'.$week->id.'/report/download',
+            'file_name' => 'report.'.pathinfo($path, PATHINFO_EXTENSION),
         ];
     }
 }

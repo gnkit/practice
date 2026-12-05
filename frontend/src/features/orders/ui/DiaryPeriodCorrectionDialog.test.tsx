@@ -39,7 +39,6 @@ function week(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
     can_confirm_school: false,
     can_remove_school_confirmation: false,
     report: null,
-    explanation: null,
     ...overrides,
   }
 }

@@ -76,36 +76,12 @@ class FileDownloadAuditTest extends TestCase
         ]);
     }
 
-    public function test_explanation_download_writes_audit(): void
-    {
-        [$week, $student] = $this->weekWithFiles();
-        $admin = $this->userWithRole('admin');
-
-        $this->actingAs($admin)
-            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
-            ->assertOk();
-
-        $this->assertDatabaseHas('audit_logs', [
-            'action' => 'week.explanation_downloaded',
-            'entity_type' => DiaryWeek::class,
-            'entity_id' => $week->id,
-            'user_id' => $admin->id,
-        ]);
-
-        $this->actingAs($student)
-            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
-            ->assertOk();
-
-        $this->assertDatabaseCount('audit_logs', 2);
-    }
-
     public function test_download_of_a_missing_file_writes_no_audit(): void
     {
         $order = Order::factory()->create(['document_path' => 'orders/missing.pdf']);
         [$week] = $this->weekWithFiles();
         $week->update([
             'report_path' => 'diaries/missing-report.pdf',
-            'explanation_path' => 'diaries/missing-explanation.pdf',
         ]);
 
         $admin = $this->userWithRole('admin');
@@ -118,13 +94,8 @@ class FileDownloadAuditTest extends TestCase
             ->get("/api/v1/diary-weeks/{$week->id}/report/download")
             ->assertNotFound();
 
-        $this->actingAs($admin)
-            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
-            ->assertNotFound();
-
         $this->assertDatabaseMissing('audit_logs', ['action' => 'order.document_downloaded']);
         $this->assertDatabaseMissing('audit_logs', ['action' => 'week.report_downloaded']);
-        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.explanation_downloaded']);
     }
 
     public function test_download_without_access_writes_no_audit(): void
@@ -142,15 +113,10 @@ class FileDownloadAuditTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($outsider)
-            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
-            ->assertForbidden();
-
-        $this->actingAs($outsider)
             ->get("/api/v1/orders/{$order->id}/document")
             ->assertForbidden();
 
         $this->assertDatabaseMissing('audit_logs', ['action' => 'week.report_downloaded']);
-        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.explanation_downloaded']);
         $this->assertDatabaseMissing('audit_logs', ['action' => 'order.document_downloaded']);
     }
 
@@ -172,13 +138,10 @@ class FileDownloadAuditTest extends TestCase
         $week = DiaryWeek::factory()->create(['diary_id' => $diary->id]);
 
         $reportPath = "diaries/{$diary->id}/weeks/{$week->id}/report.pdf";
-        $explanationPath = "diaries/{$diary->id}/weeks/{$week->id}/explanation.pdf";
         Storage::disk('local')->put($reportPath, 'report body');
-        Storage::disk('local')->put($explanationPath, 'explanation body');
 
         $week->update([
             'report_path' => $reportPath,
-            'explanation_path' => $explanationPath,
         ]);
 
         return [$week, $student, $tutor];

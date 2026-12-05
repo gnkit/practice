@@ -44,7 +44,6 @@ import {
   useConfirmSchoolWeek,
   useDeleteDiaryReviewer,
   useDeleteSchoolCharacteristicFile,
-  useDeleteWeekExplanation,
   useDeleteWeekReport,
   useDiary,
   useInviteReviewerByIin,
@@ -59,7 +58,6 @@ import {
   useUpdateReviewerGrade,
   useUpdateWeekComment,
   useUploadSchoolCharacteristicFile,
-  useUploadWeekExplanation,
   useUploadWeekReport,
 } from '../model/useOrders'
 
@@ -869,17 +867,6 @@ function WeekFiles({
         ) : (
           <span className="text-muted-foreground">{t('orders.diary.notUploaded')}</span>
         )}
-
-        {week.explanation ? (
-          <>
-            <span className="ml-3 text-muted-foreground">{t('orders.diary.explanation')}</span>
-            <a className="underline" href={week.explanation.download_url}>
-              {week.explanation.file_name}
-            </a>
-          </>
-        ) : week.can_review ? (
-          <span className="ml-3 text-muted-foreground">{t('orders.diary.explanationNotUploaded')}</span>
-        ) : null}
       </div>
 
       {isStudentOwner &&
@@ -982,95 +969,11 @@ function WeekFiles({
 
       {week.can_open_submission ? <OpenSubmissionControl week={week} /> : null}
 
-      {week.can_review ? <ExplanationControls week={week} /> : null}
-
       {(week.status === 'submitted' && week.can_review) || week.can_return ? (
         <ReviewControls week={week} />
       ) : null}
 
       <SchoolConfirmationControls week={week} />
-    </div>
-  )
-}
-
-function ExplanationControls({ week }: { week: DiaryWeekItem }) {
-  const { t } = useTranslation()
-  const [error, setError] = useState<string | null>(null)
-  const fileInput = useRef<HTMLInputElement | null>(null)
-  const upload = useUploadWeekExplanation()
-  const remove = useDeleteWeekExplanation()
-
-  const hasExplanation = week.explanation !== null
-
-  const handleUpload = async (file: File) => {
-    setError(null)
-
-    try {
-      await upload.mutateAsync({ weekId: week.id, file })
-      toast.success(
-        hasExplanation ? t('orders.diary.explanationReplaced') : t('orders.diary.explanationUploaded'),
-      )
-    } catch (failure) {
-      setError(toApiError(failure).message)
-    } finally {
-      if (fileInput.current) {
-        fileInput.current.value = ''
-      }
-    }
-  }
-
-  const handleRemove = async () => {
-    setError(null)
-
-    try {
-      await remove.mutateAsync(week.id)
-      toast.success(t('orders.diary.explanationDeleted'))
-    } catch (failure) {
-      setError(toApiError(failure).message)
-    }
-  }
-
-  return (
-    <div className="space-y-2">
-      {error ? <Alert variant="destructive">{error}</Alert> : null}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={fileInput}
-          id={`week-explanation-${week.id}`}
-          type="file"
-          className="hidden"
-          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-
-            if (file) {
-              void handleUpload(file)
-            }
-          }}
-        />
-
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={upload.isPending}
-          onClick={() => fileInput.current?.click()}
-        >
-          {upload.isPending ? <Spinner /> : null}
-          {hasExplanation ? t('orders.diary.replaceExplanation') : t('orders.diary.uploadExplanation')}
-        </Button>
-
-        {hasExplanation ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={remove.isPending}
-            onClick={() => void handleRemove()}
-          >
-            {t('orders.diary.deleteExplanation')}
-          </Button>
-        ) : null}
-      </div>
     </div>
   )
 }

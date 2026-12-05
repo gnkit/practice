@@ -43,7 +43,6 @@ function affectedWeekNumbers(diary: DiaryItem): number[] {
       (week) =>
         week.status !== 'draft' ||
         week.report !== null ||
-        week.explanation !== null ||
         week.school_confirmations.length > 0,
     )
     .map((week) => week.number)

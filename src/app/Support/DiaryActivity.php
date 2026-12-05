@@ -25,7 +25,6 @@ final class DiaryActivity
         $weekActivity = $diary->weeks->contains(
             static fn (DiaryWeek $week): bool => $week->status !== DiaryWeekStatus::Draft
                 || $week->report_path !== null
-                || $week->explanation_path !== null
                 || $week->schoolConfirmations->isNotEmpty(),
         );
 
@@ -44,7 +43,6 @@ final class DiaryActivity
 
         return $week->status !== DiaryWeekStatus::Draft
             || $week->report_path !== null
-            || $week->explanation_path !== null
             || $week->student_comment !== null
             || $week->reviewer_comment !== null
             || $week->submission_open_until !== null

@@ -127,12 +127,9 @@ Route::prefix('v1')->group(function (): void {
         Route::post('diary-weeks/{week}/submit', [DiaryWeekController::class, 'submit']);
         Route::post('diary-weeks/{week}/check', [DiaryWeekController::class, 'check']);
         Route::post('diary-weeks/{week}/return', [DiaryWeekController::class, 'returnWeek']);
-        Route::post('diary-weeks/{week}/explanation', [DiaryWeekController::class, 'uploadExplanation']);
-        Route::delete('diary-weeks/{week}/explanation', [DiaryWeekController::class, 'deleteExplanation']);
         Route::post('diary-weeks/{week}/report', [DiaryWeekController::class, 'uploadReport']);
         Route::delete('diary-weeks/{week}/report', [DiaryWeekController::class, 'deleteReport']);
         Route::get('diary-weeks/{week}/report/download', [DiaryWeekController::class, 'downloadReport']);
-        Route::get('diary-weeks/{week}/explanation/download', [DiaryWeekController::class, 'downloadExplanation']);
         Route::post('diary-weeks/{week}/open-submission', [DiaryWeekController::class, 'openSubmission']);
         Route::delete('diary-weeks/{week}/open-submission', [DiaryWeekController::class, 'closeSubmission']);
         Route::put('diary-weeks/{week}/school-confirmation', [DiarySchoolConfirmationController::class, 'update']);

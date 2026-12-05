@@ -27,12 +27,11 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $reviewer_comment
  * @property CarbonImmutable|null $submission_open_until
  * @property string|null $report_path
- * @property string|null $explanation_path
  * @property-read Diary $diary
  * @property-read Collection<int, DiaryWeekSchoolConfirmation> $schoolConfirmations
  * @property-read bool $school_confirmed
  */
-#[Fillable(['diary_id', 'number', 'starts_on', 'ends_on', 'status', 'student_comment', 'reviewer_comment', 'report_path', 'explanation_path', 'submission_open_until'])]
+#[Fillable(['diary_id', 'number', 'starts_on', 'ends_on', 'status', 'student_comment', 'reviewer_comment', 'report_path', 'submission_open_until'])]
 class DiaryWeek extends Model
 {
     /** @use HasFactory<DiaryWeekFactory> */
@@ -43,10 +42,8 @@ class DiaryWeek extends Model
         // A week can be deleted on its own when the diary period shrinks, so
         // its private files must go with it (database cascade skips events).
         static::deleting(function (DiaryWeek $week): void {
-            foreach ([$week->report_path, $week->explanation_path] as $path) {
-                if ($path !== null) {
-                    Storage::disk('local')->delete($path);
-                }
+            if ($week->report_path !== null) {
+                Storage::disk('local')->delete($week->report_path);
             }
         });
     }

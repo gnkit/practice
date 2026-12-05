@@ -109,17 +109,6 @@ class DiaryWeekPolicy
         return in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true);
     }
 
-    public function uploadExplanation(User $user, DiaryWeek $week): bool
-    {
-        return $this->canReview($user, $week)
-            && $week->status !== DiaryWeekStatus::Draft;
-    }
-
-    public function deleteExplanation(User $user, DiaryWeek $week): bool
-    {
-        return $this->uploadExplanation($user, $week);
-    }
-
     private function canReview(User $user, DiaryWeek $week): bool
     {
         if ($this->canManageDiary($user, $week)) {

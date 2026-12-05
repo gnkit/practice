@@ -43,10 +43,8 @@ class Diary extends Model
         // before the diary itself is deleted.
         static::deleting(function (Diary $diary): void {
             foreach ($diary->weeks as $week) {
-                foreach ([$week->report_path, $week->explanation_path] as $path) {
-                    if ($path !== null) {
-                        Storage::disk('local')->delete($path);
-                    }
+                if ($week->report_path !== null) {
+                    Storage::disk('local')->delete($week->report_path);
                 }
             }
 

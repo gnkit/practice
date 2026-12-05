@@ -74,13 +74,10 @@ class DiaryScopeTest extends TestCase
         ]);
 
         $reportPath = "diaries/{$diary->id}/weeks/{$week->id}/report.pdf";
-        $explanationPath = "diaries/{$diary->id}/weeks/{$week->id}/explanation.pdf";
         Storage::disk('local')->put($reportPath, 'report body');
-        Storage::disk('local')->put($explanationPath, 'explanation body');
 
         $week->update([
             'report_path' => $reportPath,
-            'explanation_path' => $explanationPath,
         ]);
 
         return $week;
@@ -106,13 +103,6 @@ class DiaryScopeTest extends TestCase
     {
         $this->actingAs($this->deanForFaculty($this->facultyA))
             ->get("/api/v1/diary-weeks/{$this->weekB->id}/report/download")
-            ->assertForbidden();
-    }
-
-    public function test_dean_cannot_download_foreign_explanation(): void
-    {
-        $this->actingAs($this->deanForFaculty($this->facultyA))
-            ->get("/api/v1/diary-weeks/{$this->weekB->id}/explanation/download")
             ->assertForbidden();
     }
 

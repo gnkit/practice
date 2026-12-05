@@ -16,7 +16,6 @@ use App\Services\Diaries\SubmissionWindow;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -355,6 +354,12 @@ class WeekReviewTest extends TestCase
             ])
             ->assertForbidden();
 
+        $this->actingAs($this->tutor)
+            ->getJson("/api/v1/diaries/{$week->diary_id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.can_review', false)
+            ->assertJsonPath('data.weeks.0.can_return', false);
+
         $this->assertSame(DiaryWeekStatus::Submitted, $week->fresh()->status);
     }
 
@@ -396,101 +401,68 @@ class WeekReviewTest extends TestCase
         $this->assertNull($diary->fresh()->final_grade);
     }
 
-    public function test_tutor_uploads_and_deletes_an_explanation(): void
+    public function test_explanation_routes_are_gone(): void
     {
         $week = $this->submittedWeek();
-
-        $this->actingAs($this->tutor)
-            ->post(
-                "/api/v1/diary-weeks/{$week->id}/explanation",
-                ['file' => UploadedFile::fake()->create('note.pdf', 100, 'application/pdf')],
-                ['Accept' => 'application/json'],
-            )
-            ->assertOk();
-
-        $week->refresh();
-        $path = $week->explanation_path;
-
-        $this->assertNotNull($path);
-        Storage::disk('local')->assertExists($path);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'week.explanation_uploaded']);
-
-        $this->actingAs($this->tutor)
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/explanation")
-            ->assertOk()
-            ->assertJsonPath('data.explanation', null);
-
-        Storage::disk('local')->assertMissing($path);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'week.explanation_deleted']);
-    }
-
-    public function test_uploading_a_new_explanation_replaces_the_old_one(): void
-    {
-        $week = $this->submittedWeek();
-
-        $this->actingAs($this->tutor)
-            ->post(
-                "/api/v1/diary-weeks/{$week->id}/explanation",
-                ['file' => UploadedFile::fake()->create('first.pdf', 100, 'application/pdf')],
-                ['Accept' => 'application/json'],
-            )
-            ->assertOk();
-
-        $oldPath = $week->refresh()->explanation_path;
-        Storage::disk('local')->assertExists($oldPath);
-
-        $this->actingAs($this->tutor)
-            ->post(
-                "/api/v1/diary-weeks/{$week->id}/explanation",
-                ['file' => UploadedFile::fake()->create('second.pdf', 100, 'application/pdf')],
-                ['Accept' => 'application/json'],
-            )
-            ->assertOk();
-
-        $newPath = $week->refresh()->explanation_path;
-
-        $this->assertNotSame($oldPath, $newPath);
-        Storage::disk('local')->assertMissing($oldPath);
-        Storage::disk('local')->assertExists($newPath);
-        $this->assertDatabaseHas('diary_weeks', ['id' => $week->id, 'explanation_path' => $newPath]);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'week.explanation_replaced']);
-    }
-
-    public function test_student_cannot_upload_an_explanation(): void
-    {
-        $week = $this->submittedWeek();
-
-        $this->actingAs($this->student)
-            ->post(
-                "/api/v1/diary-weeks/{$week->id}/explanation",
-                ['file' => UploadedFile::fake()->create('note.pdf', 100, 'application/pdf')],
-                ['Accept' => 'application/json'],
-            )
-            ->assertForbidden();
-    }
-
-    public function test_explanation_download_follows_the_diary_policy(): void
-    {
-        $week = $this->submittedWeek();
-
-        $this->actingAs($this->tutor)
-            ->post(
-                "/api/v1/diary-weeks/{$week->id}/explanation",
-                ['file' => UploadedFile::fake()->create('note.pdf', 100, 'application/pdf')],
-                ['Accept' => 'application/json'],
-            )
-            ->assertOk();
-
-        $this->actingAs($this->student)
-            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
-            ->assertOk();
 
         $this->actingAs($this->admin)
-            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
-            ->assertOk();
+            ->postJson("/api/v1/diary-weeks/{$week->id}/explanation")
+            ->assertNotFound();
 
-        $this->actingAs($this->userWithRole('student'))
-            ->get("/api/v1/diary-weeks/{$week->id}/explanation/download")
-            ->assertForbidden();
+        $this->actingAs($this->admin)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/explanation")
+            ->assertNotFound();
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diary-weeks/{$week->id}/explanation/download")
+            ->assertNotFound();
+    }
+
+    public function test_can_review_reflects_check_and_return_only(): void
+    {
+        $week = $this->submittedWeek();
+        $external = $this->userWithRole('external_reviewer');
+
+        $week->diary->reviewers()->create([
+            'user_id' => $external->id,
+        ]);
+
+        $path = "/api/v1/diaries/{$week->diary_id}";
+
+        foreach ([$this->tutor, $this->admin] as $actor) {
+            $this->actingAs($actor)
+                ->getJson($path)
+                ->assertOk()
+                ->assertJsonPath('data.weeks.0.can_review', true)
+                ->assertJsonPath('data.weeks.0.can_return', true);
+        }
+
+        foreach ([$this->student, $external] as $actor) {
+            $this->actingAs($actor)
+                ->getJson($path)
+                ->assertOk()
+                ->assertJsonPath('data.weeks.0.can_review', false)
+                ->assertJsonPath('data.weeks.0.can_return', false);
+        }
+
+        // A checked week is no longer checkable, so can_review must come from
+        // the returnWeek branch: this is the reopened-week case from spec 087.
+        $week->update(['status' => DiaryWeekStatus::Checked->value]);
+
+        foreach ([$this->tutor, $this->admin] as $actor) {
+            $this->actingAs($actor)
+                ->getJson($path)
+                ->assertOk()
+                ->assertJsonPath('data.weeks.0.can_review', true)
+                ->assertJsonPath('data.weeks.0.can_return', true);
+        }
+
+        foreach ([$this->student, $external] as $actor) {
+            $this->actingAs($actor)
+                ->getJson($path)
+                ->assertOk()
+                ->assertJsonPath('data.weeks.0.can_review', false)
+                ->assertJsonPath('data.weeks.0.can_return', false);
+        }
     }
 }

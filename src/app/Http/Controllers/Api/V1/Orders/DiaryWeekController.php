@@ -11,7 +11,6 @@ use App\Http\Requests\Orders\OpenSubmissionRequest;
 use App\Http\Requests\Orders\ReturnDiaryWeekRequest;
 use App\Http\Requests\Orders\SubmitDiaryWeekRequest;
 use App\Http\Requests\Orders\UpdateDiaryWeekRequest;
-use App\Http\Requests\Orders\UploadExplanationRequest;
 use App\Http\Requests\Orders\UploadReportRequest;
 use App\Http\Resources\BulkOpenSubmissionResource;
 use App\Http\Resources\DiaryWeekResource;
@@ -68,23 +67,7 @@ class DiaryWeekController extends Controller
 
         $audit->log($request->user(), 'week.report_downloaded', $week);
 
-        return $this->fileResponse($path, 'report');
-    }
-
-    public function downloadExplanation(
-        Request $request,
-        DiaryWeek $week,
-        AuditLogger $audit,
-    ): StreamedResponse {
-        abort_if($week->diary === null, Response::HTTP_NOT_FOUND);
-
-        $this->authorize('view', $week->diary);
-
-        $path = $this->existingPath($week->explanation_path);
-
-        $audit->log($request->user(), 'week.explanation_downloaded', $week);
-
-        return $this->fileResponse($path, 'explanation');
+        return $this->fileResponse($path);
     }
 
     public function update(
@@ -143,34 +126,6 @@ class DiaryWeekController extends Controller
             $until,
             $actor,
         ));
-    }
-
-    public function uploadExplanation(
-        UploadExplanationRequest $request,
-        DiaryWeek $week,
-        DiaryWeekService $service,
-    ): DiaryWeekResource {
-        $file = $request->file('file');
-
-        abort_if($file === null, Response::HTTP_UNPROCESSABLE_ENTITY);
-
-        /** @var User $actor */
-        $actor = $request->user();
-
-        return new DiaryWeekResource($service->uploadExplanation($week, $file, $actor));
-    }
-
-    public function deleteExplanation(
-        Request $request,
-        DiaryWeek $week,
-        DiaryWeekService $service,
-    ): DiaryWeekResource {
-        $this->authorize('deleteExplanation', $week);
-
-        /** @var User $actor */
-        $actor = $request->user();
-
-        return new DiaryWeekResource($service->deleteExplanation($week, $actor));
     }
 
     public function openSubmission(
@@ -239,11 +194,11 @@ class DiaryWeekController extends Controller
         return $path;
     }
 
-    private function fileResponse(string $path, string $name): StreamedResponse
+    private function fileResponse(string $path): StreamedResponse
     {
         return Storage::disk('local')->download(
             $path,
-            $name.'.'.pathinfo($path, PATHINFO_EXTENSION),
+            'report.'.pathinfo($path, PATHINFO_EXTENSION),
         );
     }
 }

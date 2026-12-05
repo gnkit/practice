@@ -89,7 +89,6 @@ export interface DiaryWeekItem {
   can_confirm_school: boolean
   can_remove_school_confirmation: boolean
   report: WeekFileItem | null
-  explanation: WeekFileItem | null
 }
 
 export interface DiaryReviewerItem {
@@ -440,29 +439,6 @@ export async function returnWeek(
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/return`,
     payload,
-  )
-
-  return data.data
-}
-
-export async function uploadWeekExplanation(
-  weekId: number,
-  file: File,
-): Promise<DiaryWeekItem> {
-  const form = new FormData()
-  form.append('file', file)
-
-  const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
-    `/api/v1/diary-weeks/${weekId}/explanation`,
-    form,
-  )
-
-  return data.data
-}
-
-export async function deleteWeekExplanation(weekId: number): Promise<DiaryWeekItem> {
-  const { data } = await axiosApi.delete<{ data: DiaryWeekItem }>(
-    `/api/v1/diary-weeks/${weekId}/explanation`,
   )
 
   return data.data

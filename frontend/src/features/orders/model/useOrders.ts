@@ -10,7 +10,6 @@ import {
   deleteSchoolCharacteristicFile,
   closeWeekSubmission,
   createBulkAssignments,
-  deleteWeekExplanation,
   deleteWeekReport,
   lookupReviewer,
   bulkOpenSubmission,
@@ -23,7 +22,6 @@ import {
   updateWeekComment,
   updateReviewerGrade,
   uploadSchoolCharacteristicFile,
-  uploadWeekExplanation,
   uploadWeekReport,
   createResource,
   deleteResource,
@@ -250,16 +248,6 @@ export function useReturnWeek() {
     { weekId: number; payload: { reviewer_comment: string; until: string } },
     DiaryWeekItem
   >(({ weekId, payload }) => returnWeek(weekId, payload))
-}
-
-export function useUploadWeekExplanation() {
-  return useResourceMutation<{ weekId: number; file: File }, DiaryWeekItem>(
-    ({ weekId, file }) => uploadWeekExplanation(weekId, file),
-  )
-}
-
-export function useDeleteWeekExplanation() {
-  return useResourceMutation<number, DiaryWeekItem>((weekId) => deleteWeekExplanation(weekId))
 }
 
 export function useAddDiaryReviewer() {

@@ -20,7 +20,6 @@ return new class extends Migration
             $table->text('student_comment')->nullable();
             $table->text('reviewer_comment')->nullable();
             $table->string('report_path')->nullable();
-            $table->string('explanation_path')->nullable();
             $table->date('submission_open_until')->nullable();
             $table->timestamps();
 

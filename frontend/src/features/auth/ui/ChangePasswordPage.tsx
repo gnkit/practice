@@ -60,6 +60,7 @@ export function ChangePasswordPage() {
     try {
       await logout()
     } finally {
+      queryClient.clear()
       queryClient.setQueryData(authKeys.me, null)
       navigate('/login', { replace: true })
     }

@@ -21,6 +21,7 @@ export function AuthErrorBridge() {
     setAuthErrorHandler((error) => {
       switch (authErrorTarget(error)) {
         case 'login':
+          queryClient.clear()
           queryClient.setQueryData(authKeys.me, null)
           navigate('/login', { replace: true })
           break
@@ -35,12 +36,14 @@ export function AuthErrorBridge() {
 
         case 'activate':
           toast.info(t('auth.errors.notActivated'))
+          queryClient.clear()
           queryClient.setQueryData(authKeys.me, null)
           navigate('/login', { replace: true })
           break
 
         case 'blocked':
           toast.error(t('auth.errors.blocked'))
+          queryClient.clear()
           queryClient.setQueryData(authKeys.me, null)
           navigate('/login', { replace: true })
           break

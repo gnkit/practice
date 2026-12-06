@@ -44,6 +44,7 @@ export function ActivatePage() {
 
     try {
       const user = await activate(values)
+      queryClient.clear()
       queryClient.setQueryData(authKeys.me, user)
       toast.success(t('auth.activate.success'))
       navigate('/', { replace: true })

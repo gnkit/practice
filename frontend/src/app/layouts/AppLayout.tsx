@@ -29,6 +29,9 @@ export function AppLayout() {
     } catch {
       toast.error(t('app.logoutFailed'))
     } finally {
+      // A logout can be followed by another account logging in without a full
+      // page reload; never leave the previous user's cached queries behind.
+      queryClient.clear()
       queryClient.setQueryData(authKeys.me, null)
       navigate('/login', { replace: true })
     }

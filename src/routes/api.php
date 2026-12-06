@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
@@ -72,6 +73,8 @@ Route::prefix('v1')->group(function (): void {
     });
 
     Route::middleware(['auth:sanctum', 'active.role', 'account.active', 'password.changed'])->group(function (): void {
+        Route::get('dashboard', [DashboardController::class, 'index']);
+
         Route::apiResource('faculties', FacultyController::class)
             ->parameters(['faculties' => 'faculty']);
         Route::apiResource('departments', DepartmentController::class)

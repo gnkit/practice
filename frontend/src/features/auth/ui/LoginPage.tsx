@@ -48,6 +48,7 @@ export function LoginPage() {
         const user = (apiError.body as { user?: AuthUser } | undefined)?.user
 
         if (user) {
+          queryClient.clear()
           queryClient.setQueryData(authKeys.me, user)
         }
 
@@ -73,6 +74,9 @@ export function LoginPage() {
 
     try {
       const user = await login(values)
+      // The login screen can be reached from a previous account's session;
+      // drop every cached query before exposing the new user's data.
+      queryClient.clear()
       queryClient.setQueryData(authKeys.me, user)
 
       const from = (location.state as { from?: string } | null)?.from

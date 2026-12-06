@@ -45,6 +45,7 @@ export function SetPasswordPage() {
         password,
         password_confirmation: confirmation,
       })
+      queryClient.clear()
       queryClient.setQueryData(authKeys.me, user)
       toast.success(t('auth.setPassword.success'))
       navigate('/', { replace: true })

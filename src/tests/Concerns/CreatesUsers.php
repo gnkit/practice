@@ -41,6 +41,23 @@ trait CreatesUsers
     }
 
     /**
+     * Revokes a permission from the user's role, mirroring grantRolePermission.
+     *
+     * @param  string|list<string>  $permissions
+     */
+    protected function revokeRolePermission(User $user, string|array $permissions): void
+    {
+        $role = $user->roles()->first();
+
+        if ($role === null) {
+            return;
+        }
+
+        $role->revokePermissionTo($permissions);
+        $user->unsetRelation('roles');
+    }
+
+    /**
      * A custom staff role with an explicit permission set.
      *
      * @param  list<string>  $permissions

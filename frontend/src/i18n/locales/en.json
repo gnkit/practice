@@ -122,13 +122,75 @@
   },
   "dashboard": {
     "hello": "Hello, {{name}}",
-    "rolesLabel": "Roles:",
-    "rolesNone": "none assigned",
-    "externalTitle": "External teacher",
-    "externalDescription": "You only have access to assigned students and grading. Reviewing weeks and returning them for revision are not available.",
-    "title": "Dashboard",
-    "description": "Sections will appear as they are ready: reference data, users, orders and assignments, diaries, review, reports.",
-    "onlyAuth": "Only sign-in and password management are available for now."
+    "activeRole": "Active role",
+    "noActiveRoleTitle": "No active role",
+    "noActiveRoleDescription": "Choose an active role to see your dashboard card.",
+    "loading": "Loading dashboard data…",
+    "loadFailed": "Could not load the dashboard",
+    "empty": "No data to show yet.",
+    "notSet": "—",
+    "lessThanOnePercent": "<1%",
+    "progressFraction": "{{checked}} / {{total}} weeks",
+    "cardTitle": {
+      "student": "My practice",
+      "teacher": "My students",
+      "staff": "My area",
+      "external": "My reviewed students",
+      "admin": "System summary"
+    },
+    "cardDescription": {
+      "student": "Weekly progress, the nearest deadline and the final grade.",
+      "teacher": "Weeks to review and students without reports.",
+      "staff": "Students, orders and overdue weeks in your area.",
+      "external": "Assigned students and weeks without a grade.",
+      "admin": "Global user, order and diary counters."
+    },
+    "metric": {
+      "progress": "Progress",
+      "nextDeadline": "Next deadline",
+      "comments": "Reviewer comments",
+      "finalGrade": "Final grade",
+      "weeksToCheck": "Weeks to check",
+      "studentsWithoutReports": "Students without reports",
+      "averageGrade": "Average grade",
+      "students": "Students",
+      "orders": "Orders",
+      "overdueWeeks": "Overdue weeks",
+      "weeksWithoutGrade": "Weeks without a grade",
+      "users": "Users",
+      "diaries": "Diaries"
+    },
+    "hint": {
+      "progress": "checked / total weeks",
+      "weeksToCheck": "submitted weeks waiting for review",
+      "studentsWithoutReports": "no report, the week ended more than 3 days ago",
+      "averageGrade": "based on your grades",
+      "overdue": "overdue student weeks",
+      "weeksWithoutGrade": "all weeks are checked, the grade is not set yet"
+    },
+    "deadline": {
+      "today": "Today",
+      "soon": "In {{days}} days",
+      "overdue": "Deadline passed"
+    },
+    "external": {
+      "confirmationWarning": "Weeks without school confirmation: {{weeks}}"
+    },
+    "updated": {
+      "justNow": "Updated just now",
+      "minutesAgo": "Updated {{minutes}} min ago",
+      "hoursAgo": "Updated {{hours}} h ago",
+      "never": "Not updated yet"
+    },
+    "refresh": "Refresh",
+    "cacheHint": "data is cached for 60 seconds",
+    "links": {
+      "title": "Quick actions",
+      "diaries": "Diaries",
+      "orders": "Orders",
+      "users": "Users",
+      "reports": "Reports"
+    }
   },
   "auth": {
     "login": {

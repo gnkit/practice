@@ -9,6 +9,7 @@ use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Support\SchoolRepresentative;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -149,6 +150,34 @@ final class SlaService
         }
 
         return ['student' => $student, 'school' => $school, 'pps' => $pps];
+    }
+
+    /**
+     * Only weeks that can still produce due_soon/overdue counters. This keeps
+     * SLA consumers bounded by active work instead of all history. The same
+     * closure is used by `with()` (receives a relation) and `whereHas()`
+     * (receives a query builder), so the parameter is untyped.
+     *
+     * @return \Closure(mixed): void
+     */
+    public function candidateWeeks(CarbonImmutable $horizon): \Closure
+    {
+        return static function ($query) use ($horizon): void {
+            $query->where(function (Builder $query) use ($horizon): void {
+                $query->where('status', DiaryWeekStatus::Draft->value)
+                    ->whereRaw(
+                        'GREATEST(ends_on, COALESCE(submission_open_until, ends_on)) <= ?',
+                        [$horizon->toDateString()],
+                    );
+            })->orWhere(function (Builder $query): void {
+                $query->where('status', DiaryWeekStatus::Submitted->value)
+                    ->whereNotNull('submitted_at');
+            })->orWhere(function (Builder $query): void {
+                $query->where('status', DiaryWeekStatus::Checked->value)
+                    ->whereNotNull('submitted_at')
+                    ->whereDoesntHave('schoolConfirmations');
+            });
+        };
     }
 
     private function studentStatus(DiaryWeek $week, CarbonImmutable $now): string

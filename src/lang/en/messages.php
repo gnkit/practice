@@ -38,7 +38,7 @@ return [
         'submission' => [
             'until_required' => 'Enter a date.',
             'until_past' => 'The date cannot be in the past.',
-            'too_long' => 'Extension cannot be longer than 30 days.',
+            'too_long' => 'One extension cannot be longer than 7 days.',
             'reason_required' => 'State the reason for the extension.',
             'reason_min' => 'Reason: at least 5 characters.',
             'reason_max' => 'Reason: at most 500 characters.',
@@ -50,7 +50,7 @@ return [
             'comment_min' => 'Comment: at least 5 characters.',
             'until_required' => 'Enter a return deadline.',
             'until_past' => 'The deadline cannot be in the past.',
-            'too_long' => 'The deadline cannot be longer than 30 days.',
+            'too_long' => 'The deadline is the end of practice, but at least 7 days.',
         ],
         'reviewer' => [
             'not_allowed' => 'This user cannot be a reviewer.',

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Models\User;
-use Carbon\CarbonImmutable;
+use App\Services\Diaries\SubmissionWindow;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -31,7 +31,7 @@ class BulkOpenSubmissionRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $limit = CarbonImmutable::today()->addDays(30)->toDateString();
+        $limit = SubmissionWindow::maxOpenUntil()->toDateString();
 
         return [
             'diary_ids' => ['required', 'array', 'min:1', 'max:100'],

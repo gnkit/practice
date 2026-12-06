@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { logout } from '@/features/auth/api/authApi'
 import { authKeys, useUser } from '@/features/auth/model/useUser'
 import { ActiveRoleSelect } from '@/features/auth/ui/ActiveRoleSelect'
+import { NotificationBell } from '@/features/notifications/ui/NotificationBell'
 import { AppSidebar } from './AppSidebar'
 import { MobileNav } from './MobileNav'
 import { navigationFor } from '../navigation'
@@ -54,7 +55,8 @@ export function AppLayout() {
             <p className="text-sm font-semibold">{t('app.name')}</p>
             <p className="text-xs text-muted-foreground">{t('app.tagline')}</p>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <NotificationBell />
             <ActiveRoleSelect />
           </div>
         </header>

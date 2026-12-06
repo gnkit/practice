@@ -80,8 +80,10 @@ export interface DiaryWeekItem {
   is_open_for_submission: boolean
   submission_state: 'not_started' | 'open' | 'closed'
   submission_open_until: string | null
+  submission_until_max?: string | null
   can_review: boolean
   can_return: boolean
+  return_until_max?: string | null
   can_open_submission: boolean
   can_close_submission: boolean
   school_confirmations: SchoolConfirmationItem[]

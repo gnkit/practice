@@ -97,7 +97,7 @@ class BulkSubmissionExtensionTest extends TestCase
         $staff = $this->userWithRole('department_staff', [
             'department_id' => $this->ownDepartment->id,
         ]);
-        $until = CarbonImmutable::today()->addDays(10)->toDateString();
+        $until = CarbonImmutable::today()->addDays(7)->toDateString();
 
         $this->bulk($staff, [$first->id, $second->id], ['until' => $until])
             ->assertOk()
@@ -245,25 +245,30 @@ class BulkSubmissionExtensionTest extends TestCase
         ]);
     }
 
-    public function test_bulk_skips_a_diary_with_an_expired_extension(): void
+    public function test_bulk_repeats_an_expired_extension_for_another_week(): void
     {
         $expired = $this->overdueDiary($this->studentAt($this->ownDepartment));
+        $previous = CarbonImmutable::today()->subDays(2)->toDateString();
         $expired->weeks->each(
-            fn ($week) => $week->update([
-                'submission_open_until' => CarbonImmutable::today()->subDays(2)->toDateString(),
-            ]),
+            fn ($week) => $week->update(['submission_open_until' => $previous]),
         );
+        $until = CarbonImmutable::today()->addDays(7)->toDateString();
 
-        $this->bulk($this->admin, [$expired->id])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'no_eligible_weeks');
+        $this->bulk($this->admin, [$expired->id], ['until' => $until])
+            ->assertOk()
+            ->assertJsonPath('data.opened', 2);
 
         foreach ($expired->fresh()->weeks as $week) {
-            $this->assertSame(
-                CarbonImmutable::today()->subDays(2)->toDateString(),
-                $week->submission_open_until?->toDateString(),
-            );
+            $this->assertSame($until, $week->submission_open_until?->toDateString());
         }
+
+        $audit = AuditLog::query()
+            ->where('action', 'week.submission_opened')
+            ->orderBy('id')
+            ->firstOrFail();
+
+        $this->assertSame($previous, $audit->after['previous_until']);
+        $this->assertSame('bulk', $audit->after['source']);
     }
 
     public function test_bulk_mixed_submitted_and_draft_weeks_opens_only_drafts(): void
@@ -410,7 +415,7 @@ class BulkSubmissionExtensionTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('until');
 
-        $this->bulk($this->admin, [$diary->id], ['until' => CarbonImmutable::today()->addDays(31)->toDateString()])
+        $this->bulk($this->admin, [$diary->id], ['until' => CarbonImmutable::today()->addDays(8)->toDateString()])
             ->assertStatus(422)
             ->assertJsonValidationErrors('until');
 

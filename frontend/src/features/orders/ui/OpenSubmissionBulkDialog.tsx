@@ -169,7 +169,7 @@ export function OpenSubmissionBulkDialog({
             type="date"
             value={until}
             min={localIsoDate(0)}
-            max={localIsoDate(30)}
+            max={localIsoDate(7)}
             aria-required="true"
             aria-describedby="bulk-open-until-hint"
             onChange={(event) => setUntil(event.target.value)}

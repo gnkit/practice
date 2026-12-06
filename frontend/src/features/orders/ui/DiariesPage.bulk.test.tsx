@@ -250,7 +250,14 @@ describe('DiariesPage bulk submission extension', () => {
       diary(1, 'Иван Студентов'),
       diary(2, 'Пётр Студентов', { can_extend_submission: false }),
       diary(3, 'Без черновиков', {
-        weeks: [eligibleWeek({ id: 31, submission_open_until: '2026-01-20', is_open_for_submission: true })],
+        weeks: [
+          eligibleWeek({
+            id: 31,
+            submission_open_until: '2026-01-20',
+            submission_state: 'open',
+            is_open_for_submission: true,
+          }),
+        ],
       }),
     ]
 
@@ -265,6 +272,27 @@ describe('DiariesPage bulk submission extension', () => {
     expect(
       screen.getByRole('checkbox', { name: 'Выбрать дневник: Без черновиков' }),
     ).toBeDisabled()
+  })
+
+  it('selects a previously extended week after its window expired again', () => {
+    mocks.rows = [
+      diary(1, 'Иван Студентов', {
+        weeks: [
+          eligibleWeek({
+            id: 11,
+            submission_open_until: isoInDays(-2),
+            submission_state: 'closed',
+            is_open_for_submission: false,
+          }),
+        ],
+      }),
+    ]
+
+    renderPage()
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
+    ).toBeEnabled()
   })
 
   it('caps the page selection at the server limit', async () => {

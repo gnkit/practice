@@ -9,6 +9,7 @@ use App\Models\DiaryWeek;
 use App\Models\DiaryWeekSchoolConfirmation;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Notifications\PracticeNotificationService;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +19,7 @@ final class DiarySchoolConfirmationService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly Gate $gate,
+        private readonly PracticeNotificationService $notifications,
     ) {}
 
     public function update(DiaryWeek $week, ?string $comment, User $actor): DiaryWeek
@@ -30,21 +32,34 @@ final class DiarySchoolConfirmationService
             ]);
         }
 
-        DB::transaction(function () use ($week, $comment, $actor): void {
-            $existing = $week->schoolConfirmations()
+        $created = false;
+
+        DB::transaction(function () use ($week, $comment, $actor, &$created): void {
+            /** @var DiaryWeek $locked */
+            $locked = DiaryWeek::query()
+                ->whereKey($week->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $hadAny = $locked->schoolConfirmations()->exists();
+            $existing = $locked->schoolConfirmations()
                 ->where('user_id', $actor->id)
                 ->first();
 
             /** @var DiaryWeekSchoolConfirmation $confirmation */
-            $confirmation = $week->schoolConfirmations()->updateOrCreate(
+            $confirmation = $locked->schoolConfirmations()->updateOrCreate(
                 ['user_id' => $actor->id],
                 ['comment' => $comment],
             );
 
+            // Only the first confirmation of the week notifies, not the first
+            // confirmation of each representative.
+            $created = ! $hadAny;
+
             $this->audit->log(
                 $actor,
                 'week.school_confirmed',
-                $week,
+                $locked,
                 $existing === null ? [] : ['comment' => $existing->comment],
                 [
                     'confirmation_id' => $confirmation->id,
@@ -54,7 +69,13 @@ final class DiarySchoolConfirmationService
             );
         });
 
-        return $week->refresh()->load(['diary', 'schoolConfirmations.user']);
+        $updated = $week->refresh()->load(['diary', 'schoolConfirmations.user']);
+
+        if ($created) {
+            $this->notifications->schoolConfirmed($updated, $actor);
+        }
+
+        return $updated;
     }
 
     public function remove(DiaryWeek $week, User $actor): DiaryWeek

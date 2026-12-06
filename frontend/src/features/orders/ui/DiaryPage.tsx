@@ -985,7 +985,8 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
   const [returnError, setReturnError] = useState<string | null>(null)
   const { t } = useTranslation()
   const [comment, setComment] = useState('')
-  const [until, setUntil] = useState(defaultOpenUntil())
+  const returnMax = week.return_until_max ?? localIsoDate(7)
+  const [until, setUntil] = useState(returnMax)
   const check = useCheckWeek()
   const returnMutation = useReturnWeek()
 
@@ -1007,7 +1008,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
   const openReturn = () => {
     setReturnError(null)
     setComment('')
-    setUntil(defaultOpenUntil())
+    setUntil(returnMax)
     setReturnOpen(true)
   }
 
@@ -1102,10 +1103,12 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
               id={`return-until-${week.id}`}
               type="date"
               value={until}
-              max={localIsoDate(30)}
+              max={returnMax}
               onChange={(event) => setUntil(event.target.value)}
             />
-            <p className="text-xs text-muted-foreground">{t('orders.diary.maxDays')}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('orders.diary.returnDeadlineHint')}
+            </p>
           </div>
 
           <DialogFooter>
@@ -1370,17 +1373,12 @@ function localIsoDate(offsetDays: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-function defaultOpenUntil(currentOpenUntil: string | null = null): string {
-  const nextWeek = localIsoDate(7)
-
-  return currentOpenUntil !== null && currentOpenUntil > nextWeek
-    ? currentOpenUntil
-    : nextWeek
-}
-
 export function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
   const { t } = useTranslation()
-  const [until, setUntil] = useState(() => defaultOpenUntil(week.submission_open_until))
+  // The server owns "today + 7" in Asia/Almaty; the browser clock is only a
+  // fallback for old payloads.
+  const untilMax = week.submission_until_max ?? localIsoDate(7)
+  const [until, setUntil] = useState(untilMax)
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const open = useOpenWeekSubmission()
@@ -1388,6 +1386,10 @@ export function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
 
   const openUntil = week.submission_open_until
   const extend = openUntil !== null
+  // An active window can be older than the one-week extension cap (legacy
+  // data). It cannot be extended without shortening, so guide the actor to
+  // the close + open flow instead of showing an impossible form.
+  const beyondExtensionCap = openUntil !== null && openUntil > untilMax
   const reasonHintId = `open-reason-hint-${week.id}`
   const untilHintId = `open-until-hint-${week.id}`
 
@@ -1470,7 +1472,13 @@ export function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
         </div>
       ) : null}
 
-      {week.can_open_submission ? (
+      {beyondExtensionCap ? (
+        <p className="text-xs text-muted-foreground">
+          {t('orders.diary.extensionBeyondCap', { date: formatIsoDate(openUntil) })}
+        </p>
+      ) : null}
+
+      {week.can_open_submission && !beyondExtensionCap ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-2">
             <div className="space-y-1">
@@ -1484,7 +1492,7 @@ export function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
                 type="date"
                 value={until}
                 min={localIsoDate(0)}
-                max={localIsoDate(30)}
+                max={untilMax}
                 aria-required="true"
                 aria-describedby={untilHintId}
                 onChange={(event) => setUntil(event.target.value)}

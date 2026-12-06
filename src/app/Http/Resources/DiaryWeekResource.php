@@ -28,6 +28,8 @@ class DiaryWeekResource extends JsonResource
 
         /** @var User|null $user */
         $user = $request->user();
+        $canReturn = $user?->can('returnWeek', $week) ?? false;
+        $canOpen = $user?->can('openSubmission', $week) ?? false;
 
         return [
             'id' => $week->id,
@@ -42,7 +44,10 @@ class DiaryWeekResource extends JsonResource
             'submission_state' => SubmissionWindow::state($week),
             'can_review' => ($user?->can('check', $week) ?? false)
                 || ($user?->can('returnWeek', $week) ?? false),
-            'can_return' => $user?->can('returnWeek', $week) ?? false,
+            'can_return' => $canReturn,
+            'return_until_max' => $canReturn
+                ? SubmissionWindow::returnMax($week)->toDateString()
+                : null,
             'school_confirmations' => $week->schoolConfirmations
                 ->map(fn (DiaryWeekSchoolConfirmation $confirmation): array => [
                     'id' => $confirmation->id,
@@ -59,7 +64,10 @@ class DiaryWeekResource extends JsonResource
             'can_confirm_school' => $user?->can('confirmSchool', $week) ?? false,
             'can_remove_school_confirmation' => $user?->can('manageSchoolConfirmation', $week) ?? false,
             'submission_open_until' => $week->submission_open_until?->toDateString(),
-            'can_open_submission' => $user?->can('openSubmission', $week) ?? false,
+            'submission_until_max' => $canOpen
+                ? SubmissionWindow::maxOpenUntil()->toDateString()
+                : null,
+            'can_open_submission' => $canOpen,
             'can_close_submission' => $user?->can('closeSubmission', $week) ?? false,
             'report' => $this->file($week, $week->report_path),
         ];

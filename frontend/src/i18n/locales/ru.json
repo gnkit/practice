@@ -647,7 +647,8 @@
       "returnDialogDescription": "Студент получит комментарий и сможет отправить неделю заново до указанной даты.",
       "whatToFix": "Что исправить",
       "returnDeadline": "Дедлайн возврата",
-      "maxDays": "Не больше 30 дней.",
+      "returnDeadlineHint": "До конца практики, но не меньше 7 дней.",
+      "maxDays": "Одно продление — не больше 7 дней.",
       "return": "Вернуть",
       "submissionOpened": "Сдача открыта.",
       "submissionClosed": "Сдача закрыта.",
@@ -660,6 +661,7 @@
       "extendSubmissionUntil": "Продлить сдачу до",
       "extendSubmission": "Продлить сдачу",
       "extensionExpired": "Продление истекло: было до {{date}}",
+      "extensionBeyondCap": "Окно уже открыто до {{date}} — дальше недели от сегодняшнего дня продлить нельзя. Сначала закройте сдачу, затем откройте её заново.",
       "submissionExtended": "Срок сдачи продлён.",
       "periodFormTitle": "Период практики",
       "savePeriod": "Сохранить период",
@@ -795,5 +797,24 @@
     "chooseFile": "Выберите файл.",
     "previewToast": "Файл проверен. Проверьте отчёт перед применением.",
     "committedToast": "Импорт применён."
+  },
+  "notifications": {
+    "title": "Уведомления",
+    "empty": "Уведомлений пока нет",
+    "markAll": "Прочитать все",
+    "unread": "Непрочитанные",
+    "openDiary": "Открыть дневник",
+    "fallback": "Новое уведомление по практике",
+    "weekSubmitted": "{{student}} сдал неделю {{week}}",
+    "weekChecked": "Неделя {{week}} проверена",
+    "weekReturned": "Неделя {{week}} возвращена на доработку",
+    "schoolConfirmed": "Школа подтвердила неделю {{week}}",
+    "gradePublished": "Опубликована итоговая оценка: {{grade}}",
+    "slaDueSoon": "{{responsibility}}: срок по неделе {{week}} — ближайший рабочий день",
+    "slaOverdue": "{{responsibility}}: срок по неделе {{week}} просрочен",
+    "slaDigest": "Просрочено сроков: {{total}} (студент — {{student}}, школа — {{school}}, ППС — {{pps}})",
+    "roleStudent": "Студент",
+    "roleSchool": "Школа",
+    "rolePps": "Преподавательский состав"
   }
 }

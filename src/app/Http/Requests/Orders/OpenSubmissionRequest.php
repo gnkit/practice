@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Models\DiaryWeek;
-use Carbon\CarbonImmutable;
+use App\Services\Diaries\SubmissionWindow;
 use Illuminate\Foundation\Http\FormRequest;
 
 class OpenSubmissionRequest extends FormRequest
@@ -22,7 +22,7 @@ class OpenSubmissionRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $limit = CarbonImmutable::today()->addDays(30)->toDateString();
+        $limit = SubmissionWindow::maxOpenUntil()->toDateString();
 
         return [
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:'.$limit],

@@ -108,10 +108,10 @@ describe('OpenSubmissionControl', () => {
     )
   })
 
-  it('extends an already open window from the same form', async () => {
+  it('extends an already open window by one more week', async () => {
     mocks.open.mockResolvedValue({})
-    const current = isoInDays(10)
-    const next = isoInDays(20)
+    const current = isoInDays(3)
+    const next = isoInDays(7)
 
     render(
       <OpenSubmissionControl
@@ -122,9 +122,9 @@ describe('OpenSubmissionControl', () => {
       />,
     )
 
-    // The form starts from the current extension, not from "today + 7", so a
-    // quick submit cannot silently shorten the active window.
-    expect(screen.getByLabelText('Продлить сдачу до')).toHaveValue(current)
+    // Every extension is capped at one week from today.
+    expect(screen.getByLabelText('Продлить сдачу до')).toHaveValue(next)
+    expect(screen.getByLabelText('Продлить сдачу до')).toHaveAttribute('max', next)
 
     fireEvent.change(screen.getByLabelText('Продлить сдачу до'), {
       target: { value: next },
@@ -143,9 +143,24 @@ describe('OpenSubmissionControl', () => {
     )
   })
 
+  it('guides to close and open again when a legacy window exceeds the cap', () => {
+    render(
+      <OpenSubmissionControl
+        week={week({
+          submission_open_until: isoInDays(30),
+          is_open_for_submission: true,
+        })}
+      />,
+    )
+
+    expect(screen.getByText(/Окно уже открыто до/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Продлить сдачу до')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Закрыть сдачу' })).toBeInTheDocument()
+  })
+
   it('rejects a deadline earlier than the current extension', () => {
-    const current = isoInDays(10)
-    const earlier = isoInDays(8)
+    const current = isoInDays(7)
+    const earlier = isoInDays(5)
 
     render(
       <OpenSubmissionControl
@@ -194,7 +209,7 @@ describe('OpenSubmissionControl', () => {
     render(
       <OpenSubmissionControl
         week={week({
-          submission_open_until: isoInDays(10),
+          submission_open_until: isoInDays(5),
           is_open_for_submission: true,
         })}
       />,
@@ -210,7 +225,7 @@ describe('OpenSubmissionControl', () => {
       <OpenSubmissionControl
         week={{
           ...week({
-            submission_open_until: isoInDays(10),
+            submission_open_until: isoInDays(5),
             is_open_for_submission: true,
           }),
           can_close_submission: false,

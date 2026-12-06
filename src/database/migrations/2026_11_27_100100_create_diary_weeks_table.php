@@ -17,6 +17,10 @@ return new class extends Migration
             $table->date('starts_on');
             $table->date('ends_on');
             $table->string('status', 20)->default('draft');
+            // Technical SLA markers (088). Old rows keep null: school/PPS
+            // deadlines are not computed without a real transition timestamp.
+            $table->timestamp('submitted_at')->nullable();
+            $table->timestamp('checked_at')->nullable();
             $table->text('student_comment')->nullable();
             $table->text('reviewer_comment')->nullable();
             $table->string('report_path')->nullable();

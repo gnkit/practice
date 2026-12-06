@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ImportController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentController;
 use App\Http\Controllers\Api\V1\Orders\DiaryController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Api\V1\Reports\GradeSheetController;
 use App\Http\Controllers\Api\V1\Reports\PerformanceReportController;
 use App\Http\Controllers\Api\V1\Reports\ReportFilterController;
 use App\Http\Controllers\Api\V1\RoleController;
+use App\Http\Controllers\Api\V1\SlaSummaryController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserInvitationController;
 use App\Services\Imports\UserImportService;
@@ -147,6 +149,14 @@ Route::prefix('v1')->group(function (): void {
             Route::get('faculty-progress/export', [FacultyProgressController::class, 'export'])
                 ->middleware('throttle:10,1');
         });
+
+        Route::get('notifications', [NotificationController::class, 'index']);
+        Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount']);
+        Route::post('notifications/read-all', [NotificationController::class, 'readAll']);
+        Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])
+            ->whereUuid('notification');
+
+        Route::get('sla/summary', [SlaSummaryController::class, 'index']);
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('roles/options', [RoleController::class, 'options']);

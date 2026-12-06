@@ -8,12 +8,16 @@ use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Notifications\PracticeNotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
 final class FinalGradeService
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly PracticeNotificationService $notifications,
+    ) {}
 
     /**
      * @return list<string>
@@ -102,12 +106,16 @@ final class FinalGradeService
             'final_grade' => $average,
         ]);
 
-        return $diary->refresh()->load([
+        $published = $diary->refresh()->load([
             'assignment.order',
             'assignment.student',
             'weeks.schoolConfirmations.user',
             'reviewers.user',
         ]);
+
+        $this->notifications->gradePublished($published);
+
+        return $published;
     }
 
     public function recalculate(Diary $diary, User $actor, string $reason): void

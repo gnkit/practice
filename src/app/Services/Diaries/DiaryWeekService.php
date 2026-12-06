@@ -11,6 +11,7 @@ use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Notifications\PracticeNotificationService;
 use App\Support\DataScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -41,7 +42,10 @@ final class DiaryWeekService
         'assignment.student.faculty',
     ];
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly PracticeNotificationService $notifications,
+    ) {}
 
     public function uploadReport(DiaryWeek $week, UploadedFile $file, User $actor): DiaryWeek
     {
@@ -92,6 +96,7 @@ final class DiaryWeekService
 
         $week->update([
             'status' => DiaryWeekStatus::Checked->value,
+            'checked_at' => CarbonImmutable::now(),
             'reviewer_comment' => $comment,
         ]);
 
@@ -100,7 +105,10 @@ final class DiaryWeekService
             'reviewer_comment' => $comment,
         ]);
 
-        return $week->refresh()->load('diary');
+        $updated = $week->refresh()->load('diary');
+        $this->notifications->weekChecked($updated);
+
+        return $updated;
     }
 
     public function returnWeek(
@@ -119,6 +127,7 @@ final class DiaryWeekService
 
         $week->update([
             'status' => DiaryWeekStatus::Draft->value,
+            'checked_at' => null,
             'reviewer_comment' => $comment,
             'submission_open_until' => $until->toDateString(),
         ]);
@@ -129,7 +138,10 @@ final class DiaryWeekService
             'submission_open_until' => $until->toDateString(),
         ]);
 
-        return $week->refresh()->load('diary');
+        $updated = $week->refresh()->load('diary');
+        $this->notifications->weekReturned($updated);
+
+        return $updated;
     }
 
     public function submit(DiaryWeek $week, User $actor): DiaryWeek
@@ -148,13 +160,18 @@ final class DiaryWeekService
 
         $week->update([
             'status' => DiaryWeekStatus::Submitted->value,
+            'submitted_at' => CarbonImmutable::now(),
+            'checked_at' => null,
         ]);
 
         $this->audit->log($actor, 'week.submitted', $week, [], [
             'number' => $week->number,
         ]);
 
-        return $week->refresh()->load('diary');
+        $updated = $week->refresh()->load('diary');
+        $this->notifications->weekSubmitted($updated, $actor);
+
+        return $updated;
     }
 
     /**
@@ -195,8 +212,9 @@ final class DiaryWeekService
     }
 
     /**
-     * Opens every closed, never-extended draft week of the selected diaries
-     * until a common deadline. Authorization is all-or-nothing: one
+     * Opens every closed draft week of the selected diaries until a common
+     * deadline; a week extended earlier can be extended again after expiry.
+     * Authorization is all-or-nothing: one
      * out-of-scope diary rejects the whole request before anything is written;
      * eligibility is re-checked on locked rows and merely reported as skipped.
      *
@@ -242,7 +260,6 @@ final class DiaryWeekService
             DiaryWeek::query()
                 ->whereIn('diary_id', $ids)
                 ->where('status', DiaryWeekStatus::Draft->value)
-                ->whereNull('submission_open_until')
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
@@ -402,16 +419,16 @@ final class DiaryWeekService
     }
 
     /**
-     * A week the bulk extension may open: a draft week whose natural window
-     * has closed and that has never been extended. Already extended weeks
-     * (an active or expired window) keep their own history and are handled
-     * individually; submitted/checked weeks are never touched.
+     * A week the bulk extension may open: a draft week whose effective
+     * deadline has already passed. A previously extended week becomes
+     * eligible again after its extension expires (088 repeat extension);
+     * active windows, submitted/checked weeks and future weeks are never
+     * touched.
      */
     private function isBulkEligible(DiaryWeek $week): bool
     {
         return $week->status === DiaryWeekStatus::Draft
-            && $week->submission_open_until === null
-            && SubmissionWindow::canBeOpened($week);
+            && SubmissionWindow::state($week) === SubmissionWindow::STATE_CLOSED;
     }
 
     private function store(DiaryWeek $week, UploadedFile $file): string

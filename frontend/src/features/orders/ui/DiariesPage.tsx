@@ -22,8 +22,8 @@ const MAX_BULK_DIARIES = 100
 
 /**
  * A diary the server will actually extend: the actor may manage its window
- * and it has at least one closed, never-extended draft week. The server
- * recomputes eligibility and stays authoritative.
+ * and it has at least one closed draft week. A previously extended week is
+ * selectable again after its window expires (repeat 7-day extension).
  */
 function isSelectable(diary: DiaryItem): boolean {
   if (!diary.can_extend_submission) {
@@ -31,10 +31,7 @@ function isSelectable(diary: DiaryItem): boolean {
   }
 
   return diary.weeks.some(
-    (week) =>
-      week.status === 'draft' &&
-      week.submission_state === 'closed' &&
-      week.submission_open_until === null,
+    (week) => week.status === 'draft' && week.submission_state === 'closed',
   )
 }
 

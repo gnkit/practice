@@ -647,7 +647,8 @@
       "returnDialogDescription": "The student will receive the comment and can resubmit the week by the specified date.",
       "whatToFix": "What to fix",
       "returnDeadline": "Return deadline",
-      "maxDays": "No more than 30 days.",
+      "returnDeadlineHint": "Until the end of practice, but at least 7 days.",
+      "maxDays": "One extension cannot be longer than 7 days.",
       "return": "Return",
       "submissionOpened": "Submission opened.",
       "submissionClosed": "Submission closed.",
@@ -660,6 +661,7 @@
       "extendSubmissionUntil": "Extend submission until",
       "extendSubmission": "Extend submission",
       "extensionExpired": "Extension expired: was open until {{date}}",
+      "extensionBeyondCap": "The window is already open until {{date}} — it cannot be extended more than a week from today. Close the submission first, then open it again.",
       "submissionExtended": "Submission deadline extended.",
       "periodFormTitle": "Practice period",
       "savePeriod": "Save period",
@@ -795,5 +797,24 @@
     "chooseFile": "Choose a file.",
     "previewToast": "File checked. Review the report before applying.",
     "committedToast": "Import applied."
+  },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No notifications yet",
+    "markAll": "Mark all as read",
+    "unread": "Unread",
+    "openDiary": "Open diary",
+    "fallback": "New practice notification",
+    "weekSubmitted": "{{student}} submitted week {{week}}",
+    "weekChecked": "Week {{week}} was checked",
+    "weekReturned": "Week {{week}} was returned for revision",
+    "schoolConfirmed": "School confirmed week {{week}}",
+    "gradePublished": "Final grade published: {{grade}}",
+    "slaDueSoon": "{{responsibility}}: week {{week}} is due in one working day",
+    "slaOverdue": "{{responsibility}}: week {{week}} is overdue",
+    "slaDigest": "Overdue deadlines: {{total}} (student — {{student}}, school — {{school}}, PPS — {{pps}})",
+    "roleStudent": "Student",
+    "roleSchool": "School",
+    "rolePps": "Teaching staff"
   }
 }

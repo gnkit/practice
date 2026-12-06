@@ -261,6 +261,38 @@ class WeekSubmissionTest extends TestCase
             ->assertJsonPath('data.weeks.0.submission_state', 'not_started');
     }
 
+    public function test_natural_window_includes_the_day_after_week_end(): void
+    {
+        $week = $this->diaryFor(
+            $this->student,
+            CarbonImmutable::today()->subDays(7)->toDateString(),
+            CarbonImmutable::today()->subDay()->toDateString(),
+        )->weeks->first();
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$week->diary_id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.submission_state', 'open')
+            ->assertJsonPath('data.weeks.0.is_overdue', false);
+
+        $this->upload($week)->assertOk();
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
+            ->assertOk();
+
+        $closed = $this->diaryFor(
+            $this->student,
+            CarbonImmutable::today()->subDays(8)->toDateString(),
+            CarbonImmutable::today()->subDays(2)->toDateString(),
+        )->weeks->first();
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$closed->diary_id}")
+            ->assertOk()
+            ->assertJsonPath('data.weeks.0.submission_state', 'closed')
+            ->assertJsonPath('data.weeks.0.is_overdue', true);
+    }
+
     public function test_submission_window_uses_the_stored_week_dates(): void
     {
         $diary = $this->pastDiary($this->student);
@@ -318,11 +350,11 @@ class WeekSubmissionTest extends TestCase
         $this->openSubmission($week)->assertForbidden();
     }
 
-    public function test_extension_is_limited_to_thirty_days(): void
+    public function test_one_extension_is_limited_to_seven_days(): void
     {
         $week = $this->pastDiary($this->student)->weeks->first();
 
-        $this->openSubmission($week, CarbonImmutable::today()->addDays(31)->toDateString())
+        $this->openSubmission($week, CarbonImmutable::today()->addDays(8)->toDateString())
             ->assertStatus(422)
             ->assertJsonValidationErrors('until');
     }
@@ -342,6 +374,27 @@ class WeekSubmissionTest extends TestCase
             ->assertNoContent();
 
         Storage::disk('local')->assertMissing($path);
+    }
+
+    public function test_an_expired_extension_can_be_extended_again(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+        $previous = CarbonImmutable::today()->subDays(2)->toDateString();
+        $week->update(['submission_open_until' => $previous]);
+
+        $next = CarbonImmutable::today()->addDays(7)->toDateString();
+
+        $this->openSubmission($week, $next)
+            ->assertOk()
+            ->assertJsonPath('data.submission_open_until', $next);
+
+        $audit = AuditLog::query()
+            ->where('action', 'week.submission_opened')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame($previous, $audit->after['previous_until']);
+        $this->assertSame('single', $audit->after['source']);
     }
 
     public function test_open_until_in_the_past_is_rejected(): void
@@ -658,8 +711,8 @@ class WeekSubmissionTest extends TestCase
     public function test_reopening_an_open_window_audits_the_previous_deadline(): void
     {
         $week = $this->pastDiary($this->student)->weeks->first();
-        $first = CarbonImmutable::today()->addDays(5)->toDateString();
-        $second = CarbonImmutable::today()->addDays(10)->toDateString();
+        $first = CarbonImmutable::today()->addDays(3)->toDateString();
+        $second = CarbonImmutable::today()->addDays(7)->toDateString();
 
         $this->openSubmission($week, $first)->assertOk();
         $this->openSubmission($week, $second, 'Продление по заявлению студента')->assertOk();
@@ -703,11 +756,11 @@ class WeekSubmissionTest extends TestCase
     public function test_extension_cannot_shorten_an_active_window(): void
     {
         $week = $this->pastDiary($this->student)->weeks->first();
-        $longUntil = CarbonImmutable::today()->addDays(20)->toDateString();
+        $longUntil = CarbonImmutable::today()->addDays(5)->toDateString();
 
         $this->openSubmission($week, $longUntil)->assertOk();
 
-        $this->openSubmission($week, CarbonImmutable::today()->addDays(7)->toDateString())
+        $this->openSubmission($week, CarbonImmutable::today()->addDays(3)->toDateString())
             ->assertStatus(422)
             ->assertJsonPath('code', 'until_before_current');
 
@@ -828,13 +881,13 @@ class WeekSubmissionTest extends TestCase
 
         $this->openSubmission(
             $week,
-            CarbonImmutable::today()->addDays(30)->toDateString(),
+            CarbonImmutable::today()->addDays(7)->toDateString(),
             str_repeat('продление ', 50),
         )
             ->assertOk()
             ->assertJsonPath(
                 'data.submission_open_until',
-                CarbonImmutable::today()->addDays(30)->toDateString(),
+                CarbonImmutable::today()->addDays(7)->toDateString(),
             );
     }
 

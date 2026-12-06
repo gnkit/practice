@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Models\DiaryWeek;
+use App\Services\Diaries\SubmissionWindow;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -22,7 +23,10 @@ class ReturnDiaryWeekRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $limit = CarbonImmutable::today()->addDays(30)->toDateString();
+        $week = $this->route('week');
+        $limit = $week instanceof DiaryWeek
+            ? SubmissionWindow::returnMax($week)->toDateString()
+            : CarbonImmutable::today()->addDays(SubmissionWindow::MAX_EXTENSION_DAYS)->toDateString();
 
         return [
             'reviewer_comment' => ['required', 'string', 'min:5', 'max:2000'],

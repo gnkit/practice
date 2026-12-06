@@ -217,17 +217,44 @@ class WeekReviewTest extends TestCase
             ->assertJsonValidationErrors(['reviewer_comment', 'until']);
     }
 
-    public function test_deadline_is_limited_to_thirty_days(): void
+    public function test_return_deadline_is_practice_end_or_week_grace(): void
     {
         $week = $this->submittedWeek();
+        $max = CarbonImmutable::today()->addDays(7)->toDateString();
 
         $this->actingAs($this->tutor)
             ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
                 'reviewer_comment' => 'Нужно исправить',
-                'until' => CarbonImmutable::today()->addDays(31)->toDateString(),
+                'until' => CarbonImmutable::today()->addDays(8)->toDateString(),
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('until');
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Нужно исправить',
+                'until' => $max,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.submission_open_until', $max);
+    }
+
+    public function test_return_deadline_extends_to_the_practice_end_when_it_is_later(): void
+    {
+        $diary = $this->diaryFor(
+            CarbonImmutable::today()->toDateString(),
+            CarbonImmutable::today()->addDays(20)->toDateString(),
+        );
+        $week = $this->submittedWeek($diary);
+        $max = CarbonImmutable::today()->addDays(21)->toDateString();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/return", [
+                'reviewer_comment' => 'Нужно исправить',
+                'until' => $max,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.submission_open_until', $max);
     }
 
     public function test_return_reopens_the_week_for_the_student(): void
@@ -428,13 +455,15 @@ class WeekReviewTest extends TestCase
         ]);
 
         $path = "/api/v1/diaries/{$week->diary_id}";
+        $returnMax = CarbonImmutable::today()->addDays(7)->toDateString();
 
         foreach ([$this->tutor, $this->admin] as $actor) {
             $this->actingAs($actor)
                 ->getJson($path)
                 ->assertOk()
                 ->assertJsonPath('data.weeks.0.can_review', true)
-                ->assertJsonPath('data.weeks.0.can_return', true);
+                ->assertJsonPath('data.weeks.0.can_return', true)
+                ->assertJsonPath('data.weeks.0.return_until_max', $returnMax);
         }
 
         foreach ([$this->student, $external] as $actor) {

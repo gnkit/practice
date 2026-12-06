@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Diaries\DiaryService;
 use App\Services\Grades\FinalGradeService;
 use App\Support\DataScope;
+use App\Support\DiaryStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -69,6 +70,27 @@ class DiaryController extends Controller
         $orderId = $request->integer('filter.order_id');
         if ($orderId > 0) {
             $query->whereHas('assignment', fn (Builder $builder) => $builder->where('order_id', $orderId));
+        }
+
+        $institutionId = $request->integer('filter.institution_id');
+        if ($institutionId > 0) {
+            $query->whereHas(
+                'assignment',
+                fn (Builder $builder) => $builder->where('institution_id', $institutionId),
+            );
+        }
+
+        $tutorId = $request->integer('filter.tutor_id');
+        if ($tutorId > 0) {
+            $query->whereHas(
+                'assignment',
+                fn (Builder $builder) => $builder->where('tutor_id', $tutorId),
+            );
+        }
+
+        $status = $request->string('filter.status')->toString();
+        if ($status !== '') {
+            DiaryStatus::applyFilter($query, $status);
         }
 
         $diaries = $query

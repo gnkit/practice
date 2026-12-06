@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
+import { UserSelect } from '@/features/users/ui/UserSelect'
 import { can } from '@/lib/access'
 import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
@@ -60,6 +61,9 @@ export function AssignmentsPage() {
 
   const [page, setPage] = useState(1)
   const [orderFilter, setOrderFilter] = useState(initialOrder)
+  const [studentFilter, setStudentFilter] = useState('')
+  const [institutionFilter, setInstitutionFilter] = useState('')
+  const [tutorFilter, setTutorFilter] = useState('')
 
   const [singleOpen, setSingleOpen] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -84,10 +88,22 @@ export function AssignmentsPage() {
     'assignments',
     {
       page,
-      filter: { order_id: orderFilter || undefined },
+      filter: {
+        order_id: orderFilter || undefined,
+        student_id: studentFilter || undefined,
+        institution_id: institutionFilter || undefined,
+        tutor_id: tutorFilter || undefined,
+      },
     },
   )
 
+  const resetFilters = () => {
+    setOrderFilter('')
+    setStudentFilter('')
+    setInstitutionFilter('')
+    setTutorFilter('')
+    setPage(1)
+  }
 
   const updateMutation = useUpdateResource<AssignmentItem>('assignments')
   const deleteMutation = useDeleteResource('assignments')
@@ -345,19 +361,62 @@ export function AssignmentsPage() {
         }
       />
 
-      <div className="w-full max-w-xs">
-        <RemoteSelect
-          id="assignments-order"
-          label={t('orders.label.order')}
-          value={orderFilter}
-          placeholder={t('orders.label.allOrders')}
-          queryKey="orders"
-          load={loadOrderOptions}
-          onChange={(value) => {
-            setOrderFilter(value)
-            setPage(1)
-          }}
-        />
+      <div className="space-y-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <RemoteSelect
+            id="assignments-order"
+            label={t('orders.label.order')}
+            value={orderFilter}
+            placeholder={t('orders.label.allOrders')}
+            queryKey="orders"
+            load={loadOrderOptions}
+            onChange={(value) => {
+              setOrderFilter(value)
+              setPage(1)
+            }}
+          />
+
+          <UserSelect
+            id="assignments-student"
+            label={t('orders.label.student')}
+            value={studentFilter}
+            role="student"
+            placeholder={t('orders.filters.allStudents')}
+            onChange={(value) => {
+              setStudentFilter(value)
+              setPage(1)
+            }}
+          />
+
+          <RemoteSelect
+            id="assignments-institution"
+            label={t('orders.label.institution')}
+            value={institutionFilter}
+            placeholder={t('orders.filters.allInstitutions')}
+            queryKey="institutions"
+            load={loadInstitutionOptions}
+            onChange={(value) => {
+              setInstitutionFilter(value)
+              setPage(1)
+            }}
+          />
+
+          <UserSelect
+            id="assignments-tutor"
+            label={t('orders.label.tutor')}
+            value={tutorFilter}
+            role="teacher"
+            placeholder={t('orders.filters.allTutors')}
+            onChange={(value) => {
+              setTutorFilter(value)
+              setPage(1)
+            }}
+          />
+        </div>
+
+        <Button variant="outline" size="sm" onClick={resetFilters}>
+          {t('orders.filters.reset')}
+        </Button>
       </div>
 
       <DataTable<AssignmentItem>

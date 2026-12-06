@@ -14,10 +14,9 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
-import { useUsers } from '@/features/users/model/useUsers'
+import { UserSelect } from '@/features/users/ui/UserSelect'
 import { toApiError } from '@/lib/api-error'
 import { formatIsoDate, formatIsoDateTime } from '@/lib/dates'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
@@ -227,9 +226,6 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
     email: '',
     role: 'external_reviewer' as const,
   })
-  const { rows: users } = useUsers({ perPage: 100 }, { enabled: diary.can_manage_reviewers })
-
-  const candidates = users.filter((user) => user.roles.includes('external_reviewer'))
 
   const handleAdd = async () => {
     setError(null)
@@ -374,19 +370,14 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
           {error ? <Alert variant="destructive">{error}</Alert> : null}
 
           <div className="space-y-2">
-            <Label htmlFor="reviewer-user">{t('orders.label.user')}</Label>
-            <Select
+            <UserSelect
               id="reviewer-user"
+              label={t('orders.label.user')}
               value={userId}
-              onChange={(event) => setUserId(event.target.value)}
-            >
-              <option value="">{t('orders.label.choose')}</option>
-              {candidates.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.full_name} · {user.roles.join(', ')}
-                </option>
-              ))}
-            </Select>
+              role="external_reviewer"
+              placeholder={t('orders.label.choose')}
+              onChange={setUserId}
+            />
           </div>
 
           <DialogFooter>
@@ -594,6 +585,8 @@ export function ReviewerRow({
   )
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const update = useUpdateReviewerGrade()
   const regrade = useRegradeReviewer()
   const remove = useDeleteDiaryReviewer()
@@ -648,13 +641,14 @@ export function ReviewerRow({
   }
 
   const handleRemove = async () => {
-    setError(null)
+    setRemoveError(null)
 
     try {
       await remove.mutateAsync(reviewer.id)
       toast.success(t('orders.diary.reviewerRemoved'))
+      setRemoveOpen(false)
     } catch (failure) {
-      setError(toApiError(failure).message)
+      setRemoveError(toApiError(failure).message)
     }
   }
 
@@ -716,7 +710,14 @@ export function ReviewerRow({
             ) : null}
 
             {canManage ? (
-              <Button size="sm" variant="ghost" onClick={() => void handleRemove()}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setRemoveError(null)
+                  setRemoveOpen(true)
+                }}
+              >
                 {t('common.delete')}
               </Button>
             ) : null}
@@ -730,6 +731,24 @@ export function ReviewerRow({
           </td>
         </tr>
       ) : null}
+
+      <ConfirmDialog
+        open={removeOpen}
+        onOpenChange={(open) => {
+          setRemoveOpen(open)
+
+          if (!open) {
+            setRemoveError(null)
+          }
+        }}
+        title={t('orders.diary.confirmRemoveReviewerTitle')}
+        description={t('orders.diary.confirmRemoveReviewerDescription')}
+        isPending={remove.isPending}
+        errorMessage={removeError ?? undefined}
+        onConfirm={() => {
+          void handleRemove()
+        }}
+      />
 
       <Dialog open={regradeOpen} onOpenChange={setRegradeOpen}>
         <DialogContent>
@@ -780,7 +799,7 @@ export function ReviewerRow({
   )
 }
 
-function WeekFiles({
+export function WeekFiles({
   week,
   isStudentOwner,
   canManage,
@@ -792,6 +811,8 @@ function WeekFiles({
   const { t } = useTranslation()
   const [comment, setComment] = useState(week.student_comment ?? '')
   const [error, setError] = useState<string | null>(null)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
 
   const upload = useUploadWeekReport()
@@ -817,13 +838,14 @@ function WeekFiles({
   }
 
   const handleRemove = async () => {
-    setError(null)
+    setRemoveError(null)
 
     try {
       await remove.mutateAsync(week.id)
       toast.success(t('orders.diary.reportDeleted'))
+      setRemoveOpen(false)
     } catch (failure) {
-      setError(toApiError(failure).message)
+      setRemoveError(toApiError(failure).message)
     }
   }
 
@@ -923,7 +945,10 @@ function WeekFiles({
                 variant="ghost"
                 size="sm"
                 disabled={remove.isPending}
-                onClick={() => void handleRemove()}
+                onClick={() => {
+                  setRemoveError(null)
+                  setRemoveOpen(true)
+                }}
               >
                 {t('orders.diary.deleteReport')}
               </Button>
@@ -974,6 +999,24 @@ function WeekFiles({
       ) : null}
 
       <SchoolConfirmationControls week={week} />
+
+      <ConfirmDialog
+        open={removeOpen}
+        onOpenChange={(open) => {
+          setRemoveOpen(open)
+
+          if (!open) {
+            setRemoveError(null)
+          }
+        }}
+        title={t('orders.diary.confirmDeleteReportTitle')}
+        description={t('orders.diary.confirmDeleteReportDescription')}
+        isPending={remove.isPending}
+        errorMessage={removeError ?? undefined}
+        onConfirm={() => {
+          void handleRemove()
+        }}
+      />
     </div>
   )
 }
@@ -1132,6 +1175,8 @@ export function SchoolConfirmationControls({ week }: { week: DiaryWeekItem }) {
   const [open, setOpen] = useState(false)
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const confirm = useConfirmSchoolWeek()
   const remove = useRemoveSchoolConfirmation()
 
@@ -1164,13 +1209,14 @@ export function SchoolConfirmationControls({ week }: { week: DiaryWeekItem }) {
   }
 
   const handleRemove = async () => {
-    setError(null)
+    setRemoveError(null)
 
     try {
       await remove.mutateAsync(week.id)
       toast.success(t('orders.diary.confirmationRemoved'))
+      setRemoveOpen(false)
     } catch (failure) {
-      setError(toApiError(failure).message)
+      setRemoveError(toApiError(failure).message)
     }
   }
 
@@ -1212,7 +1258,10 @@ export function SchoolConfirmationControls({ week }: { week: DiaryWeekItem }) {
               size="sm"
               variant="ghost"
               disabled={remove.isPending}
-              onClick={() => void handleRemove()}
+              onClick={() => {
+                setRemoveError(null)
+                setRemoveOpen(true)
+              }}
             >
               {t('orders.diary.removeConfirmation')}
             </Button>
@@ -1254,6 +1303,24 @@ export function SchoolConfirmationControls({ week }: { week: DiaryWeekItem }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={removeOpen}
+        onOpenChange={(next) => {
+          setRemoveOpen(next)
+
+          if (!next) {
+            setRemoveError(null)
+          }
+        }}
+        title={t('orders.diary.confirmRemoveConfirmationTitle')}
+        description={t('orders.diary.confirmRemoveConfirmationDescription')}
+        isPending={remove.isPending}
+        errorMessage={removeError ?? undefined}
+        onConfirm={() => {
+          void handleRemove()
+        }}
+      />
     </div>
   )
 }
@@ -1261,6 +1328,8 @@ export function SchoolConfirmationControls({ week }: { week: DiaryWeekItem }) {
 export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
   const { t } = useTranslation()
   const [error, setError] = useState<string | null>(null)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
   const upload = useUploadSchoolCharacteristicFile()
   const remove = useDeleteSchoolCharacteristicFile()
@@ -1289,13 +1358,14 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
   }
 
   const handleRemove = async () => {
-    setError(null)
+    setRemoveError(null)
 
     try {
       await remove.mutateAsync(diary.id)
       toast.success(t('orders.diary.characteristicDeleted'))
+      setRemoveOpen(false)
     } catch (failure) {
-      setError(toApiError(failure).message)
+      setRemoveError(toApiError(failure).message)
     }
   }
 
@@ -1352,7 +1422,10 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
                 size="sm"
                 variant="ghost"
                 disabled={remove.isPending}
-                onClick={() => void handleRemove()}
+                onClick={() => {
+                  setRemoveError(null)
+                  setRemoveOpen(true)
+                }}
               >
                 {t('orders.diary.deleteCharacteristic')}
               </Button>
@@ -1360,6 +1433,24 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
           </>
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={removeOpen}
+        onOpenChange={(open) => {
+          setRemoveOpen(open)
+
+          if (!open) {
+            setRemoveError(null)
+          }
+        }}
+        title={t('orders.diary.confirmDeleteCharacteristicTitle')}
+        description={t('orders.diary.confirmDeleteCharacteristicDescription')}
+        isPending={remove.isPending}
+        errorMessage={removeError ?? undefined}
+        onConfirm={() => {
+          void handleRemove()
+        }}
+      />
     </section>
   )
 }

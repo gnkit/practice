@@ -184,6 +184,45 @@ class DiaryScopeTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_diary_filters_do_not_widen_the_scope(): void
+    {
+        $otherTutor = $this->userWithRole('teacher');
+        $this->diaryB->assignment()->update(['tutor_id' => $otherTutor->id]);
+        $this->reportReviewer($this->diaryA, $this->tutor);
+
+        $external = $this->userWithRole('external_reviewer');
+        $this->reportReviewer($this->diaryA, $external);
+
+        $foreignInstitution = $this->diaryB->assignment()->firstOrFail()->institution_id;
+        $foreignQuery = "/api/v1/diaries?filter[institution_id]={$foreignInstitution}&filter[tutor_id]={$otherTutor->id}&filter[status]=draft";
+
+        $this->actingAs($this->studentA)
+            ->getJson($foreignQuery)
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($this->tutor)
+            ->getJson($foreignQuery)
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($external)
+            ->getJson($foreignQuery)
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $ownInstitution = $this->diaryA->assignment()->firstOrFail()->institution_id;
+        $ownQuery = "/api/v1/diaries?filter[institution_id]={$ownInstitution}&filter[tutor_id]={$this->tutor->id}&filter[status]=draft";
+
+        foreach ([$this->studentA, $this->tutor, $external] as $actor) {
+            $this->actingAs($actor)
+                ->getJson($ownQuery)
+                ->assertOk()
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.id', $this->diaryA->id);
+        }
+    }
+
     public function test_student_with_staff_permission_keeps_own_diary_and_does_not_see_foreign(): void
     {
         $this->grantRolePermission($this->studentA, 'orders.view');

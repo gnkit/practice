@@ -6,6 +6,7 @@ namespace App\Support;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * A diary status is derived from its weeks and the published final grade.
@@ -64,5 +65,57 @@ final class DiaryStatus
         }
 
         return self::DRAFT;
+    }
+
+    /**
+     * SQL equivalent of {@see self::for()}. Both rules live here so a report,
+     * a list filter and the resource cannot drift apart.
+     *
+     * @param  Builder<Diary>  $query
+     */
+    public static function applyFilter(Builder $query, string $status): void
+    {
+        $done = [DiaryWeekStatus::Submitted->value, DiaryWeekStatus::Checked->value];
+        $checked = DiaryWeekStatus::Checked->value;
+
+        if ($status === self::DRAFT) {
+            $query
+                ->whereNull('final_grade')
+                ->whereDoesntHave('weeks', fn (Builder $week) => $week->whereIn('status', $done));
+
+            return;
+        }
+
+        if ($status === self::IN_PROGRESS) {
+            $query
+                ->whereNull('final_grade')
+                ->whereHas('weeks', fn (Builder $week) => $week->whereIn('status', $done))
+                ->whereHas('weeks', fn (Builder $week) => $week->whereNotIn('status', $done));
+
+            return;
+        }
+
+        if ($status === self::SUBMITTED) {
+            $query
+                ->whereNull('final_grade')
+                ->whereHas('weeks')
+                ->whereDoesntHave('weeks', fn (Builder $week) => $week->whereNotIn('status', $done))
+                ->whereHas('weeks', fn (Builder $week) => $week->where('status', '!=', $checked));
+
+            return;
+        }
+
+        if ($status === self::CHECKED) {
+            $query
+                ->whereNull('final_grade')
+                ->whereHas('weeks')
+                ->whereDoesntHave('weeks', fn (Builder $week) => $week->where('status', '!=', $checked));
+
+            return;
+        }
+
+        if ($status === self::GRADED) {
+            $query->whereNotNull('final_grade');
+        }
     }
 }

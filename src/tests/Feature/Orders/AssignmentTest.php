@@ -180,6 +180,55 @@ class AssignmentTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
+    public function test_assignments_can_be_filtered_by_institution_and_tutor(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $otherInstitution = Institution::factory()->create();
+        $otherStudent = $this->userWithRole('student');
+        $otherTutor = $this->userWithRole('teacher');
+
+        $first = Assignment::factory()->create([
+            'order_id' => $this->order->id,
+            'student_id' => $this->student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+        $second = Assignment::factory()->create([
+            'order_id' => Order::factory()->create()->id,
+            'student_id' => $otherStudent->id,
+            'institution_id' => $otherInstitution->id,
+            'tutor_id' => $otherTutor->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/assignments?filter[institution_id]={$this->institution->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $first->id);
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/assignments?filter[tutor_id]={$this->tutor->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $first->id);
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/assignments?filter[institution_id]=999999')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/assignments?filter[tutor_id]=999999')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/assignments?filter[institution_id]={$otherInstitution->id}&filter[tutor_id]={$otherTutor->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $second->id);
+    }
+
     public function test_assignment_can_be_shown_and_updated(): void
     {
         $admin = $this->userWithRole('admin');

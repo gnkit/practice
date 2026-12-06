@@ -496,6 +496,13 @@
       "submissionUntilShrink": "The new deadline cannot be earlier than the current extension.",
       "attachReportBeforeSubmit": "Attach a report before submitting the week."
     },
+    "filters": {
+      "allStudents": "All students",
+      "allTutors": "All tutors",
+      "allInstitutions": "All institutions",
+      "allStatuses": "All statuses",
+      "reset": "Reset"
+    },
     "label": {
       "student": "Student",
       "students": "Students",
@@ -762,6 +769,14 @@
       "replaceCharacteristic": "Replace scan",
       "downloadCharacteristic": "Download scan",
       "deleteCharacteristic": "Delete scan",
+      "confirmRemoveReviewerTitle": "Remove reviewer?",
+      "confirmRemoveReviewerDescription": "The grade and the link to the diary will be deleted.",
+      "confirmDeleteReportTitle": "Delete report?",
+      "confirmDeleteReportDescription": "The week report file will be deleted permanently.",
+      "confirmRemoveConfirmationTitle": "Remove school confirmation?",
+      "confirmRemoveConfirmationDescription": "The week confirmation will be removed.",
+      "confirmDeleteCharacteristicTitle": "Delete characteristic file?",
+      "confirmDeleteCharacteristicDescription": "The school characteristic file will be deleted permanently.",
       "characteristicNotUploaded": "No scan uploaded",
       "characteristicUploaded": "Scan uploaded.",
       "characteristicReplaced": "Scan replaced.",

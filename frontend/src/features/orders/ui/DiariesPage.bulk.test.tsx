@@ -2,9 +2,22 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api-error'
+import type { RemoteSelectProps } from '@/shared/ui/RemoteSelect'
 import type * as OrdersModule from '../model/useOrders'
 import type { DiaryItem, DiaryWeekItem, OrderItem } from '../api/ordersApi'
 import { DiariesPage } from './DiariesPage'
+
+vi.mock('@/shared/ui/RemoteSelect', () => ({
+  RemoteSelect: ({ id, label, value, onChange, placeholder }: RemoteSelectProps) => (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{placeholder}</option>
+        <option value="1">DEMO-1</option>
+      </select>
+    </div>
+  ),
+}))
 
 const mocks = vi.hoisted(() => ({
   bulk: vi.fn(),

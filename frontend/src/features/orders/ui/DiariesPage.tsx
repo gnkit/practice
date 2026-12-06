@@ -5,15 +5,18 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useUser } from '@/features/auth/model/useUser'
+import { UserSelect } from '@/features/users/ui/UserSelect'
 import { can } from '@/lib/access'
 import { formatIsoDate } from '@/lib/dates'
 import { PERMISSIONS } from '@/lib/permissions'
 import { Select } from '@/components/ui/select'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
+import { RemoteSelect } from '@/shared/ui/RemoteSelect'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
-import type { DiaryItem, OrderItem } from '../api/ordersApi'
+import type { DiaryItem } from '../api/ordersApi'
 import { DIARY_STATUS_TONES, diaryStatusLabels } from '../model/labels'
+import { loadInstitutionOptions, loadOrderOptions } from '../model/remoteOptions'
 import { useResourceList } from '../model/useOrders'
 import { OpenSubmissionBulkDialog } from './OpenSubmissionBulkDialog'
 
@@ -81,19 +84,34 @@ export function DiariesPage() {
       can(permissions, PERMISSIONS.diariesExtendSubmission))
   const [page, setPage] = useState(1)
   const [orderFilter, setOrderFilter] = useState('')
+  const [studentFilter, setStudentFilter] = useState('')
+  const [institutionFilter, setInstitutionFilter] = useState('')
+  const [tutorFilter, setTutorFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   /** Snapshot of the ticked rows, so selection survives pagination. */
   const [selected, setSelected] = useState<Map<number, DiaryItem>>(new Map())
 
-  const { rows: orders } = useResourceList<OrderItem>(
-    'orders',
-    { perPage: 100 },
-    { enabled: canSeeOrders },
-  )
-
   const { rows, meta, isLoading, error, refetch } = useResourceList<DiaryItem>('diaries', {
     page,
-    filter: { order_id: orderFilter || undefined },
+    filter: {
+      order_id: orderFilter || undefined,
+      student_id: studentFilter || undefined,
+      institution_id: institutionFilter || undefined,
+      tutor_id: tutorFilter || undefined,
+      status: statusFilter || undefined,
+    },
   })
+
+  const resetFilters = () => {
+    setOrderFilter('')
+    setStudentFilter('')
+    setInstitutionFilter('')
+    setTutorFilter('')
+    setStatusFilter('')
+    setPage(1)
+    // A new filter context must not leak hidden rows into the selection.
+    setSelected(new Map())
+  }
 
   const selectableRows = useMemo(() => rows.filter(isSelectable), [rows])
   const onPage = useMemo(
@@ -289,26 +307,84 @@ export function DiariesPage() {
       />
 
       {canSeeOrders ? (
-        <div className="w-full max-w-xs space-y-2">
-          <Label htmlFor="diaries-order">{t('orders.label.order')}</Label>
-          <Select
-            id="diaries-order"
-            value={orderFilter}
-            onChange={(event) => {
-              setOrderFilter(event.target.value)
-              setPage(1)
-              // The snapshot is kept for pagination only; a new filter is a
-              // new selection context, so hidden rows must not leak into it.
-              setSelected(new Map())
-            }}
-          >
-            <option value="">{t('common.all')}</option>
-            {orders.map((order) => (
-              <option key={order.id} value={order.id}>
-                {order.number}
-              </option>
-            ))}
-          </Select>
+        <div className="space-y-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <RemoteSelect
+              id="diaries-order"
+              label={t('orders.label.order')}
+              value={orderFilter}
+              placeholder={t('orders.label.allOrders')}
+              queryKey="orders"
+              load={loadOrderOptions}
+              onChange={(value) => {
+                setOrderFilter(value)
+                setPage(1)
+                // The snapshot is kept for pagination only; a new filter is a
+                // new selection context, so hidden rows must not leak into it.
+                setSelected(new Map())
+              }}
+            />
+
+            <UserSelect
+              id="diaries-student"
+              label={t('orders.label.student')}
+              value={studentFilter}
+              role="student"
+              placeholder={t('orders.filters.allStudents')}
+              onChange={(value) => {
+                setStudentFilter(value)
+                setPage(1)
+              }}
+            />
+
+            <RemoteSelect
+              id="diaries-institution"
+              label={t('orders.label.institution')}
+              value={institutionFilter}
+              placeholder={t('orders.filters.allInstitutions')}
+              queryKey="institutions"
+              load={loadInstitutionOptions}
+              onChange={(value) => {
+                setInstitutionFilter(value)
+                setPage(1)
+              }}
+            />
+
+            <UserSelect
+              id="diaries-tutor"
+              label={t('orders.label.tutor')}
+              value={tutorFilter}
+              role="teacher"
+              placeholder={t('orders.filters.allTutors')}
+              onChange={(value) => {
+                setTutorFilter(value)
+                setPage(1)
+              }}
+            />
+
+            <div className="space-y-1">
+              <Label htmlFor="diaries-status">{t('orders.label.status')}</Label>
+              <Select
+                id="diaries-status"
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value)
+                  setPage(1)
+                }}
+              >
+                <option value="">{t('orders.filters.allStatuses')}</option>
+                {Object.entries(diaryStatusLabels()).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
+          <Button variant="outline" size="sm" onClick={resetFilters}>
+            {t('orders.filters.reset')}
+          </Button>
         </div>
       ) : null}
 

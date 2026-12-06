@@ -42,7 +42,7 @@ class AssignmentController extends Controller
 
         DataScope::applyToAssignments($query, $user);
 
-        foreach (['order_id', 'student_id'] as $filter) {
+        foreach (['order_id', 'student_id', 'institution_id', 'tutor_id'] as $filter) {
             $value = $request->integer("filter.{$filter}");
             if ($value > 0) {
                 $query->where($filter, $value);

@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
 use App\Services\Diaries\DiaryWeekService;
+use App\Support\DiaryStatus;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -51,10 +52,11 @@ class DiaryTest extends TestCase
         string $startsOn = '2026-01-19',
         string $endsOn = '2026-02-01',
         ?User $tutor = null,
+        ?Institution $institution = null,
     ): Diary {
         $assignment = Assignment::factory()->create([
             'student_id' => $student->id,
-            'institution_id' => $this->institution->id,
+            'institution_id' => ($institution ?? $this->institution)->id,
             'tutor_id' => ($tutor ?? $this->tutor)->id,
         ]);
 
@@ -524,6 +526,120 @@ class DiaryTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.assignment.order.id', $otherOrder->id);
+    }
+
+    public function test_diaries_can_be_filtered_by_institution_and_tutor(): void
+    {
+        $otherInstitution = Institution::factory()->create();
+        $otherTutor = $this->userWithRole('teacher');
+
+        $first = $this->diaryFor($this->student);
+        $second = $this->diaryFor(
+            $this->userWithRole('student'),
+            tutor: $otherTutor,
+            institution: $otherInstitution,
+        );
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries?filter[institution_id]={$this->institution->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $first->id);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries?filter[tutor_id]={$this->tutor->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $first->id);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries?filter[institution_id]={$otherInstitution->id}&filter[tutor_id]={$otherTutor->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $second->id);
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/diaries?filter[institution_id]=999999')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/diaries?filter[tutor_id]=999999')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_status_filter_matches_the_derived_status_for_each_status(): void
+    {
+        $empty = $this->emptyDiaryFor($this->userWithRole('student'));
+
+        $inProgress = $this->diaryFor($this->userWithRole('student'));
+        $inProgress->weeks()->where('number', 1)->update([
+            'status' => DiaryWeekStatus::Submitted->value,
+        ]);
+
+        $submitted = $this->diaryFor($this->userWithRole('student'));
+        $submitted->weeks()->update(['status' => DiaryWeekStatus::Submitted->value]);
+
+        $checked = $this->diaryFor($this->userWithRole('student'));
+        $checked->weeks()->update(['status' => DiaryWeekStatus::Checked->value]);
+
+        $graded = $this->diaryFor($this->userWithRole('student'));
+        $graded->update(['final_grade' => 85]);
+
+        /** @var list<Diary> $diaries */
+        $diaries = [$empty, $inProgress, $submitted, $checked, $graded];
+        $statuses = [
+            DiaryStatus::DRAFT,
+            DiaryStatus::IN_PROGRESS,
+            DiaryStatus::SUBMITTED,
+            DiaryStatus::CHECKED,
+            DiaryStatus::GRADED,
+        ];
+
+        foreach ($statuses as $status) {
+            $expected = collect($diaries)
+                ->filter(fn (Diary $diary): bool => DiaryStatus::for($diary->load('weeks')) === $status)
+                ->pluck('id')
+                ->sort()
+                ->values()
+                ->all();
+
+            $this->assertNotSame([], $expected, "Test data must cover {$status}.");
+
+            $actual = collect(
+                $this->actingAs($this->admin)
+                    ->getJson("/api/v1/diaries?filter[status]={$status}")
+                    ->assertOk()
+                    ->json('data'),
+            )
+                ->pluck('id')
+                ->sort()
+                ->values()
+                ->all();
+
+            $this->assertSame($expected, $actual, "SQL filter differs from DiaryStatus::for for {$status}.");
+        }
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/diaries?filter[status]=unknown')
+            ->assertOk()
+            ->assertJsonCount(5, 'data');
+    }
+
+    private function emptyDiaryFor(User $student): Diary
+    {
+        $assignment = Assignment::factory()->create([
+            'student_id' => $student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        return Diary::factory()->create([
+            'assignment_id' => $assignment->id,
+            'starts_on' => '2026-03-02',
+            'ends_on' => '2026-03-15',
+        ]);
     }
 
     public function test_status_is_checked_when_all_weeks_are_checked(): void

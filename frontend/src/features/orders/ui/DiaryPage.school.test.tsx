@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as OrdersModule from '../model/useOrders'
 import type { DiaryItem, DiaryReviewerItem, DiaryWeekItem } from '../api/ordersApi'
@@ -115,6 +115,13 @@ describe('SchoolConfirmationControls', () => {
     expect(screen.queryByRole('button', { name: 'Подтвердить запись' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Снять подтверждение' }))
 
+    expect(mocks.remove).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Удалить подтверждение школы?')
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
+    )
+
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(5))
   })
 
@@ -206,6 +213,13 @@ describe('SchoolCharacteristicSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Удалить скан' }))
 
+    expect(mocks.removeFile).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Удалить файл характеристики?')
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
+    )
+
     await waitFor(() => expect(mocks.removeFile).toHaveBeenCalledWith(7))
   })
 
@@ -232,6 +246,44 @@ describe('SchoolCharacteristicSection', () => {
 describe('ReviewerRow grade gate', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('removes a reviewer only after confirmation', async () => {
+    mocks.removeReviewer.mockResolvedValue({})
+
+    const reviewer: DiaryReviewerItem = {
+      id: 21,
+      role: 'external',
+      role_label: 'Внешний оценивающий',
+      grade: null,
+      can_grade: false,
+      can_regrade: false,
+      user: { id: 2, full_name: 'Внешний Проверяющий', iin: null },
+    }
+
+    render(
+      <table>
+        <tbody>
+          <ReviewerRow
+            reviewer={reviewer}
+            canManage
+            allWeeksChecked={false}
+            isPublished={false}
+          />
+        </tbody>
+      </table>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }))
+
+    expect(mocks.removeReviewer).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Удалить проверяющего?')
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
+    )
+
+    await waitFor(() => expect(mocks.removeReviewer).toHaveBeenCalledWith(21))
   })
 
   it('disables the grade input and shows the hint until all weeks are checked', () => {

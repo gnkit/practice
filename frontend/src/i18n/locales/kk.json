@@ -496,6 +496,13 @@
       "submissionUntilShrink": "Жаңа мерзім ағымдағы ұзартудан бұрын болмауы керек.",
       "attachReportBeforeSubmit": "Аптаны жібермес бұрын есеп қосаңыз."
     },
+    "filters": {
+      "allStudents": "Барлық студенттер",
+      "allTutors": "Барлық тьюторлар",
+      "allInstitutions": "Барлық ұйымдар",
+      "allStatuses": "Барлық мәртебелер",
+      "reset": "Тазарту"
+    },
     "label": {
       "student": "Студент",
       "students": "Студенттер",
@@ -762,6 +769,14 @@
       "replaceCharacteristic": "Сканды ауыстыру",
       "downloadCharacteristic": "Сканды жүктеп алу",
       "deleteCharacteristic": "Сканды өшіру",
+      "confirmRemoveReviewerTitle": "Тексерушіні жою керек пе?",
+      "confirmRemoveReviewerDescription": "Баға мен күнделікке байланыс жойылады.",
+      "confirmDeleteReportTitle": "Есепті жою керек пе?",
+      "confirmDeleteReportDescription": "Апта есебінің файлы қайтарымсыз жойылады.",
+      "confirmRemoveConfirmationTitle": "Мектеп растауын жою керек пе?",
+      "confirmRemoveConfirmationDescription": "Апта растауы алынып тасталады.",
+      "confirmDeleteCharacteristicTitle": "Мінездеме файлын жою керек пе?",
+      "confirmDeleteCharacteristicDescription": "Мектеп мінездемесінің файлы қайтарымсыз жойылады.",
       "characteristicNotUploaded": "Скан жүктелмеген",
       "characteristicUploaded": "Скан жүктелді.",
       "characteristicReplaced": "Скан ауыстырылды.",

@@ -31,13 +31,17 @@ class AssignmentScopeTest extends TestCase
         $this->tutor = $this->userWithRole('teacher');
     }
 
-    private function assignment(User $student, ?Order $order = null): Assignment
-    {
+    private function assignment(
+        User $student,
+        ?Order $order = null,
+        ?User $tutor = null,
+        ?Institution $institution = null,
+    ): Assignment {
         return Assignment::factory()->create([
             'order_id' => ($order ?? Order::factory()->create())->id,
             'student_id' => $student->id,
-            'institution_id' => Institution::factory()->create()->id,
-            'tutor_id' => $this->tutor->id,
+            'institution_id' => ($institution ?? Institution::factory()->create())->id,
+            'tutor_id' => ($tutor ?? $this->tutor)->id,
         ]);
     }
 
@@ -105,6 +109,42 @@ class AssignmentScopeTest extends TestCase
             ->getJson('/api/v1/assignments')
             ->assertOk()
             ->assertJsonCount(2, 'data');
+    }
+
+    public function test_filters_do_not_widen_the_dean_scope(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA, 'Студент А');
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б');
+
+        $otherTutor = $this->userWithRole('teacher');
+        $institutionA = Institution::factory()->create();
+        $institutionB = Institution::factory()->create();
+
+        $assignmentA = $this->assignment($studentA, tutor: $this->tutor, institution: $institutionA);
+        $assignmentB = $this->assignment($studentB, tutor: $otherTutor, institution: $institutionB);
+
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
+
+        $this->actingAs($dean)
+            ->getJson("/api/v1/assignments?filter[institution_id]={$institutionB->id}")
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($dean)
+            ->getJson("/api/v1/assignments?filter[tutor_id]={$otherTutor->id}")
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($dean)
+            ->getJson("/api/v1/assignments?filter[institution_id]={$institutionA->id}&filter[tutor_id]={$this->tutor->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $assignmentA->id);
+
+        $this->assertNotSame($assignmentA->id, $assignmentB->id);
     }
 
     public function test_students_and_teachers_still_cannot_read_assignments(): void

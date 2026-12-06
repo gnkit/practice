@@ -496,6 +496,13 @@
       "submissionUntilShrink": "Новый срок не может быть раньше текущего продления.",
       "attachReportBeforeSubmit": "Приложите отчёт перед отправкой недели."
     },
+    "filters": {
+      "allStudents": "Все студенты",
+      "allTutors": "Все тьюторы",
+      "allInstitutions": "Все организации",
+      "allStatuses": "Все статусы",
+      "reset": "Сбросить"
+    },
     "label": {
       "student": "Студент",
       "students": "Студенты",
@@ -762,6 +769,14 @@
       "replaceCharacteristic": "Заменить скан",
       "downloadCharacteristic": "Скачать скан",
       "deleteCharacteristic": "Удалить скан",
+      "confirmRemoveReviewerTitle": "Удалить проверяющего?",
+      "confirmRemoveReviewerDescription": "Оценка и связь с дневником будут удалены.",
+      "confirmDeleteReportTitle": "Удалить отчёт?",
+      "confirmDeleteReportDescription": "Файл отчёта недели будет удалён безвозвратно.",
+      "confirmRemoveConfirmationTitle": "Удалить подтверждение школы?",
+      "confirmRemoveConfirmationDescription": "Подтверждение недели будет снято.",
+      "confirmDeleteCharacteristicTitle": "Удалить файл характеристики?",
+      "confirmDeleteCharacteristicDescription": "Файл характеристики школы будет удалён безвозвратно.",
       "characteristicNotUploaded": "Скан не загружен",
       "characteristicUploaded": "Скан загружен.",
       "characteristicReplaced": "Скан заменён.",

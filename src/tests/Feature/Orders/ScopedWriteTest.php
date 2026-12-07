@@ -133,27 +133,37 @@ class ScopedWriteTest extends TestCase
 
         $this->actingAs($this->deanA)
             ->postJson('/api/v1/orders', ['number' => 'DEAN-1'])
-            ->assertForbidden();
+            ->assertCreated();
 
         $this->actingAs($this->deanA)
             ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-3'])
+            ->assertOk();
+
+        $reader = $this->userWithPermissions(['orders.view']);
+
+        $this->actingAs($reader)
+            ->postJson('/api/v1/orders', ['number' => 'READER-1'])
+            ->assertForbidden();
+
+        $this->actingAs($reader)
+            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-4'])
             ->assertForbidden();
     }
 
     public function test_view_all_does_not_grant_order_write(): void
     {
-        $this->grantRolePermission($this->deanA, ['orders.view_all', 'orders.view']);
+        $reader = $this->userWithPermissions(['orders.view', 'orders.view_all']);
 
-        $this->actingAs($this->deanA)
+        $this->actingAs($reader)
             ->getJson("/api/v1/orders/{$this->orderB->id}")
             ->assertOk();
 
-        $this->actingAs($this->deanA)
+        $this->actingAs($reader)
             ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-2'])
             ->assertForbidden();
 
-        $this->actingAs($this->deanA)
-            ->postJson('/api/v1/orders', ['number' => 'DEAN-1'])
+        $this->actingAs($reader)
+            ->postJson('/api/v1/orders', ['number' => 'READER-1'])
             ->assertForbidden();
     }
 
@@ -175,6 +185,13 @@ class ScopedWriteTest extends TestCase
 
         $this->actingAs($this->deanA)
             ->patchJson("/api/v1/institutions/{$id}", ['name' => 'ТОО Декана'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'ТОО Декана');
+
+        $reader = $this->userWithPermissions(['orders.view']);
+
+        $this->actingAs($reader)
+            ->patchJson("/api/v1/institutions/{$id}", ['name' => 'ТОО Читателя'])
             ->assertForbidden();
 
         $this->actingAs($this->staffA)

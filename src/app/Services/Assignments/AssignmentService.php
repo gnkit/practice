@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Assignments;
 
 use App\Models\Assignment;
-use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\Order;
 use App\Models\User;
@@ -15,7 +14,6 @@ use App\Services\Grades\FinalGradeService;
 use App\Support\DataScope;
 use App\Support\DiaryActivity;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -87,8 +85,11 @@ final class AssignmentService
     {
         $this->guardManageScope($assignment, $actor);
 
-        if (array_key_exists('student_id', $data)) {
-            $this->guardStudent($actor, $data['student_id']);
+        if (array_key_exists('student_id', $data)
+            && (int) $data['student_id'] !== (int) $assignment->student_id) {
+            throw ValidationException::withMessages([
+                'student_id' => __('messages.assignments.student_locked'),
+            ]);
         }
 
         if (array_key_exists('order_id', $data)) {
@@ -134,9 +135,17 @@ final class AssignmentService
                 ['order_id', 'student_id', 'institution_id'],
             );
 
-            // A published diary accepts only the tutor field. Dates still go
-            // through DiaryService so they return their precise lock code.
-            if ($otherFields !== [] || (! $tutorChanged && ! $hasDates)) {
+            // A published diary accepts only the tutor field. Any other field
+            // is a general edit; dates are blocked with their own lock code.
+            if ($otherFields !== []) {
+                throw $this->publishedAssignmentLocked();
+            }
+
+            if ($hasDates) {
+                throw $this->publishedPeriodLocked();
+            }
+
+            if (! $tutorChanged) {
                 throw $this->publishedAssignmentLocked();
             }
         }
@@ -156,7 +165,6 @@ final class AssignmentService
         ): void {
             $assignment->update(array_intersect_key($data, array_flip([
                 'order_id',
-                'student_id',
                 'institution_id',
                 'tutor_id',
             ])));
@@ -226,10 +234,19 @@ final class AssignmentService
 
         /** @var DiaryReviewer|null $oldReviewer */
         $oldReviewer = $diary->reviewers()->where('user_id', $oldTutorId)->first();
+        $newReviewer = $diary->reviewers()->where('user_id', $newTutorId)->first();
+
+        // The tutor is a derived row, not a second reviewer. If the chosen
+        // teacher is already an external reviewer, converting that row would
+        // either transfer an old grade or silently drop the external role.
+        if ($newReviewer !== null
+            && ($oldReviewer === null || (int) $newReviewer->id !== (int) $oldReviewer->id)) {
+            throw ValidationException::withMessages([
+                'tutor_id' => __('messages.assignments.tutor_already_reviewer'),
+            ]);
+        }
 
         if ($oldReviewer !== null) {
-            $this->removeReviewerConfirmations($diary, $oldTutorId, $actor);
-
             $after = [];
 
             if ($published) {
@@ -249,8 +266,6 @@ final class AssignmentService
 
             $oldReviewer->delete();
         }
-
-        $newReviewer = $diary->reviewers()->where('user_id', $newTutorId)->first();
 
         if ($newReviewer === null) {
             /** @var DiaryReviewer $newReviewer */
@@ -287,43 +302,19 @@ final class AssignmentService
         }
     }
 
-    private function removeReviewerConfirmations(
-        Diary $diary,
-        int $userId,
-        User $actor,
-    ): void {
-        $weeks = $diary->weeks()
-            ->whereHas(
-                'schoolConfirmations',
-                fn (Builder $query) => $query->where('user_id', $userId),
-            )
-            ->get();
-
-        foreach ($weeks as $week) {
-            $confirmation = $week->schoolConfirmations()
-                ->where('user_id', $userId)
-                ->first();
-
-            if ($confirmation === null) {
-                continue;
-            }
-
-            $this->audit->log($actor, 'week.school_confirmation_removed', $week, [
-                'confirmation_id' => $confirmation->id,
-                'user_id' => $userId,
-                'comment' => $confirmation->comment,
-                'source' => 'reviewer_removed',
-            ]);
-
-            $confirmation->delete();
-        }
-    }
-
     private function publishedAssignmentLocked(): HttpResponseException
     {
         return new HttpResponseException(response()->json([
             'message' => __('messages.assignments.published_locked'),
             'code' => 'published_assignment_locked',
+        ], Response::HTTP_UNPROCESSABLE_ENTITY));
+    }
+
+    private function publishedPeriodLocked(): HttpResponseException
+    {
+        return new HttpResponseException(response()->json([
+            'message' => __('messages.diaries.published_period_locked'),
+            'code' => 'published_period_locked',
         ], Response::HTTP_UNPROCESSABLE_ENTITY));
     }
 

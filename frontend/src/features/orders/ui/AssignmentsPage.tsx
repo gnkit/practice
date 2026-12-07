@@ -36,7 +36,6 @@ import type {
 import {
   loadInstitutionOptions,
   loadOrderOptions,
-  loadStudentOptions,
   loadTeacherOptions,
 } from '../model/remoteOptions'
 import { assignmentSchema, type AssignmentValues } from '../model/schemas'
@@ -145,7 +144,6 @@ export function AssignmentsPage() {
   })
 
   const editOrderValue = useWatch({ control: editForm.control, name: 'order_id' })
-  const editStudentValue = useWatch({ control: editForm.control, name: 'student_id' })
   const editInstitutionValue = useWatch({ control: editForm.control, name: 'institution_id' })
   const editTutorValue = useWatch({ control: editForm.control, name: 'tutor_id' })
 
@@ -697,24 +695,16 @@ export function AssignmentsPage() {
               </div>
 
               <div className="space-y-2">
-                <RemoteSelect
-                  key={`edit-student-${editing?.id ?? 'none'}`}
+                <Label htmlFor="edit-student">{t('orders.label.student')}</Label>
+                <Input
                   id="edit-student"
-                  label={t('orders.label.student')}
-                  value={editStudentValue ?? ''}
-                  placeholder={t('orders.validation.chooseStudent')}
-                  queryKey="students"
-                  load={loadStudentOptions}
-                  initialLabel={
-                    editing?.student
-                      ? `${editing.student.full_name} · ${editing.student.iin ?? ''}`
-                      : undefined
-                  }
-                  onChange={(value) => {
-                    editForm.setValue('student_id', value, { shouldValidate: true })
-                  }}
+                  value={editing?.student?.full_name ?? ''}
+                  disabled
+                  readOnly
                 />
-                <FieldError message={editForm.formState.errors.student_id?.message} />
+                <p className="text-xs text-muted-foreground">
+                  {t('orders.assignment.studentLockedHint')}
+                </p>
               </div>
 
               <div className="space-y-2">

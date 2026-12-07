@@ -105,6 +105,7 @@ export function useDiary(id: number) {
 
 function useResourceMutation<TArgs, TResult>(
   mutationFn: (args: TArgs) => Promise<TResult>,
+  extraInvalidations: string[][] = [],
 ) {
   const queryClient = useQueryClient()
 
@@ -116,7 +117,13 @@ function useResourceMutation<TArgs, TResult>(
         throw toApiError(error)
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ordersKeys.all }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ordersKeys.all })
+
+      extraInvalidations.forEach((queryKey) => {
+        void queryClient.invalidateQueries({ queryKey })
+      })
+    },
   })
 }
 
@@ -257,14 +264,16 @@ export function useAddDiaryReviewer() {
       payload: { user_id: number; reason?: string; confirm?: boolean }
     },
     DiaryReviewerItem
-  >(({ diaryId, payload }) => addDiaryReviewer(diaryId, payload))
+  >(({ diaryId, payload }) => addDiaryReviewer(diaryId, payload), [['remote-select']])
 }
 
 export function useDeleteDiaryReviewer() {
   return useResourceMutation<
     { reviewerId: number; payload?: { reason?: string; confirm?: boolean } },
     void
-  >(({ reviewerId, payload }) => deleteDiaryReviewer(reviewerId, payload))
+  >(({ reviewerId, payload }) => deleteDiaryReviewer(reviewerId, payload), [
+    ['remote-select'],
+  ])
 }
 
 export function useUpdateReviewerGrade() {

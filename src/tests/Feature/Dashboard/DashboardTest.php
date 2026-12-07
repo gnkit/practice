@@ -228,7 +228,7 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.role', 'dean')
             ->assertJsonPath('data.family', 'staff')
             ->assertJsonPath('data.card.students', 2)
-            ->assertJsonPath('data.card.orders', 2)
+            ->assertJsonPath('data.card.orders', 3)
             ->assertJsonPath('data.card.diaries', 2)
             ->assertJsonPath('data.card.overdue_weeks', 1)
             ->assertJsonPath('data.card.weeks_checked', 1)
@@ -239,7 +239,7 @@ class DashboardTest extends TestCase
             ->getJson('/api/v1/dashboard')
             ->assertOk()
             ->assertJsonPath('data.card.students', 2)
-            ->assertJsonPath('data.card.orders', 2)
+            ->assertJsonPath('data.card.orders', 3)
             ->assertJsonPath('data.card.diaries', 2)
             ->assertJsonPath('data.card.overdue_weeks', 1)
             ->assertJsonPath('data.card.weeks_checked', 1)
@@ -645,7 +645,7 @@ class DashboardTest extends TestCase
             ->getJson('/api/v1/dashboard')
             ->assertOk()
             ->assertJsonPath('data.card.students', 1)
-            ->assertJsonPath('data.card.orders', 1)
+            ->assertJsonPath('data.card.orders', 2)
             ->assertJsonPath('data.card.diaries', 1)
             ->assertJsonPath('data.card.overdue_weeks', 1);
 
@@ -656,7 +656,7 @@ class DashboardTest extends TestCase
             ->getJson('/api/v1/dashboard')
             ->assertOk()
             ->assertJsonPath('data.card.students', 2)
-            ->assertJsonPath('data.card.orders', 1)
+            ->assertJsonPath('data.card.orders', 2)
             ->assertJsonPath('data.card.diaries', 2)
             ->assertJsonPath('data.card.overdue_weeks', 2);
 
@@ -698,7 +698,7 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.card.orders', 1)
             ->assertJsonPath('data.card.diaries', 1);
 
-        $this->revokeRolePermission($head, 'orders.view');
+        $this->revokeRolePermission($head, ['orders.view', 'orders.manage']);
         Cache::flush();
 
         $this->actingAs($head)

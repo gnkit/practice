@@ -118,6 +118,8 @@ return [
         'duplicate' => 'The student is already assigned under this order.',
         'tutor_not_teacher' => 'The user is not a teacher.',
         'assignment_locked' => 'The assignment cannot be changed after the first submission or grade.',
+        'student_locked' => 'The student is fixed when the assignment is created and cannot be changed.',
+        'tutor_already_reviewer' => 'This teacher is already a reviewer. Remove them from the composition first.',
         'published_locked' => 'The final grade is published: general assignment editing is closed. A tutor change is available through composition correction.',
         'out_of_scope' => 'The student is outside your access scope.',
     ],
@@ -153,6 +155,7 @@ return [
         'last_reviewer' => 'The last reviewer cannot be removed.',
         'composition_reason_required' => 'Provide a reason for the composition change (5 to 500 characters).',
         'composition_confirm_required' => 'Confirm the post-publication composition change.',
+        'composition_forbidden' => 'You do not have permission to change the diary composition.',
         'not_published' => 'The final grade has not been published yet.',
         'published_locked' => 'The final grade is published: reviewers and grades are locked.',
         'blocker' => [

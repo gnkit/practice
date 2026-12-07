@@ -44,7 +44,7 @@ class SyncPermissionsCommandTest extends TestCase
         ]);
     }
 
-    public function test_it_adds_the_new_staff_diary_defaults_without_granting_post_activity_rights_to_department_staff(): void
+    public function test_it_adds_the_staff_diary_defaults_and_keeps_regrade_matrix_only(): void
     {
         $dean = Role::findByName('dean', 'web');
         $head = Role::findByName('department_head', 'web');
@@ -52,7 +52,7 @@ class SyncPermissionsCommandTest extends TestCase
 
         $dean->revokePermissionTo(['assignments.manage', 'diaries.regrade']);
         $head->revokePermissionTo(['assignments.manage', 'diaries.manage_past_submission']);
-        $staff->revokePermissionTo(['diaries.manage', 'diaries.regrade']);
+        $staff->revokePermissionTo(['diaries.manage', 'diaries.manage_past_submission']);
 
         $this->artisan('practice:sync-permissions', [
             '--role' => ['dean', 'department_head', 'department_staff'],
@@ -63,7 +63,43 @@ class SyncPermissionsCommandTest extends TestCase
         $this->assertTrue($head->fresh()->hasPermissionTo('assignments.manage'));
         $this->assertTrue($head->fresh()->hasPermissionTo('diaries.manage_past_submission'));
         $this->assertTrue($staff->fresh()->hasPermissionTo('diaries.manage'));
+        $this->assertTrue($staff->fresh()->hasPermissionTo('diaries.manage_past_submission'));
         $this->assertFalse($staff->fresh()->hasPermissionTo('diaries.regrade'));
+    }
+
+    public function test_prune_removes_permissions_outside_the_defaults(): void
+    {
+        $head = Role::findByName('department_head', 'web');
+        $head->givePermissionTo('orders.view_all');
+
+        $this->artisan('practice:sync-permissions', [
+            '--role' => ['department_head'],
+            '--prune' => true,
+        ])->assertSuccessful();
+
+        $head->refresh();
+
+        $this->assertFalse($head->hasPermissionTo('orders.view_all'));
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'role.permissions_updated',
+            'entity_type' => Role::class,
+            'entity_id' => $head->id,
+        ]);
+    }
+
+    public function test_prune_dry_run_does_not_remove(): void
+    {
+        $head = Role::findByName('department_head', 'web');
+        $head->givePermissionTo('orders.view_all');
+
+        $this->artisan('practice:sync-permissions', [
+            '--role' => ['department_head'],
+            '--prune' => true,
+            '--dry-run' => true,
+        ])->assertSuccessful();
+
+        $this->assertTrue($head->fresh()->hasPermissionTo('orders.view_all'));
     }
 
     public function test_dry_run_does_not_write(): void

@@ -13,15 +13,17 @@ use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Adds missing permissions from config/permissions.php to existing roles.
- * Existing custom grants are never removed, so an admin's matrix survives.
+ * Existing custom grants are never removed unless --prune is explicitly used,
+ * so an admin's matrix survives a normal sync.
  */
 class SyncPermissionsCommand extends Command
 {
     protected $signature = 'practice:sync-permissions
         {--role=* : Limit to the given system roles}
-        {--dry-run : Show missing permissions without writing}';
+        {--prune : Remove permissions that are absent from the role defaults}
+        {--dry-run : Show changes without writing}';
 
-    protected $description = 'Add missing default permissions to existing system roles without removing custom ones';
+    protected $description = 'Add missing default permissions to system roles; --prune also removes extras';
 
     public function handle(AuditLogger $audit): int
     {
@@ -38,6 +40,7 @@ class SyncPermissionsCommand extends Command
         $names = $requested !== [] ? $requested : array_keys($catalog);
 
         $changed = 0;
+        $prune = (bool) $this->option('prune');
 
         foreach ($names as $name) {
             $definition = $catalog[$name] ?? null;
@@ -57,28 +60,63 @@ class SyncPermissionsCommand extends Command
             /** @var list<string> $existing */
             $existing = $role->permissions()->pluck('name')->map(static fn (mixed $permission): string => (string) $permission)->all();
             $missing = array_values(array_diff($target, $existing));
+            $extra = $prune ? array_values(array_diff($existing, $target)) : [];
 
-            if ($missing === []) {
-                $this->line($name.': nothing to add');
+            if ($missing === [] && $extra === []) {
+                $this->line($name.': nothing to change');
 
                 continue;
             }
 
             if ($this->option('dry-run')) {
-                $this->line($name.': would add '.implode(', ', $missing));
+                $parts = [];
+
+                if ($missing !== []) {
+                    $parts[] = 'would add '.implode(', ', $missing);
+                }
+
+                if ($extra !== []) {
+                    $parts[] = 'would remove '.implode(', ', $extra);
+                }
+
+                $this->line($name.': '.implode('; ', $parts));
 
                 continue;
             }
 
-            $role->givePermissionTo($missing);
+            if ($prune) {
+                // Deliberate reset to the code defaults: only the system role
+                // itself is touched, and the removal is audited below.
+                $role->syncPermissions($target);
+            } else {
+                $role->givePermissionTo($missing);
+            }
+
             $changed++;
 
-            $audit->log(null, 'role.permissions_updated', $role, [], [
+            $after = [
                 'added' => $missing,
-                'source' => 'practice:sync-permissions',
-            ]);
+                'source' => $prune ? 'practice:sync-permissions --prune' : 'practice:sync-permissions',
+            ];
 
-            $this->line($name.': added '.implode(', ', $missing));
+            if ($prune) {
+                $after['removed'] = $extra;
+                $after['pruned'] = true;
+            }
+
+            $audit->log(null, 'role.permissions_updated', $role, [], $after);
+
+            $parts = [];
+
+            if ($missing !== []) {
+                $parts[] = 'added '.implode(', ', $missing);
+            }
+
+            if ($extra !== []) {
+                $parts[] = 'removed '.implode(', ', $extra);
+            }
+
+            $this->line($name.': '.implode('; ', $parts));
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

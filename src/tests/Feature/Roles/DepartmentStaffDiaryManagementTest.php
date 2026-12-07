@@ -69,7 +69,7 @@ class DepartmentStaffDiaryManagementTest extends TestCase
         $this->assertTrue($role->hasPermissionTo('diaries.view'));
         $this->assertTrue($role->hasPermissionTo('diaries.manage'));
         $this->assertTrue($role->hasPermissionTo('diaries.extend_submission'));
-        $this->assertFalse($role->hasPermissionTo('diaries.manage_past_submission'));
+        $this->assertTrue($role->hasPermissionTo('diaries.manage_past_submission'));
         $this->assertFalse($role->hasPermissionTo('diaries.regrade'));
         $this->assertTrue($role->hasPermissionTo('orders.manage'));
         $this->assertTrue($role->hasPermissionTo('assignments.manage'));
@@ -91,7 +91,7 @@ class DepartmentStaffDiaryManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.can_manage', true)
             ->assertJsonPath('data.can_manage_reviewers', true)
-            ->assertJsonPath('data.can_correct_period', false)
+            ->assertJsonPath('data.can_correct_period', true)
             ->assertJsonPath('data.weeks.0.can_review', true)
             ->assertJsonPath('data.weeks.0.can_return', true);
 
@@ -190,40 +190,37 @@ class DepartmentStaffDiaryManagementTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_post_activity_permissions_are_matrix_grants_for_department_staff(): void
+    public function test_department_staff_corrects_the_period_by_default_and_matrix_can_revoke_it(): void
     {
         $week = $this->reportWeek($this->diary, 1, 'submitted');
 
-        $this->actingAs($this->staff)
-            ->postJson("/api/v1/diaries/{$this->diary->id}/period-correction", [
-                'weeks' => [[
-                    'id' => $week->id,
-                    'starts_on' => '2026-01-06',
-                    'ends_on' => '2026-01-12',
-                ]],
-                'reason' => 'Ошибка в датах приказа',
-                'confirm' => true,
-            ])
-            ->assertForbidden();
-
-        $this->grantRolePermission($this->staff, [
-            'diaries.manage_past_submission',
-            'diaries.regrade',
-        ]);
+        $payload = [
+            'weeks' => [[
+                'id' => $week->id,
+                'starts_on' => '2026-01-06',
+                'ends_on' => '2026-01-12',
+            ]],
+            'reason' => 'Ошибка в датах приказа',
+            'confirm' => true,
+        ];
 
         $this->actingAs($this->staff)
-            ->postJson("/api/v1/diaries/{$this->diary->id}/period-correction", [
-                'weeks' => [[
-                    'id' => $week->id,
-                    'starts_on' => '2026-01-06',
-                    'ends_on' => '2026-01-12',
-                ]],
-                'reason' => 'Ошибка в датах приказа',
-                'confirm' => true,
-            ])
+            ->postJson("/api/v1/diaries/{$this->diary->id}/period-correction", $payload)
             ->assertOk();
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'diary.period_corrected']);
+
+        $this->revokeRolePermission($this->staff, 'diaries.manage_past_submission');
+
+        $this->actingAs($this->staff)
+            ->postJson("/api/v1/diaries/{$this->diary->id}/period-correction", $payload)
+            ->assertForbidden();
+
+        $this->grantRolePermission($this->staff, 'diaries.manage_past_submission');
+
+        $this->actingAs($this->staff)
+            ->postJson("/api/v1/diaries/{$this->diary->id}/period-correction", $payload)
+            ->assertOk();
     }
 
     public function test_reseeding_keeps_the_default_diary_manage_grant(): void

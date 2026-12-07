@@ -9,7 +9,9 @@ use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\Institution;
 use App\Models\User;
+use App\Services\Grades\DiaryReviewerService;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
@@ -223,6 +225,16 @@ class DiaryReviewerCompositionTest extends TestCase
         ]);
 
         $this->assertSame(85.0, $diary->fresh()->final_grade);
+
+        $log = AuditLog::query()
+            ->where('action', 'reviewer.removed')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame('Ошибочно добавленный оценивающий', $log->after['reason']);
+        $this->assertSame('composition_correction', $log->after['source']);
+        $this->assertTrue($log->after['published']);
+        $this->assertArrayNotHasKey('reason', $log->before ?? []);
     }
 
     public function test_last_reviewer_cannot_be_removed(): void
@@ -309,6 +321,72 @@ class DiaryReviewerCompositionTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame(80, $reviewer->fresh()->grade);
+    }
+
+    public function test_tutor_change_keeps_the_old_tutor_school_confirmations(): void
+    {
+        $diary = $this->diaryFor();
+        $week = $this->reportWeek($diary, 1, 'checked');
+        $confirmation = $week->schoolConfirmations()->create([
+            'user_id' => $this->tutor->id,
+            'comment' => 'Подтверждено школой',
+        ]);
+        $newTutor = $this->userWithRole('teacher');
+
+        $this->actingAs($this->staff)
+            ->patchJson("/api/v1/assignments/{$diary->assignment_id}", [
+                'tutor_id' => $newTutor->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.tutor.id', $newTutor->id);
+
+        $this->assertDatabaseHas('diary_week_school_confirmations', [
+            'id' => $confirmation->id,
+            'user_id' => $this->tutor->id,
+        ]);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'week.school_confirmation_removed',
+        ]);
+    }
+
+    public function test_tutor_cannot_be_changed_to_an_existing_reviewer(): void
+    {
+        $diary = $this->diaryFor();
+        $newTutor = $this->userWithRole('teacher');
+        $this->reportReviewer($diary, $newTutor, 70);
+
+        $this->actingAs($this->staff)
+            ->patchJson("/api/v1/assignments/{$diary->assignment_id}", [
+                'tutor_id' => $newTutor->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+
+        $this->assertDatabaseHas('assignments', [
+            'id' => $diary->assignment_id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $this->tutor->id,
+        ]);
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $newTutor->id,
+        ]);
+    }
+
+    public function test_composition_denial_uses_a_forbidden_message(): void
+    {
+        $diary = $this->diaryFor();
+        $external = $this->userWithRole('external_reviewer');
+        $teacher = $this->userWithRole('teacher');
+
+        $this->actingAs($teacher);
+        $this->expectException(AuthorizationException::class);
+        $this->expectExceptionMessage(__('messages.grades.composition_forbidden'));
+
+        app(DiaryReviewerService::class)->add($diary, $external, $teacher);
     }
 
     public function test_reviewer_options_only_returns_unassigned_external_reviewers(): void

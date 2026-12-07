@@ -270,7 +270,7 @@ class DiaryPeriodCorrectionTest extends TestCase
         $this->correct($diary, $payload, $head)->assertOk();
     }
 
-    public function test_department_staff_needs_a_matrix_grant_for_period_correction(): void
+    public function test_department_staff_corrects_the_period_by_default_and_matrix_can_revoke_it(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
         $student = $this->reportStudent($faculty, $department, $group);
@@ -283,6 +283,10 @@ class DiaryPeriodCorrectionTest extends TestCase
             ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
             ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
         ]);
+
+        $this->correct($diary, $payload, $staff)->assertOk();
+
+        $this->revokeRolePermission($staff, 'diaries.manage_past_submission');
 
         $this->correct($diary, $payload, $staff)->assertForbidden();
 

@@ -57,6 +57,7 @@ class DiaryReviewerController extends Controller
 
         $users = User::query()
             ->role('external_reviewer')
+            ->where('status', 'active')
             ->whereNotIn('id', $diary->reviewers()->select('user_id'))
             ->when($search !== '', fn ($query) => $query->whereAny(
                 ['last_name', 'first_name', 'middle_name', 'iin'],

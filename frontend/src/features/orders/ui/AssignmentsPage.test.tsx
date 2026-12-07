@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteSelectProps } from '@/shared/ui/RemoteSelect'
@@ -196,5 +196,20 @@ describe('AssignmentsPage filters', () => {
 
     expect(screen.getByRole('button', { name: 'Изменить' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Удалить' })).toBeInTheDocument()
+  })
+
+  it('shows the student as read-only in the edit dialog', () => {
+    permissions = ['orders.view', 'assignments.manage']
+    rowOverrides = { can_update: true }
+
+    renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }))
+
+    const dialog = screen.getByRole('dialog')
+    const student = within(dialog).getByLabelText('Студент')
+
+    expect(student).toBeDisabled()
+    expect(within(dialog).queryByRole('combobox', { name: 'Студент' })).not.toBeInTheDocument()
   })
 })

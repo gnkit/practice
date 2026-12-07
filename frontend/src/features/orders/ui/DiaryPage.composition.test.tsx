@@ -179,6 +179,52 @@ describe('Diary reviewer composition UI', () => {
     )
   })
 
+  it('requires a reason and confirmation to change the tutor after publication', async () => {
+    mocks.updateAssignment.mockResolvedValue({})
+    const published = diary({
+      final_grade: 85,
+      reviewers: [tutorReviewer(), externalReviewer({ grade: 70 })],
+      can_manage_reviewers: false,
+      can_correct_reviewers: true,
+      can_change_tutor: true,
+    })
+
+    render(<ReviewersSection diary={published} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сменить руководителя' }))
+
+    const dialog = screen.getByRole('dialog')
+
+    fireEvent.change(within(dialog).getByLabelText('Тьютор'), { target: { value: '3' } })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Сменить руководителя' }),
+    )
+
+    expect(mocks.updateAssignment).not.toHaveBeenCalled()
+    expect(dialog).toHaveTextContent('Укажите причину: минимум 5 символов.')
+
+    fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
+      target: { value: 'Смена руководителя по приказу' },
+    })
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }),
+    )
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Сменить руководителя' }),
+    )
+
+    await waitFor(() =>
+      expect(mocks.updateAssignment).toHaveBeenCalledWith({
+        id: 10,
+        payload: {
+          tutor_id: 3,
+          reason: 'Смена руководителя по приказу',
+          confirm: true,
+        },
+      }),
+    )
+  })
+
   it('requires a reason and confirmation to remove a reviewer after publication', async () => {
     mocks.remove.mockResolvedValue({})
     const published = diary({

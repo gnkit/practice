@@ -196,7 +196,7 @@ class BulkAssignmentTest extends TestCase
             ->assertJsonValidationErrors(['ends_on', 'student_ids']);
     }
 
-    public function test_dean_and_student_cannot_create_assignments(): void
+    public function test_dean_without_placement_and_student_cannot_create_assignments(): void
     {
         $this->actingAs($this->userWithRole('dean'))
             ->postJson('/api/v1/assignments/bulk', $this->payload($this->students))

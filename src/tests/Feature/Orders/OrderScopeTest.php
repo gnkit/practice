@@ -77,40 +77,42 @@ class OrderScopeTest extends TestCase
         ];
     }
 
-    public function test_dean_sees_only_orders_with_own_assignments_and_scoped_counts(): void
+    public function test_dean_with_orders_manage_sees_all_orders_and_scoped_counts(): void
     {
         ['dean' => $dean, 'orderA' => $orderA, 'orderB' => $orderB, 'orderAB' => $orderAB] = $this->scopedData();
 
         $response = $this->actingAs($dean)
             ->getJson('/api/v1/orders')
             ->assertOk()
-            ->assertJsonCount(2, 'data');
+            ->assertJsonCount(3, 'data');
 
         $rows = collect($response->json('data'))->keyBy('id');
 
         $this->assertTrue($rows->has($orderA->id));
-        $this->assertFalse($rows->has($orderB->id));
+        $this->assertTrue($rows->has($orderB->id));
         $this->assertTrue($rows->has($orderAB->id));
         $this->assertSame(1, $rows[$orderAB->id]['assignments_count']);
     }
 
-    public function test_dean_cannot_view_an_order_without_own_assignments(): void
+    public function test_dean_with_orders_manage_can_view_an_order_without_own_assignments(): void
     {
         ['dean' => $dean, 'orderB' => $orderB] = $this->scopedData();
 
         $this->actingAs($dean)
             ->getJson("/api/v1/orders/{$orderB->id}")
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonPath('data.id', $orderB->id)
+            ->assertJsonPath('data.assignments_count', 0);
     }
 
-    public function test_dean_without_scope_sees_an_empty_order_list(): void
+    public function test_dean_without_scope_still_sees_orders_as_a_manager(): void
     {
         $this->scopedData();
 
         $this->actingAs($this->userWithRole('dean'))
             ->getJson('/api/v1/orders')
             ->assertOk()
-            ->assertJsonCount(0, 'data');
+            ->assertJsonCount(3, 'data');
     }
 
     public function test_admin_sees_all_orders_with_full_counts(): void

@@ -103,8 +103,10 @@ class DataScopeTest extends TestCase
 
         $this->assertTrue(DataScope::canViewUser($dean, $studentA));
         $this->assertFalse(DataScope::canViewUser($dean, $studentB));
+        // orders.manage is a shared manager capability: it reads every order,
+        // while assignments and diaries remain placement-scoped.
         $this->assertTrue(DataScope::canViewOrder($dean, $diaryA->assignment->order));
-        $this->assertFalse(DataScope::canViewOrder($dean, $diaryB->assignment->order));
+        $this->assertTrue(DataScope::canViewOrder($dean, $diaryB->assignment->order));
         $this->assertTrue(DataScope::canViewAssignment($dean, $diaryA->assignment));
         $this->assertFalse(DataScope::canViewAssignment($dean, $diaryB->assignment));
         $this->assertTrue(DataScope::canViewDiary($dean, $diaryA));
@@ -157,7 +159,7 @@ class DataScopeTest extends TestCase
 
         $this->assertFalse(DataScope::canViewUser($head, $studentA));
         $this->assertTrue(DataScope::canViewUser($head, $studentB));
-        $this->assertFalse(DataScope::canViewOrder($head, $diaryA->assignment->order));
+        $this->assertTrue(DataScope::canViewOrder($head, $diaryA->assignment->order));
         $this->assertTrue(DataScope::canViewOrder($head, $diaryB->assignment->order));
         $this->assertFalse(DataScope::canViewDiary($head, $diaryA));
         $this->assertTrue(DataScope::canViewDiary($head, $diaryB));
@@ -174,12 +176,14 @@ class DataScopeTest extends TestCase
         $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
         $diaryB = $this->reportDiary($studentB, $tutor);
 
-        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
-        $this->grantRolePermission($dean, 'users.view_all');
+        $reader = $this->userWithPermissions(
+            ['users.view', 'users.view_all'],
+            ['faculty_id' => $facultyA->id],
+        );
 
-        $this->assertTrue(DataScope::canViewUser($dean, $studentB));
-        $this->assertFalse(DataScope::canViewOrder($dean, $diaryB->assignment->order));
-        $this->assertFalse(DataScope::canViewDiary($dean, $diaryB));
+        $this->assertTrue(DataScope::canViewUser($reader, $studentB));
+        $this->assertFalse(DataScope::canViewOrder($reader, $diaryB->assignment->order));
+        $this->assertFalse(DataScope::canViewDiary($reader, $diaryB));
     }
 
     public function test_orders_view_all_is_scoped_per_module(): void
@@ -193,13 +197,15 @@ class DataScopeTest extends TestCase
         $studentB = $this->reportStudent($facultyB, $departmentB, $groupB);
         $diaryB = $this->reportDiary($studentB, $tutor);
 
-        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
-        $this->grantRolePermission($dean, 'orders.view_all');
+        $reader = $this->userWithPermissions(
+            ['orders.view', 'orders.view_all'],
+            ['faculty_id' => $facultyA->id],
+        );
 
-        $this->assertTrue(DataScope::canViewOrder($dean, $diaryB->assignment->order));
-        $this->assertTrue(DataScope::canViewAssignment($dean, $diaryB->assignment));
-        $this->assertFalse(DataScope::canViewUser($dean, $studentB));
-        $this->assertFalse(DataScope::canViewDiary($dean, $diaryB));
+        $this->assertTrue(DataScope::canViewOrder($reader, $diaryB->assignment->order));
+        $this->assertTrue(DataScope::canViewAssignment($reader, $diaryB->assignment));
+        $this->assertFalse(DataScope::canViewUser($reader, $studentB));
+        $this->assertFalse(DataScope::canViewDiary($reader, $diaryB));
     }
 
     public function test_diaries_view_all_is_scoped_per_module(): void

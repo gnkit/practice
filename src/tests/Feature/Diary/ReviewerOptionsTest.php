@@ -110,6 +110,25 @@ class ReviewerOptionsTest extends TestCase
         $this->assertNotContains($this->tutor->id, array_column($all, 'id'));
     }
 
+    public function test_options_exclude_blocked_external_reviewers(): void
+    {
+        $diary = $this->reportDiary(
+            $this->student,
+            $this->tutor,
+            institution: Institution::factory()->create(),
+        );
+        $diary->reviewers()->create(['user_id' => $this->tutor->id]);
+
+        $this->external->forceFill(['status' => 'blocked'])->save();
+
+        $data = $this->actingAs($this->head)
+            ->getJson("/api/v1/diaries/{$diary->id}/reviewer-options?q=Безкафедры")
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame([], $data);
+    }
+
     public function test_options_are_limited_to_twenty(): void
     {
         $diary = $this->reportDiary(

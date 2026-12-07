@@ -313,7 +313,7 @@ class OrderTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_admin_can_create_orders_but_dean_cannot(): void
+    public function test_admin_dean_and_department_head_can_create_orders(): void
     {
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/orders', ['number' => 'U-1'])
@@ -321,6 +321,10 @@ class OrderTest extends TestCase
 
         $this->actingAs($this->userWithRole('dean'))
             ->postJson('/api/v1/orders', ['number' => 'D-1'])
-            ->assertForbidden();
+            ->assertCreated();
+
+        $this->actingAs($this->userWithRole('department_head'))
+            ->postJson('/api/v1/orders', ['number' => 'H-1'])
+            ->assertCreated();
     }
 }

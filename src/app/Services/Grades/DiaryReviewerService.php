@@ -96,7 +96,6 @@ final class DiaryReviewerService
             $after = [];
 
             if ($published) {
-                $before['reason'] = $reason;
                 $after = [
                     'reason' => $reason,
                     'published' => true,
@@ -236,14 +235,14 @@ final class DiaryReviewerService
 
         if (! $published) {
             if (! $gate->allows('manageReviewers', $diary)) {
-                throw new AuthorizationException(__('messages.grades.published_locked'));
+                throw new AuthorizationException(__('messages.grades.composition_forbidden'));
             }
 
             return false;
         }
 
         if (! $gate->allows('correctReviewersAfterPublication', $diary)) {
-            throw new AuthorizationException(__('messages.grades.published_locked'));
+            throw new AuthorizationException(__('messages.grades.composition_forbidden'));
         }
 
         $trimmed = trim((string) $reason);

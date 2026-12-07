@@ -119,7 +119,8 @@ Route::prefix('v1')->group(function (): void {
         Route::get('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'download']);
         Route::delete('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'deleteFile']);
         Route::post('diaries/{diary}/reviewers', [DiaryReviewerController::class, 'store']);
-        Route::get('diaries/{diary}/reviewer-options', [DiaryReviewerController::class, 'options']);
+        Route::get('diaries/{diary}/reviewer-options', [DiaryReviewerController::class, 'options'])
+            ->middleware('throttle:60,1');
         Route::get('diaries/{diary}/reviewer-lookup', [DiaryReviewerController::class, 'lookup'])
             ->middleware('throttle:20,1');
         Route::post('diaries/{diary}/reviewers/by-iin', [DiaryReviewerController::class, 'inviteByIin'])

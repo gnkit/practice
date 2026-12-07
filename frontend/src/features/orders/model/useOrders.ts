@@ -252,13 +252,19 @@ export function useReturnWeek() {
 
 export function useAddDiaryReviewer() {
   return useResourceMutation<
-    { diaryId: number; payload: { user_id: number } },
+    {
+      diaryId: number
+      payload: { user_id: number; reason?: string; confirm?: boolean }
+    },
     DiaryReviewerItem
   >(({ diaryId, payload }) => addDiaryReviewer(diaryId, payload))
 }
 
 export function useDeleteDiaryReviewer() {
-  return useResourceMutation<number, void>((reviewerId) => deleteDiaryReviewer(reviewerId))
+  return useResourceMutation<
+    { reviewerId: number; payload?: { reason?: string; confirm?: boolean } },
+    void
+  >(({ reviewerId, payload }) => deleteDiaryReviewer(reviewerId, payload))
 }
 
 export function useUpdateReviewerGrade() {

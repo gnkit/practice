@@ -34,6 +34,8 @@ class UpdateAssignmentRequest extends FormRequest
                 'required_with:starts_on',
                 'after_or_equal:starts_on',
             ],
+            'reason' => ['sometimes', 'nullable', 'string', 'min:5', 'max:500'],
+            'confirm' => ['sometimes', 'boolean'],
         ];
     }
 }

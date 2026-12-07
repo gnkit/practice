@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import type { ReactNode } from 'react'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -18,6 +19,7 @@ export interface ConfirmDialogProps {
   isPending?: boolean
   errorMessage?: string
   onConfirm: () => void
+  children?: ReactNode
 }
 
 export function ConfirmDialog({
@@ -29,6 +31,7 @@ export function ConfirmDialog({
   isPending = false,
   errorMessage,
   onConfirm,
+  children,
 }: ConfirmDialogProps) {
   const { t } = useTranslation()
 
@@ -39,6 +42,8 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+
+        {children}
 
         {errorMessage ? <p className="text-sm text-destructive">{errorMessage}</p> : null}
 

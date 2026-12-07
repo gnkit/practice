@@ -117,8 +117,8 @@ return [
         'student_not_active' => 'The user is not an active student.',
         'duplicate' => 'The student is already assigned under this order.',
         'tutor_not_teacher' => 'The user is not a teacher.',
-        'tutor_change_locked' => 'The tutor cannot be changed after the first submission or grade.',
         'assignment_locked' => 'The assignment cannot be changed after the first submission or grade.',
+        'published_locked' => 'The final grade is published: general assignment editing is closed. A tutor change is available through composition correction.',
         'out_of_scope' => 'The student is outside your access scope.',
     ],
     'diaries' => [
@@ -126,7 +126,7 @@ return [
         'missing' => 'The diary for this assignment was not found.',
         'published_dates_locked' => 'Dates cannot be changed after the final grade is published.',
         'published_period_locked' => 'The final grade is published: the period and weeks are locked.',
-        'period_locked' => 'Week dates no longer move after the first submission. Only an administrator can correct the period.',
+        'period_locked' => 'Week dates no longer move after the first submission. Use period correction to fix the dates.',
         'shorten_blocked' => 'The period cannot be shortened: the removed weeks contain data.',
         'correction_weeks_mismatch' => 'Send every diary week exactly once.',
         'correction_dates_invalid' => 'Week dates must be contiguous without overlaps or gaps.',
@@ -150,6 +150,9 @@ return [
     'grades' => [
         'reviewer_duplicate' => 'The user is already a reviewer.',
         'tutor_removal_forbidden' => 'The tutor cannot be removed from the diary. Change the assignment tutor instead.',
+        'last_reviewer' => 'The last reviewer cannot be removed.',
+        'composition_reason_required' => 'Provide a reason for the composition change (5 to 500 characters).',
+        'composition_confirm_required' => 'Confirm the post-publication composition change.',
         'not_published' => 'The final grade has not been published yet.',
         'published_locked' => 'The final grade is published: reviewers and grades are locked.',
         'blocker' => [

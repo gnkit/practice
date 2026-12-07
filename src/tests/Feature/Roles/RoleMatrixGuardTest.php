@@ -67,17 +67,27 @@ class RoleMatrixGuardTest extends TestCase
                 'assignments.manage',
                 'diaries.view',
                 'diaries.manage',
+                'diaries.manage_past_submission',
+                'diaries.regrade',
             ],
         ])->assertOk();
 
         Role::create(['name' => 'career_center', 'guard_name' => 'web']);
 
         $this->saveMatrix([
-            'career_center' => ['reference.view', 'orders.manage', 'assignments.manage'],
+            'career_center' => [
+                'reference.view',
+                'orders.manage',
+                'assignments.manage',
+                'diaries.manage_past_submission',
+                'diaries.regrade',
+            ],
         ])->assertOk();
 
         $this->assertTrue(Role::findByName('dean', 'web')->hasPermissionTo('orders.manage'));
+        $this->assertTrue(Role::findByName('dean', 'web')->hasPermissionTo('diaries.regrade'));
         $this->assertTrue(Role::findByName('career_center', 'web')->hasPermissionTo('orders.manage'));
+        $this->assertTrue(Role::findByName('career_center', 'web')->hasPermissionTo('diaries.manage_past_submission'));
     }
 
     public function test_teacher_cannot_receive_scoped_writes(): void
@@ -92,7 +102,7 @@ class RoleMatrixGuardTest extends TestCase
     public function test_non_admin_role_cannot_receive_admin_only_writes(): void
     {
         $this->saveMatrix([
-            'dean' => ['reference.view', 'users.view', 'diaries.manage_past_submission'],
+            'dean' => ['reference.view', 'users.view', 'users.manage'],
         ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'role_permission_forbidden');
@@ -100,10 +110,37 @@ class RoleMatrixGuardTest extends TestCase
         Role::create(['name' => 'career_center', 'guard_name' => 'web']);
 
         $this->saveMatrix([
-            'career_center' => ['orders.view', 'diaries.regrade'],
+            'career_center' => ['orders.view', 'reference.manage'],
         ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'role_permission_forbidden');
+    }
+
+    public function test_department_staff_can_receive_full_diary_write_set(): void
+    {
+        $role = Role::findByName('department_staff', 'web');
+
+        /** @var list<string> $permissions */
+        $permissions = $role->permissions()->pluck('name')->all();
+        $permissions[] = 'diaries.manage';
+
+        $this->saveMatrix([
+            'department_staff' => $permissions,
+        ])->assertOk();
+
+        $this->assertTrue($role->fresh()->hasPermissionTo('diaries.manage'));
+
+        $this->saveMatrix([
+            'department_staff' => [
+                'diaries.view',
+                'diaries.manage',
+                'diaries.manage_past_submission',
+                'diaries.regrade',
+            ],
+        ])->assertOk();
+
+        $this->assertTrue($role->fresh()->hasPermissionTo('diaries.manage_past_submission'));
+        $this->assertTrue($role->fresh()->hasPermissionTo('diaries.regrade'));
     }
 
     public function test_view_all_is_allowed_for_staff_roles(): void

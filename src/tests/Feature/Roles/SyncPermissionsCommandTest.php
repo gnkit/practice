@@ -44,6 +44,28 @@ class SyncPermissionsCommandTest extends TestCase
         ]);
     }
 
+    public function test_it_adds_the_new_staff_diary_defaults_without_granting_post_activity_rights_to_department_staff(): void
+    {
+        $dean = Role::findByName('dean', 'web');
+        $head = Role::findByName('department_head', 'web');
+        $staff = Role::findByName('department_staff', 'web');
+
+        $dean->revokePermissionTo(['assignments.manage', 'diaries.regrade']);
+        $head->revokePermissionTo(['assignments.manage', 'diaries.manage_past_submission']);
+        $staff->revokePermissionTo(['diaries.manage', 'diaries.regrade']);
+
+        $this->artisan('practice:sync-permissions', [
+            '--role' => ['dean', 'department_head', 'department_staff'],
+        ])->assertSuccessful();
+
+        $this->assertTrue($dean->fresh()->hasPermissionTo('assignments.manage'));
+        $this->assertTrue($dean->fresh()->hasPermissionTo('diaries.regrade'));
+        $this->assertTrue($head->fresh()->hasPermissionTo('assignments.manage'));
+        $this->assertTrue($head->fresh()->hasPermissionTo('diaries.manage_past_submission'));
+        $this->assertTrue($staff->fresh()->hasPermissionTo('diaries.manage'));
+        $this->assertFalse($staff->fresh()->hasPermissionTo('diaries.regrade'));
+    }
+
     public function test_dry_run_does_not_write(): void
     {
         $dean = Role::findByName('dean', 'web');

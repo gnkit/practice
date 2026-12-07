@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   queries: [] as OrdersQuery[],
 }))
 
+let rowOverrides: Partial<AssignmentItem> = {}
+
 vi.mock('@/shared/ui/RemoteSelect', () => ({
   RemoteSelect: ({ id, label, value, onChange, placeholder, queryKey }: RemoteSelectProps) => (
     <div>
@@ -32,7 +34,7 @@ vi.mock('../model/useOrders', async (importOriginal) => {
       mocks.queries.push(query)
 
       return {
-        rows: [assignment()],
+        rows: [assignment(rowOverrides)],
         meta: {
           current_page: query.page ?? 1,
           last_page: 3,
@@ -70,6 +72,7 @@ function assignment(overrides: Partial<AssignmentItem> = {}): AssignmentItem {
     is_locked: false,
     can_update: false,
     can_delete: false,
+    can_change_tutor: false,
     created_at: null,
     ...overrides,
   }
@@ -95,6 +98,7 @@ describe('AssignmentsPage filters', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.queries = []
+    rowOverrides = {}
     permissions = ['orders.view']
   })
 
@@ -172,5 +176,25 @@ describe('AssignmentsPage filters', () => {
         tutor_id: undefined,
       })
     })
+  })
+
+  it('shows edit after activity but hides delete for non-admin staff', () => {
+    permissions = ['orders.view', 'assignments.manage']
+    rowOverrides = { is_locked: true, can_update: true, can_delete: false }
+
+    renderPage()
+
+    expect(screen.getByRole('button', { name: 'Изменить' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+  })
+
+  it('shows delete for an admin after activity', () => {
+    permissions = ['orders.view', 'assignments.manage']
+    rowOverrides = { is_locked: true, can_update: true, can_delete: true }
+
+    renderPage()
+
+    expect(screen.getByRole('button', { name: 'Изменить' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Удалить' })).toBeInTheDocument()
   })
 })

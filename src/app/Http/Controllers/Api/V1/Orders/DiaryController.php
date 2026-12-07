@@ -28,6 +28,7 @@ class DiaryController extends Controller
         'assignment.order',
         'assignment.student',
         'assignment.institution',
+        'assignment.tutor',
         'weeks.schoolConfirmations.user',
         'reviewers.user',
     ];
@@ -143,7 +144,10 @@ class DiaryController extends Controller
     private function relationsFor(User $user): array
     {
         $needsPlacement = ! $user->can('diaries.view_all')
-            && ($user->can('diaries.manage') || $user->can('diaries.extend_submission'));
+            && ($user->can('diaries.manage')
+                || $user->can('diaries.manage_past_submission')
+                || $user->can('diaries.regrade')
+                || $user->can('diaries.extend_submission'));
 
         return $needsPlacement
             ? [...self::RELATIONS, ...self::PLACEMENT_RELATIONS]
@@ -161,6 +165,8 @@ class DiaryController extends Controller
 
         $staff = $user->can('orders.view')
             || $user->can('diaries.manage')
+            || $user->can('diaries.manage_past_submission')
+            || $user->can('diaries.regrade')
             || $user->can('diaries.extend_submission');
 
         if ($staff) {

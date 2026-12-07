@@ -33,6 +33,26 @@ class AssignmentPolicy
             && DataScope::canManageAssignment($user, $assignment);
     }
 
+    /**
+     * A tutor is an assignment field, not a removable diary reviewer. Before
+     * publication the ordinary assignment scope is enough; after publication
+     * the change is a composition correction and needs diaries.regrade too.
+     */
+    public function changeTutor(User $user, Assignment $assignment): bool
+    {
+        if (! $this->update($user, $assignment)) {
+            return false;
+        }
+
+        $diary = $assignment->relationLoaded('diary')
+            ? $assignment->diary
+            : $assignment->diary()->first();
+
+        return $diary === null
+            || $diary->final_grade === null
+            || $user->can('diaries.regrade');
+    }
+
     public function delete(User $user, Assignment $assignment): bool
     {
         return $user->can('assignments.manage')

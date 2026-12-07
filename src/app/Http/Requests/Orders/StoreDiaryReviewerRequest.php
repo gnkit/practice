@@ -14,15 +14,22 @@ class StoreDiaryReviewerRequest extends FormRequest
     public function authorize(): bool
     {
         $diary = $this->route('diary');
+        $user = $this->user();
 
-        return $diary instanceof Diary
-            && $this->user() !== null
-            && $this->user()->can('manageReviewers', $diary);
+        if (! $diary instanceof Diary || $user === null) {
+            return false;
+        }
+
+        return $diary->final_grade === null
+            ? $user->can('manageReviewers', $diary)
+            : $user->can('correctReviewersAfterPublication', $diary);
     }
 
     /** @return array<string, mixed> */
     public function rules(): array
     {
+        $published = $this->published();
+
         return [
             'user_id' => [
                 'required',
@@ -37,6 +44,19 @@ class StoreDiaryReviewerRequest extends FormRequest
                     }
                 },
             ],
+            'reason' => $published
+                ? ['required', 'string', 'min:5', 'max:500']
+                : ['sometimes', 'nullable', 'string', 'min:5', 'max:500'],
+            'confirm' => $published
+                ? ['required', 'boolean', 'accepted']
+                : ['sometimes', 'boolean'],
         ];
+    }
+
+    private function published(): bool
+    {
+        $diary = $this->route('diary');
+
+        return $diary instanceof Diary && $diary->final_grade !== null;
     }
 }

@@ -22,6 +22,7 @@ class AssignmentResource extends JsonResource
 
         $diary = $assignment->diary;
         $locked = $diary !== null && DiaryActivity::hasActivity($diary);
+        $published = $diary !== null && $diary->final_grade !== null;
 
         /** @var User|null $user */
         $user = $request->user();
@@ -29,6 +30,7 @@ class AssignmentResource extends JsonResource
 
         $canUpdate = $user?->can('update', $assignment) ?? false;
         $canDelete = $user?->can('delete', $assignment) ?? false;
+        $canChangeTutor = $user?->can('changeTutor', $assignment) ?? false;
 
         return [
             'id' => $assignment->id,
@@ -53,8 +55,9 @@ class AssignmentResource extends JsonResource
             'starts_on' => $diary?->starts_on->toDateString(),
             'ends_on' => $diary?->ends_on->toDateString(),
             'is_locked' => $locked,
-            'can_update' => $canUpdate && (! $locked || $admin),
+            'can_update' => $canUpdate && ! $published,
             'can_delete' => $canDelete && (! $locked || $admin),
+            'can_change_tutor' => $canChangeTutor,
             'created_at' => $assignment->created_at?->toIso8601String(),
         ];
     }

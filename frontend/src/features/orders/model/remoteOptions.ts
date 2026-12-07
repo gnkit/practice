@@ -6,7 +6,12 @@ import {
 } from '@/features/reference-data/api/referenceApi'
 import { listUsers } from '@/features/users/api/usersApi'
 import type { RemoteOption } from '@/shared/ui/RemoteSelect'
-import { listResource, type InstitutionItem, type OrderItem } from '../api/ordersApi'
+import {
+  listResource,
+  listReviewerOptions,
+  type InstitutionItem,
+  type OrderItem,
+} from '../api/ordersApi'
 
 export async function loadOrderOptions(search: string): Promise<RemoteOption[]> {
   const result = await listResource<OrderItem>('orders', {
@@ -52,6 +57,18 @@ export async function loadTeacherOptions(search: string): Promise<RemoteOption[]
   return result.data.map((teacher) => ({
     id: teacher.id,
     label: `${teacher.full_name} · ${teacher.iin ?? ''}`,
+  }))
+}
+
+export async function loadReviewerOptions(
+  diaryId: number,
+  search: string,
+): Promise<RemoteOption[]> {
+  const reviewers = await listReviewerOptions(diaryId, search || undefined)
+
+  return reviewers.map((reviewer) => ({
+    id: reviewer.id,
+    label: reviewer.iin ? `${reviewer.full_name} · ${reviewer.iin}` : reviewer.full_name,
   }))
 }
 

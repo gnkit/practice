@@ -50,6 +50,7 @@ export interface AssignmentItem {
   is_locked: boolean
   can_update: boolean
   can_delete: boolean
+  can_change_tutor: boolean
   created_at: string | null
 }
 
@@ -103,17 +104,34 @@ export interface DiaryReviewerItem {
   user?: AssignmentPerson | null
 }
 
+export interface PendingReviewerItem {
+  id: number
+  user: {
+    id: number
+    full_name: string
+  }
+}
+
+export interface ReviewerOptionItem {
+  id: number
+  full_name: string
+  iin: string | null
+}
+
 export interface DiaryItem {
   id: number
   starts_on: string
   ends_on: string
   final_grade: number | null
+  final_grade_pending: boolean
+  pending_reviewers: PendingReviewerItem[]
   status: 'draft' | 'in_progress' | 'submitted' | 'checked' | 'graded'
   assignment?: {
     id: number
     order: { id: number; number: string }
     student: AssignmentPerson
     institution: { id: number; name: string }
+    tutor: AssignmentPerson | null
   } | null
   weeks: DiaryWeekItem[]
   reviewers: DiaryReviewerItem[]
@@ -125,6 +143,8 @@ export interface DiaryItem {
   can_extend_submission: boolean
   can_correct_period: boolean
   can_manage_reviewers: boolean
+  can_correct_reviewers: boolean
+  can_change_tutor: boolean
   can_invite_reviewer: boolean
   can_publish: boolean
   publish_blockers: string[]
@@ -349,13 +369,30 @@ export async function uploadWeekReport(weekId: number, file: File): Promise<Diar
   return data.data
 }
 
+export interface ReviewerCompositionPayload {
+  reason?: string
+  confirm?: boolean
+}
+
 export async function addDiaryReviewer(
   diaryId: number,
-  payload: { user_id: number },
+  payload: { user_id: number } & ReviewerCompositionPayload,
 ): Promise<DiaryReviewerItem> {
   const { data } = await axiosApi.post<{ data: DiaryReviewerItem }>(
     `/api/v1/diaries/${diaryId}/reviewers`,
     payload,
+  )
+
+  return data.data
+}
+
+export async function listReviewerOptions(
+  diaryId: number,
+  q?: string,
+): Promise<ReviewerOptionItem[]> {
+  const { data } = await axiosApi.get<{ data: ReviewerOptionItem[] }>(
+    `/api/v1/diaries/${diaryId}/reviewer-options`,
+    { params: q ? { q } : undefined },
   )
 
   return data.data
@@ -389,8 +426,13 @@ export async function inviteReviewerByIin(
   return { reviewer: data.data, delivery: data.meta?.delivery ?? null }
 }
 
-export async function deleteDiaryReviewer(reviewerId: number): Promise<void> {
-  await axiosApi.delete(`/api/v1/diary-reviewers/${reviewerId}`)
+export async function deleteDiaryReviewer(
+  reviewerId: number,
+  payload?: ReviewerCompositionPayload,
+): Promise<void> {
+  await axiosApi.delete(`/api/v1/diary-reviewers/${reviewerId}`, {
+    data: payload,
+  })
 }
 
 export async function updateReviewerGrade(

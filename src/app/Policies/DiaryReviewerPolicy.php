@@ -16,7 +16,13 @@ class DiaryReviewerPolicy
     {
         $diary = $reviewer->diary;
 
-        if ($reviewer->user_id !== $user->id || $diary === null || $diary->final_grade !== null) {
+        if ($reviewer->user_id !== $user->id || $diary === null) {
+            return false;
+        }
+
+        // Published diaries are frozen, except that a reviewer added by a
+        // composition correction starts with null and may set their own grade.
+        if ($diary->final_grade !== null && $reviewer->grade !== null) {
             return false;
         }
 
@@ -31,15 +37,24 @@ class DiaryReviewerPolicy
     public function regrade(User $user, DiaryReviewer $reviewer): bool
     {
         return $user->can('diaries.regrade')
-            && $reviewer->diary?->final_grade !== null;
+            && $reviewer->diary !== null
+            && DataScope::canManageDiary($user, $reviewer->diary)
+            && $reviewer->diary->final_grade !== null;
     }
 
     public function delete(User $user, DiaryReviewer $reviewer): bool
     {
-        return $user->can('diaries.manage')
-            && $reviewer->diary !== null
-            && DataScope::canManageDiary($user, $reviewer->diary)
-            && $reviewer->diary->final_grade === null
-            && DiaryReviewerKind::for($reviewer, $reviewer->diary) !== DiaryReviewerKind::Tutor;
+        $diary = $reviewer->diary;
+
+        if ($diary === null
+            || DiaryReviewerKind::for($reviewer, $diary) === DiaryReviewerKind::Tutor) {
+            return false;
+        }
+
+        $allowed = $diary->final_grade === null
+            ? $user->can('diaries.manage')
+            : $user->can('diaries.regrade');
+
+        return $allowed && DataScope::canManageDiary($user, $diary);
     }
 }

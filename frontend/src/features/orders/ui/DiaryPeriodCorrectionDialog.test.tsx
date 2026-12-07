@@ -49,6 +49,8 @@ function diary(): DiaryItem {
     starts_on: '2026-09-08',
     ends_on: '2026-09-21',
     final_grade: null,
+    final_grade_pending: false,
+    pending_reviewers: [],
     status: 'submitted',
     weeks: [
       week(),
@@ -69,6 +71,8 @@ function diary(): DiaryItem {
     can_extend_submission: false,
     can_correct_period: true,
     can_manage_reviewers: false,
+    can_correct_reviewers: false,
+    can_change_tutor: false,
     can_invite_reviewer: false,
     can_publish: false,
     publish_blockers: [],

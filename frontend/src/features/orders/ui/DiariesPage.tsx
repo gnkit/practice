@@ -77,7 +77,8 @@ export function DiariesPage() {
   const permissions = user?.permissions ?? []
   const canSeeOrders = can(permissions, PERMISSIONS.ordersView)
   // 093: staff with the narrow window permission get the bulk extension even
-  // though their diary access is otherwise read-only (department_staff).
+  // when they only have diaries.view (department_staff also has diaries.manage
+  // since 094, so the narrow flag remains for custom roles).
   const canExtendSubmission =
     can(permissions, PERMISSIONS.diariesView) &&
     (can(permissions, PERMISSIONS.diariesManage) ||

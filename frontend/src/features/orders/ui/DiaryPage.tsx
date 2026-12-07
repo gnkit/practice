@@ -16,13 +16,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
-import { UserSelect } from '@/features/users/ui/UserSelect'
 import { toApiError } from '@/lib/api-error'
 import { formatIsoDate, formatIsoDateTime } from '@/lib/dates'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
+import { RemoteSelect } from '@/shared/ui/RemoteSelect'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
 import type {
+  AssignmentItem,
   DiaryItem,
   DiaryReviewerItem,
   DiaryWeekItem,
@@ -35,7 +36,9 @@ import {
   reviewerRoleLabels,
   weekStatusLabels,
 } from '../model/labels'
+import { loadTeacherOptions } from '../model/remoteOptions'
 import { DiaryPeriodCorrectionDialog } from './DiaryPeriodCorrectionDialog'
+import { DiaryReviewerSelect } from './DiaryReviewerSelect'
 import {
   useAddDiaryReviewer,
   useCheckWeek,
@@ -54,6 +57,7 @@ import {
   useReturnWeek,
   useSubmitWeek,
   useUpdateDiaryDates,
+  useUpdateResource,
   useUpdateReviewerGrade,
   useUpdateWeekComment,
   useUploadSchoolCharacteristicFile,
@@ -206,12 +210,22 @@ export function DiaryPage() {
   )
 }
 
-function ReviewersSection({ diary }: { diary: DiaryItem }) {
+export function ReviewersSection({ diary }: { diary: DiaryItem }) {
   const { t } = useTranslation()
+  const published = diary.final_grade !== null
+  const canCompose = diary.can_manage_reviewers || diary.can_correct_reviewers
   const [addOpen, setAddOpen] = useState(false)
   const [userId, setUserId] = useState('')
+  const [compositionReason, setCompositionReason] = useState('')
+  const [compositionConfirmed, setCompositionConfirmed] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [tutorOpen, setTutorOpen] = useState(false)
+  const [tutorId, setTutorId] = useState('')
+  const [tutorReason, setTutorReason] = useState('')
+  const [tutorConfirmed, setTutorConfirmed] = useState(false)
+  const [tutorError, setTutorError] = useState<string | null>(null)
   const add = useAddDiaryReviewer()
+  const updateAssignment = useUpdateResource<AssignmentItem>('assignments')
   const publish = usePublishDiary()
   const lookupMutation = useLookupReviewer()
   const inviteMutation = useInviteReviewerByIin()
@@ -227,6 +241,36 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
     role: 'external_reviewer' as const,
   })
 
+  const resetAddDialog = () => {
+    setUserId('')
+    setCompositionReason('')
+    setCompositionConfirmed(false)
+    setError(null)
+  }
+
+  const resetTutorDialog = () => {
+    setTutorId('')
+    setTutorReason('')
+    setTutorConfirmed(false)
+    setTutorError(null)
+  }
+
+  const validateComposition = (reason: string, confirmed: boolean): string | null => {
+    if (!published) {
+      return null
+    }
+
+    if (reason.trim().length < 5) {
+      return t('orders.diary.compositionReasonMin')
+    }
+
+    if (!confirmed) {
+      return t('orders.diary.compositionConfirmRequired')
+    }
+
+    return null
+  }
+
   const handleAdd = async () => {
     setError(null)
 
@@ -235,16 +279,64 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
       return
     }
 
+    const invalid = validateComposition(compositionReason, compositionConfirmed)
+
+    if (invalid !== null) {
+      setError(invalid)
+      return
+    }
+
     try {
       await add.mutateAsync({
         diaryId: diary.id,
-        payload: { user_id: Number(userId) },
+        payload: {
+          user_id: Number(userId),
+          ...(published
+            ? { reason: compositionReason.trim(), confirm: true }
+            : {}),
+        },
       })
       toast.success(t('orders.diary.reviewerAdded'))
       setAddOpen(false)
-      setUserId('')
+      resetAddDialog()
     } catch (failure) {
       setError(toApiError(failure).message)
+    }
+  }
+
+  const handleTutorChange = async () => {
+    setTutorError(null)
+
+    if (diary.assignment === null || diary.assignment === undefined) {
+      setTutorError(t('orders.diary.notFound'))
+      return
+    }
+
+    if (!tutorId) {
+      setTutorError(t('orders.validation.chooseTutor'))
+      return
+    }
+
+    const invalid = validateComposition(tutorReason, tutorConfirmed)
+
+    if (invalid !== null) {
+      setTutorError(invalid)
+      return
+    }
+
+    try {
+      await updateAssignment.mutateAsync({
+        id: diary.assignment.id,
+        payload: {
+          tutor_id: Number(tutorId),
+          ...(published ? { reason: tutorReason.trim(), confirm: true } : {}),
+        },
+      })
+      toast.success(t('orders.diary.changeTutorSuccess'))
+      setTutorOpen(false)
+      resetTutorDialog()
+    } catch (failure) {
+      setTutorError(toApiError(failure).message)
     }
   }
 
@@ -265,12 +357,12 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
         <h2 className="text-lg font-semibold">{t('orders.diary.reviewers')}</h2>
 
         <div className="flex flex-wrap gap-2">
-          {diary.can_manage_reviewers ? (
+          {canCompose ? (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
-                setError(null)
+                resetAddDialog()
                 setAddOpen(true)
               }}
             >
@@ -319,14 +411,27 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
               <ReviewerRow
                 key={reviewer.id}
                 reviewer={reviewer}
-                canManage={diary.can_manage_reviewers}
+                canManage={canCompose}
+                canChangeTutor={diary.can_change_tutor}
+                onChangeTutor={() => {
+                  resetTutorDialog()
+                  setTutorOpen(true)
+                }}
                 allWeeksChecked={diary.all_weeks_checked}
-                isPublished={diary.final_grade !== null}
+                isPublished={published}
               />
             ))}
           </tbody>
         </table>
       </div>
+
+      {diary.final_grade_pending ? (
+        <Alert>
+          {t('orders.diary.finalGradePending', {
+            count: diary.pending_reviewers.length,
+          })}
+        </Alert>
+      ) : null}
 
       {diary.final_grade !== null ? (
         <p className="text-sm">
@@ -370,15 +475,41 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
           {error ? <Alert variant="destructive">{error}</Alert> : null}
 
           <div className="space-y-2">
-            <UserSelect
+            <DiaryReviewerSelect
+              diaryId={diary.id}
               id="reviewer-user"
               label={t('orders.label.user')}
               value={userId}
-              role="external_reviewer"
               placeholder={t('orders.label.choose')}
               onChange={setUserId}
             />
           </div>
+
+          {published ? (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="reviewer-composition-reason">
+                  {t('orders.diary.compositionReason')}
+                </Label>
+                <textarea
+                  id="reviewer-composition-reason"
+                  rows={2}
+                  maxLength={500}
+                  className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={compositionReason}
+                  onChange={(event) => setCompositionReason(event.target.value)}
+                />
+              </div>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={compositionConfirmed}
+                  onChange={(event) => setCompositionConfirmed(event.target.checked)}
+                />
+                {t('orders.diary.compositionConfirm')}
+              </label>
+            </>
+          ) : null}
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddOpen(false)}>
@@ -387,6 +518,67 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
             <Button disabled={add.isPending} onClick={() => void handleAdd()}>
               {add.isPending ? <Spinner /> : null}
               {t('orders.diary.add')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={tutorOpen} onOpenChange={setTutorOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('orders.diary.changeTutorTitle')}</DialogTitle>
+            <DialogDescription>
+              {t('orders.diary.changeTutorDescription')}
+            </DialogDescription>
+          </DialogHeader>
+
+          {tutorError ? <Alert variant="destructive">{tutorError}</Alert> : null}
+
+          <RemoteSelect
+            id="diary-tutor"
+            label={t('orders.label.tutor')}
+            value={tutorId}
+            placeholder={t('orders.validation.chooseTutor')}
+            queryKey="teachers"
+            load={loadTeacherOptions}
+            initialLabel={diary.assignment?.tutor?.full_name}
+            onChange={setTutorId}
+          />
+
+          {published ? (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="tutor-reason">{t('orders.diary.compositionReason')}</Label>
+                <textarea
+                  id="tutor-reason"
+                  rows={2}
+                  maxLength={500}
+                  className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={tutorReason}
+                  onChange={(event) => setTutorReason(event.target.value)}
+                />
+              </div>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={tutorConfirmed}
+                  onChange={(event) => setTutorConfirmed(event.target.checked)}
+                />
+                {t('orders.diary.compositionConfirm')}
+              </label>
+            </>
+          ) : null}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTutorOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              disabled={updateAssignment.isPending}
+              onClick={() => void handleTutorChange()}
+            >
+              {updateAssignment.isPending ? <Spinner /> : null}
+              {t('orders.diary.changeTutor')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -568,11 +760,15 @@ function ReviewersSection({ diary }: { diary: DiaryItem }) {
 export function ReviewerRow({
   reviewer,
   canManage,
+  canChangeTutor = false,
+  onChangeTutor,
   allWeeksChecked,
   isPublished,
 }: {
   reviewer: DiaryReviewerItem
   canManage: boolean
+  canChangeTutor?: boolean
+  onChangeTutor?: () => void
   allWeeksChecked: boolean
   isPublished: boolean
 }) {
@@ -587,11 +783,14 @@ export function ReviewerRow({
   const [error, setError] = useState<string | null>(null)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [removeError, setRemoveError] = useState<string | null>(null)
+  const [removeReason, setRemoveReason] = useState('')
+  const [removeConfirmed, setRemoveConfirmed] = useState(false)
   const update = useUpdateReviewerGrade()
   const regrade = useRegradeReviewer()
   const remove = useDeleteDiaryReviewer()
 
   const isOwnReviewer = user?.id === reviewer.user?.id
+  const isTutor = reviewer.role === 'tutor'
   const showGateHint = !allWeeksChecked && isOwnReviewer && !isPublished
 
   const saveGrade = async () => {
@@ -643,10 +842,29 @@ export function ReviewerRow({
   const handleRemove = async () => {
     setRemoveError(null)
 
+    if (isPublished) {
+      if (removeReason.trim().length < 5) {
+        setRemoveError(t('orders.diary.compositionReasonMin'))
+        return
+      }
+
+      if (!removeConfirmed) {
+        setRemoveError(t('orders.diary.compositionConfirmRequired'))
+        return
+      }
+    }
+
     try {
-      await remove.mutateAsync(reviewer.id)
+      await remove.mutateAsync({
+        reviewerId: reviewer.id,
+        ...(isPublished
+          ? { payload: { reason: removeReason.trim(), confirm: true } }
+          : {}),
+      })
       toast.success(t('orders.diary.reviewerRemoved'))
       setRemoveOpen(false)
+      setRemoveReason('')
+      setRemoveConfirmed(false)
     } catch (failure) {
       setRemoveError(toApiError(failure).message)
     }
@@ -667,6 +885,7 @@ export function ReviewerRow({
                 min={0}
                 max={100}
                 className="w-24"
+                aria-label={t('orders.label.grade')}
                 value={grade}
                 onChange={(event) => setGrade(event.target.value)}
               />
@@ -709,16 +928,24 @@ export function ReviewerRow({
               </Button>
             ) : null}
 
-            {canManage ? (
+            {canManage && !isTutor ? (
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => {
                   setRemoveError(null)
+                  setRemoveReason('')
+                  setRemoveConfirmed(false)
                   setRemoveOpen(true)
                 }}
               >
                 {t('common.delete')}
+              </Button>
+            ) : null}
+
+            {isTutor && canChangeTutor ? (
+              <Button size="sm" variant="outline" onClick={onChangeTutor}>
+                {t('orders.diary.changeTutor')}
               </Button>
             ) : null}
           </div>
@@ -739,6 +966,8 @@ export function ReviewerRow({
 
           if (!open) {
             setRemoveError(null)
+            setRemoveReason('')
+            setRemoveConfirmed(false)
           }
         }}
         title={t('orders.diary.confirmRemoveReviewerTitle')}
@@ -748,7 +977,33 @@ export function ReviewerRow({
         onConfirm={() => {
           void handleRemove()
         }}
-      />
+      >
+        {isPublished ? (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor={`remove-reviewer-reason-${reviewer.id}`}>
+                {t('orders.diary.compositionReason')}
+              </Label>
+              <textarea
+                id={`remove-reviewer-reason-${reviewer.id}`}
+                rows={2}
+                maxLength={500}
+                className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                value={removeReason}
+                onChange={(event) => setRemoveReason(event.target.value)}
+              />
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={removeConfirmed}
+                onChange={(event) => setRemoveConfirmed(event.target.checked)}
+              />
+              {t('orders.diary.compositionConfirm')}
+            </label>
+          </>
+        ) : null}
+      </ConfirmDialog>
 
       <Dialog open={regradeOpen} onOpenChange={setRegradeOpen}>
         <DialogContent>

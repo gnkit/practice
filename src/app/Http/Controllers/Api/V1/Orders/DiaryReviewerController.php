@@ -8,9 +8,12 @@ use App\Enums\DiaryReviewerKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\InviteReviewerByIinRequest;
 use App\Http\Requests\Orders\RegradeRequest;
+use App\Http\Requests\Orders\RemoveDiaryReviewerRequest;
+use App\Http\Requests\Orders\ReviewerOptionsRequest;
 use App\Http\Requests\Orders\StoreDiaryReviewerRequest;
 use App\Http\Requests\Orders\UpdateGradeRequest;
 use App\Http\Resources\DiaryReviewerResource;
+use App\Http\Resources\ReviewerOptionResource;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
@@ -18,6 +21,7 @@ use App\Services\Grades\DiaryReviewerService;
 use App\Services\Grades\ReviewerInviteService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
 class DiaryReviewerController extends Controller
@@ -33,7 +37,38 @@ class DiaryReviewerController extends Controller
         /** @var User $actor */
         $actor = $request->user();
 
-        return new DiaryReviewerResource($service->add($diary, $reviewerUser, $actor));
+        $reason = $request->validated('reason');
+        $confirm = $request->validated('confirm');
+
+        return new DiaryReviewerResource($service->add(
+            $diary,
+            $reviewerUser,
+            $actor,
+            $reason === null ? null : (string) $reason,
+            (bool) $confirm,
+        ));
+    }
+
+    public function options(
+        ReviewerOptionsRequest $request,
+        Diary $diary,
+    ): AnonymousResourceCollection {
+        $search = $request->string('q')->trim()->toString();
+
+        $users = User::query()
+            ->role('external_reviewer')
+            ->whereNotIn('id', $diary->reviewers()->select('user_id'))
+            ->when($search !== '', fn ($query) => $query->whereAny(
+                ['last_name', 'first_name', 'middle_name', 'iin'],
+                'like',
+                "%{$search}%",
+            ))
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->limit(20)
+            ->get();
+
+        return ReviewerOptionResource::collection($users);
     }
 
     public function lookup(Request $request, Diary $diary): JsonResponse
@@ -107,16 +142,22 @@ class DiaryReviewerController extends Controller
     }
 
     public function destroy(
-        Request $request,
+        RemoveDiaryReviewerRequest $request,
         DiaryReviewer $reviewer,
         DiaryReviewerService $service,
     ): Response {
-        $this->authorize('delete', $reviewer);
-
         /** @var User $actor */
         $actor = $request->user();
 
-        $service->remove($reviewer, $actor);
+        $reason = $request->validated('reason');
+        $confirm = $request->validated('confirm');
+
+        $service->remove(
+            $reviewer,
+            $actor,
+            $reason === null ? null : (string) $reason,
+            (bool) $confirm,
+        );
 
         return response()->noContent();
     }

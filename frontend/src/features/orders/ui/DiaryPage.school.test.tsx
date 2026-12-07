@@ -69,6 +69,8 @@ function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
     starts_on: '2026-01-05',
     ends_on: '2026-01-18',
     final_grade: null,
+    final_grade_pending: false,
+    pending_reviewers: [],
     status: 'in_progress',
     weeks: [],
     reviewers: [],
@@ -80,6 +82,8 @@ function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
     can_extend_submission: false,
     can_correct_period: false,
     can_manage_reviewers: false,
+    can_correct_reviewers: false,
+    can_change_tutor: false,
     can_invite_reviewer: false,
     can_publish: false,
     publish_blockers: [],
@@ -283,7 +287,9 @@ describe('ReviewerRow grade gate', () => {
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
     )
 
-    await waitFor(() => expect(mocks.removeReviewer).toHaveBeenCalledWith(21))
+    await waitFor(() =>
+      expect(mocks.removeReviewer).toHaveBeenCalledWith({ reviewerId: 21 }),
+    )
   })
 
   it('disables the grade input and shows the hint until all weeks are checked', () => {

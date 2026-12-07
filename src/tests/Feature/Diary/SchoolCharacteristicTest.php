@@ -112,9 +112,8 @@ class SchoolCharacteristicTest extends TestCase
         $this->upload($this->external)->assertOk();
 
         $otherExternal = $this->userWithRole('external_reviewer');
-        $staff = $this->userWithRole('department_staff', ['department_id' => $this->departmentId]);
 
-        foreach ([$this->student, $otherExternal, $staff] as $actor) {
+        foreach ([$this->student, $otherExternal] as $actor) {
             $this->upload($actor)->assertForbidden();
 
             $this->actingAs($actor)

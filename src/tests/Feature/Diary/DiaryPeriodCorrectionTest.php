@@ -16,11 +16,13 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 class DiaryPeriodCorrectionTest extends TestCase
 {
+    use CreatesReportData;
     use CreatesUsers;
     use RefreshDatabase;
 
@@ -50,8 +52,16 @@ class DiaryPeriodCorrectionTest extends TestCase
 
     private function diaryFor(string $startsOn = '2026-01-05', string $endsOn = '2026-02-01'): Diary
     {
+        return $this->diaryForStudent($this->student, $startsOn, $endsOn);
+    }
+
+    private function diaryForStudent(
+        User $student,
+        string $startsOn = '2026-01-05',
+        string $endsOn = '2026-02-01',
+    ): Diary {
         $assignment = Assignment::factory()->create([
-            'student_id' => $this->student->id,
+            'student_id' => $student->id,
             'institution_id' => $this->institution->id,
             'tutor_id' => $this->tutor->id,
         ]);
@@ -201,7 +211,7 @@ class DiaryPeriodCorrectionTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'diary.period_corrected']);
     }
 
-    public function test_non_admin_cannot_correct_the_period(): void
+    public function test_non_admin_without_the_permission_cannot_correct_the_period(): void
     {
         $department = Department::factory()->create();
         $manager = $this->userWithPermissions(
@@ -220,6 +230,83 @@ class DiaryPeriodCorrectionTest extends TestCase
         $this->correct($diary, $payload, $manager)->assertForbidden();
         $this->correct($diary, $payload, $this->tutor)->assertForbidden();
         $this->correct($diary, $payload, $this->student)->assertForbidden();
+    }
+
+    public function test_scoped_dean_corrects_the_period_with_the_default_permission(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
+        $diary = $this->diaryForStudent($student);
+
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->correct($diary, $payload, $dean)
+            ->assertOk()
+            ->assertJsonPath('data.starts_on', '2026-01-06');
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'diary.period_corrected']);
+    }
+
+    public function test_scoped_department_head_corrects_the_period_by_default(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $head = $this->userWithRole('department_head', ['department_id' => $department->id]);
+        $diary = $this->diaryForStudent($student);
+
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->correct($diary, $payload, $head)->assertOk();
+    }
+
+    public function test_department_staff_needs_a_matrix_grant_for_period_correction(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $staff = $this->userWithRole('department_staff', ['department_id' => $department->id]);
+        $diary = $this->diaryForStudent($student);
+
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->correct($diary, $payload, $staff)->assertForbidden();
+
+        $this->grantRolePermission($staff, 'diaries.manage_past_submission');
+
+        $this->correct($diary, $payload, $staff)->assertOk();
+    }
+
+    public function test_foreign_scope_cannot_correct_the_period(): void
+    {
+        [$facultyA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $student = $this->reportStudent($facultyB, $departmentB, $groupB);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
+        $diary = $this->diaryForStudent($student);
+
+        $payload = $this->payload($diary, [
+            ['starts_on' => '2026-01-06', 'ends_on' => '2026-01-12'],
+            ['starts_on' => '2026-01-13', 'ends_on' => '2026-01-19'],
+            ['starts_on' => '2026-01-20', 'ends_on' => '2026-01-26'],
+            ['starts_on' => '2026-01-27', 'ends_on' => '2026-02-02'],
+        ]);
+
+        $this->correct($diary, $payload, $dean)->assertForbidden();
     }
 
     public function test_published_diary_period_is_locked(): void

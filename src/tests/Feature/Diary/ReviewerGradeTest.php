@@ -15,11 +15,13 @@ use App\Services\Diaries\DiaryService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 class ReviewerGradeTest extends TestCase
 {
+    use CreatesReportData;
     use CreatesUsers;
     use RefreshDatabase;
 
@@ -323,7 +325,8 @@ class ReviewerGradeTest extends TestCase
                 'user_id' => $this->userWithRole('external_reviewer')->id,
                 'role' => 'external_reviewer',
             ])
-            ->assertForbidden();
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('reason');
 
         $this->actingAs($this->tutor)
             ->patchJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}", ['grade' => 100])
@@ -362,6 +365,93 @@ class ReviewerGradeTest extends TestCase
         $this->assertSame(95.0, $diary->final_grade);
         $this->assertDatabaseHas('audit_logs', ['action' => 'grade.regraded']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'grade.recalculated']);
+    }
+
+    public function test_scoped_dean_and_department_head_can_regrade_by_default(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $external = $this->userWithRole('external_reviewer');
+        $dean = $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
+        $head = $this->userWithRole('department_head', ['department_id' => $department->id]);
+
+        $diary = $this->reportDiary($student, $this->tutor, institution: $this->institution);
+        $this->reportWeek($diary, 1, 'checked');
+        $tutorReviewer = $this->reportReviewer($diary, $this->tutor, 80);
+        $externalReviewer = $this->reportReviewer($diary, $external, 90);
+        $diary->update(['final_grade' => 85]);
+
+        $this->actingAs($dean)
+            ->postJson("/api/v1/diary-reviewers/{$tutorReviewer->id}/regrade", [
+                'grade' => 95,
+                'reason' => 'Пересмотр работы деканом',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.grade', 95);
+
+        $this->assertSame(92.5, $diary->fresh()->final_grade);
+
+        $this->actingAs($head)
+            ->postJson("/api/v1/diary-reviewers/{$externalReviewer->id}/regrade", [
+                'grade' => 70,
+                'reason' => 'Пересмотр работы кафедрой',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.grade', 70);
+
+        $this->assertSame(82.5, $diary->fresh()->final_grade);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'grade.regraded']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'grade.recalculated']);
+    }
+
+    public function test_department_staff_regrade_needs_a_matrix_grant_and_scope(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $foreignStudent = $this->reportStudent($facultyB, $departmentB, $groupB, 'Чужой');
+        $staff = $this->userWithRole('department_staff', ['department_id' => $department->id]);
+        $foreignDean = $this->userWithRole('dean', ['faculty_id' => $facultyB->id]);
+
+        $diary = $this->reportDiary($student, $this->tutor, institution: $this->institution);
+        $foreignDiary = $this->reportDiary($foreignStudent, $this->tutor);
+        $reviewer = $this->reportReviewer($diary, $this->tutor, 80);
+        $foreignReviewer = $this->reportReviewer($foreignDiary, $this->tutor, 80);
+        $diary->update(['final_grade' => 80]);
+        $foreignDiary->update(['final_grade' => 80]);
+
+        $this->actingAs($staff)
+            ->postJson("/api/v1/diary-reviewers/{$reviewer->id}/regrade", [
+                'grade' => 95,
+                'reason' => 'Пересмотр работы',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($staff)
+            ->postJson("/api/v1/diary-reviewers/{$foreignReviewer->id}/regrade", [
+                'grade' => 95,
+                'reason' => 'Пересмотр работы',
+            ])
+            ->assertForbidden();
+
+        $this->grantRolePermission($staff, 'diaries.regrade');
+
+        $this->actingAs($staff)
+            ->postJson("/api/v1/diary-reviewers/{$reviewer->id}/regrade", [
+                'grade' => 95,
+                'reason' => 'Пересмотр работы',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.grade', 95);
+
+        $this->actingAs($foreignDean)
+            ->postJson("/api/v1/diary-reviewers/{$reviewer->id}/regrade", [
+                'grade' => 100,
+                'reason' => 'Чужой деканат',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(95.0, $diary->fresh()->final_grade);
     }
 
     public function test_teacher_cannot_publish(): void

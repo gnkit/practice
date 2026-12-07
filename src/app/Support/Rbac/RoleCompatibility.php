@@ -28,6 +28,8 @@ final class RoleCompatibility
         'assignments.manage',
         'diaries.manage',
         'diaries.extend_submission',
+        'diaries.manage_past_submission',
+        'diaries.regrade',
     ];
 
     /** @var list<string> */
@@ -35,8 +37,6 @@ final class RoleCompatibility
         'reference.manage',
         'users.manage',
         'users.import',
-        'diaries.manage_past_submission',
-        'diaries.regrade',
         'roles.manage',
     ];
 
@@ -63,12 +63,6 @@ final class RoleCompatibility
         }
 
         if (in_array($permission, [...self::ADMIN_ONLY_WRITE, ...self::ADMIN_ONLY_READ], true)) {
-            return false;
-        }
-
-        // Department staff keep the diary read-only even if the matrix tries
-        // to grant the write permission back (084).
-        if ($role === 'department_staff' && $permission === 'diaries.manage') {
             return false;
         }
 

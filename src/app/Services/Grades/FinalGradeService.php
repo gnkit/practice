@@ -82,6 +82,21 @@ final class FinalGradeService
         return round((float) $diary->reviewers->avg('grade'), 2);
     }
 
+    /**
+     * A published final stays in place while a composition correction added a
+     * reviewer without a grade; the derived flag tells the UI/API to warn
+     * instead of pretending the old average still matches the composition.
+     */
+    public static function isPending(Diary $diary): bool
+    {
+        $diary->loadMissing('reviewers');
+
+        return $diary->final_grade !== null
+            && $diary->reviewers->contains(
+                fn ($reviewer): bool => $reviewer->grade === null,
+            );
+    }
+
     public function publish(Diary $diary, User $actor): Diary
     {
         $blockers = $this->blockers($diary);
@@ -109,6 +124,8 @@ final class FinalGradeService
         $published = $diary->refresh()->load([
             'assignment.order',
             'assignment.student',
+            'assignment.institution',
+            'assignment.tutor',
             'weeks.schoolConfirmations.user',
             'reviewers.user',
         ]);
@@ -118,8 +135,12 @@ final class FinalGradeService
         return $published;
     }
 
-    public function recalculate(Diary $diary, User $actor, string $reason): void
-    {
+    public function recalculate(
+        Diary $diary,
+        User $actor,
+        string $reason,
+        ?string $source = null,
+    ): void {
         $average = $this->average($diary);
 
         if ($average === null) {
@@ -132,9 +153,15 @@ final class FinalGradeService
 
         $diary->update(['final_grade' => $average]);
 
-        $this->audit->log($actor, 'grade.recalculated', $diary, $before, [
+        $after = [
             'final_grade' => $average,
             'reason' => $reason,
-        ]);
+        ];
+
+        if ($source !== null) {
+            $after['source'] = $source;
+        }
+
+        $this->audit->log($actor, 'grade.recalculated', $diary, $before, $after);
     }
 }

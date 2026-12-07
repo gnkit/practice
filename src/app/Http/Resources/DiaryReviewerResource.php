@@ -23,7 +23,9 @@ class DiaryReviewerResource extends JsonResource
         $user = $request->user();
 
         $seesAll = $user !== null
-            && ($user->can('diaries.manage') || $user->can('orders.view'));
+            && ($user->can('diaries.manage')
+                || $user->can('diaries.regrade')
+                || $user->can('orders.view'));
 
         $isOwn = $user !== null && $reviewer->user_id === $user->id;
 

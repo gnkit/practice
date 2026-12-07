@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { axiosApi } from '@/shared/api/axiosApi'
 import {
+  addDiaryReviewer,
   bulkOpenSubmission,
   confirmSchoolWeek,
   correctDiaryPeriod,
+  deleteDiaryReviewer,
   deleteSchoolCharacteristicFile,
+  listReviewerOptions,
   openWeekSubmission,
   removeSchoolConfirmation,
   updateDiaryDates,
@@ -15,6 +18,7 @@ interface CapturedCall {
   method?: string
   url?: string
   data: unknown
+  params?: unknown
   skipAuthRedirect?: boolean
 }
 
@@ -33,6 +37,7 @@ describe('school confirmation and characteristic scan API', () => {
         method: config.method,
         url: config.url,
         data: config.data,
+        params: config.params,
         skipAuthRedirect: config.skipAuthRedirect,
       })
 
@@ -128,6 +133,75 @@ describe('school confirmation and characteristic scan API', () => {
   })
 })
 
+describe('reviewer composition API', () => {
+  const originalAdapter = axiosApi.defaults.adapter
+  let calls: CapturedCall[] = []
+
+  beforeEach(() => {
+    calls = []
+    axiosApi.defaults.adapter = async (config) => {
+      calls.push({
+        method: config.method,
+        url: config.url,
+        data: config.data,
+        params: config.params,
+        skipAuthRedirect: config.skipAuthRedirect,
+      })
+
+      return { data: { data: {} }, status: 200, statusText: 'OK', headers: {}, config }
+    }
+  })
+
+  afterEach(() => {
+    axiosApi.defaults.adapter = originalAdapter
+  })
+
+  it('loads diary-scoped reviewer options with the search query', async () => {
+    await listReviewerOptions(7, 'Иванов')
+
+    expect(calls[0]).toMatchObject({
+      method: 'get',
+      url: '/api/v1/diaries/7/reviewer-options',
+    })
+    expect(calls[0].data).toBeUndefined()
+    expect(calls[0]).toMatchObject({ params: { q: 'Иванов' } })
+  })
+
+  it('sends the post-publication reason and confirmation when adding', async () => {
+    await addDiaryReviewer(7, {
+      user_id: 12,
+      reason: 'Новый представитель школы',
+      confirm: true,
+    })
+
+    expect(calls[0]).toMatchObject({
+      method: 'post',
+      url: '/api/v1/diaries/7/reviewers',
+    })
+    expect(body(calls[0])).toEqual({
+      user_id: 12,
+      reason: 'Новый представитель школы',
+      confirm: true,
+    })
+  })
+
+  it('sends the post-publication reason and confirmation when removing', async () => {
+    await deleteDiaryReviewer(21, {
+      reason: 'Ошибочно добавленный оценивающий',
+      confirm: true,
+    })
+
+    expect(calls[0]).toMatchObject({
+      method: 'delete',
+      url: '/api/v1/diary-reviewers/21',
+    })
+    expect(body(calls[0])).toEqual({
+      reason: 'Ошибочно добавленный оценивающий',
+      confirm: true,
+    })
+  })
+})
+
 describe('submission window API', () => {
   const originalAdapter = axiosApi.defaults.adapter
   let calls: CapturedCall[] = []
@@ -139,6 +213,7 @@ describe('submission window API', () => {
         method: config.method,
         url: config.url,
         data: config.data,
+        params: config.params,
         skipAuthRedirect: config.skipAuthRedirect,
       })
 

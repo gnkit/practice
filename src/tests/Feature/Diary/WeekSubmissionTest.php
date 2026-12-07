@@ -536,7 +536,7 @@ class WeekSubmissionTest extends TestCase
 
         $role = Role::findByName('department_staff', 'web');
         $this->assertTrue($role->hasPermissionTo('diaries.extend_submission'));
-        $this->assertFalse($role->hasPermissionTo('diaries.manage'));
+        $this->assertTrue($role->hasPermissionTo('diaries.manage'));
 
         $week = $this->pastDiary($student)->weeks->first();
 
@@ -580,7 +580,7 @@ class WeekSubmissionTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_department_staff_without_the_narrow_permission_is_forbidden(): void
+    public function test_department_staff_without_any_window_permission_is_forbidden(): void
     {
         $department = Department::factory()->create();
         $student = $this->userWithRole('student', ['department_id' => $department->id]);
@@ -589,7 +589,7 @@ class WeekSubmissionTest extends TestCase
         ]);
 
         Role::findByName('department_staff', 'web')
-            ->revokePermissionTo('diaries.extend_submission');
+            ->revokePermissionTo(['diaries.extend_submission', 'diaries.manage']);
 
         $week = $this->pastDiary($student)->weeks->first();
 

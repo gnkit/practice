@@ -1,0 +1,296 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as OrdersModule from '../model/useOrders'
+import type { DiaryItem, DiaryReviewerItem } from '../api/ordersApi'
+import { ReviewerRow, ReviewersSection } from './DiaryPage'
+
+const mocks = vi.hoisted(() => ({
+  add: vi.fn(),
+  remove: vi.fn(),
+  updateAssignment: vi.fn(),
+  updateGrade: vi.fn(),
+  regrade: vi.fn(),
+  publish: vi.fn(),
+  lookup: vi.fn(),
+  invite: vi.fn(),
+}))
+
+vi.mock('@/features/auth/model/useUser', () => ({
+  useUser: () => ({ user: { id: 1, full_name: 'Студент' } }),
+}))
+
+vi.mock('./DiaryReviewerSelect', () => ({
+  DiaryReviewerSelect: ({
+    id,
+    label,
+    value,
+    onChange,
+  }: {
+    id: string
+    label: string
+    value: string
+    onChange: (value: string) => void
+  }) => (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">Выберите</option>
+        <option value="2">Внешний Оценивающий</option>
+      </select>
+    </div>
+  ),
+}))
+
+vi.mock('@/shared/ui/RemoteSelect', () => ({
+  RemoteSelect: ({
+    id,
+    label,
+    value,
+    onChange,
+    placeholder,
+  }: {
+    id: string
+    label: string
+    value: string
+    onChange: (value: string) => void
+    placeholder: string
+  }) => (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{placeholder}</option>
+        <option value="3">Новый Тьютор</option>
+      </select>
+    </div>
+  ),
+}))
+
+vi.mock('../model/useOrders', async (importOriginal) => {
+  const original = await importOriginal<typeof OrdersModule>()
+
+  return {
+    ...original,
+    useAddDiaryReviewer: () => ({ mutateAsync: mocks.add, isPending: false }),
+    useDeleteDiaryReviewer: () => ({ mutateAsync: mocks.remove, isPending: false }),
+    useUpdateResource: () => ({
+      mutateAsync: mocks.updateAssignment,
+      isPending: false,
+    }),
+    useUpdateReviewerGrade: () => ({ mutateAsync: mocks.updateGrade, isPending: false }),
+    useRegradeReviewer: () => ({ mutateAsync: mocks.regrade, isPending: false }),
+    usePublishDiary: () => ({ mutateAsync: mocks.publish, isPending: false }),
+    useLookupReviewer: () => ({ mutateAsync: mocks.lookup, isPending: false }),
+    useInviteReviewerByIin: () => ({ mutateAsync: mocks.invite, isPending: false }),
+  }
+})
+
+function tutorReviewer(overrides: Partial<DiaryReviewerItem> = {}): DiaryReviewerItem {
+  return {
+    id: 11,
+    role: 'tutor',
+    role_label: 'Руководитель',
+    grade: 80,
+    can_grade: false,
+    can_regrade: false,
+    user: { id: 3, full_name: 'Пётр Тьюторов', iin: '990000000002' },
+    ...overrides,
+  }
+}
+
+function externalReviewer(overrides: Partial<DiaryReviewerItem> = {}): DiaryReviewerItem {
+  return {
+    id: 21,
+    role: 'external',
+    role_label: 'Внешний оценивающий',
+    grade: null,
+    can_grade: false,
+    can_regrade: false,
+    user: { id: 2, full_name: 'Внешний Оценивающий', iin: null },
+    ...overrides,
+  }
+}
+
+function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
+  return {
+    id: 7,
+    starts_on: '2026-01-05',
+    ends_on: '2026-01-18',
+    final_grade: null,
+    final_grade_pending: false,
+    pending_reviewers: [],
+    status: 'in_progress',
+    assignment: {
+      id: 10,
+      order: { id: 1, number: 'DEMO-1' },
+      student: { id: 100, full_name: 'Иван Студентов', iin: '990000000001' },
+      institution: { id: 1, name: 'Организация' },
+      tutor: { id: 3, full_name: 'Пётр Тьюторов', iin: '990000000002' },
+    },
+    weeks: [],
+    reviewers: [tutorReviewer()],
+    school_characteristic_file: null,
+    can_manage_school_characteristic: false,
+    all_weeks_checked: true,
+    is_period_locked: false,
+    can_manage: true,
+    can_extend_submission: false,
+    can_correct_period: false,
+    can_manage_reviewers: true,
+    can_correct_reviewers: false,
+    can_change_tutor: true,
+    can_invite_reviewer: false,
+    can_publish: false,
+    publish_blockers: [],
+    created_at: null,
+    ...overrides,
+  }
+}
+
+describe('Diary reviewer composition UI', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('changes the tutor through the assignment instead of deleting the tutor row', async () => {
+    mocks.updateAssignment.mockResolvedValue({})
+
+    render(<ReviewersSection diary={diary()} />)
+
+    expect(screen.queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сменить руководителя' }))
+
+    expect(
+      screen.getByRole('heading', { name: 'Сменить руководителя практики' }),
+    ).toBeInTheDocument()
+
+    const dialog = screen.getByRole('dialog')
+
+    fireEvent.change(within(dialog).getByLabelText('Тьютор'), { target: { value: '3' } })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Сменить руководителя' }),
+    )
+
+    await waitFor(() =>
+      expect(mocks.updateAssignment).toHaveBeenCalledWith({
+        id: 10,
+        payload: { tutor_id: 3 },
+      }),
+    )
+  })
+
+  it('requires a reason and confirmation to remove a reviewer after publication', async () => {
+    mocks.remove.mockResolvedValue({})
+    const published = diary({
+      final_grade: 85,
+      final_grade_pending: true,
+      pending_reviewers: [{ id: 22, user: { id: 4, full_name: 'Новый Оценивающий' } }],
+      reviewers: [tutorReviewer(), externalReviewer({ grade: 70 })],
+      can_manage_reviewers: false,
+      can_correct_reviewers: true,
+    })
+
+    render(<ReviewersSection diary={published} />)
+
+    expect(
+      screen.getByText('Итог будет пересчитан после оценки новых оценивающих: 1.'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Удалить' })[0])
+
+    const dialog = screen.getByRole('dialog')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    expect(mocks.remove).not.toHaveBeenCalled()
+    expect(dialog).toHaveTextContent('Укажите причину: минимум 5 символов.')
+
+    fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
+      target: { value: 'Ошибочно добавленный оценивающий' },
+    })
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }),
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith({
+        reviewerId: 21,
+        payload: {
+          reason: 'Ошибочно добавленный оценивающий',
+          confirm: true,
+        },
+      }),
+    )
+  })
+
+  it('requires a reason and confirmation to add a reviewer after publication', async () => {
+    mocks.add.mockResolvedValue({})
+    const published = diary({
+      final_grade: 85,
+      reviewers: [tutorReviewer(), externalReviewer({ grade: 70 })],
+      can_manage_reviewers: false,
+      can_correct_reviewers: true,
+    })
+
+    render(<ReviewersSection diary={published} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить оценивающего' }))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Пользователь'), {
+      target: { value: '2' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
+
+    expect(mocks.add).not.toHaveBeenCalled()
+    expect(dialog).toHaveTextContent('Укажите причину: минимум 5 символов.')
+
+    fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
+      target: { value: 'Позднее добавление представителя школы' },
+    })
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }),
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
+
+    await waitFor(() =>
+      expect(mocks.add).toHaveBeenCalledWith({
+        diaryId: 7,
+        payload: {
+          user_id: 2,
+          reason: 'Позднее добавление представителя школы',
+          confirm: true,
+        },
+      }),
+    )
+  })
+
+  it('shows an enabled grade input for a new reviewer after publication', async () => {
+    mocks.updateGrade.mockResolvedValue({})
+
+    render(
+      <table>
+        <tbody>
+          <ReviewerRow
+            reviewer={externalReviewer({ can_grade: true })}
+            canManage={false}
+            allWeeksChecked
+            isPublished
+          />
+        </tbody>
+      </table>,
+    )
+
+    const input = screen.getByRole('spinbutton', { name: 'Оценка' })
+
+    expect(input).not.toBeDisabled()
+
+    fireEvent.change(input, { target: { value: '70' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() =>
+      expect(mocks.updateGrade).toHaveBeenCalledWith({ reviewerId: 21, grade: 70 }),
+    )
+  })
+})

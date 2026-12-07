@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Admin-only correction of wrongly entered week dates.
+ * Staff-scoped correction of wrongly entered week dates.
  *
  * The week set is fixed: the correction moves dates only and never changes
  * statuses, files, comments or school confirmations.
@@ -27,6 +27,7 @@ final class DiaryPeriodCorrectionService
         'assignment.order',
         'assignment.student',
         'assignment.institution',
+        'assignment.tutor',
         'weeks.schoolConfirmations.user',
         'reviewers.user',
     ];

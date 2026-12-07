@@ -291,22 +291,18 @@ class BulkSubmissionExtensionTest extends TestCase
         );
     }
 
-    public function test_bulk_is_not_available_to_tutors_students_or_plain_deans(): void
+    public function test_bulk_is_not_available_to_tutors_or_students(): void
     {
         $diary = $this->overdueDiary($this->studentAt($this->ownDepartment));
 
         $this->bulk($this->tutor, [$diary->id])->assertForbidden();
         $this->bulk($this->studentAt($this->ownDepartment), [$diary->id])->assertForbidden();
-
-        $dean = $this->userWithRole('dean', ['faculty_id' => $this->ownDepartment->faculty_id]);
-        $this->bulk($dean, [$diary->id])->assertForbidden();
     }
 
-    public function test_bulk_works_for_a_staff_role_with_diaries_manage(): void
+    public function test_bulk_works_for_a_dean_with_the_default_diary_manage_permission(): void
     {
         $diary = $this->overdueDiary($this->studentAt($this->ownDepartment));
         $dean = $this->userWithRole('dean', ['faculty_id' => $this->ownDepartment->faculty_id]);
-        $this->grantRolePermission($dean, 'diaries.manage');
 
         $this->bulk($dean, [$diary->id])
             ->assertOk()

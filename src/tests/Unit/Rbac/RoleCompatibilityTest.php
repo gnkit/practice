@@ -11,9 +11,8 @@ use Tests\TestCase;
 
 /**
  * 092 — server-driven matrix guardrails. Expected sets are pinned explicitly
- * as an independent oracle. `diaries.extend_submission` (093) becomes part of
- * the staff-position expectation as soon as it appears in the catalog, so 092
- * needs no test edit when 093 lands.
+ * as an independent oracle. The new staff diary writes (093/094) are part of
+ * the staff-position expectation.
  */
 final class RoleCompatibilityTest extends TestCase
 {
@@ -27,16 +26,16 @@ final class RoleCompatibilityTest extends TestCase
     }
 
     /**
-     * Staff positions may receive the 093 extension permission, but it does
-     * not exist in the catalog until 093 ships.
-     *
      * @return list<string>
      */
     private function expectedStaffPositionPermissions(): array
     {
-        $permissions = [
+        return [
             'assignments.manage',
+            'diaries.extend_submission',
             'diaries.manage',
+            'diaries.manage_past_submission',
+            'diaries.regrade',
             'diaries.view',
             'diaries.view_all',
             'orders.manage',
@@ -49,13 +48,6 @@ final class RoleCompatibilityTest extends TestCase
             'users.view',
             'users.view_all',
         ];
-
-        if (in_array('diaries.extend_submission', PermissionCatalog::names(), true)) {
-            $permissions[] = 'diaries.extend_submission';
-            sort($permissions);
-        }
-
-        return $permissions;
     }
 
     public function test_admin_may_grant_the_whole_catalog(): void
@@ -97,18 +89,17 @@ final class RoleCompatibilityTest extends TestCase
         $this->assertSame($expected, $this->compatibility->grantablePermissions('department_head'));
     }
 
-    public function test_department_staff_never_gets_diaries_manage(): void
+    public function test_department_staff_can_receive_full_diary_management(): void
     {
         $grantable = $this->compatibility->grantablePermissions('department_staff');
 
-        $this->assertNotContains('diaries.manage', $grantable);
+        $this->assertContains('diaries.manage', $grantable);
+        $this->assertContains('diaries.manage_past_submission', $grantable);
+        $this->assertContains('diaries.regrade', $grantable);
         $this->assertContains('orders.manage', $grantable);
         $this->assertContains('assignments.manage', $grantable);
         $this->assertSame(
-            array_values(array_diff(
-                $this->compatibility->grantablePermissions('dean'),
-                ['diaries.manage'],
-            )),
+            $this->compatibility->grantablePermissions('dean'),
             $grantable,
         );
     }

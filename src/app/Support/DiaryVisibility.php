@@ -27,6 +27,8 @@ final class DiaryVisibility
 
         $staff = $viewer->can('orders.view')
             || $viewer->can('diaries.manage')
+            || $viewer->can('diaries.manage_past_submission')
+            || $viewer->can('diaries.regrade')
             || $viewer->can('diaries.extend_submission');
 
         if ($staff) {

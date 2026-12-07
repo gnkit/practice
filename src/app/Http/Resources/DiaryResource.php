@@ -26,9 +26,10 @@ class DiaryResource extends JsonResource
         $user = $request->user();
 
         $canManageReviewers = $user?->can('manageReviewers', $diary) ?? false;
+        $canCorrectReviewers = $user?->can('correctReviewersAfterPublication', $diary) ?? false;
         $publishBlockers = $canManageReviewers ? FinalGradeService::blockersFor($diary) : [];
 
-        $diary->loadMissing('weeks');
+        $diary->loadMissing(['weeks', 'reviewers', 'assignment.tutor']);
 
         $allWeeksChecked = $diary->weeks->isNotEmpty()
             && $diary->weeks->every(
@@ -40,6 +41,8 @@ class DiaryResource extends JsonResource
             'starts_on' => $diary->starts_on->toDateString(),
             'ends_on' => $diary->ends_on->toDateString(),
             'final_grade' => $diary->final_grade,
+            'final_grade_pending' => FinalGradeService::isPending($diary),
+            'pending_reviewers' => $this->pendingReviewers($diary),
             'status' => DiaryStatus::for($diary),
             'assignment' => $this->whenLoaded('assignment', fn (): array => [
                 'id' => $diary->assignment->id,
@@ -56,6 +59,11 @@ class DiaryResource extends JsonResource
                     'id' => $diary->assignment->institution->id,
                     'name' => $diary->assignment->institution->name,
                 ],
+                'tutor' => $diary->assignment->tutor === null ? null : [
+                    'id' => $diary->assignment->tutor->id,
+                    'full_name' => $diary->assignment->tutor->full_name,
+                    'iin' => $diary->assignment->tutor->iin,
+                ],
             ]),
             'weeks' => $this->weeks($diary),
             'reviewers' => $this->reviewers($diary),
@@ -68,6 +76,8 @@ class DiaryResource extends JsonResource
             'can_correct_period' => $diary->final_grade === null
                 && ($user?->can('correctPeriod', $diary) ?? false),
             'can_manage_reviewers' => $canManageReviewers,
+            'can_correct_reviewers' => $canCorrectReviewers,
+            'can_change_tutor' => $user?->can('changeTutor', $diary->assignment) ?? false,
             'can_invite_reviewer' => $user?->can('inviteReviewer', $diary) ?? false,
             'can_publish' => $canManageReviewers
                 && $diary->final_grade === null
@@ -75,6 +85,30 @@ class DiaryResource extends JsonResource
             'publish_blockers' => $publishBlockers,
             'created_at' => $diary->created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * @return list<array{id: int, user: array{id: int, full_name: string}}>
+     */
+    private function pendingReviewers(Diary $diary): array
+    {
+        $pending = [];
+
+        foreach ($diary->reviewers as $reviewer) {
+            if ($reviewer->grade !== null) {
+                continue;
+            }
+
+            $pending[] = [
+                'id' => $reviewer->id,
+                'user' => [
+                    'id' => $reviewer->user_id,
+                    'full_name' => $reviewer->user->full_name,
+                ],
+            ];
+        }
+
+        return $pending;
     }
 
     /**

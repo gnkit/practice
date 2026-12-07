@@ -29,6 +29,8 @@ class DiaryPolicy
 
         $staff = ($user->can('orders.view')
                 || $user->can('diaries.manage')
+                || $user->can('diaries.manage_past_submission')
+                || $user->can('diaries.regrade')
                 || $user->can('diaries.view_all')
                 // 093: a scoped staff role that may extend submission windows
                 // gets the same scoped read path as the other staff markers.
@@ -63,14 +65,27 @@ class DiaryPolicy
     }
 
     /**
-     * Correcting persisted week dates is an explicit admin-only operation.
-     * A published diary is rejected by the service with 422, not 403, so the
-     * client gets the precise `published_period_locked` code.
+     * Post-publication reviewer composition correction. It is deliberately
+     * separate from manageReviewers(): the ordinary composition is closed once
+     * the final grade exists, and only the regrade permission may reopen it.
+     */
+    public function correctReviewersAfterPublication(User $user, Diary $diary): bool
+    {
+        return $user->can('diaries.regrade')
+            && DataScope::canManageDiary($user, $diary)
+            && $diary->final_grade !== null;
+    }
+
+    /**
+     * Correcting persisted week dates is performed by staff with the
+     * manage-past-submission permission inside their placement. A published
+     * diary is rejected by the service with 422, not 403, so the client gets
+     * the precise `published_period_locked` code.
      */
     public function correctPeriod(User $user, Diary $diary): bool
     {
         return $user->can('diaries.manage_past_submission')
-            && DataScope::isGlobalAdmin($user);
+            && DataScope::canManageDiary($user, $diary);
     }
 
     public function manageSchoolCharacteristic(User $user, Diary $diary): bool

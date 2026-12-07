@@ -267,7 +267,7 @@ class AssignmentTest extends TestCase
         ]);
     }
 
-    public function test_tutor_cannot_be_changed_after_submission(): void
+    public function test_tutor_can_be_changed_after_submission_before_publication(): void
     {
         $admin = $this->userWithRole('admin');
         $otherTutor = $this->userWithRole('teacher');
@@ -282,12 +282,16 @@ class AssignmentTest extends TestCase
 
         $this->actingAs($admin)
             ->patchJson("/api/v1/assignments/{$id}", ['tutor_id' => $otherTutor->id])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('tutor_id');
+            ->assertOk()
+            ->assertJsonPath('data.tutor.id', $otherTutor->id);
 
         $this->assertDatabaseHas('assignments', [
             'id' => $id,
-            'tutor_id' => $this->tutor->id,
+            'tutor_id' => $otherTutor->id,
+        ]);
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $assignment->diary()->firstOrFail()->id,
+            'user_id' => $otherTutor->id,
         ]);
     }
 
@@ -404,6 +408,37 @@ class AssignmentTest extends TestCase
             ->getJson("/api/v1/assignments?filter[order_id]={$this->order->id}")
             ->assertOk()
             ->assertJsonCount(0, 'data');
+    }
+
+    public function test_scoped_department_head_can_create_edit_and_delete_a_new_assignment(): void
+    {
+        $department = Department::factory()->create();
+        $studentA = $this->userWithRole('student', ['department_id' => $department->id]);
+        $studentB = $this->userWithRole('student', ['department_id' => $department->id]);
+        $head = $this->userWithRole('department_head', [
+            'department_id' => $department->id,
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload(['student_id' => $studentA->id]))
+            ->assertCreated();
+
+        $id = $this->actingAs($head)
+            ->postJson('/api/v1/assignments', $this->payload(['student_id' => $studentB->id]))
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($head)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'institution_id' => Institution::factory()->create()->id,
+            ])
+            ->assertOk();
+
+        $this->actingAs($head)
+            ->deleteJson("/api/v1/assignments/{$id}")
+            ->assertNoContent();
+
+        $this->assertDatabaseMissing('assignments', ['id' => $id]);
     }
 
     public function test_dean_cannot_create_assignments_but_can_read(): void
@@ -544,7 +579,7 @@ class AssignmentTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'diary.dates_updated']);
     }
 
-    public function test_assignment_dates_are_locked_for_non_admin_after_activity(): void
+    public function test_assignment_can_be_edited_after_activity_but_dates_stay_locked(): void
     {
         $department = Department::factory()->create();
         $student = $this->userWithRole('student', ['department_id' => $department->id]);
@@ -568,16 +603,89 @@ class AssignmentTest extends TestCase
                 'ends_on' => '2026-02-08',
             ])
             ->assertStatus(422)
+            ->assertJsonPath('code', 'period_locked');
+
+        $this->actingAs($staff)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'institution_id' => Institution::factory()->create()->id,
+            ])
+            ->assertOk();
+
+        $this->actingAs($staff)
+            ->deleteJson("/api/v1/assignments/{$id}")
+            ->assertForbidden()
             ->assertJsonPath('code', 'assignment_locked');
 
         $this->actingAs($staff)
             ->getJson("/api/v1/assignments/{$id}")
             ->assertOk()
             ->assertJsonPath('data.is_locked', true)
-            ->assertJsonPath('data.can_update', false)
-            ->assertJsonPath('data.can_delete', false);
+            ->assertJsonPath('data.can_update', true)
+            ->assertJsonPath('data.can_delete', false)
+            ->assertJsonPath('data.can_change_tutor', true);
 
         $this->assertSame('2026-02-01', $assignment->diary()->firstOrFail()->ends_on->toDateString());
+    }
+
+    public function test_published_assignment_allows_only_tutor_change_with_regrade(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $otherTutor = $this->userWithRole('teacher');
+        $staff = $this->userWithPermissions(
+            ['orders.view', 'assignments.manage', 'diaries.view', 'diaries.regrade'],
+            ['department_id' => $department->id],
+        );
+        $staffWithoutRegrade = $this->userWithRole('department_staff', [
+            'department_id' => $department->id,
+        ]);
+
+        $id = $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload([
+                'student_id' => $student->id,
+                'tutor_id' => $this->tutor->id,
+            ]))
+            ->assertCreated()
+            ->json('data.id');
+
+        /** @var Assignment $assignment */
+        $assignment = Assignment::query()->findOrFail($id);
+        $assignment->diary()->firstOrFail()->update(['final_grade' => 85]);
+
+        $this->actingAs($staff)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'institution_id' => Institution::factory()->create()->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'published_assignment_locked');
+
+        $this->actingAs($staffWithoutRegrade)
+            ->patchJson("/api/v1/assignments/{$id}", ['tutor_id' => $otherTutor->id])
+            ->assertForbidden();
+
+        $this->actingAs($staff)
+            ->patchJson("/api/v1/assignments/{$id}", ['tutor_id' => $otherTutor->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('reason');
+
+        $this->actingAs($staff)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'tutor_id' => $otherTutor->id,
+                'reason' => 'Смена руководителя по приказу',
+                'confirm' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.tutor.id', $otherTutor->id)
+            ->assertJsonPath('data.can_update', false)
+            ->assertJsonPath('data.can_change_tutor', true);
+
+        $this->assertDatabaseHas('assignments', [
+            'id' => $id,
+            'tutor_id' => $otherTutor->id,
+        ]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.removed']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.added']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.updated']);
     }
 
     public function test_admin_assignment_dates_stay_boundary_only_after_activity(): void

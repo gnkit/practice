@@ -26,8 +26,6 @@ class ScopedWriteTest extends TestCase
 
     private User $tutor;
 
-    private User $otherTutor;
-
     private User $studentA;
 
     private User $studentB;
@@ -59,7 +57,6 @@ class ScopedWriteTest extends TestCase
 
         $this->admin = $this->userWithRole('admin');
         $this->tutor = $this->userWithRole('teacher');
-        $this->otherTutor = $this->userWithRole('teacher');
         $this->studentA = $this->reportStudent($facultyA, $departmentA, $groupA, 'Студент А');
         $this->studentB = $this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б');
 
@@ -216,16 +213,25 @@ class ScopedWriteTest extends TestCase
             ->assertNoContent();
     }
 
-    public function test_assignment_corrections_lock_after_the_first_submission(): void
+    public function test_assignment_edits_are_open_after_activity_but_delete_is_admin_only(): void
     {
         $assignment = Assignment::query()->findOrFail($this->diaryA->assignment_id);
 
         $this->reportWeek($this->diaryA, 1, 'submitted');
 
         $this->actingAs($this->staffA)
-            ->patchJson("/api/v1/assignments/{$assignment->id}", ['tutor_id' => $this->otherTutor->id])
+            ->patchJson("/api/v1/assignments/{$assignment->id}", [
+                'institution_id' => Institution::factory()->create()->id,
+            ])
+            ->assertOk();
+
+        $this->actingAs($this->staffA)
+            ->patchJson("/api/v1/assignments/{$assignment->id}", [
+                'starts_on' => '2026-01-05',
+                'ends_on' => '2026-01-25',
+            ])
             ->assertStatus(422)
-            ->assertJsonPath('code', 'assignment_locked');
+            ->assertJsonPath('code', 'period_locked');
 
         $this->actingAs($this->staffA)
             ->deleteJson("/api/v1/assignments/{$assignment->id}")

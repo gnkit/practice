@@ -1,11 +1,12 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /**
  * Picks a day in a DateField through the calendar. The native date input is
- * gone, so tests must not use `fill('YYYY-MM-DD')`.
+ * gone, so tests must not use `fill('YYYY-MM-DD')`. The scope is a page or a
+ * dialog locator, so the helper works both on full pages and inside dialogs.
  */
 export async function pickDate(
-  scope: Page,
+  scope: Page | Locator,
   label: string,
   iso: string,
 ): Promise<void> {

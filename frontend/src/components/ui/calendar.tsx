@@ -1,6 +1,6 @@
 import { enUS, kk, ru } from 'date-fns/locale'
 import { format } from 'date-fns'
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   DayPicker,
@@ -18,10 +18,19 @@ export type CalendarProps = Pick<
 > &
   Pick<PropsSingle, 'selected' | 'onSelect'>
 
-function CalendarDayButton({ day, ...props }: DayButtonProps) {
+function CalendarDayButton({ day, modifiers, ...props }: DayButtonProps) {
+  const ref = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (modifiers.focused) {
+      ref.current?.focus()
+    }
+  }, [modifiers.focused])
+
   return (
     <button
       {...props}
+      ref={ref}
       type="button"
       data-date={localDateToIso(day.date)}
     />

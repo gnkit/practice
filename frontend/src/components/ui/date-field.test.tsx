@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { DateField } from './date-field'
 
@@ -44,6 +44,29 @@ describe('DateField', () => {
     fireEvent.click(document.querySelector('[data-date="2026-02-08"]')!)
 
     expect(onChange).toHaveBeenCalledWith('2026-02-08')
+  })
+
+  it('moves DOM focus with arrow-key navigation', async () => {
+    render(
+      <DateField value="2026-02-05" onChange={vi.fn()} aria-label="Дата" />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Дата' }))
+
+    const current = document.querySelector<HTMLButtonElement>(
+      '[data-date="2026-02-05"]',
+    )!
+
+    current.focus()
+    fireEvent.focus(current)
+    fireEvent.keyDown(current, { key: 'ArrowRight' })
+
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute(
+        'data-date',
+        '2026-02-06',
+      ),
+    )
   })
 
   it('clears an optional value', () => {

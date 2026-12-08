@@ -105,9 +105,19 @@ final class DiaryService
                 return $locked->load(self::RELATIONS);
             }
 
-            $hasActivity = DiaryActivity::hasActivity($locked);
+            // Lock the week set before deciding whether data exists: a
+            // concurrent submit/upload/check would otherwise be invisible to
+            // this transaction and its week could be moved or deleted.
+            /** @var Collection<int, DiaryWeek> $weeks */
+            $weeks = $locked->weeks()->orderBy('number')->lockForUpdate()->get();
+            $locked->setRelation('weeks', $weeks);
 
-            if ($hasActivity && ! DataScope::isGlobalAdmin($actor)) {
+            $hasActivity = DiaryActivity::hasActivity($locked);
+            $canBoundary = DataScope::isGlobalAdmin($actor)
+                || ($actor->can('diaries.manage')
+                    && $actor->can('diaries.manage_past_submission'));
+
+            if ($hasActivity && ! $canBoundary) {
                 throw new DiaryPeriodException(
                     'period_locked',
                     __('messages.diaries.period_locked'),
@@ -115,9 +125,9 @@ final class DiaryService
             }
 
             if ($hasActivity) {
-                $this->applyBoundaryUpdate($locked, $startsOn, $endsOn);
+                $this->applyBoundaryUpdate($locked, $startsOn, $endsOn, $weeks);
             } else {
-                $this->rebuildDraftSchedule($locked, $startsOn, $endsOn);
+                $this->rebuildDraftSchedule($locked, $startsOn, $endsOn, $weeks);
             }
 
             $locked->update([
@@ -154,13 +164,19 @@ final class DiaryService
      * Fully draft diary: dates follow the new period, numbers and comments stay.
      * Only trailing draft weeks without data may disappear; renumbering is
      * never done.
+     *
+     * @param  Collection<int, DiaryWeek>  $weeks
      */
-    private function rebuildDraftSchedule(Diary $diary, string $startsOn, string $endsOn): void
-    {
+    private function rebuildDraftSchedule(
+        Diary $diary,
+        string $startsOn,
+        string $endsOn,
+        Collection $weeks,
+    ): void {
         $count = $this->generator->count($startsOn, $endsOn);
 
         /** @var Collection<int, DiaryWeek> $existing */
-        $existing = $diary->weeks()->orderBy('number')->get()->keyBy('number');
+        $existing = $weeks->keyBy('number');
 
         /** @var Collection<int, DiaryWeek> $trailing */
         $trailing = $existing->filter(
@@ -202,17 +218,20 @@ final class DiaryService
     }
 
     /**
-     * Active diary, admin only: keep every existing week's dates. The start is
-     * immutable; the end may only grow by appending or shrink by deleting
-     * trailing draft weeks that contain no data.
+     * Active diary, admin or scoped manage-past staff: keep every existing
+     * week's dates. The start is immutable; the end may only grow by appending
+     * or shrink by deleting trailing draft weeks that contain no data.
+     *
+     * @param  Collection<int, DiaryWeek>  $weeks
      */
-    private function applyBoundaryUpdate(Diary $diary, string $startsOn, string $endsOn): void
-    {
-        /** @var Collection<int, DiaryWeek> $weeks */
-        $weeks = $diary->weeks()->orderBy('number')->get();
-
+    private function applyBoundaryUpdate(
+        Diary $diary,
+        string $startsOn,
+        string $endsOn,
+        Collection $weeks,
+    ): void {
         if ($weeks->isEmpty()) {
-            $this->rebuildDraftSchedule($diary, $startsOn, $endsOn);
+            $this->rebuildDraftSchedule($diary, $startsOn, $endsOn, $weeks);
 
             return;
         }
@@ -221,8 +240,8 @@ final class DiaryService
 
         if ($first->starts_on->toDateString() !== $startsOn) {
             throw new DiaryPeriodException(
-                'period_locked',
-                __('messages.diaries.period_locked'),
+                'period_start_locked',
+                __('messages.diaries.period_start_locked'),
             );
         }
 
@@ -246,8 +265,8 @@ final class DiaryService
         if ($target === null || $target->ends_on->toDateString() !== $endsOn) {
             // Cutting through an existing week would move its persisted dates.
             throw new DiaryPeriodException(
-                'period_locked',
-                __('messages.diaries.period_locked'),
+                'period_boundary_required',
+                __('messages.diaries.period_boundary_required'),
             );
         }
 
@@ -259,8 +278,8 @@ final class DiaryService
         foreach ($removed as $week) {
             if (DiaryActivity::hasWeekData($week)) {
                 throw new DiaryPeriodException(
-                    'period_locked',
-                    __('messages.diaries.period_locked'),
+                    'period_week_has_data',
+                    __('messages.diaries.period_week_has_data'),
                 );
             }
         }

@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
 import { toApiError } from '@/lib/api-error'
-import { formatIsoDate, formatIsoDateTime } from '@/lib/dates'
+import { addDaysIso, formatIsoDate } from '@/lib/dates'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
@@ -37,12 +37,12 @@ import {
   weekStatusLabels,
 } from '../model/labels'
 import { loadTeacherOptions } from '../model/remoteOptions'
-import { DiaryPeriodCorrectionDialog } from './DiaryPeriodCorrectionDialog'
 import { DiaryReviewerSelect } from './DiaryReviewerSelect'
 import {
   useAddDiaryReviewer,
   useCheckWeek,
   useCloseWeekSubmission,
+  useCorrectDiaryPeriod,
   useConfirmSchoolWeek,
   useDeleteDiaryReviewer,
   useDeleteSchoolCharacteristicFile,
@@ -56,7 +56,6 @@ import {
   useRemoveSchoolConfirmation,
   useReturnWeek,
   useSubmitWeek,
-  useUpdateDiaryDates,
   useUpdateResource,
   useUpdateReviewerGrade,
   useUpdateWeekComment,
@@ -84,8 +83,6 @@ export function DiaryPage() {
     return <Alert variant="destructive">{error?.message ?? t('orders.diary.notFound')}</Alert>
   }
 
-  const canEditDates =
-    diary.can_manage && (!diary.is_period_locked || diary.can_correct_period)
   const isStudentOwner = user?.id === diary.assignment?.student.id
 
   return (
@@ -96,12 +93,9 @@ export function DiaryPage() {
           diary.assignment?.institution.name ?? ''
         }`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {diary.can_correct_period ? <DiaryPeriodCorrectionDialog diary={diary} /> : null}
-            <Link className="text-sm underline" to="/diaries">
-              {t('orders.diary.backToList')}
-            </Link>
-          </div>
+          <Link className="text-sm underline" to="/diaries">
+            {t('orders.diary.backToList')}
+          </Link>
         }
       />
 
@@ -127,64 +121,397 @@ export function DiaryPage() {
         </div>
       </div>
 
-      {canEditDates ? (
-        <DiaryDatesForm
-          key={`${diary.id}-${diary.starts_on}-${diary.ends_on}`}
-          diary={diary}
-        />
-      ) : null}
+      <DiaryWeeksSection key={diary.id} diary={diary} isStudentOwner={isStudentOwner} />
 
-      {diary.can_manage && !canEditDates ? (
-        <p className="text-sm text-muted-foreground">
-          {t('orders.diary.datesLocked')}
-        </p>
-      ) : null}
+      <SchoolCharacteristicSection key={diary.id} diary={diary} />
 
-      <section className="space-y-2">
+      <ReviewersSection diary={diary} />
+    </div>
+  )
+}
+
+export function DiaryWeeksSection({
+  diary,
+  isStudentOwner,
+}: {
+  diary: DiaryItem
+  isStudentOwner: boolean
+}) {
+  const { t } = useTranslation()
+  const canEdit = diary.can_correct_period
+  const [dateDrafts, setDateDrafts] = useState<
+    Record<number, { starts_on: string; ends_on: string }>
+  >({})
+  const [pendingAction, setPendingAction] = useState<'save' | 'add' | null>(null)
+  const [activeEditor, setActiveEditor] = useState<
+    { type: 'window' | 'school'; weekId: number } | null
+  >(null)
+  const [deleteCandidate, setDeleteCandidate] = useState<DiaryWeekItem | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [schoolRemoveCandidate, setSchoolRemoveCandidate] = useState<DiaryWeekItem | null>(null)
+  const [schoolRemoveError, setSchoolRemoveError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const correct = useCorrectDiaryPeriod()
+  const closeWindow = useCloseWeekSubmission()
+  const removeSchool = useRemoveSchoolConfirmation()
+  const weeks = diary.weeks.map((week) => {
+    const draft = dateDrafts[week.id]
+
+    return draft === undefined ? week : { ...week, ...draft }
+  })
+  const dirty = Object.keys(dateDrafts).length > 0
+  const lastWeek = weeks[weeks.length - 1]
+  const columnCount = canEdit ? 8 : 7
+
+  const updateDate = (id: number, field: 'starts_on' | 'ends_on', value: string) => {
+    const source = weeks.find((week) => week.id === id)
+
+    if (source === undefined) {
+      return
+    }
+
+    const next = { starts_on: source.starts_on, ends_on: source.ends_on, [field]: value }
+    const stored = diary.weeks.find((week) => week.id === id)
+
+    setDateDrafts((current) => {
+      const drafts = { ...current }
+
+      if (
+        stored !== undefined &&
+        next.starts_on === stored.starts_on &&
+        next.ends_on === stored.ends_on
+      ) {
+        delete drafts[id]
+      } else {
+        drafts[id] = next
+      }
+
+      return drafts
+    })
+    setError(null)
+  }
+
+  const validateRows = (
+    rows: Array<{ starts_on: string; ends_on: string }>,
+  ): string | null => {
+    let previousEnd: string | null = null
+
+    for (const row of rows) {
+      if (row.starts_on === '' || row.ends_on === '') {
+        return t('orders.validation.weekDatesRequired')
+      }
+
+      if (row.ends_on < row.starts_on) {
+        return t('orders.validation.weekDatesOrder')
+      }
+
+      if (previousEnd !== null && row.starts_on !== addDaysIso(previousEnd, 1)) {
+        return t('orders.validation.weekDatesGap')
+      }
+
+      previousEnd = row.ends_on
+    }
+
+    return null
+  }
+
+  const applySaved = () => {
+    setDateDrafts({})
+    setError(null)
+  }
+
+  const payloadWeeks = () =>
+    weeks.map((week) => ({
+      id: week.id,
+      starts_on: week.starts_on,
+      ends_on: week.ends_on,
+    }))
+
+  const saveDates = async () => {
+    setError(null)
+
+    if (!dirty) {
+      return
+    }
+
+    const rows = payloadWeeks()
+    const validationError = validateRows(rows)
+
+    if (validationError !== null) {
+      setError(validationError)
+      return
+    }
+
+    setPendingAction('save')
+
+    try {
+      await correct.mutateAsync({
+        id: diary.id,
+        payload: { weeks: rows },
+      })
+      applySaved()
+      toast.success(t('orders.diary.datesSaved'))
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    } finally {
+      setPendingAction(null)
+    }
+  }
+
+  const addWeek = async () => {
+    setError(null)
+
+    if (lastWeek === undefined) {
+      return
+    }
+
+    const startsOn = addDaysIso(lastWeek.ends_on, 1)
+    const addWeeks = [{ starts_on: startsOn, ends_on: addDaysIso(startsOn, 6) }]
+    const validationError = validateRows([...payloadWeeks(), ...addWeeks])
+
+    if (validationError !== null) {
+      setError(validationError)
+      return
+    }
+
+    setPendingAction('add')
+
+    try {
+      await correct.mutateAsync({
+        id: diary.id,
+        payload: {
+          weeks: payloadWeeks(),
+          add_weeks: addWeeks,
+        },
+      })
+      applySaved()
+      toast.success(t('orders.diary.weekAdded'))
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    } finally {
+      setPendingAction(null)
+    }
+  }
+
+  const deleteWeek = async (week: DiaryWeekItem) => {
+    setError(null)
+    setDeleteError(null)
+
+    const rows = weeks
+      .filter((item) => item.id !== week.id)
+      .map((item) => ({
+        id: item.id,
+        starts_on: item.starts_on,
+        ends_on: item.ends_on,
+      }))
+    const validationError = validateRows(rows)
+
+    if (validationError !== null) {
+      setDeleteError(validationError)
+      return
+    }
+
+    try {
+      await correct.mutateAsync({
+        id: diary.id,
+        payload: {
+          weeks: rows,
+          delete_week_ids: [week.id],
+        },
+      })
+      applySaved()
+      setDeleteCandidate(null)
+      setDeleteError(null)
+      toast.success(t('orders.diary.weekDeleted'))
+    } catch (failure) {
+      setDeleteError(toApiError(failure).message)
+    }
+  }
+
+  const handleCloseWindow = async (week: DiaryWeekItem) => {
+    if (closeWindow.isPending) {
+      return
+    }
+
+    setError(null)
+
+    try {
+      await closeWindow.mutateAsync(week.id)
+      toast.success(t('orders.diary.submissionClosed'))
+    } catch (failure) {
+      setError(toApiError(failure).message)
+    }
+  }
+
+  const handleRemoveSchool = async (week: DiaryWeekItem) => {
+    setSchoolRemoveError(null)
+
+    try {
+      await removeSchool.mutateAsync(week.id)
+      toast.success(t('orders.diary.confirmationRemoved'))
+      setSchoolRemoveCandidate(null)
+    } catch (failure) {
+      setSchoolRemoveError(toApiError(failure).message)
+    }
+  }
+
+  const closeEditor = (type: 'window' | 'school', weekId: number) => {
+    setActiveEditor((current) =>
+      current?.type === type && current.weekId === weekId ? null : current,
+    )
+  }
+
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{t('orders.diary.weeks')}</h2>
+        {canEdit ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" disabled={correct.isPending} onClick={() => void addWeek()}>
+              {pendingAction === 'add' ? <Spinner /> : null}
+              {t('orders.diary.addWeek')}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!dirty || correct.isPending}
+              onClick={() => void saveDates()}
+            >
+              {pendingAction === 'save' ? <Spinner /> : null}
+              {t('orders.diary.saveDates')}
+            </Button>
+          </div>
+        ) : null}
+      </div>
 
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left">
-              <tr>
-                <th className="px-3 py-2">{t('orders.label.no')}</th>
-                <th className="px-3 py-2">{t('orders.label.period')}</th>
-                <th className="px-3 py-2">{t('orders.label.status')}</th>
-                <th className="px-3 py-2">{t('orders.label.student')}</th>
-                <th className="px-3 py-2">{t('orders.label.reviewer')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {diary.weeks.map((week) => (
-                <Fragment key={week.id}>
-                  <tr className="border-t align-top">
-                    <td className="px-3 py-2">{week.number}</td>
-                    <td className="px-3 py-2">
-                      {formatIsoDate(week.starts_on)} — {formatIsoDate(week.ends_on)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex flex-wrap gap-1">
-                        <StatusBadge
-                          label={weekStatusLabels()[week.status] ?? week.status}
-                          tone={WEEK_STATUS_TONES[week.status] ?? 'neutral'}
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/40 text-left">
+            <tr>
+              <th className="px-3 py-2">{t('orders.label.no')}</th>
+              <th className="px-3 py-2">{t('orders.diary.weekPeriod')}</th>
+              <th className="px-3 py-2">{t('orders.diary.weekStatus')}</th>
+              <th className="px-3 py-2">{t('orders.diary.submissionWindow')}</th>
+              <th className="px-3 py-2">{t('orders.diary.schoolConfirmation')}</th>
+              <th className="px-3 py-2">{t('orders.diary.studentComment')}</th>
+              <th className="px-3 py-2">{t('orders.diary.reviewerComment')}</th>
+              {canEdit ? <th className="px-3 py-2">{t('orders.diary.actions')}</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {weeks.map((week) => (
+              <Fragment key={week.id}>
+                <tr className="border-t align-top">
+                  <td className="px-3 py-2">{week.number}</td>
+                  <td className="px-3 py-2">
+                    {canEdit ? (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Input
+                          type="date"
+                          className="w-36"
+                          aria-label={t('orders.diary.weekStartLabel', { number: week.number })}
+                          value={week.starts_on}
+                          onChange={(event) =>
+                            updateDate(week.id, 'starts_on', event.target.value)
+                          }
                         />
-                        {week.is_overdue ? (
-                          <StatusBadge label={t('orders.status.overdue')} tone="danger" />
-                        ) : null}
-                        {week.school_confirmed ? (
-                          <StatusBadge label={t('orders.diary.schoolConfirmed')} tone="success" />
-                        ) : null}
+                        <span>—</span>
+                        <Input
+                          type="date"
+                          className="w-36"
+                          aria-label={t('orders.diary.weekEndLabel', { number: week.number })}
+                          value={week.ends_on}
+                          onChange={(event) =>
+                            updateDate(week.id, 'ends_on', event.target.value)
+                          }
+                        />
                       </div>
+                    ) : (
+                      `${formatIsoDate(week.starts_on)} — ${formatIsoDate(week.ends_on)}`
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-1">
+                      <StatusBadge
+                        label={weekStatusLabels()[week.status] ?? week.status}
+                        tone={WEEK_STATUS_TONES[week.status] ?? 'neutral'}
+                      />
+                      {week.is_overdue ? (
+                        <StatusBadge label={t('orders.status.overdue')} tone="danger" />
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2">
+                    <SubmissionWindowCell
+                      week={week}
+                      busy={closeWindow.isPending}
+                      onOpen={() => setActiveEditor({ type: 'window', weekId: week.id })}
+                      onClose={() => void handleCloseWindow(week)}
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    <SchoolConfirmationCell
+                      week={week}
+                      busy={removeSchool.isPending}
+                      onOpen={() => setActiveEditor({ type: 'school', weekId: week.id })}
+                      onRemove={() => {
+                        setSchoolRemoveError(null)
+                        setSchoolRemoveCandidate(week)
+                      }}
+                    />
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">
+                    {week.student_comment ?? '—'}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">
+                    {week.reviewer_comment ?? '—'}
+                  </td>
+                  {canEdit ? (
+                    <td className="px-3 py-2 text-right">
+                      {weeks.length > 1 && week.id === lastWeek?.id ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive"
+                          onClick={() => {
+                            setDeleteError(null)
+                            setDeleteCandidate(week)
+                          }}
+                        >
+                          {t('common.delete')}
+                        </Button>
+                      ) : null}
                     </td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      {week.student_comment ?? '—'}
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      {week.reviewer_comment ?? '—'}
+                  ) : null}
+                </tr>
+
+                {activeEditor?.type === 'window' && activeEditor.weekId === week.id ? (
+                  <tr className="border-t bg-muted/10">
+                    <td colSpan={columnCount} className="px-3 py-3">
+                      <SubmissionWindowForm
+                        week={week}
+                        onDone={() => closeEditor('window', week.id)}
+                      />
                     </td>
                   </tr>
+                ) : null}
+
+                {activeEditor?.type === 'school' && activeEditor.weekId === week.id ? (
                   <tr className="border-t bg-muted/10">
-                    <td colSpan={5} className="px-3 py-3">
+                    <td colSpan={columnCount} className="px-3 py-3">
+                      <SchoolConfirmationForm
+                        week={week}
+                        onDone={() => closeEditor('school', week.id)}
+                      />
+                    </td>
+                  </tr>
+                ) : null}
+
+                <tr className="border-t bg-muted/10">
+                  <td colSpan={columnCount} className="px-3 py-3">
+                    <div className="grid gap-4 lg:grid-cols-2">
                       <WeekFiles
                         week={week}
                         isStudentOwner={isStudentOwner}
@@ -194,19 +521,109 @@ export function DiaryPage() {
                           week.is_open_for_submission
                         }
                       />
-                    </td>
-                  </tr>
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
 
-      <SchoolCharacteristicSection key={diary.id} diary={diary} />
+                      <div className="space-y-3">
+                        {(week.status === 'submitted' && week.can_review) || week.can_return ? (
+                          <ReviewControls week={week} />
+                        ) : null}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-      <ReviewersSection diary={diary} />
-    </div>
+      <ConfirmDialog
+        open={deleteCandidate !== null}
+        onOpenChange={(next) => {
+          if (correct.isPending) {
+            return
+          }
+
+          if (!next) {
+            setDeleteCandidate(null)
+            setDeleteError(null)
+          }
+        }}
+        title={t('orders.diary.confirmDeleteWeekTitle', {
+          number: deleteCandidate?.number ?? '',
+        })}
+        description={t('orders.diary.confirmDeleteWeekDescription')}
+        confirmLabel={t('common.delete')}
+        isPending={correct.isPending}
+        errorMessage={deleteError ?? undefined}
+        onConfirm={() => {
+          if (deleteCandidate !== null) {
+            void deleteWeek(deleteCandidate)
+          }
+        }}
+      >
+        {deleteCandidate !== null ? (
+          <div className="space-y-1 text-sm">
+            <p className="font-medium">{t('orders.diary.confirmDeleteWeekData')}</p>
+            <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+              <li>
+                {t('orders.diary.confirmDeleteWeekStatus', {
+                  status:
+                    weekStatusLabels()[deleteCandidate.status] ??
+                    deleteCandidate.status,
+                })}
+              </li>
+              {deleteCandidate.report !== null ? (
+                <li>{t('orders.diary.confirmDeleteWeekReport')}</li>
+              ) : null}
+              {deleteCandidate.student_comment !== null ? (
+                <li>{t('orders.diary.confirmDeleteWeekStudentComment')}</li>
+              ) : null}
+              {deleteCandidate.reviewer_comment !== null ? (
+                <li>{t('orders.diary.confirmDeleteWeekReviewerComment')}</li>
+              ) : null}
+              {deleteCandidate.school_confirmations.length > 0 ? (
+                <li>
+                  {t('orders.diary.confirmDeleteWeekSchoolConfirmations', {
+                    count: deleteCandidate.school_confirmations.length,
+                  })}
+                </li>
+              ) : null}
+              {deleteCandidate.submission_open_until !== null ? (
+                <li>
+                  {t('orders.diary.confirmDeleteWeekSubmissionWindow', {
+                    date: formatIsoDate(deleteCandidate.submission_open_until),
+                  })}
+                </li>
+              ) : null}
+            </ul>
+          </div>
+        ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={schoolRemoveCandidate !== null}
+        onOpenChange={(next) => {
+          if (removeSchool.isPending) {
+            return
+          }
+
+          if (!next) {
+            setSchoolRemoveCandidate(null)
+            setSchoolRemoveError(null)
+          }
+        }}
+        title={t('orders.diary.confirmRemoveConfirmationTitle')}
+        description={t('orders.diary.confirmRemoveConfirmationDescription')}
+        confirmLabel={t('common.delete')}
+        isPending={removeSchool.isPending}
+        errorMessage={schoolRemoveError ?? undefined}
+        onConfirm={() => {
+          if (schoolRemoveCandidate !== null) {
+            void handleRemoveSchool(schoolRemoveCandidate)
+          }
+        }}
+      />
+    </section>
   )
 }
 
@@ -1033,6 +1450,7 @@ export function ReviewerRow({
             <textarea
               id={`reason-${reviewer.id}`}
               rows={2}
+              maxLength={500}
               className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
@@ -1224,6 +1642,7 @@ export function WeekFiles({
             <textarea
               id={`week-comment-${week.id}`}
               rows={2}
+              maxLength={500}
               className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={comment}
               onChange={(event) => setComment(event.target.value)}
@@ -1246,14 +1665,6 @@ export function WeekFiles({
           ) : null}
         </div>
       ) : null}
-
-      {week.can_open_submission ? <OpenSubmissionControl week={week} /> : null}
-
-      {(week.status === 'submitted' && week.can_review) || week.can_return ? (
-        <ReviewControls week={week} />
-      ) : null}
-
-      <SchoolConfirmationControls week={week} />
 
       <ConfirmDialog
         open={removeOpen}
@@ -1389,6 +1800,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
             <textarea
               id={`return-comment-${week.id}`}
               rows={3}
+              maxLength={500}
               className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={comment}
               onChange={(event) => setComment(event.target.value)}
@@ -1424,158 +1836,140 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
   )
 }
 
-export function SchoolConfirmationControls({ week }: { week: DiaryWeekItem }) {
+export function SchoolConfirmationCell({
+  week,
+  busy = false,
+  onOpen,
+  onRemove,
+}: {
+  week: DiaryWeekItem
+  busy?: boolean
+  onOpen: () => void
+  onRemove: () => void
+}) {
   const { t } = useTranslation()
   const { user } = useUser()
-  const [open, setOpen] = useState(false)
-  const [comment, setComment] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [removeOpen, setRemoveOpen] = useState(false)
-  const [removeError, setRemoveError] = useState<string | null>(null)
-  const confirm = useConfirmSchoolWeek()
-  const remove = useRemoveSchoolConfirmation()
-
   const own = week.school_confirmations.find((item) => item.user.id === user?.id)
   const canRemove = own !== undefined && week.can_remove_school_confirmation
-  const actionLabel = own
+  const lastComment = [...week.school_confirmations]
+    .reverse()
+    .find((item) => item.comment !== null && item.comment.trim() !== '')?.comment
+  const comment = own?.comment?.trim() || lastComment || null
+  const confirmed = week.school_confirmations.length > 0
+
+  return (
+    <div className="space-y-1">
+      {confirmed ? (
+        <StatusBadge label={t('orders.diary.schoolConfirmed')} tone="success" />
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      )}
+
+      {comment !== null && comment !== '' ? (
+        <p className="max-w-[14rem] truncate text-xs text-muted-foreground" title={comment}>
+          {comment}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-1">
+        {week.can_confirm_school ? (
+          <Button variant="outline" size="sm" disabled={busy} onClick={onOpen}>
+            {own !== undefined
+              ? t('orders.diary.editConfirmation')
+              : t('orders.diary.confirmSchool')}
+          </Button>
+        ) : null}
+
+        {canRemove ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-destructive"
+            disabled={busy}
+            onClick={onRemove}
+          >
+            {t('orders.diary.removeConfirmation')}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+export function SchoolConfirmationForm({
+  week,
+  onDone,
+}: {
+  week: DiaryWeekItem
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const { user } = useUser()
+  const own = week.school_confirmations.find((item) => item.user.id === user?.id)
+  const ownComment = own?.comment ?? ''
+  const [comment, setComment] = useState(ownComment)
+  const [syncedComment, setSyncedComment] = useState(ownComment)
+  const [dirty, setDirty] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const confirm = useConfirmSchoolWeek()
+  const actionLabel = own !== undefined
     ? t('orders.diary.editConfirmation')
     : t('orders.diary.confirmSchool')
 
-  if (week.school_confirmations.length === 0 && !week.can_confirm_school) {
-    return null
+  // Adjust state during render when a refetch brings a newer own comment and
+  // the user has not started typing yet.
+  if (!dirty && ownComment !== syncedComment) {
+    setSyncedComment(ownComment)
+    setComment(ownComment)
   }
 
-  const openDialog = () => {
-    setError(null)
-    setComment(own?.comment ?? '')
-    setOpen(true)
-  }
-
-  const handleConfirm = async () => {
+  const submit = async () => {
     setError(null)
 
     try {
       await confirm.mutateAsync({ weekId: week.id, comment })
       toast.success(t('orders.diary.confirmationSaved'))
-      setOpen(false)
+      onDone()
     } catch (failure) {
       setError(toApiError(failure).message)
     }
   }
 
-  const handleRemove = async () => {
-    setRemoveError(null)
-
-    try {
-      await remove.mutateAsync(week.id)
-      toast.success(t('orders.diary.confirmationRemoved'))
-      setRemoveOpen(false)
-    } catch (failure) {
-      setRemoveError(toApiError(failure).message)
-    }
-  }
-
   return (
-    <div className="space-y-2 rounded-md border border-dashed p-3">
-      {error && !open ? <Alert variant="destructive">{error}</Alert> : null}
+    <div className="space-y-2">
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
 
-      {week.school_confirmations.length > 0 ? (
-        <div className="space-y-1">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            {t('orders.diary.confirmations')}
-          </p>
-          <ul className="space-y-1 text-sm">
-            {week.school_confirmations.map((confirmation) => (
-              <li key={confirmation.id}>
-                <span className="font-medium">{confirmation.user.full_name}</span>
-                {confirmation.comment ? ` — ${confirmation.comment}` : ''}
-                {confirmation.created_at ? (
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    {formatIsoDateTime(confirmation.created_at)}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <p className="text-sm font-medium">{actionLabel}</p>
 
-      {week.can_confirm_school || canRemove ? (
-        <div className="flex flex-wrap gap-2">
-          {week.can_confirm_school ? (
-            <Button size="sm" variant="outline" onClick={openDialog}>
-              {actionLabel}
-            </Button>
-          ) : null}
+      <div className="space-y-1">
+        <Label htmlFor={`school-confirmation-${week.id}`}>
+          {t('orders.diary.confirmationComment')}
+        </Label>
+        <textarea
+          id={`school-confirmation-${week.id}`}
+          rows={2}
+          maxLength={500}
+          className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          value={comment}
+          onChange={(event) => {
+            setDirty(true)
+            setComment(event.target.value)
+          }}
+        />
+        <p className="text-xs text-muted-foreground">
+          {t('orders.diary.confirmationHint')}
+        </p>
+      </div>
 
-          {canRemove ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={remove.isPending}
-              onClick={() => {
-                setRemoveError(null)
-                setRemoveOpen(true)
-              }}
-            >
-              {t('orders.diary.removeConfirmation')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{actionLabel}</DialogTitle>
-            <DialogDescription>{t('orders.diary.confirmationHint')}</DialogDescription>
-          </DialogHeader>
-
-          {error && open ? <Alert variant="destructive">{error}</Alert> : null}
-
-          <div className="space-y-2">
-            <Label htmlFor={`school-confirmation-${week.id}`}>
-              {t('orders.diary.confirmationComment')}
-            </Label>
-            <textarea
-              id={`school-confirmation-${week.id}`}
-              rows={3}
-              maxLength={1000}
-              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={comment}
-              onChange={(event) => setComment(event.target.value)}
-            />
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button disabled={confirm.isPending} onClick={() => void handleConfirm()}>
-              {confirm.isPending ? <Spinner /> : null}
-              {actionLabel}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <ConfirmDialog
-        open={removeOpen}
-        onOpenChange={(next) => {
-          setRemoveOpen(next)
-
-          if (!next) {
-            setRemoveError(null)
-          }
-        }}
-        title={t('orders.diary.confirmRemoveConfirmationTitle')}
-        description={t('orders.diary.confirmRemoveConfirmationDescription')}
-        isPending={remove.isPending}
-        errorMessage={removeError ?? undefined}
-        onConfirm={() => {
-          void handleRemove()
-        }}
-      />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={confirm.isPending} onClick={() => void submit()}>
+          {confirm.isPending ? <Spinner /> : null}
+          {own !== undefined ? t('common.save') : t('orders.diary.confirmSchool')}
+        </Button>
+        <Button variant="outline" size="sm" disabled={confirm.isPending} onClick={onDone}>
+          {t('common.cancel')}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -1719,27 +2113,75 @@ function localIsoDate(offsetDays: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-export function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
+export function SubmissionWindowCell({
+  week,
+  busy = false,
+  onOpen,
+  onClose,
+}: {
+  week: DiaryWeekItem
+  busy?: boolean
+  onOpen: () => void
+  onClose: () => void
+}) {
   const { t } = useTranslation()
-  // The server owns "today + 7" in Asia/Almaty; the browser clock is only a
-  // fallback for old payloads.
   const untilMax = week.submission_until_max ?? localIsoDate(7)
-  const [until, setUntil] = useState(untilMax)
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const open = useOpenWeekSubmission()
-  const close = useCloseWeekSubmission()
-
   const openUntil = week.submission_open_until
   const extend = openUntil !== null
-  // An active window can be older than the one-week extension cap (legacy
-  // data). It cannot be extended without shortening, so guide the actor to
-  // the close + open flow instead of showing an impossible form.
   const beyondExtensionCap = openUntil !== null && openUntil > untilMax
-  const reasonHintId = `open-reason-hint-${week.id}`
+
+  return (
+    <div className="space-y-1">
+      {openUntil !== null ? (
+        <p className="text-xs text-muted-foreground">
+          {week.is_open_for_submission
+            ? t('orders.diary.submissionOpenShort', { date: formatIsoDate(openUntil) })
+            : t('orders.diary.extensionExpired', { date: formatIsoDate(openUntil) })}
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {t('orders.diary.submissionClosedShort')}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-1">
+        {week.can_open_submission && !beyondExtensionCap ? (
+          <Button variant="outline" size="sm" disabled={busy} onClick={onOpen}>
+            {extend ? t('orders.diary.extendSubmission') : t('orders.diary.openSubmission')}
+          </Button>
+        ) : null}
+        {openUntil !== null && week.can_close_submission ? (
+          <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>
+            {t('orders.diary.closeSubmission')}
+          </Button>
+        ) : null}
+      </div>
+
+      {beyondExtensionCap ? (
+        <p className="text-xs text-muted-foreground">
+          {t('orders.diary.extensionBeyondCap', { date: formatIsoDate(openUntil) })}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+export function SubmissionWindowForm({
+  week,
+  onDone,
+}: {
+  week: DiaryWeekItem
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const untilMax = week.submission_until_max ?? localIsoDate(7)
+  const [until, setUntil] = useState(untilMax)
+  const [error, setError] = useState<string | null>(null)
+  const open = useOpenWeekSubmission()
+  const extend = week.submission_open_until !== null
   const untilHintId = `open-until-hint-${week.id}`
 
-  const handleOpen = async () => {
+  const submit = async () => {
     setError(null)
 
     if (!until) {
@@ -1752,223 +2194,56 @@ export function OpenSubmissionControl({ week }: { week: DiaryWeekItem }) {
       return
     }
 
-    if (openUntil !== null && until < openUntil) {
+    if (week.submission_open_until !== null && until < week.submission_open_until) {
       setError(t('orders.validation.submissionUntilShrink'))
       return
     }
 
-    if (reason.trim().length < 5) {
-      setError(t('orders.validation.submissionReasonMin'))
-      return
-    }
-
     try {
-      await open.mutateAsync({ weekId: week.id, until, reason: reason.trim() })
+      await open.mutateAsync({ weekId: week.id, until })
       toast.success(
-        extend
-          ? t('orders.diary.submissionExtended')
-          : t('orders.diary.submissionOpened'),
+        extend ? t('orders.diary.submissionExtended') : t('orders.diary.submissionOpened'),
       )
-    } catch (failure) {
-      setError(toApiError(failure).message)
-    }
-  }
-
-  const handleClose = async () => {
-    setError(null)
-
-    try {
-      await close.mutateAsync(week.id)
-      toast.success(t('orders.diary.submissionClosed'))
+      onDone()
     } catch (failure) {
       setError(toApiError(failure).message)
     }
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-dashed p-3">
+    <div className="space-y-2">
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
-      {openUntil ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {week.is_open_for_submission ? (
-            <span>
-              {t('orders.diary.submissionOpenShort', {
-                date: formatIsoDate(openUntil),
-              })}
-            </span>
-          ) : (
-            <span className="text-muted-foreground">
-              {t('orders.diary.extensionExpired', {
-                date: formatIsoDate(openUntil),
-              })}
-            </span>
-          )}
-          {week.can_close_submission ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={close.isPending}
-              onClick={() => void handleClose()}
-            >
-              {close.isPending ? <Spinner /> : null}
-              {t('orders.diary.closeSubmission')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {beyondExtensionCap ? (
-        <p className="text-xs text-muted-foreground">
-          {t('orders.diary.extensionBeyondCap', { date: formatIsoDate(openUntil) })}
-        </p>
-      ) : null}
-
-      {week.can_open_submission && !beyondExtensionCap ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1">
-              <Label htmlFor={`open-until-${week.id}`}>
-                {extend
-                  ? t('orders.diary.extendSubmissionUntil')
-                  : t('orders.diary.openSubmissionUntil')}
-              </Label>
-              <Input
-                id={`open-until-${week.id}`}
-                type="date"
-                value={until}
-                min={localIsoDate(0)}
-                max={untilMax}
-                aria-required="true"
-                aria-describedby={untilHintId}
-                onChange={(event) => setUntil(event.target.value)}
-              />
-              <p id={untilHintId} className="text-xs text-muted-foreground">
-                {t('orders.diary.maxDays')}
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor={`open-reason-${week.id}`}>
-              {t('orders.diary.submissionReason')}
-            </Label>
-            <textarea
-              id={`open-reason-${week.id}`}
-              rows={2}
-              maxLength={500}
-              aria-required="true"
-              aria-describedby={reasonHintId}
-              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-            <p id={reasonHintId} className="text-xs text-muted-foreground">
-              {t('orders.diary.submissionReasonHint')}
-            </p>
-          </div>
-
-          <Button size="sm" disabled={open.isPending} onClick={() => void handleOpen()}>
-            {open.isPending ? <Spinner /> : null}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="space-y-1">
+          <Label htmlFor={`open-until-${week.id}`}>
             {extend
-              ? t('orders.diary.extendSubmission')
-              : t('orders.diary.openSubmission')}
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-function DiaryDatesForm({ diary }: { diary: DiaryItem }) {
-  const { t } = useTranslation()
-  const [startsOn, setStartsOn] = useState(diary.starts_on)
-  const [endsOn, setEndsOn] = useState(diary.ends_on)
-  const [error, setError] = useState<string | null>(null)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const mutation = useUpdateDiaryDates()
-  const locked = diary.is_period_locked
-
-  const changed = startsOn !== diary.starts_on || endsOn !== diary.ends_on
-
-  const requestSave = () => {
-    setError(null)
-
-    if (!changed) {
-      return
-    }
-
-    if (endsOn < startsOn) {
-      setError(t('orders.validation.endBeforeStart'))
-      return
-    }
-
-    setConfirmOpen(true)
-  }
-
-  const save = async () => {
-    setError(null)
-
-    try {
-      await mutation.mutateAsync({ id: diary.id, payload: { starts_on: startsOn, ends_on: endsOn } })
-      toast.success(t('orders.diary.periodUpdated'))
-      setConfirmOpen(false)
-    } catch (failure) {
-      setError(toApiError(failure).message)
-      setConfirmOpen(false)
-    }
-  }
-
-  return (
-    <section className="space-y-3 rounded-lg border p-4">
-      <h2 className="text-lg font-semibold">{t('orders.diary.periodFormTitle')}</h2>
-
-      {error ? <Alert variant="destructive">{error}</Alert> : null}
-
-      {locked ? (
-        <p className="text-sm text-muted-foreground">{t('orders.diary.periodLockedHint')}</p>
-      ) : null}
-
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <Label htmlFor="diary-starts">{t('orders.label.from')}</Label>
+              ? t('orders.diary.extendSubmissionUntil')
+              : t('orders.diary.openSubmissionUntil')}
+          </Label>
           <Input
-            id="diary-starts"
+            id={`open-until-${week.id}`}
             type="date"
-            value={startsOn}
-            onChange={(event) => setStartsOn(event.target.value)}
+            value={until}
+            min={localIsoDate(0)}
+            max={untilMax}
+            aria-required="true"
+            aria-describedby={untilHintId}
+            onChange={(event) => setUntil(event.target.value)}
           />
+          <p id={untilHintId} className="text-xs text-muted-foreground">
+            {t('orders.diary.maxDays')}
+          </p>
         </div>
-        <div className="space-y-1">
-          <Label htmlFor="diary-ends">{t('orders.label.to')}</Label>
-          <Input
-            id="diary-ends"
-            type="date"
-            value={endsOn}
-            onChange={(event) => setEndsOn(event.target.value)}
-          />
-        </div>
-        <Button onClick={requestSave} disabled={mutation.isPending || !changed}>
-          {mutation.isPending ? <Spinner /> : null}
-          {t('orders.diary.savePeriod')}
+
+        <Button size="sm" disabled={open.isPending} onClick={() => void submit()}>
+          {open.isPending ? <Spinner /> : null}
+          {extend ? t('orders.diary.extendSubmission') : t('orders.diary.openSubmission')}
+        </Button>
+        <Button variant="outline" size="sm" disabled={open.isPending} onClick={onDone}>
+          {t('common.cancel')}
         </Button>
       </div>
-
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title={t('orders.diary.periodConfirmTitle')}
-        description={
-          locked
-            ? t('orders.diary.periodConfirmLockedDescription')
-            : t('orders.diary.periodConfirmDescription')
-        }
-        confirmLabel={t('common.save')}
-        isPending={mutation.isPending}
-        onConfirm={() => {
-          void save()
-        }}
-      />
-    </section>
+    </div>
   )
 }

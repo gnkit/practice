@@ -22,7 +22,15 @@ class UpdateDiaryWeekRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'student_comment' => ['nullable', 'string', 'max:2000'],
+            'student_comment' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'student_comment.max' => __('messages.validation.comment.max'),
         ];
     }
 }

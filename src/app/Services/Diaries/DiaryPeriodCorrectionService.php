@@ -4,21 +4,25 @@ declare(strict_types=1);
 
 namespace App\Services\Diaries;
 
+use App\Enums\DiaryWeekStatus;
 use App\Exceptions\DiaryPeriodException;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
+use App\Models\DiaryWeekSchoolConfirmation;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Staff-scoped correction of wrongly entered week dates.
  *
- * The week set is fixed: the correction moves dates only and never changes
- * statuses, files, comments or school confirmations.
+ * The correction moves dates, may explicitly delete a trailing suffix and
+ * append new draft weeks. Statuses, files and school confirmations of
+ * remaining weeks are preserved.
  */
 final class DiaryPeriodCorrectionService
 {
@@ -37,13 +41,19 @@ final class DiaryPeriodCorrectionService
     /**
      * @param  array{
      *     weeks: list<array{id: int|string, starts_on: string, ends_on: string}>,
-     *     reason: string,
-     *     confirm: bool
+     *     delete_week_ids?: list<int|string>,
+     *     add_weeks?: list<array{starts_on: string, ends_on: string}>
      * }  $data
      */
     public function correct(Diary $diary, array $data, User $actor): Diary
     {
-        return DB::transaction(function () use ($diary, $data, $actor): Diary {
+        /** @var list<string> $reportPaths */
+        $reportPaths = [];
+
+        // The service owns the outermost transaction: callers must not wrap
+        // it, otherwise a later rollback could restore the week while the
+        // report file has already been removed below.
+        $corrected = DB::transaction(function () use ($diary, $data, $actor, &$reportPaths): Diary {
             /** @var Diary $locked */
             $locked = Diary::query()->whereKey($diary->getKey())->lockForUpdate()->firstOrFail();
 
@@ -55,11 +65,31 @@ final class DiaryPeriodCorrectionService
             }
 
             /** @var Collection<int, DiaryWeek> $weeks */
-            $weeks = $locked->weeks()->orderBy('number')->get()->keyBy('id');
+            $weeks = $locked->weeks()
+                ->with('schoolConfirmations')
+                ->orderBy('number')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
 
-            $rows = $this->sortedRows($weeks, $data['weeks']);
+            $deletedWeeks = $this->trailingWeeksForDeletion(
+                $weeks,
+                array_values(array_map('intval', $data['delete_week_ids'] ?? [])),
+            );
+            $remaining = $weeks->filter(
+                static fn (DiaryWeek $week): bool => ! $deletedWeeks->has($week->id),
+            );
+
+            if ($remaining->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'delete_week_ids' => __('messages.diaries.last_week_required'),
+                ]);
+            }
+
+            $rows = $this->sortedRows($remaining, $data['weeks']);
 
             $this->assertContiguous($rows);
+            $addRows = $this->addedRows($rows, $data['add_weeks'] ?? []);
 
             $beforeDiary = [
                 'starts_on' => $locked->starts_on->toDateString(),
@@ -79,19 +109,42 @@ final class DiaryPeriodCorrectionService
             $after = array_map(
                 static fn (array $row): array => [
                     'id' => (int) $row['id'],
-                    'number' => $weeks->get((int) $row['id'])?->number,
+                    'number' => $remaining->get((int) $row['id'])?->number,
                     'starts_on' => $row['starts_on'],
                     'ends_on' => $row['ends_on'],
                 ],
                 $rows,
             );
 
-            $changed = $before !== $after;
+            $deleted = $deletedWeeks
+                ->map(fn (DiaryWeek $week): array => $this->weekSnapshot($week))
+                ->values()
+                ->all();
+
+            $changed = $before !== $after
+                || $deletedWeeks->isNotEmpty()
+                || $addRows !== [];
 
             if ($changed) {
+                foreach ($deletedWeeks as $week) {
+                    $this->audit->log($actor, 'week.deleted', $week, $this->weekSnapshot($week), [
+                        'source' => 'period_correction',
+                    ]);
+
+                    if ($week->report_path !== null) {
+                        $reportPaths[] = $week->report_path;
+                    }
+
+                    // The private file is removed only after this transaction
+                    // commits, so a rollback never loses a report that the row
+                    // still points to. School confirmations are removed by
+                    // the FK cascade.
+                    $week->deleteWithoutReportFile();
+                }
+
                 foreach ($rows as $row) {
                     /** @var DiaryWeek $week */
-                    $week = $weeks->get((int) $row['id']);
+                    $week = $remaining->get((int) $row['id']);
                     $week->update([
                         'starts_on' => $row['starts_on'],
                         'ends_on' => $row['ends_on'],
@@ -99,7 +152,33 @@ final class DiaryPeriodCorrectionService
                 }
 
                 $first = $rows[0];
-                $last = $rows[count($rows) - 1];
+                $last = $addRows === [] ? $rows[count($rows) - 1] : $addRows[count($addRows) - 1];
+                $nextNumber = (int) $remaining->max('number');
+                $created = [];
+
+                foreach ($addRows as $index => $row) {
+                    /** @var DiaryWeek $week */
+                    $week = $locked->weeks()->create([
+                        'number' => $nextNumber + $index + 1,
+                        'starts_on' => $row['starts_on'],
+                        'ends_on' => $row['ends_on'],
+                        'status' => DiaryWeekStatus::Draft->value,
+                    ]);
+
+                    $this->audit->log($actor, 'week.created', $week, [], [
+                        'number' => $week->number,
+                        'starts_on' => $row['starts_on'],
+                        'ends_on' => $row['ends_on'],
+                        'source' => 'period_correction',
+                    ]);
+
+                    $created[] = [
+                        'id' => $week->id,
+                        'number' => $week->number,
+                        'starts_on' => $row['starts_on'],
+                        'ends_on' => $row['ends_on'],
+                    ];
+                }
 
                 $locked->update([
                     'starts_on' => $first['starts_on'],
@@ -113,13 +192,117 @@ final class DiaryPeriodCorrectionService
                 ], [
                     'starts_on' => $first['starts_on'],
                     'ends_on' => $last['ends_on'],
-                    'weeks' => $after,
-                    'reason' => $data['reason'],
+                    'weeks' => [...$after, ...$created],
+                    'added_week_ids' => array_map(
+                        static fn (array $week): int => (int) $week['id'],
+                        $created,
+                    ),
+                    'deleted_week_ids' => $deletedWeeks->keys()->map(static fn (mixed $id): int => (int) $id)->values()->all(),
+                    'deleted_weeks' => $deleted,
                 ]);
             }
 
             return $locked->refresh()->load(self::RELATIONS);
         });
+
+        foreach ($reportPaths as $path) {
+            Storage::disk('local')->delete($path);
+        }
+
+        return $corrected;
+    }
+
+    /**
+     * @param  Collection<int, DiaryWeek>  $weeks
+     * @param  list<int>  $ids
+     * @return Collection<int, DiaryWeek>
+     */
+    private function trailingWeeksForDeletion(Collection $weeks, array $ids): Collection
+    {
+        if ($ids === []) {
+            return $weeks->filter(static fn (): bool => false);
+        }
+
+        $deleted = $weeks->filter(
+            static fn (DiaryWeek $week): bool => in_array((int) $week->id, $ids, true),
+        );
+
+        if ($deleted->count() === $weeks->count()) {
+            throw ValidationException::withMessages([
+                'delete_week_ids' => __('messages.diaries.last_week_required'),
+            ]);
+        }
+
+        $numbers = $weeks->pluck('number')->sort()->values();
+        $deletedNumbers = $deleted->pluck('number')->sort()->values();
+        $suffix = $numbers
+            ->slice($numbers->count() - $deletedNumbers->count())
+            ->values();
+
+        if ($deleted->count() !== count($ids) || $deletedNumbers->all() !== $suffix->all()) {
+            throw ValidationException::withMessages([
+                'delete_week_ids' => __('messages.diaries.only_trailing_weeks_deletable'),
+            ]);
+        }
+
+        return $deleted->sortBy('number');
+    }
+
+    /**
+     * @param  list<array{id: int|string, starts_on: string, ends_on: string}>  $rows
+     * @param  list<array{starts_on: string, ends_on: string}>  $addRows
+     * @return list<array{starts_on: string, ends_on: string}>
+     */
+    private function addedRows(array $rows, array $addRows): array
+    {
+        if ($addRows === []) {
+            return [];
+        }
+
+        $previousEnd = CarbonImmutable::parse($rows[count($rows) - 1]['ends_on'])->startOfDay();
+        $result = [];
+
+        foreach (array_values($addRows) as $row) {
+            $start = CarbonImmutable::parse($row['starts_on'])->startOfDay();
+            $end = CarbonImmutable::parse($row['ends_on'])->startOfDay();
+
+            if ($end->lt($start) || ! $start->equalTo($previousEnd->addDay())) {
+                throw ValidationException::withMessages([
+                    'add_weeks' => __('messages.diaries.correction_dates_invalid'),
+                ]);
+            }
+
+            $result[] = $row;
+            $previousEnd = $end;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function weekSnapshot(DiaryWeek $week): array
+    {
+        return [
+            'number' => $week->number,
+            'starts_on' => $week->starts_on->toDateString(),
+            'ends_on' => $week->ends_on->toDateString(),
+            'status' => $week->status->value,
+            'report_path' => $week->report_path,
+            'student_comment' => $week->student_comment,
+            'reviewer_comment' => $week->reviewer_comment,
+            'submission_open_until' => $week->submission_open_until?->toDateString(),
+            'submitted_at' => $week->submitted_at?->toIso8601String(),
+            'checked_at' => $week->checked_at?->toIso8601String(),
+            'school_confirmations' => $week->schoolConfirmations
+                ->map(static fn (DiaryWeekSchoolConfirmation $confirmation): array => [
+                    'user_id' => $confirmation->user_id,
+                    'comment' => $confirmation->comment,
+                ])
+                ->values()
+                ->all(),
+        ];
     }
 
     /**

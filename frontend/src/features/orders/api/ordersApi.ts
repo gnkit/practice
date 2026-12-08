@@ -140,6 +140,7 @@ export interface DiaryItem {
   all_weeks_checked: boolean
   is_period_locked: boolean
   can_manage: boolean
+  can_update_dates: boolean
   can_extend_submission: boolean
   can_correct_period: boolean
   can_manage_reviewers: boolean
@@ -281,15 +282,6 @@ export async function getDiary(id: number): Promise<DiaryItem> {
   return data.data
 }
 
-export async function updateDiaryDates(
-  id: number,
-  payload: { starts_on: string; ends_on: string },
-): Promise<DiaryItem> {
-  const { data } = await axiosApi.patch<{ data: DiaryItem }>(`/api/v1/diaries/${id}`, payload)
-
-  return data.data
-}
-
 export interface DiaryPeriodCorrectionWeek {
   id: number
   starts_on: string
@@ -298,8 +290,8 @@ export interface DiaryPeriodCorrectionWeek {
 
 export interface DiaryPeriodCorrectionPayload {
   weeks: DiaryPeriodCorrectionWeek[]
-  reason: string
-  confirm: boolean
+  add_weeks?: Array<{ starts_on: string; ends_on: string }>
+  delete_week_ids?: number[]
 }
 
 export async function correctDiaryPeriod(
@@ -491,11 +483,10 @@ export async function returnWeek(
 export async function openWeekSubmission(
   weekId: number,
   until: string,
-  reason: string,
 ): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/open-submission`,
-    { until, reason },
+    { until },
   )
 
   return data.data
@@ -504,7 +495,6 @@ export async function openWeekSubmission(
 export interface BulkOpenSubmissionPayload {
   diary_ids: number[]
   until: string
-  reason: string
 }
 
 export interface BulkOpenSubmissionSkipped {

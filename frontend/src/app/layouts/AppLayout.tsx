@@ -64,12 +64,12 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
           <Outlet />
         </main>
 
         <footer className="border-t bg-background">
-          <div className="mx-auto w-full max-w-6xl px-4 py-3 text-xs text-muted-foreground lg:px-8">
+          <div className="mx-auto w-full max-w-7xl px-4 py-3 text-xs text-muted-foreground lg:px-8">
             {t('app.footer')}
           </div>
         </footer>

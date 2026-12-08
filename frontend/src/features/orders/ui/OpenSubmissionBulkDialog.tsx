@@ -44,7 +44,6 @@ export function OpenSubmissionBulkDialog({
   const mutation = useBulkOpenSubmission()
   const [open, setOpen] = useState(false)
   const [until, setUntil] = useState(localIsoDate(7))
-  const [reason, setReason] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -61,11 +60,6 @@ export function OpenSubmissionBulkDialog({
       return
     }
 
-    if (reason.trim().length < 5) {
-      setError(t('orders.validation.submissionReasonMin'))
-      return
-    }
-
     if (!confirmed) {
       setError(t('orders.diaryList.extendConfirmRequired'))
       return
@@ -75,7 +69,6 @@ export function OpenSubmissionBulkDialog({
       const result = await mutation.mutateAsync({
         diary_ids: diaries.map((diary) => diary.id),
         until,
-        reason: reason.trim(),
       })
 
       setOpen(false)
@@ -120,7 +113,6 @@ export function OpenSubmissionBulkDialog({
 
         if (next) {
           setUntil(localIsoDate(7))
-          setReason('')
           setConfirmed(false)
           setError(null)
         }
@@ -176,23 +168,6 @@ export function OpenSubmissionBulkDialog({
           />
           <p id="bulk-open-until-hint" className="text-xs text-muted-foreground">
             {t('orders.diary.maxDays')}
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="bulk-open-reason">{t('orders.diary.submissionReason')}</Label>
-          <textarea
-            id="bulk-open-reason"
-            rows={3}
-            maxLength={500}
-            aria-required="true"
-            aria-describedby="bulk-open-reason-hint"
-            className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <p id="bulk-open-reason-hint" className="text-xs text-muted-foreground">
-            {t('orders.diary.submissionReasonHint')}
           </p>
         </div>
 

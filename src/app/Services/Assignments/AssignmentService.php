@@ -85,6 +85,12 @@ final class AssignmentService
     {
         $this->guardManageScope($assignment, $actor);
 
+        if (array_key_exists('starts_on', $data) || array_key_exists('ends_on', $data)) {
+            throw ValidationException::withMessages([
+                'starts_on' => __('messages.assignments.dates_in_diary'),
+            ]);
+        }
+
         if (array_key_exists('student_id', $data)
             && (int) $data['student_id'] !== (int) $assignment->student_id) {
             throw ValidationException::withMessages([
@@ -108,16 +114,6 @@ final class AssignmentService
             );
         }
 
-        $startsOn = isset($data['starts_on']) ? (string) $data['starts_on'] : null;
-        $endsOn = isset($data['ends_on']) ? (string) $data['ends_on'] : null;
-
-        if (($startsOn === null) !== ($endsOn === null)) {
-            throw ValidationException::withMessages([
-                'starts_on' => __('validation.required', ['attribute' => 'starts_on']),
-            ]);
-        }
-
-        $hasDates = $startsOn !== null && $endsOn !== null;
         $oldTutorId = (int) $assignment->tutor_id;
         $newTutorId = array_key_exists('tutor_id', $data)
             ? (int) $data['tutor_id']
@@ -135,17 +131,9 @@ final class AssignmentService
                 ['order_id', 'student_id', 'institution_id'],
             );
 
-            // A published diary accepts only the tutor field. Any other field
-            // is a general edit; dates are blocked with their own lock code.
-            if ($otherFields !== []) {
-                throw $this->publishedAssignmentLocked();
-            }
-
-            if ($hasDates) {
-                throw $this->publishedPeriodLocked();
-            }
-
-            if (! $tutorChanged) {
+            // A published diary accepts only the tutor field. Dates are not
+            // accepted by this endpoint at all, before or after publication.
+            if ($otherFields !== [] || ! $tutorChanged) {
                 throw $this->publishedAssignmentLocked();
             }
         }
@@ -157,9 +145,6 @@ final class AssignmentService
             $oldTutorId,
             $newTutorId,
             $tutorChanged,
-            $hasDates,
-            $startsOn,
-            $endsOn,
             $reason,
             $confirm,
         ): void {
@@ -178,10 +163,6 @@ final class AssignmentService
                     $reason,
                     $confirm,
                 );
-            }
-
-            if ($hasDates) {
-                $this->updateDiaryDates($assignment, (string) $startsOn, (string) $endsOn, $actor);
             }
 
             $this->audit->log(
@@ -308,36 +289,6 @@ final class AssignmentService
             'message' => __('messages.assignments.published_locked'),
             'code' => 'published_assignment_locked',
         ], Response::HTTP_UNPROCESSABLE_ENTITY));
-    }
-
-    private function publishedPeriodLocked(): HttpResponseException
-    {
-        return new HttpResponseException(response()->json([
-            'message' => __('messages.diaries.published_period_locked'),
-            'code' => 'published_period_locked',
-        ], Response::HTTP_UNPROCESSABLE_ENTITY));
-    }
-
-    private function updateDiaryDates(
-        Assignment $assignment,
-        string $startsOn,
-        string $endsOn,
-        User $actor,
-    ): void {
-        $diary = $assignment->diary()->lockForUpdate()->first();
-
-        if ($diary === null) {
-            throw ValidationException::withMessages([
-                'starts_on' => __('messages.diaries.missing'),
-            ]);
-        }
-
-        if ($diary->starts_on->toDateString() === $startsOn
-            && $diary->ends_on->toDateString() === $endsOn) {
-            return;
-        }
-
-        $this->diaries->updateDates($diary, $startsOn, $endsOn, $actor);
     }
 
     public function delete(Assignment $assignment, User $actor): void

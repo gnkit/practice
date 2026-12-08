@@ -46,3 +46,11 @@ export const assignmentSchema = z
   })
 
 export type AssignmentValues = z.infer<typeof assignmentSchema>
+
+export const assignmentEditSchema = z.object({
+  order_id: z.string().min(1, error('orders.validation.chooseOrder')),
+  institution_id: z.string().min(1, error('orders.validation.chooseInstitution')),
+  tutor_id: z.string().min(1, error('orders.validation.chooseTutor')),
+})
+
+export type AssignmentEditValues = z.infer<typeof assignmentEditSchema>

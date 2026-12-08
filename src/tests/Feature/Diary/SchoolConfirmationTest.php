@@ -12,12 +12,14 @@ use App\Models\DiaryWeek;
 use App\Models\DiaryWeekSchoolConfirmation;
 use App\Models\Institution;
 use App\Models\User;
+use App\Services\Diaries\DiarySchoolConfirmationService;
 use App\Services\Diaries\DiaryService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -107,6 +109,38 @@ class SchoolConfirmationTest extends TestCase
         ]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'week.school_confirmed']);
         $this->assertSame(DiaryWeekStatus::Submitted, $week->refresh()->status);
+    }
+
+    public function test_school_confirmation_comment_is_limited_to_500_characters(): void
+    {
+        $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
+
+        $this->actingAs($this->external)
+            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", [
+                'comment' => str_repeat('a', 500),
+            ])
+            ->assertOk();
+
+        $this->actingAs($this->external)
+            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", [
+                'comment' => str_repeat('a', 501),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('comment');
+    }
+
+    public function test_service_rejects_a_school_comment_over_500_characters(): void
+    {
+        $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
+
+        $this->actingAs($this->external);
+        $this->expectException(ValidationException::class);
+
+        app(DiarySchoolConfirmationService::class)->update(
+            $week,
+            str_repeat('a', 501),
+            $this->external,
+        );
     }
 
     public function test_school_representative_confirms_a_checked_week(): void

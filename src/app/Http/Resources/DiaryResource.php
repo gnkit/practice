@@ -8,6 +8,7 @@ use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
 use App\Models\User;
 use App\Services\Grades\FinalGradeService;
+use App\Support\DataScope;
 use App\Support\DiaryActivity;
 use App\Support\DiaryStatus;
 use Illuminate\Http\Request;
@@ -35,6 +36,14 @@ class DiaryResource extends JsonResource
             && $diary->weeks->every(
                 fn ($week): bool => $week->status === DiaryWeekStatus::Checked,
             );
+
+        $periodLocked = DiaryActivity::hasActivity($diary);
+        $canUpdate = $user?->can('update', $diary) ?? false;
+        $canBoundaryAfterActivity = $user !== null
+            && (DataScope::isGlobalAdmin($user)
+                || ($user->can('diaries.manage')
+                    && $user->can('diaries.manage_past_submission')));
+        $canUpdateDates = $canUpdate && (! $periodLocked || $canBoundaryAfterActivity);
 
         return [
             'id' => $diary->id,
@@ -70,8 +79,9 @@ class DiaryResource extends JsonResource
             'school_characteristic_file' => $this->schoolCharacteristicFile($diary),
             'can_manage_school_characteristic' => $user?->can('manageSchoolCharacteristic', $diary) ?? false,
             'all_weeks_checked' => $allWeeksChecked,
-            'is_period_locked' => DiaryActivity::hasActivity($diary),
-            'can_manage' => $user?->can('update', $diary) ?? false,
+            'is_period_locked' => $periodLocked,
+            'can_manage' => $canUpdate,
+            'can_update_dates' => $canUpdateDates,
             'can_extend_submission' => $user?->can('extendSubmission', $diary) ?? false,
             'can_correct_period' => $diary->final_grade === null
                 && ($user?->can('correctPeriod', $diary) ?? false),

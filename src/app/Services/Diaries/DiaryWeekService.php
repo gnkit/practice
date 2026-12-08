@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class DiaryWeekService
@@ -49,38 +50,65 @@ final class DiaryWeekService
 
     public function uploadReport(DiaryWeek $week, UploadedFile $file, User $actor): DiaryWeek
     {
-        $old = $week->report_path;
+        /** @var string|null $path */
+        $path = null;
 
-        // Keep the old file until the new one is stored and the row is updated.
-        $path = $this->store($week, $file);
+        try {
+            $oldPath = DB::transaction(function () use ($week, $file, $actor, &$path): ?string {
+                $locked = $this->lockWeek($week);
+                $this->assertOpenDraft($locked);
+                $old = $locked->report_path;
 
-        $week->update(['report_path' => $path]);
+                // Keep the old file until the new one is stored and the row is updated.
+                $path = $this->store($locked, $file);
 
-        if ($old !== null && $old !== $path) {
-            Storage::disk('local')->delete($old);
+                $locked->update(['report_path' => $path]);
+
+                $this->audit->log(
+                    $actor,
+                    $old === null ? 'week.report_uploaded' : 'week.report_replaced',
+                    $locked,
+                    $old === null ? [] : ['report_path' => $old],
+                    ['report_path' => $path],
+                );
+
+                return $old;
+            });
+        } catch (\Throwable $exception) {
+            if ($path !== null) {
+                Storage::disk('local')->delete($path);
+            }
+
+            throw $exception;
         }
 
-        $this->audit->log(
-            $actor,
-            $old === null ? 'week.report_uploaded' : 'week.report_replaced',
-            $week,
-            $old === null ? [] : ['report_path' => $old],
-            ['report_path' => $path],
-        );
+        if ($oldPath !== null && $oldPath !== $path) {
+            Storage::disk('local')->delete($oldPath);
+        }
 
         return $week->refresh()->load('diary');
     }
 
     public function deleteReport(DiaryWeek $week, User $actor): DiaryWeek
     {
-        if ($week->report_path !== null) {
-            $this->audit->log($actor, 'week.report_deleted', $week, [
-                'report_path' => $week->report_path,
-            ]);
+        $path = DB::transaction(function () use ($week, $actor): ?string {
+            $locked = $this->lockWeek($week);
+            $this->assertOpenDraft($locked);
+            $path = $locked->report_path;
 
-            Storage::disk('local')->delete($week->report_path);
+            if ($path !== null) {
+                $this->audit->log($actor, 'week.report_deleted', $locked, [
+                    'report_path' => $path,
+                ]);
 
-            $week->update(['report_path' => null]);
+                $locked->update(['report_path' => null]);
+            }
+
+            return $path;
+        });
+
+        if ($path !== null) {
+            Storage::disk('local')->delete($path);
         }
 
         return $week->refresh()->load('diary');
@@ -88,24 +116,31 @@ final class DiaryWeekService
 
     public function check(DiaryWeek $week, ?string $comment, User $actor): DiaryWeek
     {
-        if ($week->status !== DiaryWeekStatus::Submitted) {
-            throw ValidationException::withMessages([
-                'week' => __('messages.weeks.check_draft_only'),
+        $this->assertCommentLength($comment, 'reviewer_comment');
+
+        $updated = DB::transaction(function () use ($week, $comment, $actor): DiaryWeek {
+            $locked = $this->lockWeek($week);
+
+            if ($locked->status !== DiaryWeekStatus::Submitted) {
+                throw ValidationException::withMessages([
+                    'week' => __('messages.weeks.check_draft_only'),
+                ]);
+            }
+
+            $locked->update([
+                'status' => DiaryWeekStatus::Checked->value,
+                'checked_at' => CarbonImmutable::now(),
+                'reviewer_comment' => $comment,
             ]);
-        }
 
-        $week->update([
-            'status' => DiaryWeekStatus::Checked->value,
-            'checked_at' => CarbonImmutable::now(),
-            'reviewer_comment' => $comment,
-        ]);
+            $this->audit->log($actor, 'week.checked', $locked, [], [
+                'number' => $locked->number,
+                'reviewer_comment' => $comment,
+            ]);
 
-        $this->audit->log($actor, 'week.checked', $week, [], [
-            'number' => $week->number,
-            'reviewer_comment' => $comment,
-        ]);
+            return $locked->refresh()->load('diary');
+        });
 
-        $updated = $week->refresh()->load('diary');
         $this->notifications->weekChecked($updated);
 
         return $updated;
@@ -117,28 +152,35 @@ final class DiaryWeekService
         CarbonImmutable $until,
         User $actor,
     ): DiaryWeek {
-        if (! in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
-            throw ValidationException::withMessages([
-                'week' => __('messages.weeks.return_state'),
+        $this->assertCommentLength($comment, 'reviewer_comment');
+
+        $updated = DB::transaction(function () use ($week, $comment, $until, $actor): DiaryWeek {
+            $locked = $this->lockWeek($week);
+
+            if (! in_array($locked->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
+                throw ValidationException::withMessages([
+                    'week' => __('messages.weeks.return_state'),
+                ]);
+            }
+
+            $wasChecked = $locked->status === DiaryWeekStatus::Checked;
+
+            $locked->update([
+                'status' => DiaryWeekStatus::Draft->value,
+                'checked_at' => null,
+                'reviewer_comment' => $comment,
+                'submission_open_until' => $until->toDateString(),
             ]);
-        }
 
-        $wasChecked = $week->status === DiaryWeekStatus::Checked;
+            $this->audit->log($actor, $wasChecked ? 'week.reopened' : 'week.returned', $locked, [], [
+                'number' => $locked->number,
+                'reviewer_comment' => $comment,
+                'submission_open_until' => $until->toDateString(),
+            ]);
 
-        $week->update([
-            'status' => DiaryWeekStatus::Draft->value,
-            'checked_at' => null,
-            'reviewer_comment' => $comment,
-            'submission_open_until' => $until->toDateString(),
-        ]);
+            return $locked->refresh()->load('diary');
+        });
 
-        $this->audit->log($actor, $wasChecked ? 'week.reopened' : 'week.returned', $week, [], [
-            'number' => $week->number,
-            'reviewer_comment' => $comment,
-            'submission_open_until' => $until->toDateString(),
-        ]);
-
-        $updated = $week->refresh()->load('diary');
         $this->notifications->weekReturned($updated);
 
         return $updated;
@@ -146,46 +188,51 @@ final class DiaryWeekService
 
     public function submit(DiaryWeek $week, User $actor): DiaryWeek
     {
-        if ($week->status !== DiaryWeekStatus::Draft) {
-            throw ValidationException::withMessages([
-                'week' => __('messages.weeks.already_submitted'),
+        $updated = DB::transaction(function () use ($week, $actor): DiaryWeek {
+            $locked = $this->lockWeek($week);
+
+            if ($locked->status !== DiaryWeekStatus::Draft) {
+                throw ValidationException::withMessages([
+                    'week' => __('messages.weeks.already_submitted'),
+                ]);
+            }
+
+            $this->assertOpenDraft($locked);
+
+            if ($locked->report_path === null) {
+                throw ValidationException::withMessages([
+                    'report' => __('messages.weeks.report_required'),
+                ]);
+            }
+
+            $locked->update([
+                'status' => DiaryWeekStatus::Submitted->value,
+                'submitted_at' => CarbonImmutable::now(),
+                'checked_at' => null,
             ]);
-        }
 
-        if ($week->report_path === null) {
-            throw ValidationException::withMessages([
-                'report' => __('messages.weeks.report_required'),
+            $this->audit->log($actor, 'week.submitted', $locked, [], [
+                'number' => $locked->number,
             ]);
-        }
 
-        $week->update([
-            'status' => DiaryWeekStatus::Submitted->value,
-            'submitted_at' => CarbonImmutable::now(),
-            'checked_at' => null,
-        ]);
+            return $locked->refresh()->load('diary');
+        });
 
-        $this->audit->log($actor, 'week.submitted', $week, [], [
-            'number' => $week->number,
-        ]);
-
-        $updated = $week->refresh()->load('diary');
         $this->notifications->weekSubmitted($updated, $actor);
 
         return $updated;
     }
 
     /**
-     * Opens (or extends) the submission window of a single week. The reason
-     * is mandatory (ТЗ v4 §10.1) and lands in the audit trail together with
-     * the update in one transaction.
+     * Opens (or extends) the submission window of a single week. The opening
+     * lands in the audit trail together with the update in one transaction.
      */
     public function openSubmission(
         DiaryWeek $week,
         CarbonImmutable $until,
-        string $reason,
         User $actor,
     ): DiaryWeek {
-        return DB::transaction(function () use ($week, $until, $reason, $actor): DiaryWeek {
+        return DB::transaction(function () use ($week, $until, $actor): DiaryWeek {
             // Stable lock order everywhere: diary first, then its week.
             $diary = Diary::query()
                 ->whereKey($week->diary_id)
@@ -202,7 +249,7 @@ final class DiaryWeekService
 
             $this->assertOpenable($locked);
             $this->assertNotShrinking($locked, $until);
-            $this->openSubmissionWindow($locked, $until, $reason, $actor, 'single');
+            $this->openSubmissionWindow($locked, $until, $actor, 'single');
 
             $refreshed = $locked->refresh();
             $refreshed->setRelation('diary', $diary);
@@ -224,7 +271,6 @@ final class DiaryWeekService
     public function openSubmissionForDiaries(
         array $diaryIds,
         CarbonImmutable $until,
-        string $reason,
         User $actor,
     ): array {
         $ids = array_values(array_unique($diaryIds));
@@ -250,7 +296,7 @@ final class DiaryWeekService
             }
         }
 
-        [$weeks, $skipped] = DB::transaction(function () use ($ids, $until, $reason, $actor): array {
+        [$weeks, $skipped] = DB::transaction(function () use ($ids, $until, $actor): array {
             // Stable lock order (id ascending) for overlapping batches:
             // diaries first, then only the candidate weeks. Locking just the
             // draft/never-extended rows keeps submit/check/return of other
@@ -302,7 +348,7 @@ final class DiaryWeekService
                     // resource policy checks need no extra queries.
                     $week->setRelation('diary', $diary);
 
-                    $this->openSubmissionWindow($week, $until, $reason, $actor, 'bulk');
+                    $this->openSubmissionWindow($week, $until, $actor, 'bulk');
 
                     $weeks[] = $week;
                 }
@@ -350,15 +396,65 @@ final class DiaryWeekService
 
     public function updateComment(DiaryWeek $week, ?string $comment, User $actor): DiaryWeek
     {
-        $before = ['student_comment' => $week->student_comment];
+        $this->assertCommentLength($comment, 'student_comment');
 
-        $week->update(['student_comment' => $comment]);
+        return DB::transaction(function () use ($week, $comment, $actor): DiaryWeek {
+            $locked = $this->lockWeek($week);
+            $this->assertOpenDraft($locked);
+            $before = ['student_comment' => $locked->student_comment];
 
-        $this->audit->log($actor, 'week.comment_updated', $week, $before, [
-            'student_comment' => $comment,
-        ]);
+            $locked->update(['student_comment' => $comment]);
 
-        return $week->refresh()->load('diary');
+            $this->audit->log($actor, 'week.comment_updated', $locked, $before, [
+                'student_comment' => $comment,
+            ]);
+
+            return $locked->refresh()->load('diary');
+        });
+    }
+
+    /**
+     * Enforces the 500-character comment limit even when a service is called
+     * directly, without the HTTP FormRequest.
+     */
+    private function assertCommentLength(?string $comment, string $field): void
+    {
+        if ($comment !== null && Str::length($comment) > 500) {
+            throw ValidationException::withMessages([
+                $field => __('messages.validation.comment.max'),
+            ]);
+        }
+    }
+
+    /**
+     * Re-checks the student-write state on the locked row. The policy already
+     * checked it before the request reached the service, but a concurrent
+     * close or status change must not let an upload/comment/submit land after
+     * the window is gone.
+     */
+    private function assertOpenDraft(DiaryWeek $week): void
+    {
+        if (! SubmissionWindow::isOpen($week)) {
+            throw ValidationException::withMessages([
+                'week' => __('messages.diaries.window_state_changed'),
+            ]);
+        }
+    }
+
+    /**
+     * Serialises week writes with period correction and the other week
+     * mutations. Must be called inside a transaction so the lock is held until
+     * commit.
+     */
+    private function lockWeek(DiaryWeek $week): DiaryWeek
+    {
+        /** @var DiaryWeek $locked */
+        $locked = DiaryWeek::query()
+            ->whereKey($week->getKey())
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        return $locked;
     }
 
     /**
@@ -400,7 +496,6 @@ final class DiaryWeekService
     private function openSubmissionWindow(
         DiaryWeek $week,
         CarbonImmutable $until,
-        string $reason,
         User $actor,
         string $source,
     ): void {
@@ -412,7 +507,6 @@ final class DiaryWeekService
             'submission_open_until' => $previous,
         ], [
             'submission_open_until' => $until->toDateString(),
-            'reason' => $reason,
             'source' => $source,
             'previous_until' => $previous,
         ]);

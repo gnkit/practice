@@ -2,11 +2,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as OrdersModule from '../model/useOrders'
 import type { DiaryWeekItem } from '../api/ordersApi'
-import { OpenSubmissionControl } from './DiaryPage'
+import { SubmissionWindowCell, SubmissionWindowForm } from './DiaryPage'
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),
-  close: vi.fn(),
 }))
 
 vi.mock('../model/useOrders', async (importOriginal) => {
@@ -15,7 +14,6 @@ vi.mock('../model/useOrders', async (importOriginal) => {
   return {
     ...original,
     useOpenWeekSubmission: () => ({ mutateAsync: mocks.open, isPending: false }),
-    useCloseWeekSubmission: () => ({ mutateAsync: mocks.close, isPending: false }),
   }
 })
 
@@ -54,30 +52,32 @@ function week(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
   }
 }
 
-describe('OpenSubmissionControl', () => {
+describe('SubmissionWindowForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('requires a reason before opening the week', async () => {
-    render(<OpenSubmissionControl week={week()} />)
+  it('opens the window with the deadline only', async () => {
+    mocks.open.mockResolvedValue({})
+    const until = isoInDays(7)
 
+    render(<SubmissionWindowForm week={week()} onDone={vi.fn()} />)
+
+    fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
+      target: { value: until },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Открыть сдачу' }))
 
-    expect(
-      screen.getByText('Укажите причину продления (минимум 5 символов).'),
-    ).toBeInTheDocument()
-    expect(mocks.open).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until }),
+    )
   })
 
-  it('rejects an empty or past deadline before calling the API', () => {
-    render(<OpenSubmissionControl week={week()} />)
+  it('rejects a past deadline before calling the API', () => {
+    render(<SubmissionWindowForm week={week()} onDone={vi.fn()} />)
 
     fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
       target: { value: '2020-01-01' },
-    })
-    fireEvent.change(screen.getByLabelText('Причина продления'), {
-      target: { value: 'Студент болел, продление по заявлению' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Открыть сдачу' }))
 
@@ -85,77 +85,65 @@ describe('OpenSubmissionControl', () => {
     expect(mocks.open).not.toHaveBeenCalled()
   })
 
-  it('sends the deadline and the reason', async () => {
-    mocks.open.mockResolvedValue({})
-    const until = isoInDays(7)
-
-    render(<OpenSubmissionControl week={week()} />)
+  it('requires a deadline', () => {
+    render(<SubmissionWindowForm week={week()} onDone={vi.fn()} />)
 
     fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
-      target: { value: until },
-    })
-    fireEvent.change(screen.getByLabelText('Причина продления'), {
-      target: { value: 'Студент болел, продление по заявлению' },
+      target: { value: '' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Открыть сдачу' }))
 
+    expect(screen.getByText('Укажите дату продления.')).toBeInTheDocument()
+    expect(mocks.open).not.toHaveBeenCalled()
+  })
+
+  it('extends an expired window', async () => {
+    mocks.open.mockResolvedValue({})
+    const expired = isoInDays(-2)
+    const next = isoInDays(7)
+
+    render(
+      <SubmissionWindowForm
+        week={week({
+          submission_open_until: expired,
+          is_open_for_submission: false,
+          submission_until_max: next,
+        })}
+        onDone={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('Продлить сдачу до')).toHaveValue(next)
+    fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
+
     await waitFor(() =>
-      expect(mocks.open).toHaveBeenCalledWith({
-        weekId: 5,
-        until,
-        reason: 'Студент болел, продление по заявлению',
-      }),
+      expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until: next }),
     )
   })
 
-  it('extends an already open window by one more week', async () => {
+  it('extends an already open window', async () => {
     mocks.open.mockResolvedValue({})
     const current = isoInDays(3)
     const next = isoInDays(7)
 
     render(
-      <OpenSubmissionControl
+      <SubmissionWindowForm
         week={week({
           submission_open_until: current,
           is_open_for_submission: true,
         })}
+        onDone={vi.fn()}
       />,
     )
 
-    // Every extension is capped at one week from today.
     expect(screen.getByLabelText('Продлить сдачу до')).toHaveValue(next)
     expect(screen.getByLabelText('Продлить сдачу до')).toHaveAttribute('max', next)
 
-    fireEvent.change(screen.getByLabelText('Продлить сдачу до'), {
-      target: { value: next },
-    })
-    fireEvent.change(screen.getByLabelText('Причина продления'), {
-      target: { value: 'Студент просит продлить срок' },
-    })
     fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
 
     await waitFor(() =>
-      expect(mocks.open).toHaveBeenCalledWith({
-        weekId: 5,
-        until: next,
-        reason: 'Студент просит продлить срок',
-      }),
+      expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until: next }),
     )
-  })
-
-  it('guides to close and open again when a legacy window exceeds the cap', () => {
-    render(
-      <OpenSubmissionControl
-        week={week({
-          submission_open_until: isoInDays(30),
-          is_open_for_submission: true,
-        })}
-      />,
-    )
-
-    expect(screen.getByText(/Окно уже открыто до/)).toBeInTheDocument()
-    expect(screen.queryByLabelText('Продлить сдачу до')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Закрыть сдачу' })).toBeInTheDocument()
   })
 
   it('rejects a deadline earlier than the current extension', () => {
@@ -163,19 +151,17 @@ describe('OpenSubmissionControl', () => {
     const earlier = isoInDays(5)
 
     render(
-      <OpenSubmissionControl
+      <SubmissionWindowForm
         week={week({
           submission_open_until: current,
           is_open_for_submission: true,
         })}
+        onDone={vi.fn()}
       />,
     )
 
     fireEvent.change(screen.getByLabelText('Продлить сдачу до'), {
       target: { value: earlier },
-    })
-    fireEvent.change(screen.getByLabelText('Причина продления'), {
-      target: { value: 'Студент просит продлить срок' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
 
@@ -184,63 +170,101 @@ describe('OpenSubmissionControl', () => {
     ).toBeInTheDocument()
     expect(mocks.open).not.toHaveBeenCalled()
   })
+})
 
-  it('offers the extension form for an expired window instead of a dead end', () => {
-    render(
-      <OpenSubmissionControl
-        week={week({
-          submission_open_until: '2026-01-09',
-          is_open_for_submission: false,
-          submission_state: 'closed',
-        })}
-      />,
-    )
-
-    expect(
-      screen.getByText('Продление истекло: было до 09.01.2026'),
-    ).toBeInTheDocument()
-    expect(screen.getByLabelText('Продлить сдачу до')).toBeInTheDocument()
-    expect(screen.getByLabelText('Причина продления')).toBeInTheDocument()
+describe('SubmissionWindowCell', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
   })
 
-  it('closes the window when the server allows it', async () => {
-    mocks.close.mockResolvedValue({})
+  it('shows open/extend and close actions inline', () => {
+    const onOpen = vi.fn()
 
     render(
-      <OpenSubmissionControl
+      <SubmissionWindowCell
         week={week({
           submission_open_until: isoInDays(5),
           is_open_for_submission: true,
         })}
+        onOpen={onOpen}
+        onClose={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
+
+    expect(onOpen).toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Закрыть сдачу' })).toBeInTheDocument()
+  })
+
+  it('calls onClose without asking for a reason', () => {
+    const onClose = vi.fn()
+
+    render(
+      <SubmissionWindowCell
+        week={week({
+          submission_open_until: isoInDays(5),
+          is_open_for_submission: true,
+        })}
+        onOpen={vi.fn()}
+        onClose={onClose}
       />,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть сдачу' }))
 
-    await waitFor(() => expect(mocks.close).toHaveBeenCalledWith(5))
+    expect(onClose).toHaveBeenCalled()
   })
 
-  it('hides the close button without the close permission', () => {
+  it('shows no actions without the open and close permissions', () => {
     render(
-      <OpenSubmissionControl
-        week={{
-          ...week({
-            submission_open_until: isoInDays(5),
-            is_open_for_submission: true,
-          }),
+      <SubmissionWindowCell
+        week={week({
+          submission_open_until: isoInDays(5),
+          is_open_for_submission: true,
+          can_open_submission: false,
           can_close_submission: false,
-        }}
+        })}
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
       />,
     )
 
+    expect(screen.queryByRole('button', { name: 'Продлить сдачу' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Закрыть сдачу' })).not.toBeInTheDocument()
   })
 
-  it('renders no form when the server forbids opening', () => {
-    render(<OpenSubmissionControl week={week({ can_open_submission: false })} />)
+  it('disables the actions while a window request is pending', () => {
+    render(
+      <SubmissionWindowCell
+        week={week({
+          submission_open_until: isoInDays(5),
+          is_open_for_submission: true,
+        })}
+        busy
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
 
-    expect(screen.queryByLabelText('Открыть сдачу до')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Причина продления')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Открыть сдачу' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Продлить сдачу' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Закрыть сдачу' })).toBeDisabled()
+  })
+
+  it('does not offer an impossible extension beyond the cap', () => {
+    render(
+      <SubmissionWindowCell
+        week={week({
+          submission_open_until: isoInDays(30),
+          is_open_for_submission: true,
+        })}
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText(/Окно уже открыто до/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Продлить сдачу' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Закрыть сдачу' })).toBeInTheDocument()
   })
 })

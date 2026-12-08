@@ -12,6 +12,7 @@ use App\Services\AuditLogger;
 use App\Services\Notifications\PracticeNotificationService;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class DiarySchoolConfirmationService
@@ -29,6 +30,12 @@ final class DiarySchoolConfirmationService
         if (! in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
             throw ValidationException::withMessages([
                 'week' => __('messages.weeks.confirm_school_state'),
+            ]);
+        }
+
+        if ($comment !== null && Str::length($comment) > 500) {
+            throw ValidationException::withMessages([
+                'comment' => __('messages.validation.comment.max'),
             ]);
         }
 

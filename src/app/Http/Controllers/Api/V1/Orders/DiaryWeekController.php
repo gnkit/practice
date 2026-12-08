@@ -141,7 +141,6 @@ class DiaryWeekController extends Controller
         return new DiaryWeekResource($service->openSubmission(
             $week,
             $until,
-            (string) $request->validated('reason'),
             $actor,
         ));
     }
@@ -168,7 +167,6 @@ class DiaryWeekController extends Controller
         return new BulkOpenSubmissionResource($service->openSubmissionForDiaries(
             $diaryIds,
             $until,
-            (string) $request->validated('reason'),
             $actor,
         ));
     }

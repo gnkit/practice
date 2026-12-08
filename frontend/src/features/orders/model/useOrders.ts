@@ -29,7 +29,6 @@ import {
   getOrder,
   listResource,
   previewBulkAssignments,
-  updateDiaryDates,
   updateResource,
   type BulkCreateResult,
   type BulkOpenSubmissionPayload,
@@ -117,12 +116,14 @@ function useResourceMutation<TArgs, TResult>(
         throw toApiError(error)
       }
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ordersKeys.all })
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ordersKeys.all })
 
-      extraInvalidations.forEach((queryKey) => {
-        void queryClient.invalidateQueries({ queryKey })
-      })
+      await Promise.all(
+        extraInvalidations.map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      )
     },
   })
 }
@@ -141,12 +142,6 @@ export function useUpdateResource<T>(resource: OrdersResource) {
 
 export function useDeleteResource(resource: OrdersResource) {
   return useResourceMutation<number, void>((id) => deleteResource(resource, id))
-}
-
-export function useUpdateDiaryDates() {
-  return useResourceMutation<{ id: number; payload: { starts_on: string; ends_on: string } }, DiaryItem>(
-    ({ id, payload }) => updateDiaryDates(id, payload),
-  )
 }
 
 export function useCorrectDiaryPeriod() {
@@ -228,10 +223,9 @@ export function useUpdateWeekComment() {
 }
 
 export function useOpenWeekSubmission() {
-  return useResourceMutation<
-    { weekId: number; until: string; reason: string },
-    DiaryWeekItem
-  >(({ weekId, until, reason }) => openWeekSubmission(weekId, until, reason))
+  return useResourceMutation<{ weekId: number; until: string }, DiaryWeekItem>(
+    ({ weekId, until }) => openWeekSubmission(weekId, until),
+  )
 }
 
 export function useBulkOpenSubmission() {

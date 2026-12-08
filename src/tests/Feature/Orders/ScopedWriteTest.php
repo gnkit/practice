@@ -248,7 +248,7 @@ class ScopedWriteTest extends TestCase
                 'ends_on' => '2026-01-25',
             ])
             ->assertStatus(422)
-            ->assertJsonPath('code', 'period_locked');
+            ->assertJsonValidationErrors(['starts_on', 'ends_on']);
 
         $this->actingAs($this->staffA)
             ->deleteJson("/api/v1/assignments/{$assignment->id}")

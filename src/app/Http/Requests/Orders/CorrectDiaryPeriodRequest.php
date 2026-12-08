@@ -26,8 +26,15 @@ class CorrectDiaryPeriodRequest extends FormRequest
             'weeks.*.id' => ['required', 'integer', 'distinct'],
             'weeks.*.starts_on' => ['required', 'date_format:Y-m-d'],
             'weeks.*.ends_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:weeks.*.starts_on'],
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
-            'confirm' => ['required', 'boolean', 'accepted'],
+            'delete_week_ids' => ['sometimes', 'array', 'max:100'],
+            'delete_week_ids.*' => ['integer', 'distinct'],
+            'add_weeks' => ['sometimes', 'array', 'max:52'],
+            'add_weeks.*.starts_on' => ['required', 'date_format:Y-m-d'],
+            'add_weeks.*.ends_on' => [
+                'required',
+                'date_format:Y-m-d',
+                'after_or_equal:add_weeks.*.starts_on',
+            ],
         ];
     }
 }

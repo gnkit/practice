@@ -211,5 +211,6 @@ describe('AssignmentsPage filters', () => {
 
     expect(student).toBeDisabled()
     expect(within(dialog).queryByRole('combobox', { name: 'Студент' })).not.toBeInTheDocument()
+    expect(dialog.querySelectorAll('input[type="date"]')).toHaveLength(0)
   })
 })

@@ -22,7 +22,15 @@ class CheckDiaryWeekRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reviewer_comment' => ['nullable', 'string', 'max:2000'],
+            'reviewer_comment' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'reviewer_comment.max' => __('messages.validation.comment.max'),
         ];
     }
 }

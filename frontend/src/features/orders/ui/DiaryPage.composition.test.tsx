@@ -133,6 +133,7 @@ function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
     all_weeks_checked: true,
     is_period_locked: false,
     can_manage: true,
+    can_update_dates: true,
     can_extend_submission: false,
     can_correct_period: false,
     can_manage_reviewers: true,

@@ -38,7 +38,7 @@ import {
   loadOrderOptions,
   loadTeacherOptions,
 } from '../model/remoteOptions'
-import { assignmentSchema, type AssignmentValues } from '../model/schemas'
+import { assignmentEditSchema, type AssignmentEditValues } from '../model/schemas'
 import {
   useBulkCreate,
   useBulkPreview,
@@ -131,15 +131,12 @@ export function AssignmentsPage() {
     setBulkOpen(true)
   }
 
-  const editForm = useForm<AssignmentValues>({
-    resolver: zodResolver(assignmentSchema),
+  const editForm = useForm<AssignmentEditValues>({
+    resolver: zodResolver(assignmentEditSchema),
     defaultValues: {
       order_id: '',
-      student_id: '',
       institution_id: '',
       tutor_id: '',
-      starts_on: '',
-      ends_on: '',
     },
   })
 
@@ -152,11 +149,8 @@ export function AssignmentsPage() {
     setFormError(null)
     editForm.reset({
       order_id: row.order ? String(row.order.id) : '',
-      student_id: row.student ? String(row.student.id) : '',
       institution_id: row.institution ? String(row.institution.id) : '',
       tutor_id: row.tutor ? String(row.tutor.id) : '',
-      starts_on: row.starts_on ?? '',
-      ends_on: row.ends_on ?? '',
     })
     setEditOpen(true)
   }
@@ -173,11 +167,8 @@ export function AssignmentsPage() {
         id: editing.id,
         payload: {
           order_id: Number(values.order_id),
-          student_id: Number(values.student_id),
           institution_id: Number(values.institution_id),
           tutor_id: Number(values.tutor_id),
-          starts_on: values.starts_on,
-          ends_on: values.ends_on,
         },
       })
       toast.success(t('orders.assignment.updatedToast'))
@@ -745,24 +736,11 @@ export function AssignmentsPage() {
                 <FieldError message={editForm.formState.errors.tutor_id?.message} />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="edit-starts">{t('orders.label.from')}</Label>
-                <Input id="edit-starts" type="date" {...editForm.register('starts_on')} />
-                <FieldError message={editForm.formState.errors.starts_on?.message} />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="edit-ends">{t('orders.label.to')}</Label>
-                <Input id="edit-ends" type="date" {...editForm.register('ends_on')} />
-                <FieldError message={editForm.formState.errors.ends_on?.message} />
-              </div>
             </div>
 
-            {editing?.is_locked ? (
-              <p className="text-sm text-muted-foreground">
-                {t('orders.assignment.periodLockedHint')}
-              </p>
-            ) : null}
+            <p className="text-sm text-muted-foreground">
+              {t('orders.assignment.periodLockedHint')}
+            </p>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>

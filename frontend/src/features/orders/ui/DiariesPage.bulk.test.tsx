@@ -88,6 +88,7 @@ function diary(
     all_weeks_checked: false,
     is_period_locked: false,
     can_manage: false,
+    can_update_dates: false,
     can_extend_submission: true,
     can_correct_period: false,
     can_manage_reviewers: false,
@@ -138,12 +139,9 @@ function openBulkDialog() {
   fireEvent.click(screen.getByRole('button', { name: /Продлить просроченные/ }))
 }
 
-function fillDialog(until: string, reason: string) {
+function fillDialog(until: string) {
   fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
     target: { value: until },
-  })
-  fireEvent.change(screen.getByLabelText('Причина продления'), {
-    target: { value: reason },
   })
   fireEvent.click(screen.getByLabelText('Открываю сдачу для выбранных студентов'))
 }
@@ -189,7 +187,7 @@ describe('DiariesPage bulk submission extension', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('sends the selected diaries with a common deadline and reason', async () => {
+  it('sends the selected diaries with a common deadline', async () => {
     mocks.bulk.mockResolvedValue({ opened: 3, weeks: [], skipped: [] })
     const until = isoInDays(7)
 
@@ -207,14 +205,13 @@ describe('DiariesPage bulk submission extension', () => {
     expect(dialog).toHaveTextContent('Иван Студентов')
     expect(dialog).toHaveTextContent('Пётр Студентов')
 
-    fillDialog(until, 'Продление для группы по приказу')
+    fillDialog(until)
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     await waitFor(() =>
       expect(mocks.bulk).toHaveBeenCalledWith({
         diary_ids: [1, 2],
         until,
-        reason: 'Продление для группы по приказу',
       }),
     )
 
@@ -226,19 +223,21 @@ describe('DiariesPage bulk submission extension', () => {
     })
   })
 
-  it('keeps the submit blocked without a reason', () => {
+  it('requires the confirmation checkbox before sending', () => {
     renderPage()
 
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
     )
     openBulkDialog()
-    fireEvent.click(screen.getByLabelText('Открываю сдачу для выбранных студентов'))
 
+    fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
+      target: { value: isoInDays(7) },
+    })
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     expect(
-      screen.getByText('Укажите причину продления (минимум 5 символов).'),
+      screen.getByText('Подтвердите продление сроков сдачи.'),
     ).toBeInTheDocument()
     expect(mocks.bulk).not.toHaveBeenCalled()
   })
@@ -252,7 +251,7 @@ describe('DiariesPage bulk submission extension', () => {
       screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
     )
     openBulkDialog()
-    fillDialog(isoInDays(7), 'Продление для группы по приказу')
+    fillDialog(isoInDays(7))
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     await waitFor(() =>
@@ -323,7 +322,7 @@ describe('DiariesPage bulk submission extension', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать всех на странице' }))
     openBulkDialog()
-    fillDialog(isoInDays(7), 'Продление для группы по приказу')
+    fillDialog(isoInDays(7))
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     await waitFor(() => expect(mocks.bulk).toHaveBeenCalled())

@@ -5,12 +5,12 @@ import type { DiaryItem, DiaryReviewerItem, DiaryWeekItem } from '../api/ordersA
 import {
   ReviewerRow,
   SchoolCharacteristicSection,
-  SchoolConfirmationControls,
+  SchoolConfirmationCell,
+  SchoolConfirmationForm,
 } from './DiaryPage'
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
-  remove: vi.fn(),
   upload: vi.fn(),
   removeFile: vi.fn(),
   updateGrade: vi.fn(),
@@ -28,7 +28,6 @@ vi.mock('../model/useOrders', async (importOriginal) => {
   return {
     ...original,
     useConfirmSchoolWeek: () => ({ mutateAsync: mocks.confirm, isPending: false }),
-    useRemoveSchoolConfirmation: () => ({ mutateAsync: mocks.remove, isPending: false }),
     useUploadSchoolCharacteristicFile: () => ({ mutateAsync: mocks.upload, isPending: false }),
     useDeleteSchoolCharacteristicFile: () => ({ mutateAsync: mocks.removeFile, isPending: false }),
     useUpdateReviewerGrade: () => ({ mutateAsync: mocks.updateGrade, isPending: false }),
@@ -79,6 +78,7 @@ function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
     all_weeks_checked: false,
     is_period_locked: false,
     can_manage: false,
+    can_update_dates: false,
     can_extend_submission: false,
     can_correct_period: false,
     can_manage_reviewers: false,
@@ -99,69 +99,197 @@ const ownConfirmation = {
   created_at: '2026-12-03T01:00:00+00:00',
 }
 
-describe('SchoolConfirmationControls', () => {
+describe('SchoolConfirmationCell', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('shows removal for an own confirmation on a returned draft week', async () => {
+  it('shows the status and prefers the own confirmation comment', () => {
     render(
-      <SchoolConfirmationControls
-        week={week({
-          school_confirmations: [ownConfirmation],
-          school_confirmed: true,
-          can_confirm_school: false,
-          can_remove_school_confirmation: true,
-        })}
-      />,
-    )
-
-    expect(screen.queryByRole('button', { name: 'Подтвердить запись' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Снять подтверждение' }))
-
-    expect(mocks.remove).not.toHaveBeenCalled()
-    expect(screen.getByRole('dialog')).toHaveTextContent('Удалить подтверждение школы?')
-
-    fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
-    )
-
-    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(5))
-  })
-
-  it('hides removal without an own confirmation', () => {
-    const other = { ...ownConfirmation, id: 12, user: { id: 2, full_name: 'Другая школа' } }
-
-    render(
-      <SchoolConfirmationControls
-        week={week({
-          school_confirmations: [other],
-          school_confirmed: true,
-          can_confirm_school: false,
-          can_remove_school_confirmation: true,
-        })}
-      />,
-    )
-
-    expect(screen.queryByRole('button', { name: 'Снять подтверждение' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Изменить подтверждение' })).not.toBeInTheDocument()
-  })
-
-  it('opens the dialog with the existing comment for editing', () => {
-    render(
-      <SchoolConfirmationControls
+      <SchoolConfirmationCell
         week={week({
           school_confirmations: [ownConfirmation],
           school_confirmed: true,
           can_confirm_school: true,
           can_remove_school_confirmation: true,
         })}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить подтверждение' }))
+    expect(screen.getByText('Подтверждено школой')).toBeInTheDocument()
+    expect(screen.getByText('Замечаний нет')).toHaveAttribute('title', 'Замечаний нет')
+    expect(screen.getByRole('button', { name: 'Изменить подтверждение' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Снять подтверждение' })).toBeInTheDocument()
+  })
 
-    expect(screen.getByRole('textbox')).toHaveValue('Замечаний нет')
+  it('offers confirmation when the week has no confirmations', () => {
+    const onOpen = vi.fn()
+
+    render(
+      <SchoolConfirmationCell
+        week={week({ can_confirm_school: true })}
+        onOpen={onOpen}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('—')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить неделю' }))
+
+    expect(onOpen).toHaveBeenCalled()
+  })
+
+  it('hides removal without an own confirmation', () => {
+    const other = { ...ownConfirmation, id: 12, user: { id: 2, full_name: 'Другая школа' } }
+
+    render(
+      <SchoolConfirmationCell
+        week={week({
+          school_confirmations: [other],
+          school_confirmed: true,
+          can_confirm_school: false,
+          can_remove_school_confirmation: true,
+        })}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Замечаний нет')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Снять подтверждение' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Изменить подтверждение' })).not.toBeInTheDocument()
+  })
+
+  it('falls back to the latest non-empty comment when the own comment is blank', () => {
+    const other = {
+      ...ownConfirmation,
+      id: 12,
+      comment: 'Комментарий другой школы',
+      user: { id: 2, full_name: 'Другая школа' },
+    }
+
+    render(
+      <SchoolConfirmationCell
+        week={week({
+          school_confirmations: [{ ...ownConfirmation, comment: '   ' }, other],
+          school_confirmed: true,
+          can_remove_school_confirmation: true,
+        })}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Комментарий другой школы')).toBeInTheDocument()
+  })
+
+  it('asks the parent to remove an own confirmation', () => {
+    const onRemove = vi.fn()
+
+    render(
+      <SchoolConfirmationCell
+        week={week({
+          school_confirmations: [ownConfirmation],
+          school_confirmed: true,
+          can_remove_school_confirmation: true,
+        })}
+        onOpen={vi.fn()}
+        onRemove={onRemove}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Снять подтверждение' }))
+
+    expect(onRemove).toHaveBeenCalled()
+  })
+})
+
+describe('SchoolConfirmationForm', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('prefills the own comment and saves it', async () => {
+    mocks.confirm.mockResolvedValue({})
+    const onDone = vi.fn()
+
+    render(
+      <SchoolConfirmationForm
+        week={week({ school_confirmations: [ownConfirmation] })}
+        onDone={onDone}
+      />,
+    )
+
+    const comment = screen.getByLabelText('Комментарий (необязательно)')
+    expect(comment).toHaveValue('Замечаний нет')
+    expect(comment).toHaveAttribute('maxlength', '500')
+
+    fireEvent.change(comment, { target: { value: 'Замечаний нет, проверено' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() =>
+      expect(mocks.confirm).toHaveBeenCalledWith({
+        weekId: 5,
+        comment: 'Замечаний нет, проверено',
+      }),
+    )
+    expect(onDone).toHaveBeenCalled()
+  })
+
+  it('syncs the own comment after a refresh before editing', () => {
+    const { rerender } = render(
+      <SchoolConfirmationForm
+        week={week({ school_confirmations: [ownConfirmation] })}
+        onDone={vi.fn()}
+      />,
+    )
+
+    rerender(
+      <SchoolConfirmationForm
+        week={week({
+          school_confirmations: [{ ...ownConfirmation, comment: 'Обновлено' }],
+        })}
+        onDone={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('Комментарий (необязательно)')).toHaveValue('Обновлено')
+  })
+
+  it('keeps unsaved input after a refresh once editing started', () => {
+    const { rerender } = render(
+      <SchoolConfirmationForm
+        week={week({ school_confirmations: [ownConfirmation] })}
+        onDone={vi.fn()}
+      />,
+    )
+    const comment = screen.getByLabelText('Комментарий (необязательно)')
+
+    fireEvent.change(comment, { target: { value: 'Мой несохранённый текст' } })
+    rerender(
+      <SchoolConfirmationForm
+        week={week({
+          school_confirmations: [{ ...ownConfirmation, comment: 'Обновлено извне' }],
+        })}
+        onDone={vi.fn()}
+      />,
+    )
+
+    expect(comment).toHaveValue('Мой несохранённый текст')
+  })
+
+  it('confirms a week with an empty optional comment', async () => {
+    mocks.confirm.mockResolvedValue({})
+
+    render(<SchoolConfirmationForm week={week()} onDone={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить неделю' }))
+
+    await waitFor(() =>
+      expect(mocks.confirm).toHaveBeenCalledWith({ weekId: 5, comment: '' }),
+    )
   })
 })
 
@@ -290,6 +418,35 @@ describe('ReviewerRow grade gate', () => {
     await waitFor(() =>
       expect(mocks.removeReviewer).toHaveBeenCalledWith({ reviewerId: 21 }),
     )
+  })
+
+  it('limits the regrade reason to 500 characters', () => {
+    const reviewer: DiaryReviewerItem = {
+      id: 21,
+      role: 'external',
+      role_label: 'Внешний оценивающий',
+      grade: 80,
+      can_grade: true,
+      can_regrade: true,
+      user: { id: 1, full_name: 'Представитель школы', iin: null },
+    }
+
+    render(
+      <table>
+        <tbody>
+          <ReviewerRow
+            reviewer={reviewer}
+            canManage={false}
+            allWeeksChecked
+            isPublished
+          />
+        </tbody>
+      </table>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Переоценить' }))
+
+    expect(screen.getByLabelText('Причина')).toHaveAttribute('maxlength', '500')
   })
 
   it('disables the grade input and shows the hint until all weeks are checked', () => {

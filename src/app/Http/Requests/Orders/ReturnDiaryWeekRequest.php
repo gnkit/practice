@@ -29,7 +29,7 @@ class ReturnDiaryWeekRequest extends FormRequest
             : CarbonImmutable::today()->addDays(SubmissionWindow::MAX_EXTENSION_DAYS)->toDateString();
 
         return [
-            'reviewer_comment' => ['required', 'string', 'min:5', 'max:2000'],
+            'reviewer_comment' => ['required', 'string', 'min:5', 'max:500'],
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:'.$limit],
         ];
     }
@@ -40,6 +40,7 @@ class ReturnDiaryWeekRequest extends FormRequest
         return [
             'reviewer_comment.required' => __('messages.validation.return.comment_required'),
             'reviewer_comment.min' => __('messages.validation.return.comment_min'),
+            'reviewer_comment.max' => __('messages.validation.comment.max'),
             'until.required' => __('messages.validation.return.until_required'),
             'until.after_or_equal' => __('messages.validation.return.until_past'),
             'until.before_or_equal' => __('messages.validation.return.too_long'),

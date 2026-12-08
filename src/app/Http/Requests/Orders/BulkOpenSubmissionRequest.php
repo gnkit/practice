@@ -10,7 +10,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * Group submission-window extension (093): every selected diary gets the
- * same deadline and reason. Scope is all-or-nothing and is verified per row
+ * same deadline. Scope is all-or-nothing and is verified per row
  * in DiaryWeekService before anything is written.
  */
 class BulkOpenSubmissionRequest extends FormRequest
@@ -37,7 +37,6 @@ class BulkOpenSubmissionRequest extends FormRequest
             'diary_ids' => ['required', 'array', 'min:1', 'max:100'],
             'diary_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:'.$limit],
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
         ];
     }
 
@@ -51,9 +50,6 @@ class BulkOpenSubmissionRequest extends FormRequest
             'until.required' => __('messages.validation.submission.until_required'),
             'until.after_or_equal' => __('messages.validation.submission.until_past'),
             'until.before_or_equal' => __('messages.validation.submission.too_long'),
-            'reason.required' => __('messages.validation.submission.reason_required'),
-            'reason.min' => __('messages.validation.submission.reason_min'),
-            'reason.max' => __('messages.validation.submission.reason_max'),
         ];
     }
 }

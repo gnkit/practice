@@ -26,7 +26,6 @@ class OpenSubmissionRequest extends FormRequest
 
         return [
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:'.$limit],
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
         ];
     }
 
@@ -37,9 +36,6 @@ class OpenSubmissionRequest extends FormRequest
             'until.required' => __('messages.validation.submission.until_required'),
             'until.after_or_equal' => __('messages.validation.submission.until_past'),
             'until.before_or_equal' => __('messages.validation.submission.too_long'),
-            'reason.required' => __('messages.validation.submission.reason_required'),
-            'reason.min' => __('messages.validation.submission.reason_min'),
-            'reason.max' => __('messages.validation.submission.reason_max'),
         ];
     }
 }

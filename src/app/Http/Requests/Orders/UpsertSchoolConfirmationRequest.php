@@ -22,7 +22,15 @@ class UpsertSchoolConfirmationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'comment' => ['nullable', 'string', 'max:1000'],
+            'comment' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'comment.max' => __('messages.validation.comment.max'),
         ];
     }
 }

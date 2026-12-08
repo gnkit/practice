@@ -10,7 +10,6 @@ import {
   listReviewerOptions,
   openWeekSubmission,
   removeSchoolConfirmation,
-  updateDiaryDates,
   uploadSchoolCharacteristicFile,
 } from './ordersApi'
 
@@ -96,39 +95,36 @@ describe('school confirmation and characteristic scan API', () => {
     })
   })
 
-  it('sends the period correction with weeks, reason and confirmation', async () => {
+  it('sends the period correction with weeks only', async () => {
     const weeks = [
       { id: 10, starts_on: '2026-09-08', ends_on: '2026-09-14' },
       { id: 11, starts_on: '2026-09-15', ends_on: '2026-09-21' },
     ]
 
-    await correctDiaryPeriod(7, {
-      weeks,
-      reason: 'Ошибка в датах приказа',
-      confirm: true,
-    })
+    await correctDiaryPeriod(7, { weeks })
 
     expect(calls[0]).toMatchObject({
       method: 'post',
       url: '/api/v1/diaries/7/period-correction',
     })
-    expect(body(calls[0])).toEqual({
-      weeks,
-      reason: 'Ошибка в датах приказа',
-      confirm: true,
-    })
+    expect(body(calls[0])).toEqual({ weeks })
   })
 
-  it('updates the diary period through the ordinary endpoint', async () => {
-    await updateDiaryDates(7, { starts_on: '2026-01-19', ends_on: '2026-02-08' })
+  it('sends trailing deletion and added weeks', async () => {
+    const weeks = [
+      { id: 10, starts_on: '2026-09-08', ends_on: '2026-09-14' },
+    ]
 
-    expect(calls[0]).toMatchObject({
-      method: 'patch',
-      url: '/api/v1/diaries/7',
+    await correctDiaryPeriod(7, {
+      weeks,
+      delete_week_ids: [11],
+      add_weeks: [{ starts_on: '2026-09-15', ends_on: '2026-09-21' }],
     })
+
     expect(body(calls[0])).toEqual({
-      starts_on: '2026-01-19',
-      ends_on: '2026-02-08',
+      weeks,
+      delete_week_ids: [11],
+      add_weeks: [{ starts_on: '2026-09-15', ends_on: '2026-09-21' }],
     })
   })
 })
@@ -225,8 +221,8 @@ describe('submission window API', () => {
     axiosApi.defaults.adapter = originalAdapter
   })
 
-  it('opens a single week with until and reason', async () => {
-    await openWeekSubmission(5, '2026-12-11', 'Студент болел, продление по заявлению')
+  it('opens a single week with until', async () => {
+    await openWeekSubmission(5, '2026-12-11')
 
     expect(calls[0]).toMatchObject({
       method: 'post',
@@ -234,7 +230,6 @@ describe('submission window API', () => {
     })
     expect(body(calls[0])).toEqual({
       until: '2026-12-11',
-      reason: 'Студент болел, продление по заявлению',
     })
   })
 
@@ -242,7 +237,6 @@ describe('submission window API', () => {
     await bulkOpenSubmission({
       diary_ids: [10, 11, 12],
       until: '2026-12-11',
-      reason: 'Продление для группы по приказу',
     })
 
     expect(calls[0]).toMatchObject({
@@ -253,7 +247,6 @@ describe('submission window API', () => {
     expect(body(calls[0])).toEqual({
       diary_ids: [10, 11, 12],
       until: '2026-12-11',
-      reason: 'Продление для группы по приказу',
     })
   })
 })

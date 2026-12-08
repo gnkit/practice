@@ -50,6 +50,16 @@ class DiaryWeek extends Model
         });
     }
 
+    /**
+     * Deletes the row without touching the private report file. The caller is
+     * responsible for removing the file after the surrounding transaction
+     * commits, so a rollback never loses a report referenced by the row.
+     */
+    public function deleteWithoutReportFile(): void
+    {
+        static::query()->whereKey($this->getKey())->delete();
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

@@ -84,7 +84,6 @@ class BulkSubmissionExtensionTest extends TestCase
         $payload = array_merge([
             'diary_ids' => $diaryIds,
             'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-            'reason' => 'Продление для группы по приказу',
         ], $overrides);
 
         return $this->actingAs($actor)->postJson('/api/v1/diaries/open-submission/bulk', $payload);
@@ -111,7 +110,7 @@ class BulkSubmissionExtensionTest extends TestCase
             }
         }
 
-        // One audit row per week, each with the shared reason and source.
+        // One audit row per week, each with the shared source.
         $audits = AuditLog::query()
             ->where('action', 'week.submission_opened')
             ->whereIn('entity_id', $first->weeks->pluck('id')->merge($second->weeks->pluck('id')))
@@ -124,7 +123,6 @@ class BulkSubmissionExtensionTest extends TestCase
             // MySQL normalises JSON object key order, so compare canonically.
             $this->assertEqualsCanonicalizing([
                 'submission_open_until' => $until,
-                'reason' => 'Продление для группы по приказу',
                 'source' => 'bulk',
                 'previous_until' => null,
             ], $audit->after);
@@ -359,7 +357,6 @@ class BulkSubmissionExtensionTest extends TestCase
         $this->actingAs($clerk)
             ->postJson("/api/v1/diary-weeks/{$diary->weeks->first()->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-                'reason' => 'Продление для группы по приказу',
             ])
             ->assertForbidden();
     }
@@ -391,21 +388,9 @@ class BulkSubmissionExtensionTest extends TestCase
             ->assertJsonPath('data.can_extend_submission', false);
     }
 
-    public function test_bulk_requires_a_reason_and_limits_it(): void
+    public function test_bulk_validates_the_deadline(): void
     {
         $diary = $this->overdueDiary($this->studentAt($this->ownDepartment));
-
-        $this->bulk($this->admin, [$diary->id], ['reason' => null])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('reason');
-
-        $this->bulk($this->admin, [$diary->id], ['reason' => 'мало'])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('reason');
-
-        $this->bulk($this->admin, [$diary->id], ['reason' => str_repeat('причина ', 101)])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('reason');
 
         $this->bulk($this->admin, [$diary->id], ['until' => CarbonImmutable::today()->subDay()->toDateString()])
             ->assertStatus(422)
@@ -415,9 +400,9 @@ class BulkSubmissionExtensionTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('until');
 
-        $this->assertDatabaseMissing('audit_logs', [
-            'action' => 'week.submission_opened',
-        ]);
+        $this->bulk($this->admin, [$diary->id], ['until' => CarbonImmutable::today()->addDays(31)->toDateString()])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('until');
     }
 
     public function test_bulk_validates_the_selection_shape(): void

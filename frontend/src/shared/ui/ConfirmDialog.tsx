@@ -48,7 +48,7 @@ export function ConfirmDialog({
         {errorMessage ? <p className="text-sm text-destructive">{errorMessage}</p> : null}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={isPending} onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
           <Button variant="destructive" disabled={isPending} onClick={onConfirm}>

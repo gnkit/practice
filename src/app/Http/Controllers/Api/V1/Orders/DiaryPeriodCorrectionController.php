@@ -23,8 +23,8 @@ class DiaryPeriodCorrectionController extends Controller
 
         /** @var array{
          *     weeks: list<array{id: int|string, starts_on: string, ends_on: string}>,
-         *     reason: string,
-         *     confirm: bool
+         *     delete_week_ids?: list<int|string>,
+         *     add_weeks?: list<array{starts_on: string, ends_on: string}>
          * } $data
          */
         $data = $request->validated();

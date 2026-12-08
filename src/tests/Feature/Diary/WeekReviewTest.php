@@ -12,11 +12,13 @@ use App\Models\DiaryWeek;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
+use App\Services\Diaries\DiaryWeekService;
 use App\Services\Diaries\SubmissionWindow;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -215,6 +217,65 @@ class WeekReviewTest extends TestCase
             ->postJson("/api/v1/diary-weeks/{$week->id}/return", [])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['reviewer_comment', 'until']);
+    }
+
+    public function test_return_comment_is_limited_to_500_characters(): void
+    {
+        $until = CarbonImmutable::today()->addDays(7)->toDateString();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$this->submittedWeek()->id}/return", [
+                'reviewer_comment' => str_repeat('a', 500),
+                'until' => $until,
+            ])
+            ->assertOk();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$this->submittedWeek()->id}/return", [
+                'reviewer_comment' => str_repeat('a', 501),
+                'until' => $until,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('reviewer_comment');
+    }
+
+    public function test_check_comment_is_limited_to_500_characters(): void
+    {
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$this->submittedWeek()->id}/check", [
+                'reviewer_comment' => str_repeat('a', 500),
+            ])
+            ->assertOk();
+
+        $this->actingAs($this->tutor)
+            ->postJson("/api/v1/diary-weeks/{$this->submittedWeek()->id}/check", [
+                'reviewer_comment' => str_repeat('a', 501),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('reviewer_comment');
+    }
+
+    public function test_service_rejects_a_return_comment_over_500_characters(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(DiaryWeekService::class)->returnWeek(
+            $this->submittedWeek(),
+            str_repeat('a', 501),
+            CarbonImmutable::today()->addDays(7),
+            $this->tutor,
+        );
+    }
+
+    public function test_service_rejects_a_check_comment_over_500_characters(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(DiaryWeekService::class)->check(
+            $this->submittedWeek(),
+            str_repeat('a', 501),
+            $this->tutor,
+        );
     }
 
     public function test_return_deadline_is_practice_end_or_week_grace(): void

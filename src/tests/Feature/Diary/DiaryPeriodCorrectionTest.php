@@ -9,6 +9,7 @@ use App\Models\Assignment;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Diary;
+use App\Models\DiaryWeek;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
@@ -16,6 +17,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -98,8 +100,6 @@ class DiaryPeriodCorrectionTest extends TestCase
         return $this->actingAs($actor ?? $this->admin)
             ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
                 'weeks' => $payload,
-                'reason' => 'Ошибка в датах приказа',
-                'confirm' => true,
             ]);
     }
 
@@ -188,7 +188,7 @@ class DiaryPeriodCorrectionTest extends TestCase
             ->where('entity_id', $diary->id)
             ->firstOrFail();
 
-        $this->assertSame('Ошибка в датах приказа', $audit->after['reason']);
+        $this->assertArrayNotHasKey('reason', $audit->after);
         $this->assertSame('2026-01-05', $audit->before['weeks'][0]['starts_on']);
         $this->assertSame('2026-01-08', $audit->after['weeks'][0]['starts_on']);
         $this->assertCount(4, $audit->before['weeks']);
@@ -313,6 +313,417 @@ class DiaryPeriodCorrectionTest extends TestCase
         $this->correct($diary, $payload, $dean)->assertForbidden();
     }
 
+    public function test_correction_can_delete_an_empty_trailing_week(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $deleted = $weeks[3];
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->take(3)->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'delete_week_ids' => [$deleted->id],
+            ])
+            ->assertOk()
+            ->assertJsonCount(3, 'data.weeks')
+            ->assertJsonPath('data.ends_on', $weeks[2]->ends_on->toDateString());
+
+        $this->assertDatabaseMissing('diary_weeks', ['id' => $deleted->id]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'week.deleted',
+            'entity_type' => DiaryWeek::class,
+            'entity_id' => $deleted->id,
+        ]);
+
+        $periodLog = AuditLog::query()
+            ->where('action', 'diary.period_corrected')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame([$deleted->id], $periodLog->after['deleted_week_ids']);
+    }
+
+    public function test_correction_can_delete_a_filled_trailing_week(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $deleted = $weeks[3];
+        $path = "diaries/{$diary->id}/weeks/{$deleted->id}/report/report.pdf";
+        Storage::disk('local')->put($path, 'report');
+
+        $deleted->update([
+            'status' => DiaryWeekStatus::Submitted->value,
+            'report_path' => $path,
+            'student_comment' => 'Ошибочная неделя',
+        ]);
+        $deleted->schoolConfirmations()->create([
+            'user_id' => $this->external->id,
+            'comment' => 'Подтверждено школой',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->take(3)->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'delete_week_ids' => [$deleted->id],
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseMissing('diary_weeks', ['id' => $deleted->id]);
+        Storage::disk('local')->assertMissing($path);
+        $this->assertDatabaseMissing('diary_week_school_confirmations', [
+            'diary_week_id' => $deleted->id,
+        ]);
+
+        $log = AuditLog::query()
+            ->where('action', 'week.deleted')
+            ->where('entity_id', $deleted->id)
+            ->firstOrFail();
+
+        $this->assertSame('submitted', $log->before['status']);
+        $this->assertSame($path, $log->before['report_path']);
+        $this->assertSame('Ошибочная неделя', $log->before['student_comment']);
+        $this->assertCount(1, $log->before['school_confirmations']);
+    }
+
+    public function test_rollback_keeps_the_deleted_week_and_its_report_file(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $deleted = $weeks[3];
+        $path = "diaries/{$diary->id}/weeks/{$deleted->id}/report/report.pdf";
+        Storage::disk('local')->put($path, 'report');
+
+        $deleted->update([
+            'status' => DiaryWeekStatus::Submitted->value,
+            'report_path' => $path,
+        ]);
+
+        AuditLog::creating(function (AuditLog $log): void {
+            if ($log->action === 'diary.period_corrected') {
+                throw new RuntimeException('audit failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->actingAs($this->admin)
+                ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                    'weeks' => $weeks->take(3)->map(static fn ($week): array => [
+                        'id' => $week->id,
+                        'starts_on' => $week->starts_on->toDateString(),
+                        'ends_on' => $week->ends_on->toDateString(),
+                    ])->all(),
+                    'delete_week_ids' => [$deleted->id],
+                ]);
+
+            $this->fail('Ожидалось исключение при записи итогового аудита.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('audit failure', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'id' => $deleted->id,
+            'report_path' => $path,
+        ]);
+        Storage::disk('local')->assertExists($path);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'week.deleted',
+            'entity_id' => $deleted->id,
+        ]);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'diary.period_corrected']);
+    }
+
+    public function test_correction_can_add_weeks_to_the_end(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $weeks[0]->update(['status' => DiaryWeekStatus::Submitted->value]);
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'add_weeks' => [
+                    ['starts_on' => '2026-02-02', 'ends_on' => '2026-02-08'],
+                    ['starts_on' => '2026-02-09', 'ends_on' => '2026-02-15'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonCount(6, 'data.weeks')
+            ->assertJsonPath('data.ends_on', '2026-02-15');
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 5,
+            'starts_on' => '2026-02-02',
+            'ends_on' => '2026-02-08',
+            'status' => DiaryWeekStatus::Draft->value,
+        ]);
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 6,
+            'starts_on' => '2026-02-09',
+            'ends_on' => '2026-02-15',
+            'status' => DiaryWeekStatus::Draft->value,
+        ]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.created']);
+
+        $periodLog = AuditLog::query()
+            ->where('action', 'diary.period_corrected')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertCount(2, $periodLog->after['added_week_ids']);
+    }
+
+    public function test_correction_rejects_an_added_week_with_a_gap(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'add_weeks' => [
+                    ['starts_on' => '2026-02-03', 'ends_on' => '2026-02-09'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('add_weeks');
+    }
+
+    public function test_correction_rejects_a_gap_between_added_weeks(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'add_weeks' => [
+                    ['starts_on' => '2026-02-02', 'ends_on' => '2026-02-08'],
+                    ['starts_on' => '2026-02-10', 'ends_on' => '2026-02-16'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('add_weeks');
+    }
+
+    public function test_correction_rejects_reversed_added_week_dates(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'add_weeks' => [
+                    ['starts_on' => '2026-02-08', 'ends_on' => '2026-02-02'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('add_weeks.0.ends_on');
+    }
+
+    public function test_correction_can_delete_the_tail_and_add_new_weeks(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $deleted = $weeks[3];
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->take(3)->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'delete_week_ids' => [$deleted->id],
+                'add_weeks' => [
+                    ['starts_on' => '2026-01-26', 'ends_on' => '2026-02-01'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonCount(4, 'data.weeks')
+            ->assertJsonPath('data.ends_on', '2026-02-01');
+
+        $this->assertDatabaseMissing('diary_weeks', ['id' => $deleted->id]);
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 4,
+            'starts_on' => '2026-01-26',
+            'ends_on' => '2026-02-01',
+            'status' => DiaryWeekStatus::Draft->value,
+        ]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.deleted']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.created']);
+    }
+
+    public function test_correction_can_delete_a_filled_tail_and_add_a_week(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $deleted = $weeks[3];
+        $path = "diaries/{$diary->id}/weeks/{$deleted->id}/report/report.pdf";
+        Storage::disk('local')->put($path, 'report');
+
+        $deleted->update([
+            'status' => DiaryWeekStatus::Submitted->value,
+            'report_path' => $path,
+            'student_comment' => 'Ошибочная неделя',
+        ]);
+        $deleted->schoolConfirmations()->create([
+            'user_id' => $this->external->id,
+            'comment' => 'Подтверждено школой',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->take(3)->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'delete_week_ids' => [$deleted->id],
+                'add_weeks' => [
+                    ['starts_on' => '2026-01-26', 'ends_on' => '2026-02-01'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonCount(4, 'data.weeks');
+
+        $this->assertDatabaseMissing('diary_weeks', ['id' => $deleted->id]);
+        $this->assertDatabaseMissing('diary_week_school_confirmations', [
+            'diary_week_id' => $deleted->id,
+        ]);
+        Storage::disk('local')->assertMissing($path);
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 4,
+            'starts_on' => '2026-01-26',
+            'ends_on' => '2026-02-01',
+            'status' => DiaryWeekStatus::Draft->value,
+        ]);
+    }
+
+    public function test_scoped_staff_can_delete_a_trailing_week(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $staff = $this->userWithRole('department_staff', ['department_id' => $department->id]);
+        $diary = $this->diaryForStudent($student);
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $deleted = $weeks->last();
+
+        $payload = $weeks->take(3)->map(static fn ($week): array => [
+            'id' => $week->id,
+            'starts_on' => $week->starts_on->toDateString(),
+            'ends_on' => $week->ends_on->toDateString(),
+        ])->all();
+
+        $this->actingAs($staff)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $payload,
+                'delete_week_ids' => [$deleted->id],
+            ])
+            ->assertOk()
+            ->assertJsonCount(3, 'data.weeks');
+
+        $this->assertDatabaseMissing('diary_weeks', ['id' => $deleted->id]);
+    }
+
+    public function test_staff_without_manage_past_cannot_delete_a_week(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $manager = $this->userWithPermissions(
+            ['diaries.view', 'diaries.manage'],
+            ['department_id' => $department->id],
+        );
+        $diary = $this->diaryForStudent($student);
+        $weeks = $diary->weeks()->orderBy('number')->get();
+
+        $this->actingAs($manager)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->take(3)->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'delete_week_ids' => [$weeks->last()->id],
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_correction_rejects_deleting_a_non_trailing_week(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->except([1])->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->values()->all(),
+                'delete_week_ids' => [$weeks[1]->id],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('delete_week_ids')
+            ->assertJsonPath(
+                'errors.delete_week_ids.0',
+                __('messages.diaries.only_trailing_weeks_deletable'),
+            );
+    }
+
+    public function test_correction_rejects_deleting_all_weeks(): void
+    {
+        $diary = $this->diaryFor();
+        $weeks = $diary->weeks()->orderBy('number')->get();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => [[
+                    'id' => $weeks[0]->id,
+                    'starts_on' => $weeks[0]->starts_on->toDateString(),
+                    'ends_on' => $weeks[0]->ends_on->toDateString(),
+                ]],
+                'delete_week_ids' => $weeks->pluck('id')->all(),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('delete_week_ids')
+            ->assertJsonPath(
+                'errors.delete_week_ids.0',
+                __('messages.diaries.last_week_required'),
+            );
+    }
+
     public function test_published_diary_period_is_locked(): void
     {
         $diary = $this->diaryFor();
@@ -381,7 +792,7 @@ class DiaryPeriodCorrectionTest extends TestCase
             ->assertJsonValidationErrors('weeks');
     }
 
-    public function test_reversed_dates_reason_and_confirmation_are_validated(): void
+    public function test_reversed_dates_are_validated(): void
     {
         $diary = $this->diaryFor();
         $payload = $this->payload($diary, [
@@ -394,11 +805,9 @@ class DiaryPeriodCorrectionTest extends TestCase
         $this->actingAs($this->admin)
             ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
                 'weeks' => $payload,
-                'reason' => 'abc',
-                'confirm' => false,
             ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['weeks.0.ends_on', 'reason', 'confirm']);
+            ->assertJsonValidationErrors('weeks.0.ends_on');
 
         $this->assertSame('2026-01-05', $diary->fresh()->starts_on->toDateString());
     }

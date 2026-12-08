@@ -94,13 +94,12 @@ class WeekSubmissionTest extends TestCase
         );
     }
 
-    private function openSubmission(DiaryWeek $week, ?string $until = null, ?string $reason = null): TestResponse
+    private function openSubmission(DiaryWeek $week, ?string $until = null): TestResponse
     {
         return $this->actingAs($this->admin)->postJson(
             "/api/v1/diary-weeks/{$week->id}/open-submission",
             [
                 'until' => $until ?? CarbonImmutable::today()->addDays(7)->toDateString(),
-                'reason' => $reason ?? 'Студент болел, продление по заявлению',
             ],
         );
     }
@@ -209,6 +208,33 @@ class WeekSubmissionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.weeks.0.is_open_for_submission', false)
             ->assertJsonPath('data.weeks.0.is_overdue', true);
+    }
+
+    public function test_service_rechecks_the_window_on_the_locked_week(): void
+    {
+        $week = $this->pastDiary($this->student)->weeks->first();
+        $week->update(['report_path' => 'diaries/closed/week/report.pdf']);
+
+        $service = app(DiaryWeekService::class);
+        $file = UploadedFile::fake()->create('report.pdf', 100, 'application/pdf');
+
+        $actions = [
+            fn () => $service->uploadReport($week, $file, $this->student),
+            fn () => $service->deleteReport($week, $this->student),
+            fn () => $service->updateComment($week, 'comment', $this->student),
+            fn () => $service->submit($week, $this->student),
+        ];
+
+        foreach ($actions as $action) {
+            try {
+                $action();
+                $this->fail('Ожидалось, что закрытое окно отклонит запись.');
+            } catch (ValidationException) {
+                // Expected: the locked row is re-checked even if the policy
+                // passed before a concurrent close.
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     public function test_admin_opens_submission_and_student_can_act(): void
@@ -412,7 +438,6 @@ class WeekSubmissionTest extends TestCase
 
         $payload = [
             'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-            'reason' => 'Студент болел, продление по заявлению',
         ];
 
         $this->actingAs($this->student)
@@ -428,38 +453,7 @@ class WeekSubmissionTest extends TestCase
             ->assertOk();
     }
 
-    public function test_reason_is_required_and_bounded(): void
-    {
-        $week = $this->pastDiary($this->student)->weeks->first();
-        $until = CarbonImmutable::today()->addDays(7)->toDateString();
-
-        $this->actingAs($this->admin)
-            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
-                'until' => $until,
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('reason');
-
-        $this->actingAs($this->admin)
-            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
-                'until' => $until,
-                'reason' => 'мало',
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('reason');
-
-        $this->actingAs($this->admin)
-            ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
-                'until' => $until,
-                'reason' => str_repeat('причина ', 101),
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('reason');
-
-        $this->assertNull($week->fresh()->submission_open_until);
-    }
-
-    public function test_open_until_is_audited_with_reason_and_source(): void
+    public function test_open_until_is_audited_with_source(): void
     {
         $week = $this->pastDiary($this->student)->weeks->first();
 
@@ -477,7 +471,6 @@ class WeekSubmissionTest extends TestCase
 
         $this->assertEqualsCanonicalizing([
             'submission_open_until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-            'reason' => 'Студент болел, продление по заявлению',
             'source' => 'single',
             'previous_until' => null,
         ], $audit->after);
@@ -490,7 +483,6 @@ class WeekSubmissionTest extends TestCase
         $this->actingAs($this->tutor)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(5)->toDateString(),
-                'reason' => 'Студент болел, продление по заявлению',
             ])
             ->assertOk()
             ->assertJsonPath(
@@ -521,7 +513,6 @@ class WeekSubmissionTest extends TestCase
         $this->actingAs($this->tutor)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(5)->toDateString(),
-                'reason' => 'Студент болел, продление по заявлению',
             ])
             ->assertForbidden();
     }
@@ -543,7 +534,6 @@ class WeekSubmissionTest extends TestCase
         $this->actingAs($staff)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-                'reason' => 'Продление для группы по приказу',
             ])
             ->assertOk()
             ->assertJsonPath(
@@ -575,7 +565,6 @@ class WeekSubmissionTest extends TestCase
         $this->actingAs($staff)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-                'reason' => 'Продление для группы по приказу',
             ])
             ->assertForbidden();
     }
@@ -596,7 +585,6 @@ class WeekSubmissionTest extends TestCase
         $this->actingAs($staff)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-                'reason' => 'Продление для группы по приказу',
             ])
             ->assertForbidden();
     }
@@ -615,7 +603,6 @@ class WeekSubmissionTest extends TestCase
         $this->actingAs($head)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
                 'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-                'reason' => 'Продление для группы по приказу',
             ])
             ->assertOk();
     }
@@ -715,7 +702,7 @@ class WeekSubmissionTest extends TestCase
         $second = CarbonImmutable::today()->addDays(7)->toDateString();
 
         $this->openSubmission($week, $first)->assertOk();
-        $this->openSubmission($week, $second, 'Продление по заявлению студента')->assertOk();
+        $this->openSubmission($week, $second)->assertOk();
 
         $audits = AuditLog::query()
             ->where('action', 'week.submission_opened')
@@ -741,7 +728,6 @@ class WeekSubmissionTest extends TestCase
             app(DiaryWeekService::class)->openSubmission(
                 $week,
                 CarbonImmutable::today()->addDays(7),
-                'Студент болел, продление по заявлению',
                 $this->admin,
             );
             $this->fail('Ожидалось отклонение устаревшего состояния недели.');
@@ -783,7 +769,6 @@ class WeekSubmissionTest extends TestCase
             app(DiaryWeekService::class)->openSubmission(
                 $week,
                 CarbonImmutable::today()->addDays(7),
-                'Студент болел, продление по заявлению',
                 $ghost,
             );
             $this->fail('Ожидалась ошибка записи аудита.');
@@ -842,7 +827,6 @@ class WeekSubmissionTest extends TestCase
 
         $payload = [
             'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
-            'reason' => 'Студент болел, продление по заявлению',
         ];
 
         $this->actingAs($external)
@@ -882,7 +866,6 @@ class WeekSubmissionTest extends TestCase
         $this->openSubmission(
             $week,
             CarbonImmutable::today()->addDays(7)->toDateString(),
-            str_repeat('продление ', 50),
         )
             ->assertOk()
             ->assertJsonPath(
@@ -977,6 +960,33 @@ class WeekSubmissionTest extends TestCase
         $this->actingAs($this->student)
             ->patchJson("/api/v1/diary-weeks/{$week->id}", ['student_comment' => 'Поздно'])
             ->assertForbidden();
+    }
+
+    public function test_student_comment_is_limited_to_500_characters(): void
+    {
+        $week = $this->diaryFor($this->student)->weeks->first();
+
+        $this->actingAs($this->student)
+            ->patchJson("/api/v1/diary-weeks/{$week->id}", [
+                'student_comment' => str_repeat('a', 500),
+            ])
+            ->assertOk();
+
+        $this->actingAs($this->student)
+            ->patchJson("/api/v1/diary-weeks/{$week->id}", [
+                'student_comment' => str_repeat('a', 501),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('student_comment');
+    }
+
+    public function test_service_rejects_a_student_comment_over_500_characters(): void
+    {
+        $week = $this->diaryFor($this->student)->weeks->first();
+
+        $this->expectException(ValidationException::class);
+
+        app(DiaryWeekService::class)->updateComment($week, str_repeat('a', 501), $this->student);
     }
 
     public function test_download_is_allowed_to_owner_reviewer_and_staff(): void

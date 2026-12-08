@@ -24,7 +24,12 @@
     "loadFailed": "Failed to load data",
     "loadListFailed": "Failed to load the list",
     "openMenu": "Open menu",
-    "deleting": "Deleting…"
+    "deleting": "Deleting…",
+    "datePlaceholder": "dd.mm.yyyy",
+    "pickDate": "Pick a date",
+    "clearDate": "Clear date",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month"
   },
   "roles": {
     "admin": "Administrator",
@@ -782,6 +787,13 @@
       "datesSaved": "Week dates saved.",
       "weekAdded": "Week added.",
       "weekDeleted": "Week deleted.",
+      "recalcFromPeriod": "Recalculate from a new period",
+      "recalcHint": "Week dates will be recalculated. The week count changes only through Add week and Delete.",
+      "recalcDates": "Recalculate dates",
+      "recalcPreview": "Before → After",
+      "recalcApply": "Apply",
+      "recalcNewWeek": "new week",
+      "recalcCountMismatch": "First change the number of weeks with the normal period editor.",
       "submissionClosedShort": "Closed",
       "confirmDeleteWeekTitle": "Delete week No. {{number}}?",
       "confirmDeleteWeekDescription": "The week and its data will be deleted immediately and permanently.",

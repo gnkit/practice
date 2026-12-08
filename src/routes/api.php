@@ -113,6 +113,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('diaries/open-submission/bulk', [DiaryWeekController::class, 'openSubmissionBulk']);
         Route::get('diaries/{diary}', [DiaryController::class, 'show']);
         Route::patch('diaries/{diary}', [DiaryController::class, 'update']);
+        Route::post('diaries/{diary}/period-correction/preview', [DiaryPeriodCorrectionController::class, 'preview']);
         Route::post('diaries/{diary}/period-correction', [DiaryPeriodCorrectionController::class, 'store']);
         Route::post('diaries/{diary}/publish', [DiaryController::class, 'publish']);
         Route::post('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'upload']);

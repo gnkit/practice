@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DateField } from '@/components/ui/date-field'
 import {
   Dialog,
   DialogContent,
@@ -12,7 +13,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
@@ -156,15 +156,15 @@ export function OpenSubmissionBulkDialog({
 
         <div className="space-y-2">
           <Label htmlFor="bulk-open-until">{t('orders.diary.openSubmissionUntil')}</Label>
-          <Input
+          <DateField
             id="bulk-open-until"
-            type="date"
+            aria-label={t('orders.diary.openSubmissionUntil')}
             value={until}
             min={localIsoDate(0)}
             max={localIsoDate(7)}
-            aria-required="true"
+            aria-required
             aria-describedby="bulk-open-until-hint"
-            onChange={(event) => setUntil(event.target.value)}
+            onChange={setUntil}
           />
           <p id="bulk-open-until-hint" className="text-xs text-muted-foreground">
             {t('orders.diary.maxDays')}

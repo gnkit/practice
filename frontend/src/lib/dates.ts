@@ -20,6 +20,23 @@ export function addDaysIso(value: string, days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
+export function isoToLocalDate(value: string): Date | null {
+  const [year, month, day] = value.split('-').map(Number)
+
+  if (!year || !month || !day) {
+    return null
+  }
+
+  // Noon avoids DST and midnight edge cases; the local components stay stable.
+  return new Date(year, month - 1, day, 12, 0, 0)
+}
+
+export function localDateToIso(value: Date): string {
+  const pad = (part: number) => String(part).padStart(2, '0')
+
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+}
+
 export function formatIsoDateTime(value: string): string {
   const date = new Date(value)
 

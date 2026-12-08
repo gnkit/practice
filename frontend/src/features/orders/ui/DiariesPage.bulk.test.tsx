@@ -139,10 +139,7 @@ function openBulkDialog() {
   fireEvent.click(screen.getByRole('button', { name: /Продлить просроченные/ }))
 }
 
-function fillDialog(until: string) {
-  fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
-    target: { value: until },
-  })
+function fillDialog() {
   fireEvent.click(screen.getByLabelText('Открываю сдачу для выбранных студентов'))
 }
 
@@ -205,7 +202,7 @@ describe('DiariesPage bulk submission extension', () => {
     expect(dialog).toHaveTextContent('Иван Студентов')
     expect(dialog).toHaveTextContent('Пётр Студентов')
 
-    fillDialog(until)
+    fillDialog()
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     await waitFor(() =>
@@ -231,9 +228,6 @@ describe('DiariesPage bulk submission extension', () => {
     )
     openBulkDialog()
 
-    fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
-      target: { value: isoInDays(7) },
-    })
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     expect(
@@ -251,7 +245,7 @@ describe('DiariesPage bulk submission extension', () => {
       screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
     )
     openBulkDialog()
-    fillDialog(isoInDays(7))
+    fillDialog()
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     await waitFor(() =>
@@ -322,7 +316,7 @@ describe('DiariesPage bulk submission extension', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать всех на странице' }))
     openBulkDialog()
-    fillDialog(isoInDays(7))
+    fillDialog()
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     await waitFor(() => expect(mocks.bulk).toHaveBeenCalled())

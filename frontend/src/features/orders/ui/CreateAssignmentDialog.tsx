@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DateField } from '@/components/ui/date-field'
 import {
   Dialog,
   DialogContent,
@@ -11,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
@@ -150,21 +150,22 @@ export function CreateAssignmentDialog({
 
             <div className="space-y-2">
               <Label htmlFor={`${fieldId}-starts`}>{t('orders.label.from')}</Label>
-              <Input
+              <DateField
                 id={`${fieldId}-starts`}
-                type="date"
+                aria-label={t('orders.label.from')}
                 value={startsOn}
-                onChange={(event) => setStartsOn(event.target.value)}
+                onChange={setStartsOn}
               />
             </div>
 
             <div className="space-y-2">
               <Label htmlFor={`${fieldId}-ends`}>{t('orders.label.to')}</Label>
-              <Input
+              <DateField
                 id={`${fieldId}-ends`}
-                type="date"
+                aria-label={t('orders.label.to')}
                 value={endsOn}
-                onChange={(event) => setEndsOn(event.target.value)}
+                min={startsOn || undefined}
+                onChange={setEndsOn}
               />
             </div>
 

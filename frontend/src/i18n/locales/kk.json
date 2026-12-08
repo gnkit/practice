@@ -24,7 +24,12 @@
     "loadFailed": "Деректерді жүктеу мүмкін болмады",
     "loadListFailed": "Тізімді жүктеу мүмкін болмады",
     "openMenu": "Мәзірді ашу",
-    "deleting": "Жойылуда…"
+    "deleting": "Жойылуда…",
+    "datePlaceholder": "кк.аа.жжжж",
+    "pickDate": "Күнді таңдау",
+    "clearDate": "Күнді тазалау",
+    "previousMonth": "Алдыңғы ай",
+    "nextMonth": "Келесі ай"
   },
   "roles": {
     "admin": "Әкімші",
@@ -782,6 +787,13 @@
       "datesSaved": "Апта күндері сақталды.",
       "weekAdded": "Апта қосылды.",
       "weekDeleted": "Апта жойылды.",
+      "recalcFromPeriod": "Жаңа кезеңнен қайта есептеу",
+      "recalcHint": "Апта күндері қайта есептеледі. Апта саны тек «Апта қосу» және «Жою» түймелерімен өзгереді.",
+      "recalcDates": "Күндерді қайта есептеу",
+      "recalcPreview": "Болды → Болады",
+      "recalcApply": "Қолдану",
+      "recalcNewWeek": "жаңа апта",
+      "recalcCountMismatch": "Алдымен апта санын кезеңді әдеттегі түзету арқылы өзгертіңіз.",
       "submissionClosedShort": "Жабық",
       "confirmDeleteWeekTitle": "№{{number}} аптаны жою керек пе?",
       "confirmDeleteWeekDescription": "Апта және оның деректері бірден әрі қайтарымсыз жойылады.",

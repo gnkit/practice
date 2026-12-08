@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatIsoDate } from '@/lib/dates'
 import type * as OrdersModule from '../model/useOrders'
 import type { DiaryWeekItem } from '../api/ordersApi'
 import { SubmissionWindowCell, SubmissionWindowForm } from './DiaryPage'
@@ -24,6 +25,32 @@ function isoInDays(days: number): string {
   const pad = (value: number) => String(value).padStart(2, '0')
 
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function navigateToMonth(iso: string) {
+  const targetMonth = iso.slice(0, 7)
+
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const current = document
+      .querySelector('[data-calendar-month]')
+      ?.getAttribute('data-calendar-month')
+
+    if (current === undefined || current === null || current === targetMonth) {
+      return
+    }
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: current < targetMonth ? 'Следующий месяц' : 'Предыдущий месяц',
+      }),
+    )
+  }
+}
+
+function pickDay(label: string, iso: string) {
+  fireEvent.click(screen.getByLabelText(label))
+  navigateToMonth(iso)
+  fireEvent.click(document.querySelector(`[data-date="${iso}"]`)!)
 }
 
 function week(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
@@ -63,9 +90,9 @@ describe('SubmissionWindowForm', () => {
 
     render(<SubmissionWindowForm week={week()} onDone={vi.fn()} />)
 
-    fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
-      target: { value: until },
-    })
+    expect(screen.getByLabelText('Открыть сдачу до')).toHaveTextContent(
+      formatIsoDate(until),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Открыть сдачу' }))
 
     await waitFor(() =>
@@ -73,28 +100,24 @@ describe('SubmissionWindowForm', () => {
     )
   })
 
-  it('rejects a past deadline before calling the API', () => {
+  it('disables a past day before calling the API', () => {
+    const past = isoInDays(-1)
+
     render(<SubmissionWindowForm week={week()} onDone={vi.fn()} />)
 
-    fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
-      target: { value: '2020-01-01' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть сдачу' }))
+    fireEvent.click(screen.getByLabelText('Открыть сдачу до'))
+    navigateToMonth(past)
 
-    expect(screen.getByText('Дата не может быть в прошлом.')).toBeInTheDocument()
+    expect(document.querySelector(`[data-date="${past}"]`)).toBeDisabled()
     expect(mocks.open).not.toHaveBeenCalled()
   })
 
-  it('requires a deadline', () => {
+  it('does not render a clear action for a required deadline', () => {
     render(<SubmissionWindowForm week={week()} onDone={vi.fn()} />)
 
-    fireEvent.change(screen.getByLabelText('Открыть сдачу до'), {
-      target: { value: '' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть сдачу' }))
-
-    expect(screen.getByText('Укажите дату продления.')).toBeInTheDocument()
-    expect(mocks.open).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole('button', { name: 'Очистить дату' }),
+    ).not.toBeInTheDocument()
   })
 
   it('extends an expired window', async () => {
@@ -113,7 +136,9 @@ describe('SubmissionWindowForm', () => {
       />,
     )
 
-    expect(screen.getByLabelText('Продлить сдачу до')).toHaveValue(next)
+    expect(screen.getByLabelText('Продлить сдачу до')).toHaveTextContent(
+      formatIsoDate(next),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
 
     await waitFor(() =>
@@ -125,6 +150,7 @@ describe('SubmissionWindowForm', () => {
     mocks.open.mockResolvedValue({})
     const current = isoInDays(3)
     const next = isoInDays(7)
+    const beyond = isoInDays(8)
 
     render(
       <SubmissionWindowForm
@@ -136,8 +162,14 @@ describe('SubmissionWindowForm', () => {
       />,
     )
 
-    expect(screen.getByLabelText('Продлить сдачу до')).toHaveValue(next)
-    expect(screen.getByLabelText('Продлить сдачу до')).toHaveAttribute('max', next)
+    expect(screen.getByLabelText('Продлить сдачу до')).toHaveTextContent(
+      formatIsoDate(next),
+    )
+
+    fireEvent.click(screen.getByLabelText('Продлить сдачу до'))
+    navigateToMonth(beyond)
+    expect(document.querySelector(`[data-date="${beyond}"]`)).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('Продлить сдачу до'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
 
@@ -160,9 +192,7 @@ describe('SubmissionWindowForm', () => {
       />,
     )
 
-    fireEvent.change(screen.getByLabelText('Продлить сдачу до'), {
-      target: { value: earlier },
-    })
+    pickDay('Продлить сдачу до', earlier)
     fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
 
     expect(

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { pickDate } from './date-field'
 
 const adminIin = process.env.E2E_IIN
 const adminPassword = process.env.E2E_PASSWORD
@@ -69,8 +70,8 @@ test.describe('week submission', () => {
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Номер').fill(orderNumber)
     await dialog.getByRole('button', { name: 'Добавить период' }).click()
-    await dialog.getByLabel('С', { exact: true }).fill(startsOn)
-    await dialog.getByLabel('По', { exact: true }).fill(endsOn)
+    await pickDate(dialog, 'С', startsOn)
+    await pickDate(dialog, 'По', endsOn)
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByRole('cell', { name: orderNumber })).toBeVisible()
 
@@ -157,8 +158,12 @@ test.describe('week submission', () => {
     await expect(diaryRow).toBeVisible()
     await diaryRow.getByRole('link', { name: 'Открыть' }).click()
 
-    await page.getByLabel('Причина продления').fill('Студент болел, продление по заявлению')
-    await page.getByRole('button', { name: 'Открыть сдачу' }).click()
+    await page.getByRole('button', { name: 'Открыть сдачу' }).first().click()
+    await pickDate(page, 'Открыть сдачу до', isoDate(7))
+    await page
+      .getByRole('button', { name: 'Открыть сдачу' })
+      .last()
+      .click()
     await expect(page.getByText('Сдача открыта.')).toBeVisible()
 
     // The student reloads and can now upload

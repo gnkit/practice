@@ -8,6 +8,7 @@ import { DiaryWeeksSection } from './DiaryPage'
 
 const mocks = vi.hoisted(() => ({
   correct: vi.fn(),
+  preview: vi.fn(),
   open: vi.fn(),
   close: vi.fn(),
   confirmSchool: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('../model/useOrders', async (importOriginal) => {
   return {
     ...original,
     useCorrectDiaryPeriod: () => ({ mutateAsync: mocks.correct, isPending: false }),
+    usePreviewDiaryPeriod: () => ({ mutateAsync: mocks.preview, isPending: false }),
     useOpenWeekSubmission: () => ({ mutateAsync: mocks.open, isPending: false }),
     useCloseWeekSubmission: () => ({ mutateAsync: mocks.close, isPending: false }),
     useConfirmSchoolWeek: () => ({ mutateAsync: mocks.confirmSchool, isPending: false }),
@@ -107,10 +109,16 @@ function renderSection(item: DiaryItem = diary()) {
   )
 }
 
+function pickDay(label: string, iso: string) {
+  fireEvent.click(screen.getByLabelText(label))
+  fireEvent.click(document.querySelector(`[data-date="${iso}"]`)!)
+}
+
 describe('DiaryWeeksSection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.correct.mockResolvedValue(diary())
+    mocks.preview.mockResolvedValue([])
     mocks.open.mockResolvedValue(week())
     mocks.close.mockResolvedValue(week())
     mocks.confirmSchool.mockResolvedValue(week())
@@ -120,9 +128,7 @@ describe('DiaryWeeksSection', () => {
   it('saves inline week dates without a reason', async () => {
     renderSection()
 
-    fireEvent.change(screen.getByLabelText('Начало недели 1'), {
-      target: { value: '2026-09-09' },
-    })
+    pickDay('Начало недели 1', '2026-09-09')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить даты' }))
 
     await waitFor(() =>
@@ -141,9 +147,7 @@ describe('DiaryWeeksSection', () => {
   it('does not save a reversed date range', () => {
     renderSection()
 
-    fireEvent.change(screen.getByLabelText('Начало недели 1'), {
-      target: { value: '2026-09-20' },
-    })
+    pickDay('Начало недели 1', '2026-09-20')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить даты' }))
 
     expect(
@@ -155,9 +159,7 @@ describe('DiaryWeeksSection', () => {
   it('does not save a gap between weeks', () => {
     renderSection()
 
-    fireEvent.change(screen.getByLabelText('Конец недели 1'), {
-      target: { value: '2026-09-13' },
-    })
+    pickDay('Конец недели 1', '2026-09-13')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить даты' }))
 
     expect(
@@ -183,6 +185,62 @@ describe('DiaryWeeksSection', () => {
         },
       }),
     )
+  })
+
+  it('previews a new period, applies it and submits the existing save action', async () => {
+    mocks.preview.mockResolvedValue([
+      { id: 10, number: 1, starts_on: '2026-10-05', ends_on: '2026-10-11' },
+      { id: 11, number: 2, starts_on: '2026-10-12', ends_on: '2026-10-18' },
+    ])
+
+    renderSection()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Пересчитать даты' }))
+
+    await waitFor(() =>
+      expect(mocks.preview).toHaveBeenCalledWith({
+        id: 7,
+        payload: { starts_on: '2026-09-08', ends_on: '2026-09-21' },
+      }),
+    )
+    expect(await screen.findByText('Было → Стало')).toBeInTheDocument()
+    expect(screen.getByText('05.10.2026 — 11.10.2026')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить даты' }))
+
+    await waitFor(() =>
+      expect(mocks.correct).toHaveBeenCalledWith({
+        id: 7,
+        payload: {
+          weeks: [
+            { id: 10, starts_on: '2026-10-05', ends_on: '2026-10-11' },
+            { id: 11, starts_on: '2026-10-12', ends_on: '2026-10-18' },
+          ],
+        },
+      }),
+    )
+  })
+
+  it('shows the two-step hint on a week count mismatch', async () => {
+    mocks.preview.mockRejectedValue(
+      new ApiError(
+        'Новый период даёт другое количество недель.',
+        422,
+        'week_count_mismatch',
+      ),
+    )
+
+    renderSection()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Пересчитать даты' }))
+
+    expect(
+      await screen.findByText('Новый период даёт другое количество недель.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Сначала измените количество недель обычной правкой периода.'),
+    ).toBeInTheDocument()
   })
 
   it('deletes the last week after confirmation, without a reason', async () => {

@@ -14,6 +14,7 @@ import {
   lookupReviewer,
   bulkOpenSubmission,
   openWeekSubmission,
+  previewDiaryPeriod,
   publishDiary,
   regradeReviewer,
   removeSchoolConfirmation,
@@ -37,6 +38,8 @@ import {
   type BulkPreviewResult,
   type DiaryItem,
   type DiaryPeriodCorrectionPayload,
+  type DiaryPeriodPreviewPayload,
+  type DiaryPeriodPreviewWeek,
   type DiaryReviewerItem,
   type DiaryWeekItem,
   type ReviewerLookup,
@@ -149,6 +152,22 @@ export function useCorrectDiaryPeriod() {
     { id: number; payload: DiaryPeriodCorrectionPayload },
     DiaryItem
   >(({ id, payload }) => correctDiaryPeriod(id, payload))
+}
+
+export function usePreviewDiaryPeriod() {
+  return useMutation<
+    DiaryPeriodPreviewWeek[],
+    ApiError,
+    { id: number; payload: DiaryPeriodPreviewPayload }
+  >({
+    mutationFn: async ({ id, payload }) => {
+      try {
+        return await previewDiaryPeriod(id, payload)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+  })
 }
 
 export function useConfirmSchoolWeek() {

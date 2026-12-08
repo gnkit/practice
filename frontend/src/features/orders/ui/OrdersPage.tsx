@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DateField } from '@/components/ui/date-field'
 import {
   Dialog,
   DialogContent,
@@ -373,14 +374,14 @@ export function OrdersPage() {
                 <div key={index} className="flex items-end gap-2">
                   <div className="flex-1 space-y-1">
                     <Label htmlFor={`period-start-${index}`}>{t('orders.label.from')}</Label>
-                    <Input
+                    <DateField
                       id={`period-start-${index}`}
-                      type="date"
+                      aria-label={t('orders.label.from')}
                       value={period.starts_on}
-                      onChange={(event) =>
+                      onChange={(value) =>
                         setPeriods((current) =>
                           current.map((item, position) =>
-                            position === index ? { ...item, starts_on: event.target.value } : item,
+                            position === index ? { ...item, starts_on: value } : item,
                           ),
                         )
                       }
@@ -388,14 +389,15 @@ export function OrdersPage() {
                   </div>
                   <div className="flex-1 space-y-1">
                     <Label htmlFor={`period-end-${index}`}>{t('orders.label.to')}</Label>
-                    <Input
+                    <DateField
                       id={`period-end-${index}`}
-                      type="date"
+                      aria-label={t('orders.label.to')}
                       value={period.ends_on}
-                      onChange={(event) =>
+                      min={period.starts_on || undefined}
+                      onChange={(value) =>
                         setPeriods((current) =>
                           current.map((item, position) =>
-                            position === index ? { ...item, ends_on: event.target.value } : item,
+                            position === index ? { ...item, ends_on: value } : item,
                           ),
                         )
                       }

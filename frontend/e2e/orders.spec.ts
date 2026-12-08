@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { pickDate } from './date-field'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
@@ -39,8 +40,8 @@ async function createOrder(page: Page, number: string) {
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Номер').fill(number)
   await dialog.getByRole('button', { name: 'Добавить период' }).click()
-  await dialog.getByLabel('С', { exact: true }).fill('2026-01-19')
-  await dialog.getByLabel('По', { exact: true }).fill('2026-02-01')
+  await pickDate(dialog, 'С', '2026-01-19')
+  await pickDate(dialog, 'По', '2026-02-01')
   await dialog.getByRole('button', { name: 'Сохранить' }).click()
   await expect(page.getByRole('cell', { name: number })).toBeVisible()
 }
@@ -167,15 +168,15 @@ test.describe('orders and assignments', () => {
     await expect(diaryRow).toBeVisible()
     await diaryRow.getByRole('link', { name: 'Открыть' }).click()
 
-    // Date change asks for confirmation and recalculates weeks
-    await expect(page.getByRole('heading', { name: 'Период практики' })).toBeVisible()
-    await page.getByLabel('По', { exact: true }).fill('2026-02-08')
-    await page.getByRole('button', { name: 'Сохранить период' }).click()
-
-    const confirm = page.getByRole('dialog')
-    await expect(confirm.getByRole('heading', { name: 'Изменить период практики?' })).toBeVisible()
-    await confirm.getByRole('button', { name: 'Сохранить', exact: true }).click()
-    await expect(page.getByText('Период обновлён.')).toBeVisible()
+    // Recalculate the week dates from a new period in the main table
+    await expect(page.getByText('Пересчитать от нового периода')).toBeVisible()
+    await pickDate(page, 'С', '2026-01-20')
+    await pickDate(page, 'По', '2026-02-01')
+    await page.getByRole('button', { name: 'Пересчитать даты' }).click()
+    await expect(page.getByText('Было → Стало')).toBeVisible()
+    await page.getByRole('button', { name: 'Применить' }).click()
+    await page.getByRole('button', { name: 'Сохранить даты' }).click()
+    await expect(page.getByText('Даты недель сохранены.')).toBeVisible()
 
     // Edit: switch the institution
     await page.goto('/assignments')

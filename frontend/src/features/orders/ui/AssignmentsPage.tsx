@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DateField } from '@/components/ui/date-field'
 import {
   Dialog,
   DialogContent,
@@ -500,12 +501,12 @@ export function AssignmentsPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="bulk-starts">{t('orders.label.from')}</Label>
-                <Input
+                <DateField
                   id="bulk-starts"
-                  type="date"
+                  aria-label={t('orders.label.from')}
                   value={startsOn}
-                  onChange={(event) => {
-                    setStartsOn(event.target.value)
+                  onChange={(value) => {
+                    setStartsOn(value)
                     resetPreview()
                   }}
                 />
@@ -513,12 +514,13 @@ export function AssignmentsPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="bulk-ends">{t('orders.label.to')}</Label>
-                <Input
+                <DateField
                   id="bulk-ends"
-                  type="date"
+                  aria-label={t('orders.label.to')}
                   value={endsOn}
-                  onChange={(event) => {
-                    setEndsOn(event.target.value)
+                  min={startsOn || undefined}
+                  onChange={(value) => {
+                    setEndsOn(value)
                     resetPreview()
                   }}
                 />

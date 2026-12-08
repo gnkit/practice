@@ -26,7 +26,6 @@ import { StatusBadge } from '@/shared/ui/StatusBadge'
 import type {
   AssignmentItem,
   DiaryItem,
-  DiaryPeriodPreviewWeek,
   DiaryReviewerItem,
   DiaryWeekItem,
   ReviewerLookup,
@@ -53,7 +52,6 @@ import {
   useInviteReviewerByIin,
   useLookupReviewer,
   useOpenWeekSubmission,
-  usePreviewDiaryPeriod,
   usePublishDiary,
   useRegradeReviewer,
   useRemoveSchoolConfirmation,
@@ -154,13 +152,7 @@ export function DiaryWeeksSection({
   const [schoolRemoveCandidate, setSchoolRemoveCandidate] = useState<DiaryWeekItem | null>(null)
   const [schoolRemoveError, setSchoolRemoveError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [previewStart, setPreviewStart] = useState(diary.starts_on)
-  const [previewEnd, setPreviewEnd] = useState(diary.ends_on)
-  const [preview, setPreview] = useState<DiaryPeriodPreviewWeek[] | null>(null)
-  const [previewError, setPreviewError] = useState<string | null>(null)
-  const [previewErrorCode, setPreviewErrorCode] = useState<string | null>(null)
   const correct = useCorrectDiaryPeriod()
-  const previewMutation = usePreviewDiaryPeriod()
   const closeWindow = useCloseWeekSubmission()
   const removeSchool = useRemoveSchoolConfirmation()
   const weeks = diary.weeks.map((week) => {
@@ -226,71 +218,6 @@ export function DiaryWeeksSection({
 
   const applySaved = () => {
     setDateDrafts({})
-    setError(null)
-  }
-
-  const calculatePreview = async () => {
-    setPreviewError(null)
-    setPreviewErrorCode(null)
-    setPreview(null)
-
-    if (previewStart === '') {
-      setPreviewError(t('orders.validation.choosePeriod'))
-      return
-    }
-
-    if (previewEnd !== '' && previewEnd < previewStart) {
-      setPreviewError(t('orders.validation.weekDatesOrder'))
-      return
-    }
-
-    try {
-      const rows = await previewMutation.mutateAsync({
-        id: diary.id,
-        payload: {
-          starts_on: previewStart,
-          ends_on: previewEnd === '' ? undefined : previewEnd,
-        },
-      })
-      setPreview(rows)
-    } catch (failure) {
-      const apiError = toApiError(failure)
-      setPreviewError(apiError.message)
-      setPreviewErrorCode(apiError.code ?? null)
-    }
-  }
-
-  const applyPreview = () => {
-    if (preview === null) {
-      return
-    }
-
-    setDateDrafts((current) => {
-      const drafts = { ...current }
-
-      for (const row of preview) {
-        if (row.id === null) {
-          continue
-        }
-
-        const stored = diary.weeks.find((week) => week.id === row.id)
-
-        if (stored === undefined) {
-          continue
-        }
-
-        if (row.starts_on === stored.starts_on && row.ends_on === stored.ends_on) {
-          delete drafts[row.id]
-        } else {
-          drafts[row.id] = { starts_on: row.starts_on, ends_on: row.ends_on }
-        }
-      }
-
-      return drafts
-    })
-    setPreview(null)
-    setPreviewError(null)
-    setPreviewErrorCode(null)
     setError(null)
   }
 
@@ -459,105 +386,6 @@ export function DiaryWeeksSection({
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-
-      {canEdit ? (
-        <div className="space-y-3 rounded-lg border p-3">
-          <div className="space-y-1">
-            <p className="font-medium">{t('orders.diary.recalcFromPeriod')}</p>
-            <p className="text-xs text-muted-foreground">
-              {t('orders.diary.recalcHint')}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1">
-              <Label htmlFor="recalc-start">{t('orders.label.from')}</Label>
-              <DateField
-                id="recalc-start"
-                aria-label={t('orders.label.from')}
-                value={previewStart}
-                onChange={(value) => {
-                  setPreviewStart(value)
-                  setPreview(null)
-                }}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="recalc-end">{t('orders.label.to')}</Label>
-              <DateField
-                id="recalc-end"
-                aria-label={t('orders.label.to')}
-                value={previewEnd}
-                min={previewStart || undefined}
-                clearable
-                onChange={(value) => {
-                  setPreviewEnd(value)
-                  setPreview(null)
-                }}
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={previewMutation.isPending}
-              onClick={() => void calculatePreview()}
-            >
-              {previewMutation.isPending ? <Spinner /> : null}
-              {t('orders.diary.recalcDates')}
-            </Button>
-          </div>
-
-          {previewError ? (
-            <Alert variant="destructive" className="space-y-1">
-              <p>{previewError}</p>
-              {previewErrorCode === 'week_count_mismatch' ? (
-                <p>{t('orders.diary.recalcCountMismatch')}</p>
-              ) : null}
-            </Alert>
-          ) : null}
-
-          {preview !== null ? (
-            <div className="space-y-2">
-              <p className="text-sm font-medium">{t('orders.diary.recalcPreview')}</p>
-              <div className="overflow-x-auto rounded-md border">
-                <table className="w-full text-sm">
-                  <tbody>
-                    {preview.map((row) => {
-                      const before =
-                        row.id === null
-                          ? undefined
-                          : diary.weeks.find((week) => week.id === row.id)
-
-                      return (
-                        <tr
-                          key={`${row.id ?? 'new'}-${row.number}`}
-                          className="border-t first:border-t-0"
-                        >
-                          <td className="whitespace-nowrap px-3 py-1.5">
-                            {t('orders.label.no')} {row.number}
-                          </td>
-                          <td className="px-3 py-1.5 text-muted-foreground">
-                            {before === undefined
-                              ? t('orders.diary.recalcNewWeek')
-                              : `${formatIsoDate(before.starts_on)} — ${formatIsoDate(before.ends_on)}`}
-                            {' → '}
-                            <span className="font-medium text-foreground">
-                              {formatIsoDate(row.starts_on)} — {formatIsoDate(row.ends_on)}
-                            </span>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <Button size="sm" onClick={applyPreview}>
-                {t('orders.diary.recalcApply')}
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
 
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-sm">

@@ -138,7 +138,6 @@ return [
         'shorten_blocked' => 'The period cannot be shortened: the removed weeks contain data.',
         'correction_weeks_mismatch' => 'Send every diary week exactly once.',
         'correction_dates_invalid' => 'Week dates must be contiguous without overlaps or gaps.',
-        'correction_week_count_mismatch' => 'The new period produces a different number of weeks. Change the week count with the normal period editor first.',
         'not_visible' => 'The diary is not available to your role.',
         'no_eligible_weeks' => 'No weeks to extend: select diaries with overdue weeks still in draft.',
         'window_state_changed' => 'The week state changed. Refresh the page and try again.',

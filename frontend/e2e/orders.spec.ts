@@ -168,13 +168,8 @@ test.describe('orders and assignments', () => {
     await expect(diaryRow).toBeVisible()
     await diaryRow.getByRole('link', { name: 'Открыть' }).click()
 
-    // Recalculate the week dates from a new period in the main table
-    await expect(page.getByText('Пересчитать от нового периода')).toBeVisible()
-    await pickDate(page, 'С', '2026-01-20')
-    await pickDate(page, 'По', '2026-02-01')
-    await page.getByRole('button', { name: 'Пересчитать даты' }).click()
-    await expect(page.getByText('Было → Стало')).toBeVisible()
-    await page.getByRole('button', { name: 'Применить' }).click()
+    // Edit week dates by hand in the main table
+    await pickDate(page, 'Начало недели 1', '2026-01-20')
     await page.getByRole('button', { name: 'Сохранить даты' }).click()
     await expect(page.getByText('Даты недель сохранены.')).toBeVisible()
 

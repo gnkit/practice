@@ -306,31 +306,6 @@ export async function correctDiaryPeriod(
   return data.data
 }
 
-export interface DiaryPeriodPreviewWeek {
-  id: number | null
-  number: number
-  starts_on: string
-  ends_on: string
-}
-
-export interface DiaryPeriodPreviewPayload {
-  starts_on: string
-  ends_on?: string
-  delete_week_ids?: number[]
-  add_weeks?: Array<{ starts_on: string; ends_on: string }>
-}
-
-export async function previewDiaryPeriod(
-  id: number,
-  payload: DiaryPeriodPreviewPayload,
-): Promise<DiaryPeriodPreviewWeek[]> {
-  const { data } = await axiosApi.post<{
-    data: { weeks: DiaryPeriodPreviewWeek[] }
-  }>(`/api/v1/diaries/${id}/period-correction/preview`, payload)
-
-  return data.data.weeks
-}
-
 export async function confirmSchoolWeek(
   weekId: number,
   comment?: string,

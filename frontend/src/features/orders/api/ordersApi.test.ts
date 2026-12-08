@@ -9,7 +9,6 @@ import {
   deleteSchoolCharacteristicFile,
   listReviewerOptions,
   openWeekSubmission,
-  previewDiaryPeriod,
   removeSchoolConfirmation,
   uploadSchoolCharacteristicFile,
 } from './ordersApi'
@@ -126,22 +125,6 @@ describe('school confirmation and characteristic scan API', () => {
       weeks,
       delete_week_ids: [11],
       add_weeks: [{ starts_on: '2026-09-15', ends_on: '2026-09-21' }],
-    })
-  })
-
-  it('posts a read-only period preview', async () => {
-    await previewDiaryPeriod(7, {
-      starts_on: '2026-09-08',
-      ends_on: '2026-09-21',
-    })
-
-    expect(calls[0]).toMatchObject({
-      method: 'post',
-      url: '/api/v1/diaries/7/period-correction/preview',
-    })
-    expect(body(calls[0])).toEqual({
-      starts_on: '2026-09-08',
-      ends_on: '2026-09-21',
     })
   })
 })

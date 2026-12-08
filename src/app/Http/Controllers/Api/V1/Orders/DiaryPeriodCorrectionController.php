@@ -6,42 +6,13 @@ namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\CorrectDiaryPeriodRequest;
-use App\Http\Requests\Orders\PreviewDiaryPeriodRequest;
 use App\Http\Resources\DiaryResource;
 use App\Models\Diary;
 use App\Models\User;
 use App\Services\Diaries\DiaryPeriodCorrectionService;
-use Illuminate\Http\JsonResponse;
 
 class DiaryPeriodCorrectionController extends Controller
 {
-    public function preview(
-        PreviewDiaryPeriodRequest $request,
-        Diary $diary,
-        DiaryPeriodCorrectionService $service,
-    ): JsonResponse {
-        /** @var list<int> $deleteIds */
-        $deleteIds = array_values(array_map(
-            'intval',
-            (array) ($request->validated('delete_week_ids') ?? []),
-        ));
-
-        /** @var list<array{starts_on: string, ends_on: string}> $addWeeks */
-        $addWeeks = $request->validated('add_weeks') ?? [];
-
-        $weeks = $service->preview(
-            $diary,
-            (string) $request->validated('starts_on'),
-            $request->validated('ends_on') === null
-                ? null
-                : (string) $request->validated('ends_on'),
-            $deleteIds,
-            $addWeeks,
-        );
-
-        return response()->json(['data' => ['weeks' => $weeks]]);
-    }
-
     public function store(
         CorrectDiaryPeriodRequest $request,
         Diary $diary,

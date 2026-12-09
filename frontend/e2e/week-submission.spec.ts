@@ -8,6 +8,11 @@ const studentIin = process.env.E2E_STUDENT_IIN
 const studentPassword = process.env.E2E_STUDENT_PASSWORD
 const baseURL = process.env.E2E_BASE_URL || 'http://localhost:8000'
 
+// Stable demo accounts from DemoSeeder (ADR-052); the same DEMO_PASSWORD
+// is passed through E2E_PASSWORD.
+const DEMO_TUTOR_IIN = '990000000005'
+const DEMO_EXTERNAL_IIN = '990000000006'
+
 async function login(page: Page, iin: string, password: string) {
   await page.goto('/login')
   await page.getByLabel('ИИН').fill(iin)
@@ -219,6 +224,68 @@ test.describe('week submission', () => {
     await removeDialog.getByRole('button', { name: 'Удалить', exact: true }).click()
     await expect(page.getByText('Оценивающий удалён.')).toBeVisible()
 
+    // The student invites the active demo external reviewer, then both
+    // reviewers grade and staff publishes the average (acceptance §10.14).
+    await studentPage.reload()
+    await studentPage.getByRole('button', { name: 'Пригласить оценивающего' }).click()
+
+    const externalInviteDialog = studentPage.getByRole('dialog')
+    await externalInviteDialog.getByLabel('ИИН').fill(DEMO_EXTERNAL_IIN)
+    await externalInviteDialog.getByRole('button', { name: 'Найти' }).click()
+    await expect(externalInviteDialog.getByText('Демо Внешний')).toBeVisible()
+    await externalInviteDialog.getByRole('button', { name: 'Добавить' }).click()
+    await expect(studentPage.getByText('Оценивающий добавлен.')).toBeVisible()
+
+    const browser = page.context().browser()!
+
+    // The tutor (assignment owner) sets their own grade.
+    const tutorContext = await browser.newContext({ baseURL })
+    const tutorPage = await tutorContext.newPage()
+    await login(tutorPage, DEMO_TUTOR_IIN, adminPassword!)
+    await tutorPage.goto('/diaries')
+
+    const tutorDiaryRow = tutorPage.getByRole('row').filter({ hasText: orderNumber }).first()
+    await expect(tutorDiaryRow).toBeVisible()
+    await tutorDiaryRow.getByRole('link', { name: 'Открыть' }).click()
+
+    const tutorReviewerRow = tutorPage
+      .getByRole('row')
+      .filter({ hasText: 'Демо Преподаватель' })
+      .first()
+    await tutorReviewerRow.getByLabel('Оценка').fill('90')
+    await tutorReviewerRow.getByRole('button', { name: 'Сохранить' }).click()
+    await expect(tutorPage.getByText('Оценка сохранена.')).toBeVisible()
+
+    // The external reviewer grades the same diary.
+    const externalContext = await browser.newContext({ baseURL })
+    const externalPage = await externalContext.newPage()
+    await login(externalPage, DEMO_EXTERNAL_IIN, adminPassword!)
+    await externalPage.goto('/diaries')
+
+    const externalDiaryRow = externalPage.getByRole('row').filter({ hasText: orderNumber }).first()
+    await expect(externalDiaryRow).toBeVisible()
+    await externalDiaryRow.getByRole('link', { name: 'Открыть' }).click()
+
+    const externalReviewerRow = externalPage
+      .getByRole('row')
+      .filter({ hasText: 'Демо Внешний' })
+      .first()
+    await externalReviewerRow.getByLabel('Оценка').fill('80')
+    await externalReviewerRow.getByRole('button', { name: 'Сохранить' }).click()
+    await expect(externalPage.getByText('Оценка сохранена.')).toBeVisible()
+
+    // Staff publishes the average: (90 + 80) / 2 = 85.
+    await page.reload()
+    await expect(page.getByText('Не все оценивающие выставили оценки.')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Опубликовать итог' }).click()
+    await expect(page.getByText(/Итог опубликован: 85/)).toBeVisible()
+
+    await studentPage.reload()
+    await expect(studentPage.getByText(/Итог опубликован: 85/)).toBeVisible()
+
+    await tutorContext.close()
+    await externalContext.close()
     await studentContext.close()
   })
 })

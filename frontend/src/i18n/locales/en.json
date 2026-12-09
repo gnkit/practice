@@ -896,6 +896,7 @@
     "committedTitle": "Import applied",
     "apply": "Apply import",
     "note": "Rows with errors are skipped. Existing users are updated by IIN; role and password are not changed.",
+    "rowsNotStored": "After applying, only the totals are stored: per-row IIN and names are not kept.",
     "chooseFile": "Choose a file.",
     "previewToast": "File checked. Review the report before applying.",
     "committedToast": "Import applied."

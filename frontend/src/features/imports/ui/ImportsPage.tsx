@@ -148,34 +148,38 @@ export function ImportsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="max-h-96 overflow-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('imports.table.line')}</TableHead>
-                    <TableHead>{t('imports.table.fullName')}</TableHead>
-                    <TableHead>{t('imports.table.iin')}</TableHead>
-                    <TableHead>{t('imports.table.action')}</TableHead>
-                    <TableHead>{t('imports.table.errors')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((row) => (
-                    <TableRow key={`${row.line}-${row.iin}`}>
-                      <TableCell>{row.line}</TableCell>
-                      <TableCell>{row.full_name || '—'}</TableCell>
-                      <TableCell className="font-mono text-xs">{row.iin || '—'}</TableCell>
-                      <TableCell className={actionClass(row.action)}>
-                        {actionLabels()[row.action]}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {row.errors.length > 0 ? row.errors.join(' ') : '—'}
-                      </TableCell>
+            {rows.length > 0 ? (
+              <div className="max-h-96 overflow-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('imports.table.line')}</TableHead>
+                      <TableHead>{t('imports.table.fullName')}</TableHead>
+                      <TableHead>{t('imports.table.iin')}</TableHead>
+                      <TableHead>{t('imports.table.action')}</TableHead>
+                      <TableHead>{t('imports.table.errors')}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((row) => (
+                      <TableRow key={`${row.line}-${row.iin}`}>
+                        <TableCell>{row.line}</TableCell>
+                        <TableCell>{row.full_name || '—'}</TableCell>
+                        <TableCell className="font-mono text-xs">{row.iin || '—'}</TableCell>
+                        <TableCell className={actionClass(row.action)}>
+                          {actionLabels()[row.action]}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {row.errors.length > 0 ? row.errors.join(' ') : '—'}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t('imports.rowsNotStored')}</p>
+            )}
 
             <div className="flex flex-wrap items-center gap-3">
               <Button

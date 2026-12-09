@@ -186,9 +186,13 @@ final class UserImportService
                 $counts['updated']++;
             }
 
+            // The row report is needed only until the batch is applied: it
+            // carries full IIN, name and email. ТЗ §6.1 keeps the totals
+            // (created/updated/skipped/errors), so clear row-level PII as soon
+            // as the commit transaction succeeds.
             $locked->forceFill([
                 'status' => 'committed',
-                'rows' => $rows,
+                'rows' => null,
                 'counts' => $counts,
             ])->save();
 

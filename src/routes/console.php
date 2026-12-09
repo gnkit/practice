@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Console\Commands\AuditPruneCommand;
 use App\Console\Commands\NotifySlaCommand;
+use App\Console\Commands\PruneImportBatchesCommand;
 use App\Console\Commands\PruneNotificationsCommand;
 use App\Services\Sla\SlaService;
 use Illuminate\Foundation\Inspiring;
@@ -23,6 +24,12 @@ Schedule::command(NotifySlaCommand::class)
 // audit_logs. Retention: SLA 15 days, read 90, unread 180, last 100 per user.
 Schedule::command(PruneNotificationsCommand::class)
     ->dailyAt('03:30')
+    ->timezone(SlaService::TIMEZONE);
+
+// Unfinished import previews carry row-level PII; committed batches keep
+// totals only. Abandoned previews and their uploaded files are removed here.
+Schedule::command(PruneImportBatchesCommand::class)
+    ->dailyAt('03:15')
     ->timezone(SlaService::TIMEZONE);
 
 // Audit records use the interim one-year retention; the command deletes in

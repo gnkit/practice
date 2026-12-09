@@ -749,8 +749,10 @@ class StudentImportTest extends TestCase
 
         $batch = ImportBatch::query()->findOrFail($batchId);
 
-        $this->assertSame('error', $batch->rows[0]['action']);
-        $this->assertSame('role_conflict', $batch->rows[0]['reason']);
-        $this->assertStringContainsString('роль', (string) $batch->rows[0]['errors'][0]);
+        // The commit keeps totals only: row-level IIN/name/email are cleared.
+        $this->assertSame('committed', $batch->status);
+        $this->assertNull($batch->rows);
+        $this->assertSame(0, $batch->counts['created']);
+        $this->assertSame(1, $batch->counts['errors']);
     }
 }

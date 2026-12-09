@@ -441,7 +441,8 @@
       "course": "Year",
       "language": "Language",
       "instructionLanguage": "Language of instruction",
-      "group": "Group"
+      "group": "Group",
+      "groupCodePlaceholder": "PI-21-1"
     },
     "levels": {
       "bachelor": "Bachelor's",
@@ -558,7 +559,8 @@
       "updatedToast": "Order updated.",
       "createdToast": "Order created.",
       "deletedToast": "Order deleted.",
-      "documentUploadedToast": "Document uploaded."
+      "documentUploadedToast": "Document uploaded.",
+      "searchPlaceholder": "Order number"
     },
     "assignment": {
       "description": "Order, practice period, organization, tutor and students.",

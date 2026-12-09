@@ -276,6 +276,27 @@ class UserIndexTest extends TestCase
             ->assertJsonValidationErrors('group_id');
     }
 
+    public function test_user_search_is_rate_limited(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        for ($request = 0; $request < 120; $request++) {
+            $this->actingAs($admin)
+                ->getJson('/api/v1/users')
+                ->assertOk();
+        }
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/users')
+            ->assertStatus(429);
+
+        // The user-search limiter must use its own cache key: otherwise its
+        // 120 requests consume the shared 10/min budget of report exports.
+        $this->actingAs($admin)
+            ->getJson('/api/v1/reports/performance/export')
+            ->assertOk();
+    }
+
     public function test_deleted_group_is_rejected_on_update(): void
     {
         $student = User::factory()->create(['group_id' => Group::factory()->create()->id]);

@@ -43,6 +43,48 @@ test.describe('language switching', () => {
   })
 })
 
+test.describe('localized reference options', () => {
+  test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
+
+  test('faculty select follows ru → kk → en names', async ({ page }) => {
+    const tag = Math.random().toString(36).slice(2, 8).toUpperCase()
+    const ruName = `E2E Факультет ${tag}`
+    const kkName = `E2E Факультет KK ${tag}`
+    const enName = `E2E Faculty EN ${tag}`
+
+    await login(page)
+    await page.goto('/reference/faculties')
+    await page.getByRole('button', { name: 'Добавить факультет' }).click()
+
+    const form = page.getByRole('dialog')
+    await form.getByLabel('Название (ru)').fill(ruName)
+    await form.getByLabel('Название (kk)').fill(kkName)
+    await form.getByLabel('Название (en)').fill(enName)
+    await form.getByRole('button', { name: 'Сохранить' }).click()
+    await expect(page.getByRole('cell', { name: ruName })).toBeVisible()
+
+    await page.getByLabel('Язык').selectOption('kk')
+    await page.goto('/assignments')
+    await page.getByRole('button', { name: 'Жаппай тағайындау' }).click()
+
+    let dialog = page.getByRole('dialog')
+    let select = dialog.getByLabel('Факультет')
+    await select.locator('xpath=../..').getByPlaceholder('Іздеу…').fill(kkName)
+    await expect(select.locator(`option:text-is("${kkName}")`)).toHaveCount(1)
+    await expect(select.locator(`option:text-is("${ruName}")`)).toHaveCount(0)
+
+    await page.keyboard.press('Escape')
+    await page.getByLabel('Тіл').selectOption('en')
+    await page.getByRole('button', { name: 'Bulk assignment' }).click()
+
+    dialog = page.getByRole('dialog')
+    select = dialog.getByLabel('Faculty')
+    await select.locator('xpath=../..').getByPlaceholder('Search…').fill(enName)
+    await expect(select.locator(`option:text-is("${enName}")`)).toHaveCount(1)
+    await expect(select.locator(`option:text-is("${kkName}")`)).toHaveCount(0)
+  })
+})
+
 test.describe('public language switching', () => {
   test('login screen switches ru → kk → ru and keeps <html lang> in sync', async ({ page }) => {
     await page.goto('/login')

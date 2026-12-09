@@ -20,22 +20,22 @@ test.describe('active role', () => {
     const select = page.getByLabel('Активная роль')
 
     await expect(select).toHaveValue('department_head')
-    await expect(page.getByRole('link', { name: 'Пользователи' })).toBeVisible()
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Пользователи' })).toBeVisible()
 
     await select.selectOption('teacher')
 
     await expect(page.getByLabel('Активная роль')).toHaveValue('teacher')
-    await expect(page.getByRole('link', { name: 'Пользователи' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Дневники' })).toBeVisible()
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Пользователи' })).toHaveCount(0)
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Дневники' })).toBeVisible()
 
     await page.reload()
 
     await expect(page.getByLabel('Активная роль')).toHaveValue('teacher')
-    await expect(page.getByRole('link', { name: 'Пользователи' })).toHaveCount(0)
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Пользователи' })).toHaveCount(0)
 
     await page.getByLabel('Активная роль').selectOption('department_head')
 
     await expect(page.getByLabel('Активная роль')).toHaveValue('department_head')
-    await expect(page.getByRole('link', { name: 'Пользователи' })).toBeVisible()
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Пользователи' })).toBeVisible()
   })
 })

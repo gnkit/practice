@@ -97,7 +97,7 @@ export async function loadFacultyOptions(search: string): Promise<RemoteOption[]
 
   return result.data.map((faculty) => ({
     id: faculty.id,
-    label: faculty.name_ru || faculty.name,
+    label: faculty.name,
   }))
 }
 
@@ -113,6 +113,6 @@ export async function loadDepartmentOptions(
 
   return result.data.map((department) => ({
     id: department.id,
-    label: department.name_ru || department.name,
+    label: department.name,
   }))
 }

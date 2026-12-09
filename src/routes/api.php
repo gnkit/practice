@@ -86,7 +86,8 @@ Route::prefix('v1')->group(function (): void {
         Route::apiResource('groups', GroupController::class)
             ->parameters(['groups' => 'group']);
 
-        Route::get('users', [UserController::class, 'index']);
+        Route::get('users', [UserController::class, 'index'])
+            ->middleware('throttle:120,1,users-search');
         Route::post('users', [UserController::class, 'store']);
         Route::get('users/{user}', [UserController::class, 'show']);
         Route::patch('users/{user}', [UserController::class, 'update']);

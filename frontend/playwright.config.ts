@@ -1,5 +1,30 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// CI must not report a green E2E run when the credential-dependent specs were
+// skipped. Local runs keep the per-spec skip so a public-page smoke test still
+// works without the demo cast.
+const requiredCiCredentials = [
+  'E2E_IIN',
+  'E2E_PASSWORD',
+  'E2E_STUDENT_IIN',
+  'E2E_STUDENT_PASSWORD',
+  'E2E_MULTI_IIN',
+  'E2E_MULTI_PASSWORD',
+  'E2E_DEAN_IIN',
+  'E2E_DEAN_PASSWORD',
+]
+
+if (process.env.CI && process.env.E2E_ALLOW_EMPTY !== '1') {
+  const missing = requiredCiCredentials.filter((name) => !process.env[name])
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing E2E credentials in CI: ${missing.join(', ')}. ` +
+        'Set them or use E2E_ALLOW_EMPTY=1 for a public-page-only run.',
+    )
+  }
+}
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,

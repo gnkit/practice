@@ -441,7 +441,8 @@
       "course": "Курс",
       "language": "Тіл",
       "instructionLanguage": "Оқыту тілі",
-      "group": "Топ"
+      "group": "Топ",
+      "groupCodePlaceholder": "ПИ-21-1"
     },
     "levels": {
       "bachelor": "Бакалавриат",
@@ -558,7 +559,8 @@
       "updatedToast": "Бұйрық жаңартылды.",
       "createdToast": "Бұйрық жасалды.",
       "deletedToast": "Бұйрық жойылды.",
-      "documentUploadedToast": "Құжат жүктелді."
+      "documentUploadedToast": "Құжат жүктелді.",
+      "searchPlaceholder": "Бұйрық нөмірі"
     },
     "assignment": {
       "description": "Бұйрық, тәжірибе кезеңі, ұйым, тьютор және студенттер.",

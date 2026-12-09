@@ -441,7 +441,8 @@
       "course": "Курс",
       "language": "Язык",
       "instructionLanguage": "Язык обучения",
-      "group": "Группа"
+      "group": "Группа",
+      "groupCodePlaceholder": "ПИ-21-1"
     },
     "levels": {
       "bachelor": "Бакалавриат",
@@ -558,7 +559,8 @@
       "updatedToast": "Приказ обновлён.",
       "createdToast": "Приказ создан.",
       "deletedToast": "Приказ удалён.",
-      "documentUploadedToast": "Документ загружен."
+      "documentUploadedToast": "Документ загружен.",
+      "searchPlaceholder": "Номер приказа"
     },
     "assignment": {
       "description": "Приказ, период практики, организация, тьютор и студенты.",

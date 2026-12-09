@@ -55,7 +55,7 @@ export function GroupPage() {
           name: 'code',
           label: t('reference.field.groupCode'),
           required: true,
-          placeholder: 'ПИ-21-1',
+          placeholder: t('reference.field.groupCodePlaceholder'),
         },
         { name: 'name_ru', label: t('reference.name.ru'), required: true },
         { name: 'name_kk', label: t('reference.name.kk') },

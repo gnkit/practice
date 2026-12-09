@@ -94,7 +94,10 @@ test.describe('reference data', () => {
   })
 
   test('non-writer role does not see write actions', async ({ page }) => {
-    test.skip(!process.env.E2E_DEAN_IIN, 'E2E_DEAN_IIN is not configured')
+    test.skip(
+      !process.env.E2E_DEAN_IIN || !process.env.E2E_DEAN_PASSWORD,
+      'E2E_DEAN_IIN and E2E_DEAN_PASSWORD must be set',
+    )
 
     await page.goto('/login')
     await page.getByLabel('ИИН').fill(process.env.E2E_DEAN_IIN!)

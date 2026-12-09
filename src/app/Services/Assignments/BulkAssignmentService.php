@@ -169,6 +169,7 @@ final class BulkAssignmentService
             $student = $students->get($studentId);
 
             $rows[] = $this->evaluate(
+                $studentId,
                 $student,
                 (int) $data['institution_id'],
                 in_array($studentId, $assigned, true),
@@ -186,6 +187,7 @@ final class BulkAssignmentService
      * @return array<string, mixed>
      */
     private function evaluate(
+        int $studentId,
         ?User $student,
         int $institutionId,
         bool $alreadyAssigned,
@@ -194,19 +196,19 @@ final class BulkAssignmentService
         User $actor,
     ): array {
         if ($student === null || ! $student->hasRole('student')) {
-            return $this->row($student, 'skip', $weeks, 'not_a_student');
+            return $this->row($studentId, null, 'skip', $weeks, 'not_a_student');
         }
 
         if ($student->status !== 'active') {
-            return $this->row($student, 'skip', $weeks, 'inactive_student');
+            return $this->row($studentId, null, 'skip', $weeks, 'inactive_student');
         }
 
         if (! DataScope::canManageStudent($actor, $student)) {
-            return $this->row($student, 'skip', $weeks, 'out_of_scope');
+            return $this->row($studentId, null, 'skip', $weeks, 'out_of_scope');
         }
 
         if ($alreadyAssigned) {
-            return $this->row($student, 'skip', $weeks, 'already_assigned');
+            return $this->row($studentId, $student, 'skip', $weeks, 'already_assigned');
         }
 
         $sameInstitution = $overlaps->contains(
@@ -214,22 +216,30 @@ final class BulkAssignmentService
         );
 
         if ($sameInstitution) {
-            return $this->row($student, 'skip', $weeks, 'overlap_same_institution');
+            return $this->row($studentId, $student, 'skip', $weeks, 'overlap_same_institution');
         }
 
         if ($overlaps->isNotEmpty()) {
-            return $this->row($student, 'warning', $weeks, 'overlap_other_institution');
+            return $this->row($studentId, $student, 'warning', $weeks, 'overlap_other_institution');
         }
 
-        return $this->row($student, 'create', $weeks, null);
+        return $this->row($studentId, $student, 'create', $weeks, null);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function row(?User $student, string $status, int $weeks, ?string $reason): array
-    {
+    private function row(
+        int $studentId,
+        ?User $student,
+        string $status,
+        int $weeks,
+        ?string $reason,
+    ): array {
         return [
+            'student_id' => $studentId,
+            // Only an in-scope active student may be exposed. A skip row for a
+            // foreign/teacher/inactive id must not leak the name or IIN.
             'student' => $student === null ? null : $this->studentPayload($student),
             'status' => $status,
             'weeks' => $weeks,

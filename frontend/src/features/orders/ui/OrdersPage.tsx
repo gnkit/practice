@@ -299,7 +299,7 @@ export function OrdersPage() {
           id="orders-search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="123-П"
+          placeholder={t('orders.order.searchPlaceholder')}
         />
       </div>
 

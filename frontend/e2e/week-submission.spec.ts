@@ -192,7 +192,9 @@ test.describe('week submission', () => {
     await expect(page.getByText('Неделя возвращена на доработку.')).toBeVisible()
 
     await studentPage.reload()
-    await expect(studentPage.getByText(/Сдача открыта до/)).toBeVisible()
+    await expect(
+      studentPage.getByText(/^Сдача открыта до \d{2}\.\d{2}\.\d{4}\.$/),
+    ).toBeVisible()
     await studentPage.getByRole('button', { name: 'Отправить неделю' }).first().click()
     await expect(studentPage.getByText('Неделя отправлена.')).toBeVisible()
 
@@ -226,6 +228,11 @@ test.describe('week submission', () => {
 
     const adminReviewerRow = page.getByRole('row').filter({ hasText: reviewerName }).first()
     await adminReviewerRow.getByRole('button', { name: 'Удалить' }).click()
+
+    const removeDialog = page
+      .getByRole('dialog')
+      .filter({ hasText: 'Удалить проверяющего?' })
+    await removeDialog.getByRole('button', { name: 'Удалить', exact: true }).click()
     await expect(page.getByText('Оценивающий удалён.')).toBeVisible()
 
     await studentContext.close()

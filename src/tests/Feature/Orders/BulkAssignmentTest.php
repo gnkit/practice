@@ -6,6 +6,7 @@ namespace Tests\Feature\Orders;
 
 use App\Models\Assignment;
 use App\Models\Diary;
+use App\Models\Faculty;
 use App\Models\Institution;
 use App\Models\Order;
 use App\Models\User;
@@ -120,7 +121,9 @@ class BulkAssignmentTest extends TestCase
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$this->students[0], $this->tutor]))
             ->assertOk()
             ->assertJsonPath('data.students.1.status', 'skip')
-            ->assertJsonPath('data.students.1.reason', 'not_a_student');
+            ->assertJsonPath('data.students.1.reason', 'not_a_student')
+            ->assertJsonPath('data.students.1.student', null)
+            ->assertJsonPath('data.students.1.student_id', $this->tutor->id);
     }
 
     public function test_pending_student_is_skipped(): void
@@ -131,7 +134,45 @@ class BulkAssignmentTest extends TestCase
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$this->students[0]]))
             ->assertOk()
             ->assertJsonPath('data.students.0.status', 'skip')
-            ->assertJsonPath('data.students.0.reason', 'inactive_student');
+            ->assertJsonPath('data.students.0.reason', 'inactive_student')
+            ->assertJsonPath('data.students.0.student', null)
+            ->assertJsonPath('data.students.0.student_id', $this->students[0]->id);
+    }
+
+    public function test_out_of_scope_student_payload_is_hidden(): void
+    {
+        $ownFaculty = Faculty::factory()->create();
+        $foreignFaculty = Faculty::factory()->create();
+
+        $foreignStudent = $this->userWithRole('student', [
+            'faculty_id' => $foreignFaculty->id,
+        ]);
+
+        $dean = $this->userWithRole('dean', [
+            'faculty_id' => $ownFaculty->id,
+        ]);
+
+        $this->actingAs($dean)
+            ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$foreignStudent]))
+            ->assertOk()
+            ->assertJsonPath('data.students.0.status', 'skip')
+            ->assertJsonPath('data.students.0.reason', 'out_of_scope')
+            ->assertJsonPath('data.students.0.student', null)
+            ->assertJsonPath('data.students.0.student_id', $foreignStudent->id);
+    }
+
+    public function test_in_scope_student_payload_is_kept(): void
+    {
+        $student = $this->students[0];
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$student]))
+            ->assertOk()
+            ->assertJsonPath('data.students.0.status', 'create')
+            ->assertJsonPath('data.students.0.student_id', $student->id)
+            ->assertJsonPath('data.students.0.student.id', $student->id)
+            ->assertJsonPath('data.students.0.student.full_name', $student->full_name)
+            ->assertJsonPath('data.students.0.student.iin', $student->iin);
     }
 
     public function test_overlap_in_the_same_institution_is_skipped(): void

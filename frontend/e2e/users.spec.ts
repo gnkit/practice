@@ -16,7 +16,7 @@ test.describe('users', () => {
 
   test('admin sees the users list and filters by role', async ({ page }) => {
     await login(page)
-    await page.getByRole('link', { name: 'Пользователи' }).click()
+    await page.getByRole('navigation').getByRole('link', { name: 'Пользователи' }).click()
 
     const adminRow = page.getByRole('row').filter({ hasText: iin! })
 

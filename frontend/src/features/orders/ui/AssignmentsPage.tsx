@@ -588,8 +588,11 @@ export function AssignmentsPage() {
                     </thead>
                     <tbody>
                       {preview.students.map((row, index) => (
-                        <tr key={row.student?.id ?? index} className="border-t">
-                          <td className="py-1">{row.student?.full_name ?? '—'}</td>
+                        <tr key={row.student?.id ?? row.student_id ?? index} className="border-t">
+                          <td className="py-1">
+                            {row.student?.full_name ??
+                              (row.student_id ? `#${row.student_id}` : '—')}
+                          </td>
                           <td className="py-1">
                             {row.status === 'create'
                               ? t('orders.assignment.previewStatusCreate')

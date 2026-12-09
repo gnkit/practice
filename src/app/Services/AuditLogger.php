@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 /**
- * Append-only trail for sensitive actions. Writes are never updated or
- * deleted from the application code.
+ * Append-only trail for sensitive actions. Writes are never updated; the only
+ * deletion path is the explicit `audit:prune` retention command.
  */
 final class AuditLogger
 {

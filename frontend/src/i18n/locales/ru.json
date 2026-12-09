@@ -503,7 +503,11 @@
       "weekDatesRequired": "Укажите обе даты недели.",
       "weekDatesOrder": "Дата окончания недели раньше даты начала.",
       "weekDatesGap": "Недели должны идти подряд без разрывов и пересечений.",
-      "attachReportBeforeSubmit": "Приложите отчёт перед отправкой недели."
+      "attachReportBeforeSubmit": "Приложите отчёт перед отправкой недели.",
+      "commentMax": "Не больше 500 символов.",
+      "submissionUntilMax": "Срок продления — не больше 7 дней.",
+      "returnUntilRequired": "Укажите срок возврата.",
+      "returnUntilMax": "Срок возврата позже допустимого."
     },
     "filters": {
       "allStudents": "Все студенты",

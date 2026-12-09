@@ -221,7 +221,7 @@ describe('DiariesPage bulk submission extension', () => {
     })
   })
 
-  it('requires the confirmation checkbox before sending', () => {
+  it('requires the confirmation checkbox before sending', async () => {
     renderPage()
 
     fireEvent.click(
@@ -232,7 +232,7 @@ describe('DiariesPage bulk submission extension', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     expect(
-      screen.getByText('Подтвердите продление сроков сдачи.'),
+      await screen.findByText('Подтвердите продление сроков сдачи.'),
     ).toBeInTheDocument()
     expect(mocks.bulk).not.toHaveBeenCalled()
   })
@@ -255,6 +255,25 @@ describe('DiariesPage bulk submission extension', () => {
       ).toBeInTheDocument(),
     )
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('maps a server field error to the deadline', async () => {
+    mocks.bulk.mockRejectedValue(
+      new ApiError('Проверьте поля', 422, undefined, {
+        until: ['Срок слишком поздний.'],
+      }),
+    )
+
+    renderPage()
+
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
+    )
+    openBulkDialog()
+    fillDialog()
+    fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
+
+    expect(await screen.findByText('Срок слишком поздний.')).toBeInTheDocument()
   })
 
   it('disables rows the actor cannot extend', () => {

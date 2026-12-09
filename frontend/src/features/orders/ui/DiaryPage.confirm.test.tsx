@@ -92,6 +92,24 @@ describe('WeekFiles confirm dialog', () => {
     expect(screen.getByLabelText('Комментарий студента')).toHaveAttribute('maxlength', '500')
   })
 
+  it('saves the student comment through the form', async () => {
+    mocks.comment.mockResolvedValue({})
+
+    render(<WeekFiles week={week()} isStudentOwner canManage />)
+
+    fireEvent.change(screen.getByLabelText('Комментарий студента'), {
+      target: { value: 'Новый комментарий' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить комментарий' }))
+
+    await waitFor(() =>
+      expect(mocks.comment).toHaveBeenCalledWith({
+        weekId: 5,
+        comment: 'Новый комментарий',
+      }),
+    )
+  })
+
   it('shows an API error inside the dialog and keeps it open', async () => {
     mocks.removeReport.mockRejectedValue(new ApiError('Файл уже удалён.', 409))
 

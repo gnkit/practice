@@ -37,6 +37,17 @@ export function localDateToIso(value: Date): string {
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
 }
 
+/**
+ * Today (or another day) as an ISO date in the browser's local timezone.
+ * Used by date defaults and form schemas; `addDaysIso` handles string shifts.
+ */
+export function localIsoDate(offsetDays = 0): string {
+  const date = new Date()
+  date.setDate(date.getDate() + offsetDays)
+
+  return localDateToIso(date)
+}
+
 export function formatIsoDateTime(value: string): string {
   const date = new Date(value)
 

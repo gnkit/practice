@@ -1,4 +1,6 @@
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useId, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -12,18 +14,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { FieldError } from '@/components/ui/field-error'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import type { AssignmentItem, AssignmentOverlapWarning } from '../api/ordersApi'
 import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
+import { applyFieldErrors } from '@/lib/form-errors'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
 import {
   loadInstitutionOptions,
   loadOrderOptions,
   loadTeacherOptions,
 } from '../model/remoteOptions'
+import { assignmentSchema, type AssignmentValues } from '../model/schemas'
 import { useCreateResource, useOrderDetails } from '../model/useOrders'
 import { StudentPicker } from './StudentPicker'
 
@@ -47,55 +52,61 @@ function isOverlapWarning(value: unknown): value is AssignmentOverlapWarning {
   )
 }
 
+const emptyValues: AssignmentValues = {
+  period_id: '',
+  order_id: '',
+  student_id: '',
+  institution_id: '',
+  tutor_id: '',
+  starts_on: '',
+  ends_on: '',
+}
+
 export function CreateAssignmentDialog({
   open,
   onOpenChange,
 }: CreateAssignmentDialogProps) {
   const { t } = useTranslation()
   const fieldId = useId()
-  const [orderId, setOrderId] = useState('')
-  const [periodId, setPeriodId] = useState('')
-  const [startsOn, setStartsOn] = useState('')
-  const [endsOn, setEndsOn] = useState('')
-  const [institutionId, setInstitutionId] = useState('')
-  const [tutorId, setTutorId] = useState('')
-  const [studentIds, setStudentIds] = useState<number[]>([])
+  const form = useForm<AssignmentValues>({
+    resolver: zodResolver(assignmentSchema),
+    defaultValues: emptyValues,
+  })
+
+  const createMutation = useCreateResource<AssignmentItem>('assignments')
+  const orderId = useWatch({ control: form.control, name: 'order_id' })
+  const periodId = useWatch({ control: form.control, name: 'period_id' }) ?? ''
+  const startsOn = useWatch({ control: form.control, name: 'starts_on' })
+  const endsOn = useWatch({ control: form.control, name: 'ends_on' })
+  const institutionId = useWatch({ control: form.control, name: 'institution_id' })
+  const tutorId = useWatch({ control: form.control, name: 'tutor_id' })
+  const studentId = useWatch({ control: form.control, name: 'student_id' })
+  const { order: selectedOrder } = useOrderDetails(Number(orderId))
+  const availablePeriods = selectedOrder?.periods ?? []
   const [error, setError] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<AssignmentOverlapWarning[]>([])
 
-  const createMutation = useCreateResource<AssignmentItem>('assignments')
-  const { order: selectedOrder } = useOrderDetails(Number(orderId))
-  const availablePeriods = selectedOrder?.periods ?? []
-
-  const validate = (): string | null => {
-    if (!orderId) return t('orders.validation.chooseOrder')
-    if (!startsOn || !endsOn) return t('orders.validation.choosePeriod')
-    if (endsOn < startsOn) return t('orders.validation.endBeforeStart')
-    if (!institutionId) return t('orders.validation.chooseInstitution')
-    if (!tutorId) return t('orders.validation.chooseTutor')
-    if (studentIds.length === 0) return t('orders.validation.chooseStudent')
-
-    return null
+  const clearWarnings = () => {
+    form.clearErrors()
+    setWarnings([])
   }
 
-  const submit = async (confirmOverlaps = false) => {
-    const invalid = validate()
+  const setWarningsState = (next: AssignmentOverlapWarning[]) => {
+    setWarnings(next)
+    setError(null)
+  }
 
-    if (invalid) {
-      setError(invalid)
-      return
-    }
-
+  const submit = async (values: AssignmentValues, confirmOverlaps = false) => {
     setError(null)
 
     try {
       await createMutation.mutateAsync({
-        order_id: Number(orderId),
-        institution_id: Number(institutionId),
-        tutor_id: Number(tutorId),
-        student_id: studentIds[0],
-        starts_on: startsOn,
-        ends_on: endsOn,
+        order_id: Number(values.order_id),
+        institution_id: Number(values.institution_id),
+        tutor_id: Number(values.tutor_id),
+        student_id: Number(values.student_id),
+        starts_on: values.starts_on,
+        ends_on: values.ends_on,
         ...(confirmOverlaps ? { confirm_overlaps: true } : {}),
       })
       setWarnings([])
@@ -114,8 +125,7 @@ export function CreateAssignmentDialog({
           const parsed = bodyWarnings.filter(isOverlapWarning)
 
           if (parsed.length > 0 && parsed.length === bodyWarnings.length) {
-            setWarnings(parsed)
-            setError(null)
+            setWarningsState(parsed)
 
             return
           }
@@ -123,9 +133,20 @@ export function CreateAssignmentDialog({
       }
 
       setWarnings([])
+      applyFieldErrors(apiError, form.setError, [
+        'order_id',
+        'student_id',
+        'institution_id',
+        'tutor_id',
+        'starts_on',
+        'ends_on',
+      ] as const)
       setError(apiError.message)
     }
   }
+
+  const onSubmit = form.handleSubmit((values) => submit(values))
+  const onConfirmOverlaps = form.handleSubmit((values) => submit(values, true))
 
   const handleOpenChange = (next: boolean) => {
     if (createMutation.isPending && !next) {
@@ -147,26 +168,29 @@ export function CreateAssignmentDialog({
           <DialogDescription>{t('orders.assignment.singleDescription')}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <form className="space-y-4" noValidate onSubmit={onSubmit}>
           {error ? <Alert variant="destructive">{error}</Alert> : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <RemoteSelect
-              id={`${fieldId}-order`}
-              label={t('orders.label.order')}
-              value={orderId}
-              placeholder={t('orders.validation.chooseOrder')}
-              queryKey="orders"
-              load={loadOrderOptions}
-              disabled={createMutation.isPending}
-              onChange={(value) => {
-                setOrderId(value)
-                setPeriodId('')
-                setStartsOn('')
-                setEndsOn('')
-                setWarnings([])
-              }}
-            />
+            <div className="space-y-2">
+              <RemoteSelect
+                id={`${fieldId}-order`}
+                label={t('orders.label.order')}
+                value={orderId}
+                placeholder={t('orders.validation.chooseOrder')}
+                queryKey="orders"
+                load={loadOrderOptions}
+                disabled={createMutation.isPending}
+                onChange={(value) => {
+                  form.setValue('order_id', value, { shouldDirty: true })
+                  form.setValue('period_id', '')
+                  form.setValue('starts_on', '')
+                  form.setValue('ends_on', '')
+                  clearWarnings()
+                }}
+              />
+              <FieldError message={form.formState.errors.order_id?.message} />
+            </div>
 
             <div className="space-y-2">
               <Label htmlFor={`${fieldId}-period`}>{t('orders.label.periodFromOrder')}</Label>
@@ -176,18 +200,24 @@ export function CreateAssignmentDialog({
                 disabled={createMutation.isPending || availablePeriods.length === 0}
                 onChange={(event) => {
                   const value = event.target.value
-                  setPeriodId(value)
+                  form.setValue('period_id', value, { shouldDirty: true })
 
                   const period = availablePeriods.find(
                     (item) => String(item.id) === value,
                   )
 
                   if (period) {
-                    setStartsOn(period.starts_on)
-                    setEndsOn(period.ends_on)
+                    form.setValue('starts_on', period.starts_on, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                    form.setValue('ends_on', period.ends_on, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
                   }
 
-                  setWarnings([])
+                  clearWarnings()
                 }}
               >
                 <option value="">
@@ -211,10 +241,14 @@ export function CreateAssignmentDialog({
                 value={startsOn}
                 disabled={createMutation.isPending}
                 onChange={(value) => {
-                  setStartsOn(value)
-                  setWarnings([])
+                  form.setValue('starts_on', value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                  clearWarnings()
                 }}
               />
+              <FieldError message={form.formState.errors.starts_on?.message} />
             </div>
 
             <div className="space-y-2">
@@ -226,49 +260,65 @@ export function CreateAssignmentDialog({
                 min={startsOn || undefined}
                 disabled={createMutation.isPending}
                 onChange={(value) => {
-                  setEndsOn(value)
-                  setWarnings([])
+                  form.setValue('ends_on', value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                  clearWarnings()
                 }}
               />
+              <FieldError message={form.formState.errors.ends_on?.message} />
             </div>
 
-            <RemoteSelect
-              id={`${fieldId}-institution`}
-              label={t('orders.label.institution')}
-              value={institutionId}
-              placeholder={t('orders.validation.chooseInstitution')}
-              queryKey="institutions"
-              load={loadInstitutionOptions}
-              disabled={createMutation.isPending}
-              onChange={(value) => {
-                setInstitutionId(value)
-                setWarnings([])
-              }}
-            />
+            <div className="space-y-2">
+              <RemoteSelect
+                id={`${fieldId}-institution`}
+                label={t('orders.label.institution')}
+                value={institutionId}
+                placeholder={t('orders.validation.chooseInstitution')}
+                queryKey="institutions"
+                load={loadInstitutionOptions}
+                disabled={createMutation.isPending}
+                onChange={(value) => {
+                  form.setValue('institution_id', value, { shouldDirty: true })
+                  clearWarnings()
+                }}
+              />
+              <FieldError message={form.formState.errors.institution_id?.message} />
+            </div>
 
-            <RemoteSelect
-              id={`${fieldId}-tutor`}
-              label={t('orders.label.tutor')}
-              value={tutorId}
-              placeholder={t('orders.validation.chooseTutor')}
-              queryKey="teachers"
-              load={loadTeacherOptions}
-              disabled={createMutation.isPending}
-              onChange={setTutorId}
-            />
+            <div className="space-y-2">
+              <RemoteSelect
+                id={`${fieldId}-tutor`}
+                label={t('orders.label.tutor')}
+                value={tutorId}
+                placeholder={t('orders.validation.chooseTutor')}
+                queryKey="teachers"
+                load={loadTeacherOptions}
+                disabled={createMutation.isPending}
+                onChange={(value) => {
+                  form.setValue('tutor_id', value, { shouldDirty: true })
+                }}
+              />
+              <FieldError message={form.formState.errors.tutor_id?.message} />
+            </div>
           </div>
 
           <div className="space-y-2">
             <p className="text-sm font-medium">{t('orders.label.student')}</p>
             <StudentPicker
               multiple={false}
-              selectedIds={studentIds}
+              selectedIds={studentId ? [Number(studentId)] : []}
               onChange={(ids) => {
-                setStudentIds(ids)
-                setWarnings([])
+                form.setValue('student_id', ids[0] ? String(ids[0]) : '', {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+                clearWarnings()
               }}
               disabled={createMutation.isPending}
             />
+            <FieldError message={form.formState.errors.student_id?.message} />
           </div>
 
           {warnings.length > 0 ? (
@@ -303,23 +353,19 @@ export function CreateAssignmentDialog({
               <Button
                 type="button"
                 disabled={createMutation.isPending}
-                onClick={() => void submit(true)}
+                onClick={() => void onConfirmOverlaps()}
               >
                 {createMutation.isPending ? <Spinner /> : null}
                 {t('orders.assignment.createDespiteOverlaps')}
               </Button>
             ) : (
-              <Button
-                type="button"
-                disabled={createMutation.isPending}
-                onClick={() => void submit()}
-              >
+              <Button type="submit" disabled={createMutation.isPending}>
                 {createMutation.isPending ? <Spinner /> : null}
                 {t('orders.assignment.createSingle')}
               </Button>
             )}
           </DialogFooter>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   )

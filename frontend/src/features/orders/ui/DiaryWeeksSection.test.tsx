@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   confirmSchool: vi.fn(),
   removeSchool: vi.fn(),
+  check: vi.fn(),
+  returnWeek: vi.fn(),
 }))
 
 vi.mock('@/features/auth/model/useUser', () => ({
@@ -35,6 +37,8 @@ vi.mock('../model/useOrders', async (importOriginal) => {
       mutateAsync: mocks.removeSchool,
       isPending: false,
     }),
+    useCheckWeek: () => ({ mutateAsync: mocks.check, isPending: false }),
+    useReturnWeek: () => ({ mutateAsync: mocks.returnWeek, isPending: false }),
   }
 })
 
@@ -127,6 +131,8 @@ describe('DiaryWeeksSection', () => {
     mocks.close.mockResolvedValue(week())
     mocks.confirmSchool.mockResolvedValue(week())
     mocks.removeSchool.mockResolvedValue(week())
+    mocks.check.mockResolvedValue(week())
+    mocks.returnWeek.mockResolvedValue(week())
   })
 
   it('saves inline week dates without a reason', async () => {
@@ -336,6 +342,54 @@ describe('DiaryWeeksSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Вернуть на доработку' }))
 
     expect(screen.getByLabelText('Что исправить')).toHaveAttribute('maxlength', '500')
+  })
+
+  it('requires a meaningful return comment before sending', async () => {
+    const item = diary()
+    item.weeks[0] = {
+      ...item.weeks[0],
+      status: 'submitted',
+      can_return: true,
+    }
+
+    renderSection(item)
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть на доработку' }))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Что исправить'), {
+      target: { value: 'ok' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Вернуть' }))
+
+    expect(
+      await screen.findByText('Опишите, что нужно исправить (минимум 5 символов).'),
+    ).toBeInTheDocument()
+    expect(mocks.returnWeek).not.toHaveBeenCalled()
+  })
+
+  it('maps a return server field error to the comment', async () => {
+    mocks.returnWeek.mockRejectedValue(
+      new ApiError('Проверьте поля', 422, undefined, {
+        reviewer_comment: ['Комментарий отклонён сервером.'],
+      }),
+    )
+    const item = diary()
+    item.weeks[0] = {
+      ...item.weeks[0],
+      status: 'submitted',
+      can_return: true,
+    }
+
+    renderSection(item)
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть на доработку' }))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Что исправить'), {
+      target: { value: 'Исправьте отчёт' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Вернуть' }))
+
+    expect(await screen.findByText('Комментарий отклонён сервером.')).toBeInTheDocument()
   })
 
   it('renders the school confirmation column for every role', () => {

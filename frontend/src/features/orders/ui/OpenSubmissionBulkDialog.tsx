@@ -1,4 +1,6 @@
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -13,20 +15,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { FieldError } from '@/components/ui/field-error'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
+import { localIsoDate } from '@/lib/dates'
+import { applyFieldErrors } from '@/lib/form-errors'
 import type { DiaryItem } from '../api/ordersApi'
+import { bulkSubmissionSchema, type BulkSubmissionValues } from '../model/schemas'
 import { useBulkOpenSubmission } from '../model/useOrders'
-
-function localIsoDate(offsetDays: number): string {
-  const date = new Date()
-  date.setDate(date.getDate() + offsetDays)
-
-  const pad = (value: number) => String(value).padStart(2, '0')
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
 
 /**
  * 093 — group submission-window extension. The dialog opens every closed
@@ -43,32 +40,20 @@ export function OpenSubmissionBulkDialog({
   const { t } = useTranslation()
   const mutation = useBulkOpenSubmission()
   const [open, setOpen] = useState(false)
-  const [until, setUntil] = useState(localIsoDate(7))
-  const [confirmed, setConfirmed] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const form = useForm<BulkSubmissionValues>({
+    resolver: zodResolver(bulkSubmissionSchema),
+    defaultValues: { until: localIsoDate(7), confirmed: false },
+  })
+  const until = useWatch({ control: form.control, name: 'until' })
 
-  const submit = async () => {
+  const onSubmit = form.handleSubmit(async (values) => {
     setError(null)
-
-    if (!until) {
-      setError(t('orders.validation.submissionUntilRequired'))
-      return
-    }
-
-    if (until < localIsoDate(0)) {
-      setError(t('orders.validation.submissionUntilPast'))
-      return
-    }
-
-    if (!confirmed) {
-      setError(t('orders.diaryList.extendConfirmRequired'))
-      return
-    }
 
     try {
       const result = await mutation.mutateAsync({
         diary_ids: diaries.map((diary) => diary.id),
-        until,
+        until: values.until,
       })
 
       setOpen(false)
@@ -94,9 +79,11 @@ export function OpenSubmissionBulkDialog({
 
       onDone?.()
     } catch (failure) {
-      setError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, form.setError, ['until'] as const)
+      setError(apiError.message)
     }
-  }
+  })
 
   const triggerLabel =
     diaries.length > 0
@@ -112,8 +99,7 @@ export function OpenSubmissionBulkDialog({
         }
 
         if (next) {
-          setUntil(localIsoDate(7))
-          setConfirmed(false)
+          form.reset({ until: localIsoDate(7), confirmed: false })
           setError(null)
         }
 
@@ -138,62 +124,73 @@ export function OpenSubmissionBulkDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {error ? <Alert variant="destructive">{error}</Alert> : null}
+        <form className="space-y-4" noValidate onSubmit={onSubmit}>
+          {error ? <Alert variant="destructive">{error}</Alert> : null}
 
-        <div className="space-y-2">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            {t('orders.diaryList.selectedStudents')} ({diaries.length})
-          </p>
-          <ul className="max-h-40 overflow-y-auto rounded-md border p-3 text-sm">
-            {diaries.map((diary) => (
-              <li key={diary.id}>
-                {diary.assignment?.student.full_name ??
-                  t('orders.diary.fallbackTitle')}
-              </li>
-            ))}
-          </ul>
-        </div>
+          <div className="space-y-2">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              {t('orders.diaryList.selectedStudents')} ({diaries.length})
+            </p>
+            <ul className="max-h-40 overflow-y-auto rounded-md border p-3 text-sm">
+              {diaries.map((diary) => (
+                <li key={diary.id}>
+                  {diary.assignment?.student.full_name ??
+                    t('orders.diary.fallbackTitle')}
+                </li>
+              ))}
+            </ul>
+          </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="bulk-open-until">{t('orders.diary.openSubmissionUntil')}</Label>
-          <DateField
-            id="bulk-open-until"
-            aria-label={t('orders.diary.openSubmissionUntil')}
-            value={until}
-            min={localIsoDate(0)}
-            max={localIsoDate(7)}
-            aria-required
-            aria-describedby="bulk-open-until-hint"
-            onChange={setUntil}
-          />
-          <p id="bulk-open-until-hint" className="text-xs text-muted-foreground">
-            {t('orders.diary.maxDays')}
-          </p>
-        </div>
+          <div className="space-y-2">
+            <Label htmlFor="bulk-open-until">{t('orders.diary.openSubmissionUntil')}</Label>
+            <DateField
+              id="bulk-open-until"
+              aria-label={t('orders.diary.openSubmissionUntil')}
+              value={until}
+              min={localIsoDate(0)}
+              max={localIsoDate(7)}
+              aria-required
+              aria-describedby="bulk-open-until-hint"
+              onChange={(value) => {
+                form.setValue('until', value, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }}
+            />
+            <p id="bulk-open-until-hint" className="text-xs text-muted-foreground">
+              {t('orders.diary.maxDays')}
+            </p>
+            <FieldError message={form.formState.errors.until?.message} />
+          </div>
 
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={confirmed}
-            onChange={(event) => setConfirmed(event.target.checked)}
-          />
-          <span>{t('orders.diaryList.extendConfirm')}</span>
-        </label>
+          <div className="space-y-1">
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                {...form.register('confirmed')}
+              />
+              <span>{t('orders.diaryList.extendConfirm')}</span>
+            </label>
+            <FieldError message={form.formState.errors.confirmed?.message} />
+          </div>
 
-        <DialogFooter>
-          <Button
-            variant="outline"
-            disabled={mutation.isPending}
-            onClick={() => setOpen(false)}
-          >
-            {t('common.cancel')}
-          </Button>
-          <Button disabled={mutation.isPending} onClick={() => void submit()}>
-            {mutation.isPending ? <Spinner /> : null}
-            {t('orders.diaryList.extendSubmit')}
-          </Button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() => setOpen(false)}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? <Spinner /> : null}
+              {t('orders.diaryList.extendSubmit')}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   )

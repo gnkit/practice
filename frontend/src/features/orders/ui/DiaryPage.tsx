@@ -1,4 +1,6 @@
-import { Fragment, useRef, useState } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -13,12 +15,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { FieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
 import { toApiError } from '@/lib/api-error'
-import { addDaysIso, formatIsoDate } from '@/lib/dates'
+import { addDaysIso, formatIsoDate, localIsoDate } from '@/lib/dates'
+import { applyFieldErrors } from '@/lib/form-errors'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
@@ -38,6 +42,16 @@ import {
   weekStatusLabels,
 } from '../model/labels'
 import { loadTeacherOptions } from '../model/remoteOptions'
+import {
+  returnWeekSchema,
+  schoolConfirmationSchema,
+  submissionWindowSchema,
+  weekCommentSchema,
+  type ReturnWeekValues,
+  type SchoolConfirmationValues,
+  type SubmissionWindowValues,
+  type WeekCommentValues,
+} from '../model/schemas'
 import { DiaryReviewerSelect } from './DiaryReviewerSelect'
 import {
   useAddDiaryReviewer,
@@ -1478,11 +1492,14 @@ export function WeekFiles({
   canManage: boolean
 }) {
   const { t } = useTranslation()
-  const [comment, setComment] = useState(week.student_comment ?? '')
   const [error, setError] = useState<string | null>(null)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [removeError, setRemoveError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
+  const commentForm = useForm<WeekCommentValues>({
+    resolver: zodResolver(weekCommentSchema),
+    defaultValues: { student_comment: week.student_comment ?? '' },
+  })
 
   const upload = useUploadWeekReport()
   const remove = useDeleteWeekReport()
@@ -1534,16 +1551,23 @@ export function WeekFiles({
     }
   }
 
-  const saveComment = async () => {
+  const saveComment = commentForm.handleSubmit(async (values) => {
     setError(null)
 
     try {
-      await commentMutation.mutateAsync({ weekId: week.id, comment })
+      await commentMutation.mutateAsync({
+        weekId: week.id,
+        comment: values.student_comment,
+      })
       toast.success(t('orders.diary.commentSaved'))
     } catch (failure) {
-      setError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, commentForm.setError, ['student_comment'] as const)
+      setError(apiError.message)
     }
-  }
+  })
+
+  const comment = useWatch({ control: commentForm.control, name: 'student_comment' })
 
   return (
     <div className="space-y-3">
@@ -1633,26 +1657,29 @@ export function WeekFiles({
             </Button>
           </div>
 
-          <div className="space-y-1">
+          <form className="space-y-1" noValidate onSubmit={saveComment}>
             <Label htmlFor={`week-comment-${week.id}`}>{t('orders.diary.studentComment')}</Label>
             <textarea
               id={`week-comment-${week.id}`}
               rows={2}
               maxLength={500}
               className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={comment}
-              onChange={(event) => setComment(event.target.value)}
+              {...commentForm.register('student_comment')}
             />
+            <FieldError message={commentForm.formState.errors.student_comment?.message} />
             <Button
+              type="submit"
               variant="outline"
               size="sm"
-              disabled={commentMutation.isPending || comment === (week.student_comment ?? '')}
-              onClick={() => void saveComment()}
+              disabled={
+                commentMutation.isPending ||
+                comment === (week.student_comment ?? '')
+              }
             >
               {commentMutation.isPending ? <Spinner /> : null}
               {t('orders.diary.saveComment')}
             </Button>
-          </div>
+          </form>
 
           {!hasReport ? (
             <p className="text-xs text-muted-foreground">
@@ -1689,11 +1716,15 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
   const [returnOpen, setReturnOpen] = useState(false)
   const [returnError, setReturnError] = useState<string | null>(null)
   const { t } = useTranslation()
-  const [comment, setComment] = useState('')
   const returnMax = week.return_until_max ?? localIsoDate(7)
-  const [until, setUntil] = useState(returnMax)
   const check = useCheckWeek()
   const returnMutation = useReturnWeek()
+  const returnSchema = useMemo(() => returnWeekSchema(returnMax), [returnMax])
+  const returnForm = useForm<ReturnWeekValues>({
+    resolver: zodResolver(returnSchema),
+    defaultValues: { reviewer_comment: '', until: returnMax },
+  })
+  const returnUntil = useWatch({ control: returnForm.control, name: 'until' })
 
   const showCheck = week.status === 'submitted' && week.can_review
   const showReturn = week.can_return
@@ -1712,31 +1743,30 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
 
   const openReturn = () => {
     setReturnError(null)
-    setComment('')
-    setUntil(returnMax)
+    returnForm.reset({ reviewer_comment: '', until: returnMax })
     setReturnOpen(true)
   }
 
-  const handleReturn = async () => {
+  const handleReturn = returnForm.handleSubmit(async (values) => {
     setReturnError(null)
-
-    if (comment.trim().length < 5) {
-      setReturnError(t('orders.validation.returnCommentMin'))
-      return
-    }
 
     try {
       await returnMutation.mutateAsync({
         weekId: week.id,
-        payload: { reviewer_comment: comment, until },
+        payload: { reviewer_comment: values.reviewer_comment, until: values.until },
       })
       toast.success(t('orders.diary.weekReturned'))
       setReturnOpen(false)
-      setComment('')
+      returnForm.reset({ reviewer_comment: '', until: returnMax })
     } catch (failure) {
-      setReturnError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, returnForm.setError, [
+        'reviewer_comment',
+        'until',
+      ] as const)
+      setReturnError(apiError.message)
     }
-  }
+  })
 
   if (!showCheck && !showReturn) {
     return null
@@ -1782,50 +1812,59 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
 
       <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('orders.diary.returnDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.diary.returnDialogDescription')}
-            </DialogDescription>
-          </DialogHeader>
+          <form className="space-y-4" noValidate onSubmit={handleReturn}>
+            <DialogHeader>
+              <DialogTitle>{t('orders.diary.returnDialogTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('orders.diary.returnDialogDescription')}
+              </DialogDescription>
+            </DialogHeader>
 
-          {returnError ? <Alert variant="destructive">{returnError}</Alert> : null}
+            {returnError ? <Alert variant="destructive">{returnError}</Alert> : null}
 
-          <div className="space-y-2">
-            <Label htmlFor={`return-comment-${week.id}`}>{t('orders.diary.whatToFix')}</Label>
-            <textarea
-              id={`return-comment-${week.id}`}
-              rows={3}
-              maxLength={500}
-              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={comment}
-              onChange={(event) => setComment(event.target.value)}
-            />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor={`return-comment-${week.id}`}>{t('orders.diary.whatToFix')}</Label>
+              <textarea
+                id={`return-comment-${week.id}`}
+                rows={3}
+                maxLength={500}
+                className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                {...returnForm.register('reviewer_comment')}
+              />
+              <FieldError message={returnForm.formState.errors.reviewer_comment?.message} />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor={`return-until-${week.id}`}>{t('orders.diary.returnDeadline')}</Label>
-            <DateField
-              id={`return-until-${week.id}`}
-              aria-label={t('orders.diary.returnDeadline')}
-              value={until}
-              max={returnMax}
-              onChange={setUntil}
-            />
-            <p className="text-xs text-muted-foreground">
-              {t('orders.diary.returnDeadlineHint')}
-            </p>
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor={`return-until-${week.id}`}>{t('orders.diary.returnDeadline')}</Label>
+              <DateField
+                id={`return-until-${week.id}`}
+                aria-label={t('orders.diary.returnDeadline')}
+                value={returnUntil}
+                max={returnMax}
+                onChange={(value) => {
+                  returnForm.setValue('until', value, { shouldDirty: true })
+                }}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t('orders.diary.returnDeadlineHint')}
+              </p>
+              <FieldError message={returnForm.formState.errors.until?.message} />
+            </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setReturnOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button disabled={returnMutation.isPending} onClick={() => void handleReturn()}>
-              {returnMutation.isPending ? <Spinner /> : null}
-              {t('orders.diary.return')}
-            </Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setReturnOpen(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={returnMutation.isPending}>
+                {returnMutation.isPending ? <Spinner /> : null}
+                {t('orders.diary.return')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>
@@ -1903,36 +1942,39 @@ export function SchoolConfirmationForm({
   const { user } = useUser()
   const own = week.school_confirmations.find((item) => item.user.id === user?.id)
   const ownComment = own?.comment ?? ''
-  const [comment, setComment] = useState(ownComment)
-  const [syncedComment, setSyncedComment] = useState(ownComment)
-  const [dirty, setDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const confirm = useConfirmSchoolWeek()
   const actionLabel = own !== undefined
     ? t('orders.diary.editConfirmation')
     : t('orders.diary.confirmSchool')
+  const form = useForm<SchoolConfirmationValues>({
+    resolver: zodResolver(schoolConfirmationSchema),
+    defaultValues: { comment: ownComment },
+  })
 
-  // Adjust state during render when a refetch brings a newer own comment and
-  // the user has not started typing yet.
-  if (!dirty && ownComment !== syncedComment) {
-    setSyncedComment(ownComment)
-    setComment(ownComment)
-  }
+  // Follow a refetched own comment until the user starts editing.
+  useEffect(() => {
+    if (!form.formState.isDirty && ownComment !== form.getValues('comment')) {
+      form.reset({ comment: ownComment })
+    }
+  }, [ownComment, form])
 
-  const submit = async () => {
+  const onSubmit = form.handleSubmit(async (values) => {
     setError(null)
 
     try {
-      await confirm.mutateAsync({ weekId: week.id, comment })
+      await confirm.mutateAsync({ weekId: week.id, comment: values.comment })
       toast.success(t('orders.diary.confirmationSaved'))
       onDone()
     } catch (failure) {
-      setError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, form.setError, ['comment'] as const)
+      setError(apiError.message)
     }
-  }
+  })
 
   return (
-    <div className="space-y-2">
+    <form className="space-y-2" noValidate onSubmit={onSubmit}>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
       <p className="text-sm font-medium">{actionLabel}</p>
@@ -1946,27 +1988,30 @@ export function SchoolConfirmationForm({
           rows={2}
           maxLength={500}
           className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          value={comment}
-          onChange={(event) => {
-            setDirty(true)
-            setComment(event.target.value)
-          }}
+          {...form.register('comment')}
         />
         <p className="text-xs text-muted-foreground">
           {t('orders.diary.confirmationHint')}
         </p>
+        <FieldError message={form.formState.errors.comment?.message} />
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={confirm.isPending} onClick={() => void submit()}>
+        <Button type="submit" size="sm" disabled={confirm.isPending}>
           {confirm.isPending ? <Spinner /> : null}
           {own !== undefined ? t('common.save') : t('orders.diary.confirmSchool')}
         </Button>
-        <Button variant="outline" size="sm" disabled={confirm.isPending} onClick={onDone}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={confirm.isPending}
+          onClick={onDone}
+        >
           {t('common.cancel')}
         </Button>
       </div>
-    </div>
+    </form>
   )
 }
 
@@ -2100,15 +2145,6 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
   )
 }
 
-function localIsoDate(offsetDays: number): string {
-  const date = new Date()
-  date.setDate(date.getDate() + offsetDays)
-
-  const pad = (value: number) => String(value).padStart(2, '0')
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
 export function SubmissionWindowCell({
   week,
   busy = false,
@@ -2171,32 +2207,30 @@ export function SubmissionWindowForm({
 }) {
   const { t } = useTranslation()
   const untilMax = week.submission_until_max ?? localIsoDate(7)
-  const [until, setUntil] = useState(untilMax)
-  const [error, setError] = useState<string | null>(null)
   const open = useOpenWeekSubmission()
   const extend = week.submission_open_until !== null
   const untilHintId = `open-until-hint-${week.id}`
+  const schema = useMemo(
+    () =>
+      submissionWindowSchema({
+        min: localIsoDate(0),
+        max: untilMax,
+        current: week.submission_open_until,
+      }),
+    [untilMax, week.submission_open_until],
+  )
+  const form = useForm<SubmissionWindowValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { until: untilMax },
+  })
+  const until = useWatch({ control: form.control, name: 'until' })
+  const [error, setError] = useState<string | null>(null)
 
-  const submit = async () => {
+  const onSubmit = form.handleSubmit(async (values) => {
     setError(null)
 
-    if (!until) {
-      setError(t('orders.validation.submissionUntilRequired'))
-      return
-    }
-
-    if (until < localIsoDate(0)) {
-      setError(t('orders.validation.submissionUntilPast'))
-      return
-    }
-
-    if (week.submission_open_until !== null && until < week.submission_open_until) {
-      setError(t('orders.validation.submissionUntilShrink'))
-      return
-    }
-
     try {
-      await open.mutateAsync({ weekId: week.id, until })
+      await open.mutateAsync({ weekId: week.id, until: values.until })
       toast.success(
         extend ? t('orders.diary.submissionExtended') : t('orders.diary.submissionOpened'),
       )
@@ -2204,10 +2238,10 @@ export function SubmissionWindowForm({
     } catch (failure) {
       setError(toApiError(failure).message)
     }
-  }
+  })
 
   return (
-    <div className="space-y-2">
+    <form className="space-y-2" noValidate onSubmit={onSubmit}>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
       <div className="flex flex-wrap items-end gap-2">
@@ -2229,21 +2263,30 @@ export function SubmissionWindowForm({
             max={untilMax}
             aria-required
             aria-describedby={untilHintId}
-            onChange={setUntil}
+            onChange={(value) => {
+              form.setValue('until', value, { shouldDirty: true })
+            }}
           />
           <p id={untilHintId} className="text-xs text-muted-foreground">
             {t('orders.diary.maxDays')}
           </p>
+          <FieldError message={form.formState.errors.until?.message} />
         </div>
 
-        <Button size="sm" disabled={open.isPending} onClick={() => void submit()}>
+        <Button type="submit" size="sm" disabled={open.isPending}>
           {open.isPending ? <Spinner /> : null}
           {extend ? t('orders.diary.extendSubmission') : t('orders.diary.openSubmission')}
         </Button>
-        <Button variant="outline" size="sm" disabled={open.isPending} onClick={onDone}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={open.isPending}
+          onClick={onDone}
+        >
           {t('common.cancel')}
         </Button>
       </div>
-    </div>
+    </form>
   )
 }

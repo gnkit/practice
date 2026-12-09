@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { assignmentSchema } from './schemas'
+import { localIsoDate } from '@/lib/dates'
+import {
+  assignmentSchema,
+  bulkSubmissionSchema,
+  returnWeekSchema,
+  schoolConfirmationSchema,
+  submissionWindowSchema,
+  weekCommentSchema,
+} from './schemas'
 
 const valid = {
   order_id: '1',
@@ -28,5 +36,110 @@ describe('assignmentSchema', () => {
     if (!result.success) {
       expect(result.error.issues[0]?.path).toEqual(['ends_on'])
     }
+  })
+
+  it('accepts an optional period selector value', () => {
+    expect(assignmentSchema.safeParse({ ...valid, period_id: '7' }).success).toBe(true)
+  })
+})
+
+describe('bulkSubmissionSchema', () => {
+  const valid = { until: localIsoDate(7), confirmed: true }
+
+  it('accepts a confirmed seven-day extension', () => {
+    expect(bulkSubmissionSchema.safeParse(valid).success).toBe(true)
+  })
+
+  it('rejects an unconfirmed extension', () => {
+    const result = bulkSubmissionSchema.safeParse({ ...valid, confirmed: false })
+
+    expect(result.success).toBe(false)
+
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toEqual(['confirmed'])
+    }
+  })
+
+  it('rejects a past or too-far deadline', () => {
+    expect(bulkSubmissionSchema.safeParse({ ...valid, until: localIsoDate(-1) }).success).toBe(
+      false,
+    )
+    expect(bulkSubmissionSchema.safeParse({ ...valid, until: localIsoDate(8) }).success).toBe(
+      false,
+    )
+  })
+
+  it('rejects an empty deadline', () => {
+    expect(bulkSubmissionSchema.safeParse({ ...valid, until: '' }).success).toBe(false)
+  })
+})
+
+describe('submissionWindowSchema', () => {
+  const options = {
+    min: localIsoDate(0),
+    max: localIsoDate(7),
+    current: null,
+  }
+
+  it('accepts a deadline inside the window', () => {
+    expect(
+      submissionWindowSchema(options).safeParse({ until: localIsoDate(7) }).success,
+    ).toBe(true)
+  })
+
+  it('rejects a past, too-far or shrinking deadline', () => {
+    const shrinking = { ...options, current: localIsoDate(7) }
+
+    expect(
+      submissionWindowSchema(options).safeParse({ until: localIsoDate(-1) }).success,
+    ).toBe(false)
+    expect(
+      submissionWindowSchema(options).safeParse({ until: localIsoDate(8) }).success,
+    ).toBe(false)
+    expect(
+      submissionWindowSchema(shrinking).safeParse({ until: localIsoDate(5) }).success,
+    ).toBe(false)
+  })
+})
+
+describe('comment schemas', () => {
+  it('limits school and student comments to 500 characters', () => {
+    expect(schoolConfirmationSchema.safeParse({ comment: 'a'.repeat(500) }).success).toBe(true)
+    expect(schoolConfirmationSchema.safeParse({ comment: 'a'.repeat(501) }).success).toBe(false)
+    expect(
+      weekCommentSchema.safeParse({ student_comment: 'a'.repeat(500) }).success,
+    ).toBe(true)
+    expect(
+      weekCommentSchema.safeParse({ student_comment: 'a'.repeat(501) }).success,
+    ).toBe(false)
+  })
+
+  it('requires a meaningful return comment and a deadline', () => {
+    const schema = returnWeekSchema(localIsoDate(7))
+
+    expect(
+      schema.safeParse({
+        reviewer_comment: '   ',
+        until: localIsoDate(7),
+      }).success,
+    ).toBe(false)
+    expect(
+      schema.safeParse({
+        reviewer_comment: 'Fix the report',
+        until: '',
+      }).success,
+    ).toBe(false)
+    expect(
+      schema.safeParse({
+        reviewer_comment: 'Fix the report',
+        until: localIsoDate(8),
+      }).success,
+    ).toBe(false)
+    expect(
+      schema.safeParse({
+        reviewer_comment: 'Fix the report',
+        until: localIsoDate(7),
+      }).success,
+    ).toBe(true)
   })
 })

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/lib/api-error'
 import type * as OrdersModule from '../model/useOrders'
 import type { DiaryItem, DiaryReviewerItem, DiaryWeekItem } from '../api/ordersApi'
 import {
@@ -291,6 +292,23 @@ describe('SchoolConfirmationForm', () => {
     await waitFor(() =>
       expect(mocks.confirm).toHaveBeenCalledWith({ weekId: 5, comment: '' }),
     )
+  })
+
+  it('maps a server field error to the comment', async () => {
+    mocks.confirm.mockRejectedValue(
+      new ApiError('Проверьте поля', 422, undefined, {
+        comment: ['Комментарий слишком длинный.'],
+      }),
+    )
+
+    render(<SchoolConfirmationForm week={week()} onDone={vi.fn()} />)
+
+    fireEvent.change(screen.getByLabelText('Комментарий (необязательно)'), {
+      target: { value: 'Текст' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить неделю' }))
+
+    expect(await screen.findByText('Комментарий слишком длинный.')).toBeInTheDocument()
   })
 })
 

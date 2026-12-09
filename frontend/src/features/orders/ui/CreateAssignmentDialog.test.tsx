@@ -239,4 +239,19 @@ describe('CreateAssignmentDialog dates', () => {
       await screen.findByText('У студента уже есть дневник в этой организации'),
     ).toBeInTheDocument()
   })
+
+  it('maps server field errors to the matching field', async () => {
+    mocks.create.mockRejectedValueOnce(
+      new ApiError('Проверьте поля', 422, undefined, {
+        starts_on: ['Дата начала обязательна.'],
+      }),
+    )
+
+    render(<CreateAssignmentDialog open onOpenChange={vi.fn()} />)
+
+    fillForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Создать назначение' }))
+
+    expect(await screen.findByText('Дата начала обязательна.')).toBeInTheDocument()
+  })
 })

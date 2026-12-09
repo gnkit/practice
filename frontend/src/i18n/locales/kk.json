@@ -503,7 +503,11 @@
       "weekDatesRequired": "Аптаның екі күнін де көрсетіңіз.",
       "weekDatesOrder": "Аптаның аяқталу күні басталу күнінен бұрын.",
       "weekDatesGap": "Апталар үзіліссіз және қайшылықсыз жалғасуы керек.",
-      "attachReportBeforeSubmit": "Аптаны жібермес бұрын есеп қосаңыз."
+      "attachReportBeforeSubmit": "Аптаны жібермес бұрын есеп қосаңыз.",
+      "commentMax": "500 таңбадан аспауы керек.",
+      "submissionUntilMax": "Ұзарту мерзімі 7 күннен аспауы керек.",
+      "returnUntilRequired": "Қайтару мерзімін көрсетіңіз.",
+      "returnUntilMax": "Қайтару мерзімі рұқсат етілгеннен кеш."
     },
     "filters": {
       "allStudents": "Барлық студенттер",

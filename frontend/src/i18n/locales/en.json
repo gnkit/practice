@@ -503,7 +503,11 @@
       "weekDatesRequired": "Enter both week dates.",
       "weekDatesOrder": "The week end date is before the start date.",
       "weekDatesGap": "Weeks must be contiguous without gaps or overlaps.",
-      "attachReportBeforeSubmit": "Attach a report before submitting the week."
+      "attachReportBeforeSubmit": "Attach a report before submitting the week.",
+      "commentMax": "No more than 500 characters.",
+      "submissionUntilMax": "The extension cannot be longer than 7 days.",
+      "returnUntilRequired": "Enter the return deadline.",
+      "returnUntilMax": "The return deadline is later than allowed."
     },
     "filters": {
       "allStudents": "All students",

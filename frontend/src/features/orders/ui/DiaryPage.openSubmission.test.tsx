@@ -178,7 +178,7 @@ describe('SubmissionWindowForm', () => {
     )
   })
 
-  it('rejects a deadline earlier than the current extension', () => {
+  it('rejects a deadline earlier than the current extension', async () => {
     const current = isoInDays(7)
     const earlier = isoInDays(5)
 
@@ -196,7 +196,7 @@ describe('SubmissionWindowForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
 
     expect(
-      screen.getByText('Новый срок не может быть раньше текущего продления.'),
+      await screen.findByText('Новый срок не может быть раньше текущего продления.'),
     ).toBeInTheDocument()
     expect(mocks.open).not.toHaveBeenCalled()
   })

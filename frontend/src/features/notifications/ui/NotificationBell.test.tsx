@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   markRead: vi.fn(),
   markAll: vi.fn(),
   refetch: vi.fn(),
+  unrefetch: vi.fn(),
   useNotifications: vi.fn(),
   notificationsError: false,
 }))
@@ -35,7 +36,7 @@ vi.mock('../model/useNotifications', async (importOriginal) => {
 
   return {
     ...original,
-    useUnreadCount: () => ({ data: { count: 2 }, isPending: false }),
+    useUnreadCount: () => ({ data: { count: 2 }, isPending: false, refetch: mocks.unrefetch }),
     useNotifications: (params: { page?: number }) => {
       mocks.useNotifications(params)
 
@@ -102,6 +103,16 @@ describe('NotificationBell', () => {
 
     expect(screen.getByRole('dialog', { name: 'Уведомления' })).toBeInTheDocument()
     expect(mocks.refetch).toHaveBeenCalled()
+  })
+
+  it('catches up on visibility and focus while it stays closed', () => {
+    renderBell()
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+
+    expect(mocks.unrefetch).toHaveBeenCalledTimes(1)
+    expect(mocks.refetch).not.toHaveBeenCalled()
   })
 
   it('translates event keys, SLA roles and unknown keys', () => {

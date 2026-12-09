@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { pickDate } from './date-field'
+import { selectActiveTutor } from './demo-cast'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
@@ -16,13 +17,6 @@ async function login(page: Page) {
 
 function suffix(): string {
   return Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6).toUpperCase()
-}
-
-function uniqueIin(): string {
-  const random = Math.floor(Math.random() * 9) + 1
-  const tail = String(Date.now()).slice(-11)
-
-  return `${random}${tail}`
 }
 
 async function createInstitution(page: Page, name: string) {
@@ -46,31 +40,9 @@ async function createOrder(page: Page, number: string) {
   await expect(page.getByRole('cell', { name: number })).toBeVisible()
 }
 
-async function createTutor(page: Page, tag: string): Promise<{ iin: string; label: string }> {
-  const tutorIin = uniqueIin()
-  const tutorName = `E2E Тьютор ${tag}`
-
-  await page.goto('/users')
-  await page.getByRole('button', { name: 'Добавить пользователя' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('ИИН').fill(tutorIin)
-  await dialog.getByLabel('Сотрудник').check()
-  await dialog.getByLabel('Преподаватель').check()
-  await dialog.getByLabel('Фамилия').fill('E2E')
-  await dialog.getByLabel('Имя').fill(`Тьютор ${tag}`)
-  await dialog.getByRole('button', { name: 'Создать' }).click()
-
-  const invitation = page.getByRole('dialog')
-  await expect(invitation.getByRole('heading', { name: 'Код активации' })).toBeVisible()
-  await invitation.getByRole('button', { name: 'Закрыть', exact: true }).click()
-  await expect(page.getByText('Пользователь создан. Выдайте код активации.')).toBeVisible()
-
-  return { iin: tutorIin, label: `${tutorName} · ${tutorIin}` }
-}
-
 async function openBulkAssignment(
   page: Page,
-  data: { orderNumber: string; orgName: string; tutorLabel: string },
+  data: { orderNumber: string; orgName: string },
 ) {
   await page.goto('/assignments')
   await page.getByRole('button', { name: 'Массовое назначение' }).click()
@@ -79,7 +51,7 @@ async function openBulkAssignment(
   await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: data.orderNumber })
   await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
   await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: data.orgName })
-  await dialog.getByLabel('Тьютор', { exact: true }).selectOption({ label: data.tutorLabel })
+  await selectActiveTutor(dialog)
   await dialog.getByRole('checkbox').first().check()
 
   return dialog
@@ -107,7 +79,6 @@ test.describe('orders and assignments', () => {
 
     await createInstitution(page, orgName)
     await createOrder(page, orderNumber)
-    const tutor = await createTutor(page, tag)
 
     await page.goto('/assignments')
     await page.getByRole('button', { name: 'Одно назначение' }).click()
@@ -117,7 +88,7 @@ test.describe('orders and assignments', () => {
     await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
     await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
     await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: orgName })
-    await dialog.getByLabel('Тьютор', { exact: true }).selectOption({ label: tutor.label })
+    await selectActiveTutor(dialog)
     await dialog.getByRole('radio').first().check()
     await dialog.getByRole('button', { name: 'Создать назначение' }).click()
 
@@ -145,11 +116,9 @@ test.describe('orders and assignments', () => {
     await createInstitution(page, otherOrgName)
     await createOrder(page, orderNumber)
 
-    const tutor = await createTutor(page, tag)
     let dialog = await openBulkAssignment(page, {
       orderNumber,
       orgName,
-      tutorLabel: tutor.label,
     })
 
     await dialog.getByRole('button', { name: 'Проверить' }).click()
@@ -212,12 +181,9 @@ test.describe('orders and assignments', () => {
     await createOrder(page, firstOrder)
     await createOrder(page, secondOrder)
 
-    const tutor = await createTutor(page, tag)
-
     let dialog = await openBulkAssignment(page, {
       orderNumber: firstOrder,
       orgName: firstOrg,
-      tutorLabel: tutor.label,
     })
     await dialog.getByRole('button', { name: 'Проверить' }).click()
     await expect(dialog.getByText(/К созданию: 1/)).toBeVisible()
@@ -227,7 +193,6 @@ test.describe('orders and assignments', () => {
     dialog = await openBulkAssignment(page, {
       orderNumber: secondOrder,
       orgName: secondOrg,
-      tutorLabel: tutor.label,
     })
     await dialog.getByRole('button', { name: 'Проверить' }).click()
     await expect(dialog.getByText(/предупреждений: 1/)).toBeVisible()

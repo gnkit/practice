@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
@@ -8,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import type { ReactNode } from 'react'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -35,9 +35,37 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useTranslation()
 
+  // While the mutation runs the dialog is the only place showing its outcome
+  // (progress and error), so Escape, an outside click and the X are ignored.
+  const handleOpenChange = (next: boolean): void => {
+    if (isPending && !next) {
+      return
+    }
+
+    onOpenChange(next)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        closeDisabled={isPending}
+        aria-busy={isPending}
+        onEscapeKeyDown={(event) => {
+          if (isPending) {
+            event.preventDefault()
+          }
+        }}
+        onPointerDownOutside={(event) => {
+          if (isPending) {
+            event.preventDefault()
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (isPending) {
+            event.preventDefault()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -45,10 +73,14 @@ export function ConfirmDialog({
 
         {children}
 
-        {errorMessage ? <p className="text-sm text-destructive">{errorMessage}</p> : null}
+        {errorMessage ? (
+          <p className="text-sm text-destructive" role="alert">
+            {errorMessage}
+          </p>
+        ) : null}
 
         <DialogFooter>
-          <Button variant="outline" disabled={isPending} onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={isPending} onClick={() => handleOpenChange(false)}>
             {t('common.cancel')}
           </Button>
           <Button variant="destructive" disabled={isPending} onClick={onConfirm}>

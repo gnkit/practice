@@ -7,6 +7,7 @@ import { useUser } from '@/features/auth/model/useUser'
 import { Button } from '@/components/ui/button'
 import { toApiError } from '@/lib/api-error'
 import { cn } from '@/lib/utils'
+import { useVisibilityRefetch } from '@/shared/hooks/useVisibilityRefetch'
 import type { NotificationItem } from '../api/notificationsApi'
 import { notificationKey, notificationRoleKey } from '../model/notificationText'
 import { relativeTime } from '../model/relativeTime'
@@ -35,6 +36,15 @@ export function NotificationBell() {
   useEffect(() => {
     if (open) void refetch()
   }, [open, refetch])
+
+  // Polling pauses in a hidden tab; catch up as soon as it is visible again.
+  useVisibilityRefetch(() => {
+    void unread.refetch()
+
+    if (open) {
+      void refetch()
+    }
+  })
 
   useEffect(() => {
     if (!open) {
@@ -134,11 +144,13 @@ export function NotificationBell() {
         <div
           ref={panelRef}
           role="dialog"
-          aria-label={t('notifications.title')}
+          aria-labelledby="notification-panel-title"
           className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-md border bg-background shadow-lg"
         >
           <div className="flex items-center justify-between border-b px-3 py-2">
-            <p className="text-sm font-semibold">{t('notifications.title')}</p>
+            <p id="notification-panel-title" className="text-sm font-semibold">
+              {t('notifications.title')}
+            </p>
             <Button
               variant="ghost"
               size="sm"

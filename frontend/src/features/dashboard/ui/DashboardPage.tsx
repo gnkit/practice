@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useRoleLabel } from '@/features/auth/model/useRoleLabel'
 import { useUser } from '@/features/auth/model/useUser'
+import { useVisibilityRefetch } from '@/shared/hooks/useVisibilityRefetch'
 import { useDashboard } from '../model/useDashboard'
 import { DashboardCards } from './DashboardCards'
 
@@ -79,6 +80,10 @@ export function DashboardPage() {
     user?.id,
     user?.active_role,
   )
+
+  // The card is cached for 60 seconds and polling is intentionally absent;
+  // returning to the tab should show current data.
+  useVisibilityRefetch(refetch)
 
   if (!user) {
     return null

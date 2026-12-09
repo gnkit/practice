@@ -470,6 +470,7 @@ export function DiaryWeeksSection({
                           variant="ghost"
                           size="sm"
                           className="text-destructive"
+                          disabled={correct.isPending}
                           onClick={() => {
                             setDeleteError(null)
                             setDeleteCandidate(week)

@@ -1,11 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Menu } from 'lucide-react'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { logout } from '@/features/auth/api/authApi'
+import { clearAllStoredActiveRoles } from '@/features/auth/model/activeRoleStorage'
 import { authKeys, useUser } from '@/features/auth/model/useUser'
 import { ActiveRoleSelect } from '@/features/auth/ui/ActiveRoleSelect'
 import { NotificationBell } from '@/features/notifications/ui/NotificationBell'
@@ -30,7 +32,9 @@ export function AppLayout() {
       toast.error(t('app.logoutFailed'))
     } finally {
       // A logout can be followed by another account logging in without a full
-      // page reload; never leave the previous user's cached queries behind.
+      // page reload; never leave the previous user's cached queries or
+      // remembered active role behind.
+      clearAllStoredActiveRoles()
       queryClient.clear()
       queryClient.setQueryData(authKeys.me, null)
       navigate('/login', { replace: true })
@@ -65,7 +69,19 @@ export function AppLayout() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div
+                className="flex min-h-48 items-center justify-center gap-2 text-muted-foreground"
+                role="status"
+              >
+                <Spinner className="size-5" />
+                <span className="sr-only">{t('common.loading')}</span>
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
 
         <footer className="border-t bg-background">

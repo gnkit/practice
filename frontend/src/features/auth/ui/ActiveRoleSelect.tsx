@@ -6,9 +6,12 @@ import { toast } from 'sonner'
 import { Select } from '@/components/ui/select'
 import type { ApiError } from '@/lib/api-error'
 import { switchActiveRole, type AuthUser } from '../api/authApi'
+import {
+  clearStoredActiveRole,
+  readStoredActiveRole,
+  storeActiveRole,
+} from '../model/activeRoleStorage'
 import { authKeys, useUser } from '../model/useUser'
-
-const STORAGE_KEY = 'practice.active_role'
 
 export function ActiveRoleSelect() {
   const { user } = useUser()
@@ -20,11 +23,9 @@ export function ActiveRoleSelect() {
   const mutation = useMutation<AuthUser, ApiError, string>({
     mutationFn: switchActiveRole,
     onSuccess: (updated) => {
-      if (updated.active_role) {
-        localStorage.setItem(STORAGE_KEY, updated.active_role)
-      } else {
-        localStorage.removeItem(STORAGE_KEY)
-      }
+      // Keep the preference for this account only; another user logging in on
+      // the same browser must not inherit it.
+      storeActiveRole(updated.id, updated.active_role)
 
       queryClient.clear()
       queryClient.setQueryData(authKeys.me, updated)
@@ -37,20 +38,23 @@ export function ActiveRoleSelect() {
   })
 
   useEffect(() => {
-    if (!user || user.roles.length < 2 || restoredFor.current === user.id) {
+    if (!user || restoredFor.current === user.id) {
       return
     }
 
     restoredFor.current = user.id
 
-    const remembered = localStorage.getItem(STORAGE_KEY)
+    const remembered = readStoredActiveRole(user.id)
 
     if (!remembered) {
       return
     }
 
-    if (!user.roles.includes(remembered)) {
-      localStorage.removeItem(STORAGE_KEY)
+    // A role removed by an admin must not linger in storage: a single-role
+    // user never sees the switcher, so this is the only place that can drop a
+    // stale preference before the role is granted again.
+    if (user.roles.length < 2 || !user.roles.includes(remembered)) {
+      clearStoredActiveRole(user.id)
 
       return
     }

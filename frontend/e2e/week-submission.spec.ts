@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { pickDate } from './date-field'
+import { selectActiveTutor } from './demo-cast'
 
 const adminIin = process.env.E2E_IIN
 const adminPassword = process.env.E2E_PASSWORD
@@ -49,7 +50,6 @@ test.describe('week submission', () => {
     const tag = suffix()
     const orgName = `E2E Организация ${tag}`
     const orderNumber = `E2E-W-${tag}`
-    const tutorIin = uniqueIin()
     const startsOn = isoDate(-14)
     const endsOn = isoDate(-8)
     const periodLabel = `${ruDate(startsOn)} — ${ruDate(endsOn)}`
@@ -75,20 +75,6 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByRole('cell', { name: orderNumber })).toBeVisible()
 
-    // Tutor
-    await page.goto('/users')
-    await page.getByRole('button', { name: 'Добавить пользователя' }).click()
-    dialog = page.getByRole('dialog')
-    await dialog.getByLabel('ИИН').fill(tutorIin)
-    await dialog.getByLabel('Сотрудник или внешний').check()
-    await dialog.getByLabel('Преподаватель').check()
-    await dialog.getByLabel('Фамилия').fill('E2E')
-    await dialog.getByLabel('Имя').fill(`Тьютор ${tag}`)
-    await dialog.getByRole('button', { name: 'Создать' }).click()
-    dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
-    await expect(page.getByText('Пользователь создан. Выдайте код активации.')).toBeVisible()
-
     // A second reviewer to manage later
     const reviewerName = `E2E Предметник ${tag}`
     const reviewerIin = uniqueIin()
@@ -113,9 +99,7 @@ test.describe('week submission', () => {
     await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
     await dialog.getByLabel('Период из приказа').selectOption({ label: periodLabel })
     await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: orgName })
-    await dialog
-      .getByLabel('Тьютор', { exact: true })
-      .selectOption({ label: `E2E Тьютор ${tag} · ${tutorIin}` })
+    await selectActiveTutor(dialog)
 
     const studentCheckbox = dialog
       .locator('label')

@@ -168,6 +168,19 @@ describe('DashboardPage', () => {
     expect(refetch).toHaveBeenCalled()
   })
 
+  it('refetches when the tab becomes visible or focused', () => {
+    mocks.user = user('student', ['diaries.view'])
+    const refetch = vi.fn()
+    mocks.useDashboard.mockReturnValue(dashboardResult(studentData, { refetch }))
+
+    renderPage()
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
   it('shows <1% when at least one week is checked but the rounded percentage is zero', () => {
     mocks.user = user('student', ['diaries.view'])
     mocks.useDashboard.mockReturnValue(

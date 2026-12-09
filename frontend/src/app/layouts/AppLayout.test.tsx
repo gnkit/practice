@@ -72,6 +72,7 @@ function renderLayout(client: QueryClient) {
 describe('AppLayout', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    window.localStorage.clear()
     mocks.logout.mockResolvedValue(undefined)
   })
 
@@ -79,6 +80,9 @@ describe('AppLayout', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(['dashboard', 1, 'student'], { stale: true })
     client.setQueryData(mocks.authKeys, { id: 1, active_role: 'student' })
+    window.localStorage.setItem('practice.active_role.1', 'student')
+    window.localStorage.setItem('practice.active_role.2', 'teacher')
+    window.localStorage.setItem('practice.active_role', 'legacy')
 
     renderLayout(client)
 
@@ -90,6 +94,9 @@ describe('AppLayout', () => {
       expect(client.getQueryData(mocks.authKeys)).toBeNull()
       expect(screen.getByTestId('location')).toHaveTextContent('/login')
     })
+    expect(window.localStorage.getItem('practice.active_role.1')).toBeNull()
+    expect(window.localStorage.getItem('practice.active_role.2')).toBeNull()
+    expect(window.localStorage.getItem('practice.active_role')).toBeNull()
     expect(mocks.toastSuccess).toHaveBeenCalled()
   })
 })

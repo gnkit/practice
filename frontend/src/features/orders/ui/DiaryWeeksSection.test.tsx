@@ -8,6 +8,7 @@ import { DiaryWeeksSection } from './DiaryPage'
 
 const mocks = vi.hoisted(() => ({
   correct: vi.fn(),
+  correctPending: false,
   open: vi.fn(),
   close: vi.fn(),
   confirmSchool: vi.fn(),
@@ -23,7 +24,10 @@ vi.mock('../model/useOrders', async (importOriginal) => {
 
   return {
     ...original,
-    useCorrectDiaryPeriod: () => ({ mutateAsync: mocks.correct, isPending: false }),
+    useCorrectDiaryPeriod: () => ({
+      mutateAsync: mocks.correct,
+      isPending: mocks.correctPending,
+    }),
     useOpenWeekSubmission: () => ({ mutateAsync: mocks.open, isPending: false }),
     useCloseWeekSubmission: () => ({ mutateAsync: mocks.close, isPending: false }),
     useConfirmSchoolWeek: () => ({ mutateAsync: mocks.confirmSchool, isPending: false }),
@@ -100,12 +104,13 @@ function diary(): DiaryItem {
 
 function renderSection(item: DiaryItem = diary()) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-
-  return render(
+  const view = (
     <QueryClientProvider client={client}>
       <DiaryWeeksSection diary={item} isStudentOwner={false} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+
+  return { client, tree: view, ...render(view) }
 }
 
 function pickDay(label: string, iso: string) {
@@ -116,6 +121,7 @@ function pickDay(label: string, iso: string) {
 describe('DiaryWeeksSection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.correctPending = false
     mocks.correct.mockResolvedValue(diary())
     mocks.open.mockResolvedValue(week())
     mocks.close.mockResolvedValue(week())
@@ -255,6 +261,37 @@ describe('DiaryWeeksSection', () => {
       ).toBeInTheDocument(),
     )
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('disables add, save and the last-week delete while a period mutation is pending', () => {
+    mocks.correctPending = true
+
+    renderSection()
+
+    expect(screen.getByRole('button', { name: 'Удалить' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Добавить неделю' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Сохранить даты' })).toBeDisabled()
+  })
+
+  it('does not dismiss the delete dialog while the period mutation is pending', () => {
+    const { client, rerender } = renderSection()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    mocks.correctPending = true
+    rerender(
+      <QueryClientProvider client={client}>
+        <DiaryWeeksSection diary={diary()} isStudentOwner={false} />
+      </QueryClientProvider>,
+    )
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть окно' }))
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Удаление…' })).toBeDisabled()
   })
 
   it('opens only one inline submission form at a time', () => {

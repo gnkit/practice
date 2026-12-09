@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useUser } from '@/features/auth/model/useUser'
 import {
   fetchUnreadCount,
   listNotifications,
@@ -17,12 +18,21 @@ export function notificationsPollInterval(): number | false {
   return typeof document !== 'undefined' && document.hidden ? false : NOTIFICATIONS_POLL_MS
 }
 
+/**
+ * Notification data is account-specific. The user id is part of every key, so
+ * a logout/login in the same browser (without a full reload) cannot reuse the
+ * previous account's list or badge. A `['notifications']` prefix still
+ * invalidates every account's entries, which is what mutations need.
+ */
 export const notificationKeys = {
-  all: ['notifications'] as const,
-  lists: () => [...notificationKeys.all, 'list'] as const,
-  list: (unread: boolean, page: number) =>
-    [...notificationKeys.lists(), { unread, page }] as const,
-  unreadCount: () => [...notificationKeys.all, 'unread-count'] as const,
+  all: (userId: number | string | null | undefined) =>
+    ['notifications', userId ?? 'guest'] as const,
+  lists: (userId: number | string | null | undefined) =>
+    [...notificationKeys.all(userId), 'list'] as const,
+  list: (userId: number | string | null | undefined, unread: boolean, page: number) =>
+    [...notificationKeys.lists(userId), { unread, page }] as const,
+  unreadCount: (userId: number | string | null | undefined) =>
+    [...notificationKeys.all(userId), 'unread-count'] as const,
 }
 
 export interface UseNotificationsParams {
@@ -36,19 +46,24 @@ export function useNotifications({
   page = 1,
   enabled = true,
 }: UseNotificationsParams = {}) {
+  const { user } = useUser()
+
   return useQuery({
-    queryKey: notificationKeys.list(unread, page),
+    queryKey: notificationKeys.list(user?.id, unread, page),
     queryFn: () => listNotifications({ unread, page }),
-    enabled,
+    enabled: enabled && user !== null,
     refetchInterval: notificationsPollInterval,
     refetchIntervalInBackground: false,
   })
 }
 
 export function useUnreadCount() {
+  const { user } = useUser()
+
   return useQuery({
-    queryKey: notificationKeys.unreadCount(),
+    queryKey: notificationKeys.unreadCount(user?.id),
     queryFn: fetchUnreadCount,
+    enabled: user !== null,
     refetchInterval: notificationsPollInterval,
     refetchIntervalInBackground: false,
   })
@@ -56,6 +71,7 @@ export function useUnreadCount() {
 
 export function useMarkNotificationRead() {
   const queryClient = useQueryClient()
+  const { user } = useUser()
 
   return useMutation({
     mutationFn: (id: string) => markNotificationRead(id),
@@ -63,7 +79,7 @@ export function useMarkNotificationRead() {
       let wasUnread = false
 
       for (const [, list] of queryClient.getQueriesData<NotificationList>({
-        queryKey: notificationKeys.lists(),
+        queryKey: notificationKeys.lists(user?.id),
       })) {
         if (list?.data.some((item) => item.id === id && item.read_at === null)) {
           wasUnread = true
@@ -71,7 +87,7 @@ export function useMarkNotificationRead() {
       }
 
       queryClient.setQueriesData<NotificationList>(
-        { queryKey: notificationKeys.lists() },
+        { queryKey: notificationKeys.lists(user?.id) },
         (old) =>
           old
             ? {
@@ -86,7 +102,7 @@ export function useMarkNotificationRead() {
       )
 
       if (wasUnread) {
-        queryClient.setQueryData<UnreadCount>(notificationKeys.unreadCount(), (old) =>
+        queryClient.setQueryData<UnreadCount>(notificationKeys.unreadCount(user?.id), (old) =>
           old ? { count: Math.max(0, old.count - 1) } : old,
         )
       }
@@ -96,13 +112,14 @@ export function useMarkNotificationRead() {
 
 export function useMarkAllNotificationsRead() {
   const queryClient = useQueryClient()
+  const { user } = useUser()
 
   return useMutation({
     mutationFn: markAllNotificationsRead,
     onSuccess: (result: UnreadCount) => {
-      queryClient.setQueryData<UnreadCount>(notificationKeys.unreadCount(), result)
+      queryClient.setQueryData<UnreadCount>(notificationKeys.unreadCount(user?.id), result)
       queryClient.setQueriesData<NotificationList>(
-        { queryKey: notificationKeys.lists() },
+        { queryKey: notificationKeys.lists(user?.id) },
         (old) =>
           old
             ? {

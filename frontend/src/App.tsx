@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { AppLayout } from '@/app/layouts/AppLayout'
 import { ForbiddenPage, NotFoundPage } from '@/app/pages/StatusPages'
@@ -9,23 +10,98 @@ import { ChangePasswordPage } from '@/features/auth/ui/ChangePasswordPage'
 import { LoginPage } from '@/features/auth/ui/LoginPage'
 import { SetPasswordPage } from '@/features/auth/ui/SetPasswordPage'
 import { DashboardPage } from '@/features/dashboard/ui/DashboardPage'
-import { DepartmentPage } from '@/features/reference-data/ui/DepartmentPage'
-import { FacultyPage } from '@/features/reference-data/ui/FacultyPage'
-import { GroupPage } from '@/features/reference-data/ui/GroupPage'
-import { ProgramGroupPage } from '@/features/reference-data/ui/ProgramGroupPage'
-import { ProgramPage } from '@/features/reference-data/ui/ProgramPage'
-import { ImportsPage } from '@/features/imports/ui/ImportsPage'
-import { AssignmentsPage } from '@/features/orders/ui/AssignmentsPage'
-import { DiariesPage } from '@/features/orders/ui/DiariesPage'
-import { DiaryPage } from '@/features/orders/ui/DiaryPage'
-import { InstitutionsPage } from '@/features/orders/ui/InstitutionsPage'
-import { OrdersPage } from '@/features/orders/ui/OrdersPage'
-import { FacultyProgressPage } from '@/features/reports/ui/FacultyProgressPage'
-import { GradeSheetPage } from '@/features/reports/ui/GradeSheetPage'
-import { PerformancePage } from '@/features/reports/ui/PerformancePage'
-import { RolesPage } from '@/features/roles/ui/RolesPage'
-import { ProfilePage } from '@/features/users/ui/ProfilePage'
-import { UsersPage } from '@/features/users/ui/UsersPage'
+
+/**
+ * Heavy screens are loaded on demand so the initial bundle only carries the
+ * shell, the dashboard and the auth screens. `AppLayout` renders the shared
+ * Suspense fallback inside the content area, so the sidebar/header stay put
+ * while a route chunk downloads.
+ */
+const AssignmentsPage = lazy(() =>
+  import('@/features/orders/ui/AssignmentsPage').then((module) => ({
+    default: module.AssignmentsPage,
+  })),
+)
+const DiariesPage = lazy(() =>
+  import('@/features/orders/ui/DiariesPage').then((module) => ({
+    default: module.DiariesPage,
+  })),
+)
+const DiaryPage = lazy(() =>
+  import('@/features/orders/ui/DiaryPage').then((module) => ({
+    default: module.DiaryPage,
+  })),
+)
+const InstitutionsPage = lazy(() =>
+  import('@/features/orders/ui/InstitutionsPage').then((module) => ({
+    default: module.InstitutionsPage,
+  })),
+)
+const OrdersPage = lazy(() =>
+  import('@/features/orders/ui/OrdersPage').then((module) => ({
+    default: module.OrdersPage,
+  })),
+)
+const FacultyProgressPage = lazy(() =>
+  import('@/features/reports/ui/FacultyProgressPage').then((module) => ({
+    default: module.FacultyProgressPage,
+  })),
+)
+const GradeSheetPage = lazy(() =>
+  import('@/features/reports/ui/GradeSheetPage').then((module) => ({
+    default: module.GradeSheetPage,
+  })),
+)
+const PerformancePage = lazy(() =>
+  import('@/features/reports/ui/PerformancePage').then((module) => ({
+    default: module.PerformancePage,
+  })),
+)
+const RolesPage = lazy(() =>
+  import('@/features/roles/ui/RolesPage').then((module) => ({
+    default: module.RolesPage,
+  })),
+)
+const UsersPage = lazy(() =>
+  import('@/features/users/ui/UsersPage').then((module) => ({
+    default: module.UsersPage,
+  })),
+)
+const ProfilePage = lazy(() =>
+  import('@/features/users/ui/ProfilePage').then((module) => ({
+    default: module.ProfilePage,
+  })),
+)
+const ImportsPage = lazy(() =>
+  import('@/features/imports/ui/ImportsPage').then((module) => ({
+    default: module.ImportsPage,
+  })),
+)
+const FacultyPage = lazy(() =>
+  import('@/features/reference-data/ui/FacultyPage').then((module) => ({
+    default: module.FacultyPage,
+  })),
+)
+const DepartmentPage = lazy(() =>
+  import('@/features/reference-data/ui/DepartmentPage').then((module) => ({
+    default: module.DepartmentPage,
+  })),
+)
+const ProgramPage = lazy(() =>
+  import('@/features/reference-data/ui/ProgramPage').then((module) => ({
+    default: module.ProgramPage,
+  })),
+)
+const ProgramGroupPage = lazy(() =>
+  import('@/features/reference-data/ui/ProgramGroupPage').then((module) => ({
+    default: module.ProgramGroupPage,
+  })),
+)
+const GroupPage = lazy(() =>
+  import('@/features/reference-data/ui/GroupPage').then((module) => ({
+    default: module.GroupPage,
+  })),
+)
 
 export default function App() {
   return (

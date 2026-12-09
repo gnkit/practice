@@ -49,6 +49,21 @@ export const ordersKeys = {
   all: ['orders-data'] as const,
 }
 
+/**
+ * Diary writes change the active-role dashboard counters and can create
+ * in-app notifications. Invalidate those prefixes together with the
+ * orders/diary data so the bell and the dashboard catch up immediately
+ * instead of waiting for the next poll or refetch.
+ *
+ * The extras are intentionally not awaited by `useResourceMutation`: the
+ * unread-count query is always active in the layout, and a diary action must
+ * not stay pending because an unrelated notification request is slow. The
+ * orders invalidation is still awaited because the diary page clears its
+ * local drafts only after that refetch resolves.
+ */
+const dashboardInvalidations: string[][] = [['dashboard']]
+const activityInvalidations: string[][] = [['dashboard'], ['notifications']]
+
 export function useResourceList<T>(
   resource: ListResource,
   query: OrdersQuery = {},
@@ -119,47 +134,52 @@ function useResourceMutation<TArgs, TResult>(
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ordersKeys.all })
 
-      await Promise.all(
-        extraInvalidations.map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
-        ),
-      )
+      for (const queryKey of extraInvalidations) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
     },
   })
 }
 
 export function useCreateResource<T>(resource: OrdersResource) {
-  return useResourceMutation<Record<string, unknown>, T>((payload) =>
-    createResource<T>(resource, payload),
+  return useResourceMutation<Record<string, unknown>, T>(
+    (payload) => createResource<T>(resource, payload),
+    dashboardInvalidations,
   )
 }
 
 export function useUpdateResource<T>(resource: OrdersResource) {
   return useResourceMutation<{ id: number; payload: Record<string, unknown> }, T>(
     ({ id, payload }) => updateResource<T>(resource, id, payload),
+    dashboardInvalidations,
   )
 }
 
 export function useDeleteResource(resource: OrdersResource) {
-  return useResourceMutation<number, void>((id) => deleteResource(resource, id))
+  return useResourceMutation<number, void>(
+    (id) => deleteResource(resource, id),
+    dashboardInvalidations,
+  )
 }
 
 export function useCorrectDiaryPeriod() {
   return useResourceMutation<
     { id: number; payload: DiaryPeriodCorrectionPayload },
     DiaryItem
-  >(({ id, payload }) => correctDiaryPeriod(id, payload))
+  >(({ id, payload }) => correctDiaryPeriod(id, payload), activityInvalidations)
 }
 
 export function useConfirmSchoolWeek() {
   return useResourceMutation<{ weekId: number; comment?: string }, DiaryWeekItem>(
     ({ weekId, comment }) => confirmSchoolWeek(weekId, comment),
+    activityInvalidations,
   )
 }
 
 export function useRemoveSchoolConfirmation() {
-  return useResourceMutation<number, DiaryWeekItem>((weekId) =>
-    removeSchoolConfirmation(weekId),
+  return useResourceMutation<number, DiaryWeekItem>(
+    (weekId) => removeSchoolConfirmation(weekId),
+    activityInvalidations,
   )
 }
 
@@ -198,49 +218,69 @@ export function useBulkCreate() {
         throw toApiError(error)
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ordersKeys.all }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ordersKeys.all })
+
+      for (const queryKey of dashboardInvalidations) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
+    },
   })
 }
 
 export function useUploadWeekReport() {
   return useResourceMutation<{ weekId: number; file: File }, DiaryWeekItem>(
     ({ weekId, file }) => uploadWeekReport(weekId, file),
+    dashboardInvalidations,
   )
 }
 
 export function useDeleteWeekReport() {
-  return useResourceMutation<number, DiaryWeekItem>((weekId) => deleteWeekReport(weekId))
+  return useResourceMutation<number, DiaryWeekItem>(
+    (weekId) => deleteWeekReport(weekId),
+    dashboardInvalidations,
+  )
 }
 
 export function useSubmitWeek() {
-  return useResourceMutation<number, DiaryWeekItem>((weekId) => submitWeek(weekId))
+  return useResourceMutation<number, DiaryWeekItem>(
+    (weekId) => submitWeek(weekId),
+    activityInvalidations,
+  )
 }
 
 export function useUpdateWeekComment() {
   return useResourceMutation<{ weekId: number; comment: string }, DiaryWeekItem>(
     ({ weekId, comment }) => updateWeekComment(weekId, comment),
+    activityInvalidations,
   )
 }
 
 export function useOpenWeekSubmission() {
   return useResourceMutation<{ weekId: number; until: string }, DiaryWeekItem>(
     ({ weekId, until }) => openWeekSubmission(weekId, until),
+    dashboardInvalidations,
   )
 }
 
 export function useBulkOpenSubmission() {
   return useResourceMutation<BulkOpenSubmissionPayload, BulkOpenSubmissionResult>(
     (payload) => bulkOpenSubmission(payload),
+    dashboardInvalidations,
   )
 }
 
 export function useCloseWeekSubmission() {
-  return useResourceMutation<number, DiaryWeekItem>((weekId) => closeWeekSubmission(weekId))
+  return useResourceMutation<number, DiaryWeekItem>(
+    (weekId) => closeWeekSubmission(weekId),
+    dashboardInvalidations,
+  )
 }
 
 export function useCheckWeek() {
   return useResourceMutation<{ weekId: number; comment?: string }, DiaryWeekItem>(
     ({ weekId, comment }) => checkWeek(weekId, comment),
+    activityInvalidations,
   )
 }
 
@@ -248,7 +288,7 @@ export function useReturnWeek() {
   return useResourceMutation<
     { weekId: number; payload: { reviewer_comment: string; until: string } },
     DiaryWeekItem
-  >(({ weekId, payload }) => returnWeek(weekId, payload))
+  >(({ weekId, payload }) => returnWeek(weekId, payload), activityInvalidations)
 }
 
 export function useAddDiaryReviewer() {
@@ -258,7 +298,10 @@ export function useAddDiaryReviewer() {
       payload: { user_id: number; reason?: string; confirm?: boolean }
     },
     DiaryReviewerItem
-  >(({ diaryId, payload }) => addDiaryReviewer(diaryId, payload), [['remote-select']])
+  >(({ diaryId, payload }) => addDiaryReviewer(diaryId, payload), [
+    ['remote-select'],
+    ...activityInvalidations,
+  ])
 }
 
 export function useDeleteDiaryReviewer() {
@@ -267,12 +310,14 @@ export function useDeleteDiaryReviewer() {
     void
   >(({ reviewerId, payload }) => deleteDiaryReviewer(reviewerId, payload), [
     ['remote-select'],
+    ...activityInvalidations,
   ])
 }
 
 export function useUpdateReviewerGrade() {
   return useResourceMutation<{ reviewerId: number; grade: number | null }, DiaryReviewerItem>(
     ({ reviewerId, grade }) => updateReviewerGrade(reviewerId, grade),
+    activityInvalidations,
   )
 }
 
@@ -280,11 +325,17 @@ export function useRegradeReviewer() {
   return useResourceMutation<
     { reviewerId: number; payload: { grade: number; reason: string } },
     DiaryReviewerItem
-  >(({ reviewerId, payload }) => regradeReviewer(reviewerId, payload))
+  >(
+    ({ reviewerId, payload }) => regradeReviewer(reviewerId, payload),
+    activityInvalidations,
+  )
 }
 
 export function usePublishDiary() {
-  return useResourceMutation<number, DiaryItem>((diaryId) => publishDiary(diaryId))
+  return useResourceMutation<number, DiaryItem>(
+    (diaryId) => publishDiary(diaryId),
+    activityInvalidations,
+  )
 }
 
 export function useLookupReviewer() {

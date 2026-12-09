@@ -11,8 +11,9 @@ export const DialogClose = DialogPrimitive.Close
 export function DialogContent({
   className,
   children,
+  closeDisabled = false,
   ...props
-}: ComponentProps<typeof DialogPrimitive.Content>) {
+}: ComponentProps<typeof DialogPrimitive.Content> & { closeDisabled?: boolean }) {
   const { t } = useTranslation()
 
   return (
@@ -26,7 +27,14 @@ export function DialogContent({
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <DialogPrimitive.Close
+          disabled={closeDisabled}
+          aria-disabled={closeDisabled}
+          className={cn(
+            'absolute right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            closeDisabled && 'pointer-events-none opacity-40',
+          )}
+        >
           <X className="size-4" />
           <span className="sr-only">{t('common.closeDialog')}</span>
         </DialogPrimitive.Close>

@@ -28,13 +28,14 @@ final class NotifySlaCommand extends Command
         $weeks = 0;
 
         DiaryWeek::query()
+            ->where($sla->candidateWeeks($now))
+            ->whereHas('diary', static fn ($query) => $query->whereNull('final_grade'))
             ->with([
                 'diary.assignment.student',
                 'diary.assignment.tutor',
                 'diary.reviewers.user',
                 'schoolConfirmations',
             ])
-            ->whereHas('diary', static fn ($query) => $query->whereNull('final_grade'))
             ->chunkById(500, function (Collection $chunk) use ($sla, $now, &$digests, &$weeks): void {
                 foreach ($chunk as $week) {
                     $actionable = false;

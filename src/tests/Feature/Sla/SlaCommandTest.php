@@ -17,6 +17,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -198,6 +199,110 @@ class SlaCommandTest extends TestCase
     public function test_command_is_safe_on_an_empty_database(): void
     {
         $this->assertSame(0, Artisan::call('notifications:sla'));
+        $this->assertSame(0, DatabaseNotification::query()->count());
+    }
+
+    public function test_large_fixture_does_not_load_every_unpublished_week(): void
+    {
+        CarbonImmutable::setTestNow($this->at('2026-12-10 12:00:00'));
+
+        $institution = Institution::factory()->create();
+        $assignment = Assignment::factory()->create([
+            'student_id' => $this->student->id,
+            'institution_id' => $institution->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+
+        /** @var Diary $diary */
+        $diary = Diary::factory()->create([
+            'assignment_id' => $assignment->id,
+            'starts_on' => '2027-01-07',
+            'ends_on' => '2027-10-01',
+        ]);
+
+        $diary->reviewers()->create(['user_id' => $this->tutor->id]);
+        $diary->reviewers()->create(['user_id' => $this->external->id]);
+
+        // 501 unpublished drafts outside the horizon: the old whereHas()
+        // loaded them in two chunk pages before filtering statuses.
+        for ($number = 1; $number <= 501; $number++) {
+            DiaryWeek::factory()->create([
+                'diary_id' => $diary->id,
+                'number' => $number,
+                'starts_on' => '2027-01-07',
+                'ends_on' => '2027-01-13',
+            ]);
+        }
+
+        $retrieved = 0;
+        DiaryWeek::retrieved(static function () use (&$retrieved): void {
+            $retrieved++;
+        });
+
+        DB::enableQueryLog();
+        $this->assertSame(0, Artisan::call('notifications:sla'));
+        $weekQueries = count(array_filter(
+            DB::getQueryLog(),
+            static fn (array $query): bool => str_contains($query['query'], 'diary_weeks'),
+        ));
+        DB::disableQueryLog();
+
+        // One empty candidate query: no chunk page and no per-week relation
+        // load. The old candidate query needed 500 + 1 + empty pages.
+        $this->assertSame(0, $retrieved);
+        $this->assertSame(1, $weekQueries);
+        $this->assertStringContainsString('weeks=0', Artisan::output());
+        $this->assertSame(0, DatabaseNotification::query()->count());
+    }
+
+    public function test_future_draft_is_not_loaded_as_an_sla_candidate(): void
+    {
+        $this->makeWeek([
+            'status' => DiaryWeekStatus::Draft->value,
+            'ends_on' => '2026-12-09',
+        ]);
+        $this->makeWeek([
+            'status' => DiaryWeekStatus::Draft->value,
+            'ends_on' => '2027-01-07',
+        ]);
+
+        CarbonImmutable::setTestNow($this->at('2026-12-10 12:00:00'));
+
+        $retrieved = 0;
+        DiaryWeek::retrieved(static function () use (&$retrieved): void {
+            $retrieved++;
+        });
+
+        $this->assertSame(0, Artisan::call('notifications:sla'));
+
+        $this->assertSame(1, $retrieved);
+        $this->assertStringContainsString('weeks=1', Artisan::output());
+        $this->assertSame(1, DatabaseNotification::query()
+            ->where('notifiable_id', $this->student->id)
+            ->where('type', SlaDigestNotification::class)
+            ->count());
+    }
+
+    public function test_published_diary_weeks_are_not_sla_candidates(): void
+    {
+        $week = $this->makeWeek([
+            'status' => DiaryWeekStatus::Checked->value,
+            'submitted_at' => $this->at('2026-12-04 10:00:00'),
+        ]);
+
+        $week->diary?->update(['final_grade' => 85]);
+
+        CarbonImmutable::setTestNow($this->at('2026-12-10 12:00:00'));
+
+        $retrieved = 0;
+        DiaryWeek::retrieved(static function () use (&$retrieved): void {
+            $retrieved++;
+        });
+
+        $this->assertSame(0, Artisan::call('notifications:sla'));
+
+        $this->assertSame(0, $retrieved);
+        $this->assertStringContainsString('weeks=0', Artisan::output());
         $this->assertSame(0, DatabaseNotification::query()->count());
     }
 }

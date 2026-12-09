@@ -24,6 +24,7 @@ return new class extends Migration
 
             $table->index(['entity_type', 'entity_id']);
             $table->index('action');
+            $table->index('created_at');
         });
     }
 

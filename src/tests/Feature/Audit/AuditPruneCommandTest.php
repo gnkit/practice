@@ -120,7 +120,7 @@ class AuditPruneCommandTest extends TestCase
     public function test_days_option_overrides_the_configured_retention(): void
     {
         $now = $this->freezeAt();
-        config(['audit.retention_days' => 1095]);
+        config(['audit.retention_days' => 365]);
 
         $this->insertLogs(1, $now->subDays(40), 'test.old');
         $this->insertLogs(1, $now->subDays(10), 'test.keep');
@@ -131,9 +131,9 @@ class AuditPruneCommandTest extends TestCase
         $this->assertSame(1, AuditLog::query()->where('action', 'test.keep')->count());
     }
 
-    public function test_default_retention_is_three_years(): void
+    public function test_default_retention_is_one_year(): void
     {
-        $this->assertSame(1095, config('audit.retention_days'));
+        $this->assertSame(365, config('audit.retention_days'));
     }
 
     public function test_default_retention_comes_from_config(): void

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Console\Commands\AuditPruneCommand;
 use App\Console\Commands\NotifySlaCommand;
 use App\Console\Commands\PruneNotificationsCommand;
 use App\Services\Sla\SlaService;
@@ -22,4 +23,10 @@ Schedule::command(NotifySlaCommand::class)
 // audit_logs. Retention: SLA 15 days, read 90, unread 180, last 100 per user.
 Schedule::command(PruneNotificationsCommand::class)
     ->dailyAt('03:30')
+    ->timezone(SlaService::TIMEZONE);
+
+// Audit records use the interim one-year retention; the command deletes in
+// bounded chunks and writes one operational log line, not an audit row.
+Schedule::command(AuditPruneCommand::class)
+    ->dailyAt('03:00')
     ->timezone(SlaService::TIMEZONE);

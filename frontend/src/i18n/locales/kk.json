@@ -14,6 +14,7 @@
     "next": "Алға",
     "search": "Іздеу",
     "searchPlaceholder": "Іздеу…",
+    "searchIn": "Іздеу: {{field}}",
     "all": "Барлығы",
     "close": "Жабу",
     "closeDialog": "Терезені жабу",

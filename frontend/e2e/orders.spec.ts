@@ -78,8 +78,8 @@ async function openBulkAssignment(
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: data.orderNumber })
   await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
-  await dialog.getByLabel('Организация').selectOption({ label: data.orgName })
-  await dialog.getByLabel('Тьютор').selectOption({ label: data.tutorLabel })
+  await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: data.orgName })
+  await dialog.getByLabel('Тьютор', { exact: true }).selectOption({ label: data.tutorLabel })
   await dialog.getByRole('checkbox').first().check()
 
   return dialog
@@ -116,8 +116,8 @@ test.describe('orders and assignments', () => {
     await expect(dialog.getByRole('heading', { name: 'Одно назначение' })).toBeVisible()
     await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
     await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
-    await dialog.getByLabel('Организация').selectOption({ label: orgName })
-    await dialog.getByLabel('Тьютор').selectOption({ label: tutor.label })
+    await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: orgName })
+    await dialog.getByLabel('Тьютор', { exact: true }).selectOption({ label: tutor.label })
     await dialog.getByRole('radio').first().check()
     await dialog.getByRole('button', { name: 'Создать назначение' }).click()
 
@@ -179,7 +179,7 @@ test.describe('orders and assignments', () => {
     await editedRow.getByRole('button', { name: 'Изменить' }).click()
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Изменить назначение' })).toBeVisible()
-    await dialog.getByLabel('Организация').selectOption({ label: otherOrgName })
+    await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: otherOrgName })
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
 
     await expect(page.getByText('Назначение обновлено.')).toBeVisible()

@@ -68,8 +68,8 @@ test.describe('localized reference options', () => {
     await page.getByRole('button', { name: 'Жаппай тағайындау' }).click()
 
     let dialog = page.getByRole('dialog')
-    let select = dialog.getByLabel('Факультет')
-    await select.locator('xpath=../..').getByPlaceholder('Іздеу…').fill(kkName)
+    let select = dialog.getByLabel('Факультет', { exact: true })
+    await dialog.getByLabel('Іздеу: Факультет').fill(kkName)
     await expect(select.locator(`option:text-is("${kkName}")`)).toHaveCount(1)
     await expect(select.locator(`option:text-is("${ruName}")`)).toHaveCount(0)
 
@@ -78,10 +78,19 @@ test.describe('localized reference options', () => {
     await page.getByRole('button', { name: 'Bulk assignment' }).click()
 
     dialog = page.getByRole('dialog')
-    select = dialog.getByLabel('Faculty')
-    await select.locator('xpath=../..').getByPlaceholder('Search…').fill(enName)
+    select = dialog.getByLabel('Faculty', { exact: true })
+    await dialog.getByLabel('Search: Faculty').fill(enName)
     await expect(select.locator(`option:text-is("${enName}")`)).toHaveCount(1)
     await expect(select.locator(`option:text-is("${kkName}")`)).toHaveCount(0)
+
+    // Cleanup: a permanent E2E faculty would slowly fill page 1 of the list.
+    await page.goto('/reference/faculties')
+    const row = page.getByRole('row').filter({ hasText: ruName })
+    await row.getByRole('button', { name: 'Delete' }).click()
+    const removeDialog = page.getByRole('dialog')
+    await removeDialog.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(removeDialog).toHaveCount(0)
+    await expect(page.getByRole('cell', { name: ruName })).toHaveCount(0)
   })
 })
 

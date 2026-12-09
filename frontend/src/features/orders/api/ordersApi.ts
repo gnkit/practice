@@ -175,7 +175,7 @@ export interface BulkPayload {
 }
 
 export interface BulkPreviewRow {
-  student_id: number | null
+  student_id: number
   student: AssignmentPerson | null
   status: 'create' | 'skip' | 'warning'
   weeks: number

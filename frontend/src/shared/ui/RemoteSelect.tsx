@@ -69,6 +69,7 @@ export function RemoteSelect({
         id={`${id}-search`}
         value={search}
         disabled={disabled}
+        aria-label={t('common.searchIn', { field: label })}
         placeholder={t('common.searchPlaceholder')}
         onChange={(event) => setSearch(event.target.value)}
       />

@@ -112,9 +112,9 @@ test.describe('week submission', () => {
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
     await dialog.getByLabel('Период из приказа').selectOption({ label: periodLabel })
-    await dialog.getByLabel('Организация').selectOption({ label: orgName })
+    await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: orgName })
     await dialog
-      .getByLabel('Тьютор')
+      .getByLabel('Тьютор', { exact: true })
       .selectOption({ label: `E2E Тьютор ${tag} · ${tutorIin}` })
 
     const studentCheckbox = dialog

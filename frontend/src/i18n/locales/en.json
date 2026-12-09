@@ -505,6 +505,7 @@
       "weekDatesGap": "Weeks must be contiguous without gaps or overlaps.",
       "attachReportBeforeSubmit": "Attach a report before submitting the week.",
       "commentMax": "No more than 500 characters.",
+      "maxLength": "No more than 255 characters.",
       "submissionUntilMax": "The extension cannot be longer than 7 days.",
       "returnUntilRequired": "Enter the return deadline.",
       "returnUntilMax": "The return deadline is later than allowed."

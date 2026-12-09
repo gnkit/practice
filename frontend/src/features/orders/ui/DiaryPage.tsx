@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
@@ -43,13 +44,25 @@ import {
 } from '../model/labels'
 import { loadTeacherOptions } from '../model/remoteOptions'
 import {
+  gradeSchema,
+  inviteReviewerSchema,
+  regradeSchema,
+  removeReviewerSchema,
   returnWeekSchema,
+  reviewerAddSchema,
   schoolConfirmationSchema,
   submissionWindowSchema,
+  tutorChangeSchema,
   weekCommentSchema,
+  type GradeValues,
+  type InviteReviewerValues,
+  type RegradeValues,
+  type RemoveReviewerValues,
   type ReturnWeekValues,
+  type ReviewerAddValues,
   type SchoolConfirmationValues,
   type SubmissionWindowValues,
+  type TutorChangeValues,
   type WeekCommentValues,
 } from '../model/schemas'
 import { DiaryReviewerSelect } from './DiaryReviewerSelect'
@@ -642,14 +655,8 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
   const published = diary.final_grade !== null
   const canCompose = diary.can_manage_reviewers || diary.can_correct_reviewers
   const [addOpen, setAddOpen] = useState(false)
-  const [userId, setUserId] = useState('')
-  const [compositionReason, setCompositionReason] = useState('')
-  const [compositionConfirmed, setCompositionConfirmed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tutorOpen, setTutorOpen] = useState(false)
-  const [tutorId, setTutorId] = useState('')
-  const [tutorReason, setTutorReason] = useState('')
-  const [tutorConfirmed, setTutorConfirmed] = useState(false)
   const [tutorError, setTutorError] = useState<string | null>(null)
   const add = useAddDiaryReviewer()
   const updateAssignment = useUpdateResource<AssignmentItem>('assignments')
@@ -657,69 +664,67 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
   const lookupMutation = useLookupReviewer()
   const inviteMutation = useInviteReviewerByIin()
   const [inviteOpen, setInviteOpen] = useState(false)
-  const [iin, setIin] = useState('')
   const [lookup, setLookup] = useState<ReviewerLookup | null>(null)
   const [inviteError, setInviteError] = useState<string | null>(null)
-  const [newUser, setNewUser] = useState({
-    last_name: '',
-    first_name: '',
-    middle_name: '',
-    email: '',
-    role: 'external_reviewer' as const,
+
+  const addSchema = useMemo(() => reviewerAddSchema(published), [published])
+  const addForm = useForm<ReviewerAddValues>({
+    resolver: zodResolver(addSchema),
+    defaultValues: { user_id: '', reason: '', confirm: false },
   })
+  const userId = useWatch({ control: addForm.control, name: 'user_id' })
+
+  const tutorSchema = useMemo(() => tutorChangeSchema(published), [published])
+  const tutorForm = useForm<TutorChangeValues>({
+    resolver: zodResolver(tutorSchema),
+    defaultValues: { tutor_id: '', reason: '', confirm: false },
+  })
+  const tutorId = useWatch({ control: tutorForm.control, name: 'tutor_id' })
+
+  const inviteForm = useForm<InviteReviewerValues>({
+    resolver: zodResolver(inviteReviewerSchema),
+    defaultValues: {
+      iin: '',
+      last_name: '',
+      first_name: '',
+      middle_name: '',
+      email: '',
+    },
+  })
+  const iin = useWatch({ control: inviteForm.control, name: 'iin' })
 
   const resetAddDialog = () => {
-    setUserId('')
-    setCompositionReason('')
-    setCompositionConfirmed(false)
+    addForm.reset({ user_id: '', reason: '', confirm: false })
     setError(null)
   }
 
   const resetTutorDialog = () => {
-    setTutorId('')
-    setTutorReason('')
-    setTutorConfirmed(false)
+    tutorForm.reset({ tutor_id: '', reason: '', confirm: false })
     setTutorError(null)
   }
 
-  const validateComposition = (reason: string, confirmed: boolean): string | null => {
-    if (!published) {
-      return null
-    }
-
-    if (reason.trim().length < 5) {
-      return t('orders.diary.compositionReasonMin')
-    }
-
-    if (!confirmed) {
-      return t('orders.diary.compositionConfirmRequired')
-    }
-
-    return null
+  const resetInviteDialog = () => {
+    inviteForm.reset({
+      iin: '',
+      last_name: '',
+      first_name: '',
+      middle_name: '',
+      email: '',
+    })
+    setLookup(null)
+    setInviteError(null)
   }
 
-  const handleAdd = async () => {
+  const handleAdd = addForm.handleSubmit(async (values) => {
     setError(null)
-
-    if (!userId) {
-      setError(t('orders.validation.chooseUser'))
-      return
-    }
-
-    const invalid = validateComposition(compositionReason, compositionConfirmed)
-
-    if (invalid !== null) {
-      setError(invalid)
-      return
-    }
 
     try {
       await add.mutateAsync({
         diaryId: diary.id,
         payload: {
-          user_id: Number(userId),
+          user_id: Number(values.user_id),
           ...(published
-            ? { reason: compositionReason.trim(), confirm: true }
+            ? { reason: values.reason.trim(), confirm: true }
             : {}),
         },
       })
@@ -727,11 +732,17 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
       setAddOpen(false)
       resetAddDialog()
     } catch (failure) {
-      setError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, addForm.setError, [
+        'user_id',
+        'reason',
+        'confirm',
+      ] as const)
+      setError(apiError.message)
     }
-  }
+  })
 
-  const handleTutorChange = async () => {
+  const handleTutorChange = tutorForm.handleSubmit(async (values) => {
     setTutorError(null)
 
     if (diary.assignment === null || diary.assignment === undefined) {
@@ -739,32 +750,117 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
       return
     }
 
-    if (!tutorId) {
-      setTutorError(t('orders.validation.chooseTutor'))
-      return
-    }
-
-    const invalid = validateComposition(tutorReason, tutorConfirmed)
-
-    if (invalid !== null) {
-      setTutorError(invalid)
-      return
-    }
-
     try {
       await updateAssignment.mutateAsync({
         id: diary.assignment.id,
         payload: {
-          tutor_id: Number(tutorId),
-          ...(published ? { reason: tutorReason.trim(), confirm: true } : {}),
+          tutor_id: Number(values.tutor_id),
+          ...(published ? { reason: values.reason.trim(), confirm: true } : {}),
         },
       })
       toast.success(t('orders.diary.changeTutorSuccess'))
       setTutorOpen(false)
       resetTutorDialog()
     } catch (failure) {
-      setTutorError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, tutorForm.setError, [
+        'tutor_id',
+        'reason',
+        'confirm',
+      ] as const)
+      setTutorError(apiError.message)
     }
+  })
+
+  const handleLookup = async () => {
+    const valid = await inviteForm.trigger('iin')
+
+    if (!valid) {
+      return
+    }
+
+    setInviteError(null)
+
+    try {
+      const result = await lookupMutation.mutateAsync({
+        diaryId: diary.id,
+        iin: inviteForm.getValues('iin'),
+      })
+      setLookup(result)
+    } catch (failure) {
+      setInviteError(toApiError(failure).message)
+    }
+  }
+
+  const submitExistingInvite = async (): Promise<void> => {
+    const valid = await inviteForm.trigger('iin')
+
+    if (!valid) {
+      return
+    }
+
+    setInviteError(null)
+
+    try {
+      await inviteMutation.mutateAsync({
+        diaryId: diary.id,
+        payload: { iin: inviteForm.getValues('iin') },
+      })
+      toast.success(t('orders.diary.reviewerAdded'))
+      setInviteOpen(false)
+    } catch (failure) {
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, inviteForm.setError, ['iin'] as const)
+      setInviteError(apiError.message)
+    }
+  }
+
+  const handleInvite = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+
+    if (lookup?.found && lookup.can_add) {
+      await submitExistingInvite()
+
+      return
+    }
+
+    if (lookup === null || lookup.found) {
+      return
+    }
+
+    await inviteForm.handleSubmit(async (values) => {
+      setInviteError(null)
+
+      try {
+        const result = await inviteMutation.mutateAsync({
+          diaryId: diary.id,
+          payload: {
+            iin: values.iin,
+            role: 'external_reviewer',
+            email: values.email,
+            last_name: values.last_name,
+            first_name: values.first_name,
+            middle_name: values.middle_name,
+          },
+        })
+        toast.success(
+          result.delivery === 'email'
+            ? t('orders.diary.linkSent')
+            : t('orders.diary.reviewerAdded'),
+        )
+        setInviteOpen(false)
+      } catch (failure) {
+        const apiError = toApiError(failure)
+        applyFieldErrors(apiError, inviteForm.setError, [
+          'iin',
+          'email',
+          'last_name',
+          'first_name',
+          'middle_name',
+        ] as const)
+        setInviteError(apiError.message)
+      }
+    })(event)
   }
 
   const handlePublish = async () => {
@@ -802,16 +898,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
               variant="outline"
               size="sm"
               onClick={() => {
-                setIin('')
-                setLookup(null)
-                setInviteError(null)
-                setNewUser({
-                  last_name: '',
-                  first_name: '',
-                  middle_name: '',
-                  email: '',
-                  role: 'external_reviewer',
-                })
+                resetInviteDialog()
                 setInviteOpen(true)
               }}
             >
@@ -892,292 +979,261 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('orders.diary.addDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.diary.addDialogDescription')}
-            </DialogDescription>
-          </DialogHeader>
+          <form className="space-y-4" noValidate onSubmit={handleAdd}>
+            <DialogHeader>
+              <DialogTitle>{t('orders.diary.addDialogTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('orders.diary.addDialogDescription')}
+              </DialogDescription>
+            </DialogHeader>
 
-          {error ? <Alert variant="destructive">{error}</Alert> : null}
+            {error ? <Alert variant="destructive">{error}</Alert> : null}
 
-          <div className="space-y-2">
-            <DiaryReviewerSelect
-              diaryId={diary.id}
-              id="reviewer-user"
-              label={t('orders.label.user')}
-              value={userId}
-              placeholder={t('orders.label.choose')}
-              onChange={setUserId}
-            />
-          </div>
+            <div className="space-y-2">
+              <DiaryReviewerSelect
+                diaryId={diary.id}
+                id="reviewer-user"
+                label={t('orders.label.user')}
+                value={userId}
+                placeholder={t('orders.label.choose')}
+                onChange={(value) => {
+                  addForm.setValue('user_id', value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }}
+              />
+              <FieldError message={addForm.formState.errors.user_id?.message} />
+            </div>
 
-          {published ? (
-            <>
-              <div className="space-y-2">
-                <Label htmlFor="reviewer-composition-reason">
-                  {t('orders.diary.compositionReason')}
-                </Label>
-                <textarea
-                  id="reviewer-composition-reason"
-                  rows={2}
-                  maxLength={500}
-                  className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  value={compositionReason}
-                  onChange={(event) => setCompositionReason(event.target.value)}
-                />
-              </div>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={compositionConfirmed}
-                  onChange={(event) => setCompositionConfirmed(event.target.checked)}
-                />
-                {t('orders.diary.compositionConfirm')}
-              </label>
-            </>
-          ) : null}
+            {published ? (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="reviewer-composition-reason">
+                    {t('orders.diary.compositionReason')}
+                  </Label>
+                  <textarea
+                    id="reviewer-composition-reason"
+                    rows={2}
+                    maxLength={500}
+                    className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    {...addForm.register('reason')}
+                  />
+                  <FieldError message={addForm.formState.errors.reason?.message} />
+                </div>
+                <div className="space-y-1">
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      {...addForm.register('confirm')}
+                    />
+                    {t('orders.diary.compositionConfirm')}
+                  </label>
+                  <FieldError message={addForm.formState.errors.confirm?.message} />
+                </div>
+              </>
+            ) : null}
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAddOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button disabled={add.isPending} onClick={() => void handleAdd()}>
-              {add.isPending ? <Spinner /> : null}
-              {t('orders.diary.add')}
-            </Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={add.isPending}>
+                {add.isPending ? <Spinner /> : null}
+                {t('orders.diary.add')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
       <Dialog open={tutorOpen} onOpenChange={setTutorOpen}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('orders.diary.changeTutorTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.diary.changeTutorDescription')}
-            </DialogDescription>
-          </DialogHeader>
+          <form className="space-y-4" noValidate onSubmit={handleTutorChange}>
+            <DialogHeader>
+              <DialogTitle>{t('orders.diary.changeTutorTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('orders.diary.changeTutorDescription')}
+              </DialogDescription>
+            </DialogHeader>
 
-          {tutorError ? <Alert variant="destructive">{tutorError}</Alert> : null}
+            {tutorError ? <Alert variant="destructive">{tutorError}</Alert> : null}
 
-          <RemoteSelect
-            id="diary-tutor"
-            label={t('orders.label.tutor')}
-            value={tutorId}
-            placeholder={t('orders.validation.chooseTutor')}
-            queryKey="teachers"
-            load={loadTeacherOptions}
-            initialLabel={diary.assignment?.tutor?.full_name}
-            onChange={setTutorId}
-          />
+            <div className="space-y-2">
+              <RemoteSelect
+                id="diary-tutor"
+                label={t('orders.label.tutor')}
+                value={tutorId}
+                placeholder={t('orders.validation.chooseTutor')}
+                queryKey="teachers"
+                load={loadTeacherOptions}
+                initialLabel={diary.assignment?.tutor?.full_name}
+                onChange={(value) => {
+                  tutorForm.setValue('tutor_id', value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }}
+              />
+              <FieldError message={tutorForm.formState.errors.tutor_id?.message} />
+            </div>
 
-          {published ? (
-            <>
-              <div className="space-y-2">
-                <Label htmlFor="tutor-reason">{t('orders.diary.compositionReason')}</Label>
-                <textarea
-                  id="tutor-reason"
-                  rows={2}
-                  maxLength={500}
-                  className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  value={tutorReason}
-                  onChange={(event) => setTutorReason(event.target.value)}
-                />
-              </div>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={tutorConfirmed}
-                  onChange={(event) => setTutorConfirmed(event.target.checked)}
-                />
-                {t('orders.diary.compositionConfirm')}
-              </label>
-            </>
-          ) : null}
+            {published ? (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="tutor-reason">{t('orders.diary.compositionReason')}</Label>
+                  <textarea
+                    id="tutor-reason"
+                    rows={2}
+                    maxLength={500}
+                    className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    {...tutorForm.register('reason')}
+                  />
+                  <FieldError message={tutorForm.formState.errors.reason?.message} />
+                </div>
+                <div className="space-y-1">
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      {...tutorForm.register('confirm')}
+                    />
+                    {t('orders.diary.compositionConfirm')}
+                  </label>
+                  <FieldError message={tutorForm.formState.errors.confirm?.message} />
+                </div>
+              </>
+            ) : null}
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setTutorOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              disabled={updateAssignment.isPending}
-              onClick={() => void handleTutorChange()}
-            >
-              {updateAssignment.isPending ? <Spinner /> : null}
-              {t('orders.diary.changeTutor')}
-            </Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setTutorOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={updateAssignment.isPending}>
+                {updateAssignment.isPending ? <Spinner /> : null}
+                {t('orders.diary.changeTutor')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('orders.diary.inviteDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.diary.inviteDialogDescription')}
-            </DialogDescription>
-          </DialogHeader>
+          <form className="space-y-4" noValidate onSubmit={handleInvite}>
+            <DialogHeader>
+              <DialogTitle>{t('orders.diary.inviteDialogTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('orders.diary.inviteDialogDescription')}
+              </DialogDescription>
+            </DialogHeader>
 
-          {inviteError ? <Alert variant="destructive">{inviteError}</Alert> : null}
+            {inviteError ? <Alert variant="destructive">{inviteError}</Alert> : null}
 
-          <div className="space-y-2">
-            <Label htmlFor="reviewer-iin">{t('orders.diary.iin')}</Label>
-            <div className="flex gap-2">
-              <Input
-                id="reviewer-iin"
-                inputMode="numeric"
-                maxLength={12}
-                value={iin}
-                onChange={(event) => {
-                  setIin(event.target.value)
-                  setLookup(null)
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={lookupMutation.isPending || iin.length !== 12}
-                onClick={() => {
-                  setInviteError(null)
-
-                  lookupMutation
-                    .mutateAsync({ diaryId: diary.id, iin })
-                    .then(setLookup)
-                    .catch((failure) => setInviteError(toApiError(failure).message))
-                }}
-              >
-                {lookupMutation.isPending ? <Spinner /> : null}
-                {t('orders.diary.find')}
-              </Button>
-            </div>
-          </div>
-
-          {lookup?.found ? (
-            <div className="space-y-2 rounded-md border p-3 text-sm">
-              <p className="font-medium">{lookup.user?.full_name}</p>
-              <p className="text-muted-foreground">{lookup.user?.role_label}</p>
-
-              {lookup.already_reviewer ? (
-                <Alert>{t('orders.diary.alreadyReviewer')}</Alert>
-              ) : lookup.can_add ? (
-                <Button
-                  disabled={inviteMutation.isPending}
-                  onClick={() => {
-                    setInviteError(null)
-
-                    inviteMutation
-                      .mutateAsync({ diaryId: diary.id, payload: { iin } })
-                      .then(() => {
-                        toast.success(t('orders.diary.reviewerAdded'))
-                        setInviteOpen(false)
-                      })
-                      .catch((failure) => setInviteError(toApiError(failure).message))
+            <div className="space-y-2">
+              <Label htmlFor="reviewer-iin">{t('orders.diary.iin')}</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="reviewer-iin"
+                  inputMode="numeric"
+                  maxLength={12}
+                  value={iin}
+                  onChange={(event) => {
+                    inviteForm.setValue('iin', event.target.value, { shouldDirty: true })
+                    setLookup(null)
                   }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={lookupMutation.isPending || iin.length !== 12}
+                  onClick={() => void handleLookup()}
                 >
-                  {inviteMutation.isPending ? <Spinner /> : null}
-                  {t('orders.diary.add')}
+                  {lookupMutation.isPending ? <Spinner /> : null}
+                  {t('orders.diary.find')}
                 </Button>
-              ) : (
-                <Alert>{t('orders.diary.cannotBeExternal')}</Alert>
-              )}
-            </div>
-          ) : lookup !== null ? (
-            <div className="space-y-3 rounded-md border p-3">
-              <p className="text-sm text-muted-foreground">
-                {t('orders.diary.userNotFound')}
-              </p>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="reviewer-last-name">{t('orders.diary.lastName')}</Label>
-                  <Input
-                    id="reviewer-last-name"
-                    value={newUser.last_name}
-                    onChange={(event) =>
-                      setNewUser((current) => ({ ...current, last_name: event.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="reviewer-first-name">{t('orders.diary.firstName')}</Label>
-                  <Input
-                    id="reviewer-first-name"
-                    value={newUser.first_name}
-                    onChange={(event) =>
-                      setNewUser((current) => ({ ...current, first_name: event.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="reviewer-middle-name">{t('orders.diary.middleName')}</Label>
-                  <Input
-                    id="reviewer-middle-name"
-                    value={newUser.middle_name}
-                    onChange={(event) =>
-                      setNewUser((current) => ({ ...current, middle_name: event.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="reviewer-email">{t('common.email')}</Label>
-                  <Input
-                    id="reviewer-email"
-                    type="email"
-                    value={newUser.email}
-                    onChange={(event) =>
-                      setNewUser((current) => ({ ...current, email: event.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <Label htmlFor="reviewer-new-role">{t('orders.label.role')}</Label>
-                  <p className="text-sm text-muted-foreground">
-                    {t('orders.diary.externalReviewer')}
-                  </p>
-                </div>
               </div>
-
-              <Button
-                disabled={inviteMutation.isPending}
-                onClick={() => {
-                  setInviteError(null)
-
-                  inviteMutation
-                    .mutateAsync({
-                      diaryId: diary.id,
-                      payload: {
-                        iin,
-                        role: newUser.role,
-                        email: newUser.email,
-                        last_name: newUser.last_name,
-                        first_name: newUser.first_name,
-                        middle_name: newUser.middle_name,
-                      },
-                    })
-                    .then((result) => {
-                      toast.success(
-                        result.delivery === 'email'
-                          ? t('orders.diary.linkSent')
-                          : t('orders.diary.reviewerAdded'),
-                      )
-                      setInviteOpen(false)
-                    })
-                    .catch((failure) => setInviteError(toApiError(failure).message))
-                }}
-              >
-                {inviteMutation.isPending ? <Spinner /> : null}
-                {t('orders.diary.createAndInvite')}
-              </Button>
+              <FieldError message={inviteForm.formState.errors.iin?.message} />
             </div>
-          ) : null}
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setInviteOpen(false)}>
-              {t('orders.diary.close')}
-            </Button>
-          </DialogFooter>
+            {lookup?.found ? (
+              <div className="space-y-2 rounded-md border p-3 text-sm">
+                <p className="font-medium">{lookup.user?.full_name}</p>
+                <p className="text-muted-foreground">{lookup.user?.role_label}</p>
+
+                {lookup.already_reviewer ? (
+                  <Alert>{t('orders.diary.alreadyReviewer')}</Alert>
+                ) : lookup.can_add ? (
+                  <Button type="submit" disabled={inviteMutation.isPending}>
+                    {inviteMutation.isPending ? <Spinner /> : null}
+                    {t('orders.diary.add')}
+                  </Button>
+                ) : (
+                  <Alert>{t('orders.diary.cannotBeExternal')}</Alert>
+                )}
+              </div>
+            ) : lookup !== null ? (
+              <div className="space-y-3 rounded-md border p-3">
+                <p className="text-sm text-muted-foreground">
+                  {t('orders.diary.userNotFound')}
+                </p>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="reviewer-last-name">{t('orders.diary.lastName')}</Label>
+                    <Input
+                      id="reviewer-last-name"
+                      {...inviteForm.register('last_name')}
+                    />
+                    <FieldError message={inviteForm.formState.errors.last_name?.message} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="reviewer-first-name">{t('orders.diary.firstName')}</Label>
+                    <Input
+                      id="reviewer-first-name"
+                      {...inviteForm.register('first_name')}
+                    />
+                    <FieldError message={inviteForm.formState.errors.first_name?.message} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="reviewer-middle-name">{t('orders.diary.middleName')}</Label>
+                    <Input
+                      id="reviewer-middle-name"
+                      {...inviteForm.register('middle_name')}
+                    />
+                    <FieldError message={inviteForm.formState.errors.middle_name?.message} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="reviewer-email">{t('common.email')}</Label>
+                    <Input
+                      id="reviewer-email"
+                      type="email"
+                      {...inviteForm.register('email')}
+                    />
+                    <FieldError message={inviteForm.formState.errors.email?.message} />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label htmlFor="reviewer-new-role">{t('orders.label.role')}</Label>
+                    <p className="text-sm text-muted-foreground">
+                      {t('orders.diary.externalReviewer')}
+                    </p>
+                  </div>
+                </div>
+
+                <Button type="submit" disabled={inviteMutation.isPending}>
+                  {inviteMutation.isPending ? <Spinner /> : null}
+                  {t('orders.diary.createAndInvite')}
+                </Button>
+              </div>
+            ) : null}
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
+                {t('orders.diary.close')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </section>
@@ -1201,17 +1257,29 @@ export function ReviewerRow({
 }) {
   const { t } = useTranslation()
   const { user } = useUser()
-  const [grade, setGrade] = useState(reviewer.grade === null ? '' : String(reviewer.grade))
+  const [gradeError, setGradeError] = useState<string | null>(null)
   const [regradeOpen, setRegradeOpen] = useState(false)
-  const [regradeValue, setRegradeValue] = useState(
-    reviewer.grade === null ? '' : String(reviewer.grade),
-  )
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [regradeError, setRegradeError] = useState<string | null>(null)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [removeError, setRemoveError] = useState<string | null>(null)
-  const [removeReason, setRemoveReason] = useState('')
-  const [removeConfirmed, setRemoveConfirmed] = useState(false)
+  const gradeForm = useForm<GradeValues>({
+    resolver: zodResolver(gradeSchema),
+    defaultValues: {
+      grade: reviewer.grade === null ? '' : String(reviewer.grade),
+    },
+  })
+  const regradeForm = useForm<RegradeValues>({
+    resolver: zodResolver(regradeSchema),
+    defaultValues: {
+      grade: reviewer.grade === null ? '' : String(reviewer.grade),
+      reason: '',
+    },
+  })
+  const removeSchema = useMemo(() => removeReviewerSchema(isPublished), [isPublished])
+  const removeForm = useForm<RemoveReviewerValues>({
+    resolver: zodResolver(removeSchema),
+    defaultValues: { reason: '', confirm: false },
+  })
   const update = useUpdateReviewerGrade()
   const regrade = useRegradeReviewer()
   const remove = useDeleteDiaryReviewer()
@@ -1220,82 +1288,71 @@ export function ReviewerRow({
   const isTutor = reviewer.role === 'tutor'
   const showGateHint = !allWeeksChecked && isOwnReviewer && !isPublished
 
-  const saveGrade = async () => {
-    setError(null)
-
-    const parsed = grade === '' ? null : Number(grade)
-
-    if (parsed !== null && (!Number.isInteger(parsed) || parsed < 0 || parsed > 100)) {
-      setError(t('orders.validation.gradeRange'))
-      return
-    }
+  const saveGrade = gradeForm.handleSubmit(async (values) => {
+    setGradeError(null)
 
     try {
-      await update.mutateAsync({ reviewerId: reviewer.id, grade: parsed })
+      await update.mutateAsync({
+        reviewerId: reviewer.id,
+        grade: values.grade === '' ? null : Number(values.grade),
+      })
       toast.success(t('orders.diary.gradeSaved'))
     } catch (failure) {
-      setError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, gradeForm.setError, ['grade'] as const)
+      setGradeError(apiError.message)
     }
+  })
+
+  const openRegrade = () => {
+    setRegradeError(null)
+    regradeForm.reset({
+      grade: reviewer.grade === null ? '' : String(reviewer.grade),
+      reason: '',
+    })
+    setRegradeOpen(true)
   }
 
-  const handleRegrade = async () => {
-    setError(null)
-
-    const parsed = Number(regradeValue)
-
-    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
-      setError(t('orders.validation.gradeRange'))
-      return
-    }
-
-    if (reason.trim().length < 5) {
-      setError(t('orders.validation.regradeReasonMin'))
-      return
-    }
+  const handleRegrade = regradeForm.handleSubmit(async (values) => {
+    setRegradeError(null)
 
     try {
       await regrade.mutateAsync({
         reviewerId: reviewer.id,
-        payload: { grade: parsed, reason },
+        payload: { grade: Number(values.grade), reason: values.reason },
       })
       toast.success(t('orders.diary.gradeChanged'))
       setRegradeOpen(false)
-      setReason('')
+      regradeForm.reset({
+        grade: reviewer.grade === null ? '' : String(reviewer.grade),
+        reason: '',
+      })
     } catch (failure) {
-      setError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, regradeForm.setError, ['grade', 'reason'] as const)
+      setRegradeError(apiError.message)
     }
-  }
+  })
 
-  const handleRemove = async () => {
+  const handleRemove = removeForm.handleSubmit(async (values) => {
     setRemoveError(null)
-
-    if (isPublished) {
-      if (removeReason.trim().length < 5) {
-        setRemoveError(t('orders.diary.compositionReasonMin'))
-        return
-      }
-
-      if (!removeConfirmed) {
-        setRemoveError(t('orders.diary.compositionConfirmRequired'))
-        return
-      }
-    }
 
     try {
       await remove.mutateAsync({
         reviewerId: reviewer.id,
         ...(isPublished
-          ? { payload: { reason: removeReason.trim(), confirm: true } }
+          ? { payload: { reason: values.reason.trim(), confirm: true } }
           : {}),
       })
       toast.success(t('orders.diary.reviewerRemoved'))
       setRemoveOpen(false)
-      setRemoveReason('')
-      setRemoveConfirmed(false)
+      removeForm.reset({ reason: '', confirm: false })
     } catch (failure) {
-      setRemoveError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+      applyFieldErrors(apiError, removeForm.setError, ['reason', 'confirm'] as const)
+      setRemoveError(apiError.message)
     }
-  }
+  })
 
   return (
     <>
@@ -1306,19 +1363,21 @@ export function ReviewerRow({
         <td className="px-3 py-2">{reviewer.user?.full_name ?? '—'}</td>
         <td className="px-3 py-2">
           {reviewer.can_grade ? (
-            <div className="flex items-center gap-2">
-              <Input
-                type="number"
-                min={0}
-                max={100}
-                className="w-24"
-                aria-label={t('orders.label.grade')}
-                value={grade}
-                onChange={(event) => setGrade(event.target.value)}
-              />
-              <Button size="sm" variant="outline" onClick={() => void saveGrade()}>
-                {t('common.save')}
-              </Button>
+            <div className="space-y-1">
+              <form className="flex items-center gap-2" noValidate onSubmit={saveGrade}>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  className="w-24"
+                  aria-label={t('orders.label.grade')}
+                  {...gradeForm.register('grade')}
+                />
+                <Button type="submit" size="sm" variant="outline">
+                  {t('common.save')}
+                </Button>
+              </form>
+              <FieldError message={gradeForm.formState.errors.grade?.message} />
             </div>
           ) : showGateHint ? (
             <div className="space-y-1">
@@ -1328,8 +1387,8 @@ export function ReviewerRow({
                 max={100}
                 className="w-24"
                 aria-label={t('orders.label.grade')}
-                value={grade}
                 disabled
+                {...gradeForm.register('grade')}
               />
               <p className="text-xs text-muted-foreground">{t('orders.diary.gradesAfterChecks')}</p>
             </div>
@@ -1342,15 +1401,7 @@ export function ReviewerRow({
         <td className="px-3 py-2 text-right">
           <div className="flex flex-wrap justify-end gap-2">
             {reviewer.can_regrade ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setError(null)
-                  setRegradeValue(reviewer.grade === null ? '' : String(reviewer.grade))
-                  setRegradeOpen(true)
-                }}
-              >
+              <Button size="sm" variant="outline" onClick={openRegrade}>
                 {t('orders.diary.regrade')}
               </Button>
             ) : null}
@@ -1361,8 +1412,7 @@ export function ReviewerRow({
                 variant="ghost"
                 onClick={() => {
                   setRemoveError(null)
-                  setRemoveReason('')
-                  setRemoveConfirmed(false)
+                  removeForm.reset({ reason: '', confirm: false })
                   setRemoveOpen(true)
                 }}
               >
@@ -1378,10 +1428,10 @@ export function ReviewerRow({
           </div>
         </td>
       </tr>
-      {error ? (
+      {gradeError ? (
         <tr>
           <td colSpan={4} className="px-3 pb-2">
-            <Alert variant="destructive">{error}</Alert>
+            <Alert variant="destructive">{gradeError}</Alert>
           </td>
         </tr>
       ) : null}
@@ -1393,8 +1443,7 @@ export function ReviewerRow({
 
           if (!open) {
             setRemoveError(null)
-            setRemoveReason('')
-            setRemoveConfirmed(false)
+            removeForm.reset({ reason: '', confirm: false })
           }
         }}
         title={t('orders.diary.confirmRemoveReviewerTitle')}
@@ -1416,66 +1465,75 @@ export function ReviewerRow({
                 rows={2}
                 maxLength={500}
                 className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                value={removeReason}
-                onChange={(event) => setRemoveReason(event.target.value)}
+                {...removeForm.register('reason')}
               />
+              <FieldError message={removeForm.formState.errors.reason?.message} />
             </div>
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={removeConfirmed}
-                onChange={(event) => setRemoveConfirmed(event.target.checked)}
-              />
-              {t('orders.diary.compositionConfirm')}
-            </label>
+            <div className="space-y-1">
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  {...removeForm.register('confirm')}
+                />
+                {t('orders.diary.compositionConfirm')}
+              </label>
+              <FieldError message={removeForm.formState.errors.confirm?.message} />
+            </div>
           </>
         ) : null}
       </ConfirmDialog>
 
       <Dialog open={regradeOpen} onOpenChange={setRegradeOpen}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('orders.diary.regradeTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.diary.regradeDescription')}
-            </DialogDescription>
-          </DialogHeader>
+          <form className="space-y-4" noValidate onSubmit={handleRegrade}>
+            <DialogHeader>
+              <DialogTitle>{t('orders.diary.regradeTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('orders.diary.regradeDescription')}
+              </DialogDescription>
+            </DialogHeader>
 
-          {error ? <Alert variant="destructive">{error}</Alert> : null}
+            {regradeError ? <Alert variant="destructive">{regradeError}</Alert> : null}
 
-          <div className="space-y-2">
-            <Label htmlFor={`regrade-${reviewer.id}`}>{t('orders.label.grade')}</Label>
-            <Input
-              id={`regrade-${reviewer.id}`}
-              type="number"
-              min={0}
-              max={100}
-              value={regradeValue}
-              onChange={(event) => setRegradeValue(event.target.value)}
-            />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor={`regrade-${reviewer.id}`}>{t('orders.label.grade')}</Label>
+              <Input
+                id={`regrade-${reviewer.id}`}
+                type="number"
+                min={0}
+                max={100}
+                {...regradeForm.register('grade')}
+              />
+              <FieldError message={regradeForm.formState.errors.grade?.message} />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor={`reason-${reviewer.id}`}>{t('orders.diary.reason')}</Label>
-            <textarea
-              id={`reason-${reviewer.id}`}
-              rows={2}
-              maxLength={500}
-              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor={`reason-${reviewer.id}`}>{t('orders.diary.reason')}</Label>
+              <textarea
+                id={`reason-${reviewer.id}`}
+                rows={2}
+                maxLength={500}
+                className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                {...regradeForm.register('reason')}
+              />
+              <FieldError message={regradeForm.formState.errors.reason?.message} />
+            </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRegradeOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button disabled={regrade.isPending} onClick={() => void handleRegrade()}>
-              {regrade.isPending ? <Spinner /> : null}
-              {t('orders.diary.regrade')}
-            </Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRegradeOpen(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={regrade.isPending}>
+                {regrade.isPending ? <Spinner /> : null}
+                {t('orders.diary.regrade')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </>

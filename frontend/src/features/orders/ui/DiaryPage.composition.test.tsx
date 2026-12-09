@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/lib/api-error'
 import type * as OrdersModule from '../model/useOrders'
 import type { DiaryItem, DiaryReviewerItem } from '../api/ordersApi'
 import { ReviewerRow, ReviewersSection } from './DiaryPage'
@@ -203,7 +204,9 @@ describe('Diary reviewer composition UI', () => {
     )
 
     expect(mocks.updateAssignment).not.toHaveBeenCalled()
-    expect(dialog).toHaveTextContent('Укажите причину: минимум 5 символов.')
+    expect(
+      await within(dialog).findByText('Укажите причину: минимум 5 символов.'),
+    ).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
       target: { value: 'Смена руководителя по приказу' },
@@ -275,7 +278,9 @@ describe('Diary reviewer composition UI', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     expect(mocks.remove).not.toHaveBeenCalled()
-    expect(dialog).toHaveTextContent('Укажите причину: минимум 5 символов.')
+    expect(
+      await within(dialog).findByText('Укажите причину: минимум 5 символов.'),
+    ).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
       target: { value: 'Ошибочно добавленный оценивающий' },
@@ -316,7 +321,9 @@ describe('Diary reviewer composition UI', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
 
     expect(mocks.add).not.toHaveBeenCalled()
-    expect(dialog).toHaveTextContent('Укажите причину: минимум 5 символов.')
+    expect(
+      await within(dialog).findByText('Укажите причину: минимум 5 символов.'),
+    ).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
       target: { value: 'Позднее добавление представителя школы' },
@@ -364,5 +371,264 @@ describe('Diary reviewer composition UI', () => {
     await waitFor(() =>
       expect(mocks.updateGrade).toHaveBeenCalledWith({ reviewerId: 21, grade: 70 }),
     )
+  })
+
+  it('sends null when the grade field is left empty', async () => {
+    mocks.updateGrade.mockResolvedValue({})
+
+    render(
+      <table>
+        <tbody>
+          <ReviewerRow
+            reviewer={externalReviewer({ can_grade: true, grade: null })}
+            canManage={false}
+            allWeeksChecked
+            isPublished
+          />
+        </tbody>
+      </table>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() =>
+      expect(mocks.updateGrade).toHaveBeenCalledWith({ reviewerId: 21, grade: null }),
+    )
+  })
+
+  it('rejects a grade above 100 before calling the API', async () => {
+    render(
+      <table>
+        <tbody>
+          <ReviewerRow
+            reviewer={externalReviewer({ can_grade: true, grade: null })}
+            canManage={false}
+            allWeeksChecked
+            isPublished
+          />
+        </tbody>
+      </table>,
+    )
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Оценка' }), {
+      target: { value: '101' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    expect(
+      await screen.findByText('Оценка — целое число от 0 до 100.'),
+    ).toBeInTheDocument()
+    expect(mocks.updateGrade).not.toHaveBeenCalled()
+  })
+
+  it('requires a reason for a regrade and sends the grade/reason', async () => {
+    mocks.regrade.mockResolvedValue({})
+
+    render(
+      <table>
+        <tbody>
+          <ReviewerRow
+            reviewer={externalReviewer({ grade: 70, can_grade: true, can_regrade: true })}
+            canManage={false}
+            allWeeksChecked
+            isPublished
+          />
+        </tbody>
+      </table>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Переоценить' }))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Оценка'), {
+      target: { value: '90' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Переоценить' }))
+
+    expect(
+      await within(dialog).findByText('Укажите причину переоценки (минимум 5 символов).'),
+    ).toBeInTheDocument()
+    expect(mocks.regrade).not.toHaveBeenCalled()
+
+    fireEvent.change(within(dialog).getByLabelText('Причина'), {
+      target: { value: 'Исправление оценки по апелляции' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Переоценить' }))
+
+    await waitFor(() =>
+      expect(mocks.regrade).toHaveBeenCalledWith({
+        reviewerId: 21,
+        payload: { grade: 90, reason: 'Исправление оценки по апелляции' },
+      }),
+    )
+  })
+
+  it('adds an existing reviewer found by IIN', async () => {
+    mocks.lookup.mockResolvedValue({
+      found: true,
+      can_add: true,
+      already_reviewer: false,
+      user: {
+        id: 2,
+        full_name: 'Внешний Оценивающий',
+        role: 'external',
+        role_label: 'Внешний оценивающий',
+      },
+    })
+    mocks.invite.mockResolvedValue({ delivery: 'code', reviewer: externalReviewer() })
+
+    render(<ReviewersSection diary={diary({ can_invite_reviewer: true })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Пригласить оценивающего' }))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('ИИН'), {
+      target: { value: '990000000007' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Найти' }))
+
+    expect(await within(dialog).findByText('Внешний Оценивающий')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
+
+    await waitFor(() =>
+      expect(mocks.invite).toHaveBeenCalledWith({
+        diaryId: 7,
+        payload: { iin: '990000000007' },
+      }),
+    )
+  })
+
+  it('creates a missing reviewer with the invitation payload', async () => {
+    mocks.lookup.mockResolvedValue({ found: false })
+    mocks.invite.mockResolvedValue({ delivery: 'email', reviewer: externalReviewer() })
+
+    render(<ReviewersSection diary={diary({ can_invite_reviewer: true })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Пригласить оценивающего' }))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('ИИН'), {
+      target: { value: '990000000008' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Найти' }))
+
+    expect(await within(dialog).findByText('Пользователь не найден. Заполните данные преподавателя.')).toBeInTheDocument()
+
+    fireEvent.change(within(dialog).getByLabelText('Фамилия'), {
+      target: { value: 'Иванов' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Имя'), {
+      target: { value: 'Иван' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Email'), {
+      target: { value: 'ivan@example.kz' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Создать и пригласить' }))
+
+    await waitFor(() =>
+      expect(mocks.invite).toHaveBeenCalledWith({
+        diaryId: 7,
+        payload: {
+          iin: '990000000008',
+          role: 'external_reviewer',
+          email: 'ivan@example.kz',
+          last_name: 'Иванов',
+          first_name: 'Иван',
+          middle_name: '',
+        },
+      }),
+    )
+  })
+
+  it('drops a previous lookup when the IIN changes', async () => {
+    mocks.lookup.mockResolvedValue({
+      found: true,
+      can_add: true,
+      already_reviewer: false,
+      user: {
+        id: 2,
+        full_name: 'Внешний Оценивающий',
+        role: 'external',
+        role_label: 'Внешний оценивающий',
+      },
+    })
+
+    render(<ReviewersSection diary={diary({ can_invite_reviewer: true })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Пригласить оценивающего' }))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('ИИН'), {
+      target: { value: '990000000007' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Найти' }))
+
+    expect(await within(dialog).findByText('Внешний Оценивающий')).toBeInTheDocument()
+
+    fireEvent.change(within(dialog).getByLabelText('ИИН'), {
+      target: { value: '990000000009' },
+    })
+
+    expect(within(dialog).queryByText('Внешний Оценивающий')).not.toBeInTheDocument()
+  })
+
+  it('maps add-reviewer server errors to the reason field', async () => {
+    mocks.add.mockRejectedValue(
+      new ApiError('Проверьте поля', 422, undefined, {
+        reason: ['Причина отклонена сервером.'],
+      }),
+    )
+    const published = diary({
+      final_grade: 85,
+      reviewers: [tutorReviewer(), externalReviewer({ grade: 70 })],
+      can_manage_reviewers: false,
+      can_correct_reviewers: true,
+    })
+
+    render(<ReviewersSection diary={published} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить оценивающего' }))
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Пользователь'), {
+      target: { value: '2' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
+      target: { value: 'Позднее добавление' },
+    })
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }),
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
+
+    expect(await within(dialog).findByText('Причина отклонена сервером.')).toBeInTheDocument()
+  })
+
+  it('maps grade server errors to the grade field', async () => {
+    mocks.updateGrade.mockRejectedValue(
+      new ApiError('Проверьте поля', 422, undefined, {
+        grade: ['Оценка отклонена сервером.'],
+      }),
+    )
+
+    render(
+      <table>
+        <tbody>
+          <ReviewerRow
+            reviewer={externalReviewer({ can_grade: true, grade: null })}
+            canManage={false}
+            allWeeksChecked
+            isPublished
+          />
+        </tbody>
+      </table>,
+    )
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Оценка' }), {
+      target: { value: '70' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    expect(await screen.findByText('Оценка отклонена сервером.')).toBeInTheDocument()
   })
 })

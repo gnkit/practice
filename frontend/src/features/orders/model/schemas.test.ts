@@ -3,9 +3,15 @@ import { localIsoDate } from '@/lib/dates'
 import {
   assignmentSchema,
   bulkSubmissionSchema,
+  gradeSchema,
+  inviteReviewerSchema,
+  regradeSchema,
+  removeReviewerSchema,
   returnWeekSchema,
+  reviewerAddSchema,
   schoolConfirmationSchema,
   submissionWindowSchema,
+  tutorChangeSchema,
   weekCommentSchema,
 } from './schemas'
 
@@ -141,5 +147,115 @@ describe('comment schemas', () => {
         until: localIsoDate(7),
       }).success,
     ).toBe(true)
+  })
+})
+
+describe('reviewer composition schemas', () => {
+  it('requires only the user before publication', () => {
+    expect(
+      reviewerAddSchema(false).safeParse({
+        user_id: '2',
+        reason: '',
+        confirm: false,
+      }).success,
+    ).toBe(true)
+    expect(
+      reviewerAddSchema(false).safeParse({
+        user_id: '',
+        reason: '',
+        confirm: false,
+      }).success,
+    ).toBe(false)
+  })
+
+  it('requires a reason and confirmation after publication', () => {
+    const schema = reviewerAddSchema(true)
+
+    expect(
+      schema.safeParse({ user_id: '2', reason: '', confirm: false }).success,
+    ).toBe(false)
+    expect(
+      schema.safeParse({
+        user_id: '2',
+        reason: 'Позднее добавление',
+        confirm: false,
+      }).success,
+    ).toBe(false)
+    expect(
+      schema.safeParse({
+        user_id: '2',
+        reason: 'Позднее добавление',
+        confirm: true,
+      }).success,
+    ).toBe(true)
+  })
+
+  it('applies the same rule to the tutor and removal forms', () => {
+    expect(
+      tutorChangeSchema(true).safeParse({
+        tutor_id: '3',
+        reason: 'Смена руководителя',
+        confirm: true,
+      }).success,
+    ).toBe(true)
+    expect(
+      tutorChangeSchema(true).safeParse({
+        tutor_id: '3',
+        reason: '',
+        confirm: true,
+      }).success,
+    ).toBe(false)
+    expect(
+      removeReviewerSchema(true).safeParse({ reason: '', confirm: true }).success,
+    ).toBe(false)
+    expect(
+      removeReviewerSchema(false).safeParse({ reason: '', confirm: false }).success,
+    ).toBe(true)
+  })
+})
+
+describe('inviteReviewerSchema', () => {
+  it('requires twelve IIN digits and validates an optional email', () => {
+    expect(
+      inviteReviewerSchema.safeParse({
+        iin: '990000000007',
+        email: '',
+      }).success,
+    ).toBe(true)
+    expect(
+      inviteReviewerSchema.safeParse({
+        iin: '99000000000',
+      }).success,
+    ).toBe(false)
+    expect(
+      inviteReviewerSchema.safeParse({
+        iin: '990000000007',
+        email: 'not-an-email',
+      }).success,
+    ).toBe(false)
+  })
+})
+
+describe('grade schemas', () => {
+  it('accepts an empty grade and the 0..100 boundary', () => {
+    expect(gradeSchema.safeParse({ grade: '' }).success).toBe(true)
+    expect(gradeSchema.safeParse({ grade: '0' }).success).toBe(true)
+    expect(gradeSchema.safeParse({ grade: '100' }).success).toBe(true)
+  })
+
+  it('rejects a grade outside 0..100 or a fraction', () => {
+    expect(gradeSchema.safeParse({ grade: '-1' }).success).toBe(false)
+    expect(gradeSchema.safeParse({ grade: '101' }).success).toBe(false)
+    expect(gradeSchema.safeParse({ grade: '1.5' }).success).toBe(false)
+  })
+
+  it('requires a regrade grade and a five-character reason', () => {
+    expect(regradeSchema.safeParse({ grade: '90', reason: 'Апелляция' }).success).toBe(
+      true,
+    )
+    expect(regradeSchema.safeParse({ grade: '', reason: 'Апелляция' }).success).toBe(
+      false,
+    )
+    expect(regradeSchema.safeParse({ grade: '90', reason: 'ok' }).success).toBe(false)
   })
 })

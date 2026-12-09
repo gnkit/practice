@@ -167,3 +167,102 @@ export function returnWeekSchema(max: string) {
 }
 
 export type ReturnWeekValues = { reviewer_comment: string; until: string }
+
+function addPublishedCompositionIssues(
+  values: { reason: string; confirm: boolean },
+  ctx: z.RefinementCtx,
+  published: boolean,
+): void {
+  if (!published) {
+    return
+  }
+
+  if (values.reason.trim().length < 5) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['reason'],
+      message: i18n.t('orders.diary.compositionReasonMin'),
+    })
+  }
+
+  if (!values.confirm) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['confirm'],
+      message: i18n.t('orders.diary.compositionConfirmRequired'),
+    })
+  }
+}
+
+export function reviewerAddSchema(published: boolean) {
+  return z
+    .object({
+      user_id: z.string().min(1, error('orders.validation.chooseUser')),
+      reason: z.string().max(500, error('orders.validation.commentMax')),
+      confirm: z.boolean(),
+    })
+    .superRefine((values, ctx) => addPublishedCompositionIssues(values, ctx, published))
+}
+
+export type ReviewerAddValues = z.infer<ReturnType<typeof reviewerAddSchema>>
+
+export function tutorChangeSchema(published: boolean) {
+  return z
+    .object({
+      tutor_id: z.string().min(1, error('orders.validation.chooseTutor')),
+      reason: z.string().max(500, error('orders.validation.commentMax')),
+      confirm: z.boolean(),
+    })
+    .superRefine((values, ctx) => addPublishedCompositionIssues(values, ctx, published))
+}
+
+export type TutorChangeValues = z.infer<ReturnType<typeof tutorChangeSchema>>
+
+export function removeReviewerSchema(published: boolean) {
+  return z
+    .object({
+      reason: z.string().max(500, error('orders.validation.commentMax')),
+      confirm: z.boolean(),
+    })
+    .superRefine((values, ctx) => addPublishedCompositionIssues(values, ctx, published))
+}
+
+export type RemoveReviewerValues = z.infer<ReturnType<typeof removeReviewerSchema>>
+
+export const inviteReviewerSchema = z.object({
+  iin: z
+    .string()
+    .regex(/^\d{12}$/, { error: () => i18n.t('users.validation.iinDigits') }),
+  last_name: z.string().max(255, error('orders.validation.maxLength')).optional(),
+  first_name: z.string().max(255, error('orders.validation.maxLength')).optional(),
+  middle_name: z.string().max(255, error('orders.validation.maxLength')).optional(),
+  email: z
+    .union([z.literal(''), z.email({ error: () => i18n.t('users.validation.invalidEmail') })])
+    .optional(),
+})
+
+export type InviteReviewerValues = z.infer<typeof inviteReviewerSchema>
+
+export const gradeSchema = z.object({
+  grade: z.string().refine(
+    (value) =>
+      value === '' ||
+      (/^\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 100),
+    error('orders.validation.gradeRange'),
+  ),
+})
+
+export type GradeValues = z.infer<typeof gradeSchema>
+
+export const regradeSchema = z.object({
+  grade: z.string().refine(
+    (value) => /^\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 100,
+    error('orders.validation.gradeRange'),
+  ),
+  reason: z
+    .string()
+    .max(500, error('orders.validation.commentMax'))
+    .refine((value) => value.trim().length >= 5, error('orders.validation.regradeReasonMin')),
+})
+
+export type RegradeValues = z.infer<typeof regradeSchema>

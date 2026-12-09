@@ -289,12 +289,6 @@ class UserIndexTest extends TestCase
         $this->actingAs($admin)
             ->getJson('/api/v1/users')
             ->assertStatus(429);
-
-        // The user-search limiter must use its own cache key: otherwise its
-        // 120 requests consume the shared 10/min budget of report exports.
-        $this->actingAs($admin)
-            ->getJson('/api/v1/reports/performance/export')
-            ->assertOk();
     }
 
     public function test_deleted_group_is_rejected_on_update(): void

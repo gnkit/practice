@@ -121,11 +121,11 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('diaries/{diary}/school-characteristic/file', [DiarySchoolCharacteristicController::class, 'deleteFile']);
         Route::post('diaries/{diary}/reviewers', [DiaryReviewerController::class, 'store']);
         Route::get('diaries/{diary}/reviewer-options', [DiaryReviewerController::class, 'options'])
-            ->middleware('throttle:60,1');
+            ->middleware('throttle:60,1,reviewer-options');
         Route::get('diaries/{diary}/reviewer-lookup', [DiaryReviewerController::class, 'lookup'])
-            ->middleware('throttle:20,1');
+            ->middleware('throttle:20,1,reviewer-lookup');
         Route::post('diaries/{diary}/reviewers/by-iin', [DiaryReviewerController::class, 'inviteByIin'])
-            ->middleware('throttle:10,1440');
+            ->middleware('throttle:10,1440,reviewer-invite-iin');
 
         Route::patch('diary-reviewers/{reviewer}', [DiaryReviewerController::class, 'update']);
         Route::delete('diary-reviewers/{reviewer}', [DiaryReviewerController::class, 'destroy']);
@@ -147,13 +147,13 @@ Route::prefix('v1')->group(function (): void {
             Route::get('filters', [ReportFilterController::class, 'index']);
             Route::get('performance', [PerformanceReportController::class, 'index']);
             Route::get('performance/export', [PerformanceReportController::class, 'export'])
-                ->middleware('throttle:10,1');
+                ->middleware('throttle:10,1,report-export');
             Route::get('grade-sheet', [GradeSheetController::class, 'index']);
             Route::get('grade-sheet/export', [GradeSheetController::class, 'export'])
-                ->middleware('throttle:10,1');
+                ->middleware('throttle:10,1,report-export');
             Route::get('faculty-progress', [FacultyProgressController::class, 'index']);
             Route::get('faculty-progress/export', [FacultyProgressController::class, 'export'])
-                ->middleware('throttle:10,1');
+                ->middleware('throttle:10,1,report-export');
         });
 
         Route::get('notifications', [NotificationController::class, 'index']);

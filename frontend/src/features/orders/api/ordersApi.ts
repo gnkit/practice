@@ -112,6 +112,10 @@ export interface PendingReviewerItem {
   }
 }
 
+export type AssignmentOverlapWarning = Omit<BulkPreviewRow, 'status'> & {
+  status: 'warning'
+}
+
 export interface ReviewerOptionItem {
   id: number
   full_name: string
@@ -125,6 +129,7 @@ export interface DiaryItem {
   final_grade: number | null
   final_grade_pending: boolean
   pending_reviewers: PendingReviewerItem[]
+  pending_reviewers_count: number
   status: 'draft' | 'in_progress' | 'submitted' | 'checked' | 'graded'
   assignment?: {
     id: number

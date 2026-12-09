@@ -32,8 +32,15 @@ final class AccountInvitationService
         return DB::transaction(function () use ($user, $actor, $days, $action, $forceCode): array {
             $this->revokeActive($user, $actor);
 
+            // An external-only account is invited for 72 hours. A staff member
+            // or a student keeps the ordinary 14-day (or explicit) lifetime.
+            $externalOnly = $user->roles->count() === 1
+                && $user->hasRole('external_reviewer');
+
             /** @var Carbon $expiresAt */
-            $expiresAt = now()->addDays($days);
+            $expiresAt = $externalOnly
+                ? now()->addHours(72)
+                : now()->addDays($days);
 
             // Active users need a password reset; the email link is only for
             // pending activation, so they always receive a staff code.

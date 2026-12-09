@@ -11,11 +11,13 @@ use App\Models\Institution;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Assignments\AssignmentService;
+use App\Services\Assignments\BulkAssignmentService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -573,7 +575,11 @@ class AssignmentTest extends TestCase
             ->assertCreated();
 
         $second = $this->actingAs($admin)
-            ->postJson('/api/v1/assignments', $this->payload(['order_id' => $otherOrder->id]))
+            ->postJson('/api/v1/assignments', $this->payload([
+                'order_id' => $otherOrder->id,
+                'starts_on' => '2026-03-02',
+                'ends_on' => '2026-03-15',
+            ]))
             ->assertCreated()
             ->json('data.id');
 
@@ -841,5 +847,253 @@ class AssignmentTest extends TestCase
             ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'published_assignment_locked');
+    }
+
+    public function test_single_create_rejects_same_institution_overlap(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $firstId = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        $diaryId = Assignment::query()->findOrFail($firstId)->diary()->value('id');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload([
+                'order_id' => Order::factory()->create()->id,
+                'starts_on' => '2026-01-26',
+                'ends_on' => '2026-02-08',
+            ]))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'overlap_same_institution')
+            ->assertJsonPath('conflicts.0.diary_id', $diaryId);
+
+        $this->assertDatabaseCount('assignments', 1);
+    }
+
+    public function test_same_institution_overlap_cannot_be_confirmed_on_create(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated();
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload([
+                'order_id' => Order::factory()->create()->id,
+                'starts_on' => '2026-01-26',
+                'ends_on' => '2026-02-08',
+                'confirm_overlaps' => true,
+            ]))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'overlap_same_institution');
+
+        $this->assertDatabaseCount('assignments', 1);
+    }
+
+    public function test_single_create_requires_confirmation_for_another_institution_overlap(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated();
+
+        $payload = $this->payload([
+            'order_id' => Order::factory()->create()->id,
+            'institution_id' => Institution::factory()->create()->id,
+            'starts_on' => '2026-01-26',
+            'ends_on' => '2026-02-08',
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $payload)
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'overlaps_require_confirmation')
+            ->assertJsonPath('warnings.0.student_id', $this->student->id)
+            ->assertJsonPath('warnings.0.reason', 'overlap_other_institution');
+
+        $this->assertDatabaseCount('assignments', 1);
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', [...$payload, 'confirm_overlaps' => true])
+            ->assertCreated();
+
+        $this->assertDatabaseCount('assignments', 2);
+    }
+
+    public function test_single_create_allows_a_non_overlapping_period(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated();
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload([
+                'order_id' => Order::factory()->create()->id,
+                'starts_on' => '2026-02-02',
+                'ends_on' => '2026-02-15',
+            ]))
+            ->assertCreated();
+
+        $this->assertDatabaseCount('assignments', 2);
+    }
+
+    public function test_update_cannot_move_into_a_same_institution_overlap(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated();
+
+        $secondInstitution = Institution::factory()->create();
+        $secondId = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload([
+                'order_id' => Order::factory()->create()->id,
+                'institution_id' => $secondInstitution->id,
+                'confirm_overlaps' => true,
+            ]))
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$secondId}", [
+                'institution_id' => $this->institution->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'overlap_same_institution');
+
+        $this->assertDatabaseHas('assignments', [
+            'id' => $secondId,
+            'institution_id' => $secondInstitution->id,
+        ]);
+
+        $thirdInstitution = Institution::factory()->create();
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$secondId}", [
+                'institution_id' => $thirdInstitution->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.institution.id', $thirdInstitution->id);
+    }
+
+    public function test_blocked_tutor_cannot_be_assigned_on_create(): void
+    {
+        $this->tutor->forceFill(['status' => 'blocked'])->save();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+
+        $this->assertDatabaseCount('assignments', 0);
+    }
+
+    public function test_blocked_tutor_cannot_replace_the_tutor(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $blocked = $this->userWithRole('teacher');
+        $blocked->forceFill(['status' => 'blocked'])->save();
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", ['tutor_id' => $blocked->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+
+        $this->assertDatabaseHas('assignments', [
+            'id' => $id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+    }
+
+    public function test_unchanged_blocked_tutor_allows_editing_other_fields(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->tutor->forceFill(['status' => 'blocked'])->save();
+
+        $newInstitution = Institution::factory()->create();
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'institution_id' => $newInstitution->id,
+                'tutor_id' => $this->tutor->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.institution.id', $newInstitution->id);
+
+        $newOrder = Order::factory()->create();
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/assignments/{$id}", [
+                'order_id' => $newOrder->id,
+                'tutor_id' => $this->tutor->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.order.id', $newOrder->id);
+    }
+
+    public function test_bulk_rejects_a_blocked_tutor(): void
+    {
+        $this->tutor->forceFill(['status' => 'blocked'])->save();
+
+        $payload = [
+            'order_id' => $this->order->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->tutor->id,
+            'starts_on' => '2026-01-19',
+            'ends_on' => '2026-02-01',
+            'student_ids' => [$this->student->id],
+        ];
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments/bulk/preview', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments/bulk', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+
+        $this->assertDatabaseCount('assignments', 0);
+    }
+
+    public function test_bulk_service_rechecks_a_blocked_tutor(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $this->tutor->forceFill(['status' => 'blocked'])->save();
+
+        $this->expectException(ValidationException::class);
+
+        try {
+            app(BulkAssignmentService::class)->create([
+                'order_id' => $this->order->id,
+                'institution_id' => $this->institution->id,
+                'tutor_id' => $this->tutor->id,
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-01',
+                'student_ids' => [$this->student->id],
+            ], $admin, false);
+        } finally {
+            $this->assertDatabaseCount('assignments', 0);
+        }
     }
 }

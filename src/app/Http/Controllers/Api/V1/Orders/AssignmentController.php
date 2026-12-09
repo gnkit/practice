@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Orders;
 
+use App\Exceptions\OverlapsRequireConfirmation;
 use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\StoreAssignmentRequest;
@@ -13,6 +14,7 @@ use App\Models\Assignment;
 use App\Models\User;
 use App\Services\Assignments\AssignmentService;
 use App\Support\DataScope;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -56,12 +58,20 @@ class AssignmentController extends Controller
         return AssignmentResource::collection($assignments);
     }
 
-    public function store(StoreAssignmentRequest $request, AssignmentService $service): AssignmentResource
+    public function store(StoreAssignmentRequest $request, AssignmentService $service): AssignmentResource|JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
 
-        return new AssignmentResource($service->create($request->validated(), $actor));
+        try {
+            return new AssignmentResource($service->create($request->validated(), $actor));
+        } catch (OverlapsRequireConfirmation $exception) {
+            return response()->json([
+                'message' => __('messages.orders.overlaps_confirmation'),
+                'code' => 'overlaps_require_confirmation',
+                'warnings' => $exception->warnings,
+            ], Response::HTTP_CONFLICT);
+        }
     }
 
     public function show(Assignment $assignment): AssignmentResource

@@ -118,6 +118,7 @@ function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
     final_grade: null,
     final_grade_pending: false,
     pending_reviewers: [],
+    pending_reviewers_count: 0,
     status: 'in_progress',
     assignment: {
       id: 10,
@@ -226,12 +227,36 @@ describe('Diary reviewer composition UI', () => {
     )
   })
 
+  it('uses pending_reviewers_count instead of rendering reviewer names', () => {
+    const published = diary({
+      final_grade: 85,
+      final_grade_pending: true,
+      pending_reviewers: [
+        { id: 22, user: { id: 4, full_name: 'Новый Оценивающий' } },
+        { id: 23, user: { id: 5, full_name: 'Второй Оценивающий' } },
+      ],
+      pending_reviewers_count: 2,
+      reviewers: [tutorReviewer(), externalReviewer({ grade: 70 })],
+      can_manage_reviewers: false,
+      can_correct_reviewers: false,
+    })
+
+    render(<ReviewersSection diary={published} />)
+
+    expect(
+      screen.getByText('Итог будет пересчитан после оценки новых оценивающих: 2.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Новый Оценивающий')).not.toBeInTheDocument()
+    expect(screen.queryByText('Второй Оценивающий')).not.toBeInTheDocument()
+  })
+
   it('requires a reason and confirmation to remove a reviewer after publication', async () => {
     mocks.remove.mockResolvedValue({})
     const published = diary({
       final_grade: 85,
       final_grade_pending: true,
       pending_reviewers: [{ id: 22, user: { id: 4, full_name: 'Новый Оценивающий' } }],
+      pending_reviewers_count: 1,
       reviewers: [tutorReviewer(), externalReviewer({ grade: 70 })],
       can_manage_reviewers: false,
       can_correct_reviewers: true,

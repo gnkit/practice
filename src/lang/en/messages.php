@@ -57,6 +57,7 @@ return [
         ],
         'assignment' => [
             'tutor_role' => 'The tutor must have the teacher role.',
+            'tutor_active' => 'The tutor must be an active teacher.',
         ],
         'role' => [
             'name_reserved' => 'This name is already used by a system role.',
@@ -117,6 +118,7 @@ return [
         'student_not_active' => 'The user is not an active student.',
         'duplicate' => 'The student is already assigned under this order.',
         'tutor_not_teacher' => 'The user is not a teacher.',
+        'overlap_same_institution' => 'The student already has a diary in this institution with overlapping dates.',
         'assignment_locked' => 'The assignment cannot be changed after the first submission or grade.',
         'student_locked' => 'The student is fixed when the assignment is created and cannot be changed.',
         'tutor_already_reviewer' => 'This teacher is already a reviewer. Remove them from the composition first.',
@@ -187,7 +189,9 @@ return [
         'email_invalid' => 'Invalid email.',
         'course_invalid' => 'Course ":value" must be a number from 1 to 6.',
         'program_group_mismatch' => 'The programme and programme group do not match.',
+        'role_conflict' => 'The user with this IIN has a different role. The profile is not changed (expected role: :role).',
         'lookup_not_found' => ':field «:value» was not found in the reference data.',
+        'lookup_ambiguous' => ':field «:value» matches several reference records. Please be more specific.',
         'sheet_empty' => 'The file is empty: no header row found.',
         'field' => [
             'iin' => 'IIN',

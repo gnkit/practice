@@ -266,6 +266,35 @@ class ScopedWriteTest extends TestCase
             ->assertNoContent();
     }
 
+    public function test_blocked_tutor_does_not_block_scoped_assignment_edits(): void
+    {
+        $assignment = Assignment::query()->findOrFail($this->diaryA->assignment_id);
+
+        $this->tutor->forceFill(['status' => 'blocked'])->save();
+
+        $this->actingAs($this->staffA)
+            ->patchJson("/api/v1/assignments/{$assignment->id}", [
+                'institution_id' => Institution::factory()->create()->id,
+                'tutor_id' => $this->tutor->id,
+            ])
+            ->assertOk();
+
+        $blockedReplacement = $this->userWithRole('teacher');
+        $blockedReplacement->forceFill(['status' => 'blocked'])->save();
+
+        $this->actingAs($this->staffA)
+            ->patchJson("/api/v1/assignments/{$assignment->id}", [
+                'tutor_id' => $blockedReplacement->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tutor_id');
+
+        $this->assertDatabaseHas('assignments', [
+            'id' => $assignment->id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+    }
+
     public function test_bulk_assignment_skips_out_of_scope_students(): void
     {
         $order = Order::factory()->create(['number' => 'C-1']);

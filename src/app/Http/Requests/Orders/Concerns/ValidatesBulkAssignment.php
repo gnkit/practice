@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders\Concerns;
 
 use App\Models\User;
+use App\Support\TutorEligibility;
 use Closure;
 
 trait ValidatesBulkAssignment
@@ -25,8 +26,18 @@ trait ValidatesBulkAssignment
                     /** @var User|null $tutor */
                     $tutor = User::query()->find($value);
 
-                    if ($tutor === null || ! $tutor->hasRole('teacher')) {
+                    $reason = $tutor === null
+                        ? TutorEligibility::NOT_TEACHER
+                        : TutorEligibility::reason($tutor);
+
+                    if ($reason === TutorEligibility::NOT_TEACHER) {
                         $fail(__('messages.validation.assignment.tutor_role'));
+
+                        return;
+                    }
+
+                    if ($reason === TutorEligibility::NOT_ACTIVE) {
+                        $fail(__('messages.validation.assignment.tutor_active'));
                     }
                 },
             ],

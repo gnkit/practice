@@ -13,8 +13,10 @@ use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryService;
 use App\Services\Diaries\WeekGenerator;
 use App\Support\DataScope;
+use App\Support\TutorEligibility;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Creates assignments and their diaries for a whole group in one pass.
@@ -62,6 +64,11 @@ final class BulkAssignmentService
             Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
 
             DataScope::assertCanViewOrder($actor, (int) $data['order_id']);
+
+            // The request validator already checks this, but a teacher can be
+            // blocked between validation and the transaction. Re-check the
+            // shared rule before any assignment is written.
+            $this->guardTutor((int) $data['tutor_id']);
 
             $rows = $this->evaluateMany($data, $actor);
 
@@ -275,5 +282,25 @@ final class BulkAssignmentService
         $summary['weeks'] = $this->weeks->count((string) $data['starts_on'], (string) $data['ends_on']);
 
         return $summary;
+    }
+
+    private function guardTutor(int $tutorId): void
+    {
+        /** @var User|null $tutor */
+        $tutor = User::query()->find($tutorId);
+
+        $reason = $tutor === null
+            ? TutorEligibility::NOT_TEACHER
+            : TutorEligibility::reason($tutor);
+
+        if ($reason === null) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'tutor_id' => $reason === TutorEligibility::NOT_TEACHER
+                ? __('messages.validation.assignment.tutor_role')
+                : __('messages.validation.assignment.tutor_active'),
+        ]);
     }
 }

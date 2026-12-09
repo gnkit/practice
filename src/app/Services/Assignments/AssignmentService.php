@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Assignments;
 
+use App\Exceptions\AssignmentOverlapException;
+use App\Exceptions\OverlapsRequireConfirmation;
 use App\Models\Assignment;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
@@ -11,10 +13,13 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Diaries\DiaryService;
+use App\Services\Diaries\WeekGenerator;
 use App\Services\Grades\FinalGradeService;
 use App\Support\DataScope;
 use App\Support\DiaryActivity;
+use App\Support\TutorEligibility;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -37,6 +42,7 @@ final class AssignmentService
         private readonly DiaryService $diaries,
         private readonly AuditLogger $audit,
         private readonly FinalGradeService $grades,
+        private readonly WeekGenerator $weeks,
     ) {}
 
     /**
@@ -53,6 +59,13 @@ final class AssignmentService
             DataScope::assertCanViewOrder($actor, (int) $data['order_id']);
             $this->guardTutor($data['tutor_id']);
             $this->guardDuplicate((int) $data['order_id'], (int) $data['student_id']);
+            $this->guardOverlap(
+                (int) $data['student_id'],
+                (int) $data['institution_id'],
+                (string) $data['starts_on'],
+                (string) $data['ends_on'],
+                (bool) ($data['confirm_overlaps'] ?? false),
+            );
 
             /** @var Assignment $assignment */
             $assignment = Assignment::query()->create([
@@ -104,10 +117,6 @@ final class AssignmentService
             DataScope::assertCanViewOrder($actor, (int) $data['order_id']);
         }
 
-        if (array_key_exists('tutor_id', $data)) {
-            $this->guardTutor($data['tutor_id']);
-        }
-
         if (array_key_exists('order_id', $data) || array_key_exists('student_id', $data)) {
             $this->guardDuplicate(
                 (int) ($data['order_id'] ?? $assignment->order_id),
@@ -154,6 +163,12 @@ final class AssignmentService
             $newTutorId = $requestedTutorId ?? $oldTutorId;
             $tutorChanged = $newTutorId !== $oldTutorId;
 
+            // Only a real tutor change needs an active teacher. An unchanged
+            // (possibly blocked) tutor must not block editing other fields.
+            if ($tutorChanged) {
+                $this->guardTutor($newTutorId);
+            }
+
             // Serialise order moves with create() and other updates: the
             // duplicate guard must run after the target order row is locked,
             // otherwise two concurrent PATCHes can both move a student's
@@ -196,6 +211,14 @@ final class AssignmentService
 
             if (! $tutorChanged && ! $actor->can('update', $locked)) {
                 throw new AuthorizationException(__('messages.assignments.out_of_scope'));
+            }
+
+            // Changing the institution can turn an existing cross-institution
+            // overlap into a forbidden same-institution overlap. The dates are
+            // owned by the diary and do not move here.
+            if (array_key_exists('institution_id', $data)
+                && (int) $data['institution_id'] !== (int) $locked->institution_id) {
+                $this->guardInstitutionChange($locked, $diary, (int) $data['institution_id']);
             }
 
             $locked->update(array_intersect_key($data, array_flip([
@@ -471,15 +494,145 @@ final class AssignmentService
         }
     }
 
+    /**
+     * The single create path applies the same overlap rules as bulk: a diary
+     * in the same institution blocks, another institution needs confirmation.
+     */
+    private function guardOverlap(
+        int $studentId,
+        int $institutionId,
+        string $startsOn,
+        string $endsOn,
+        bool $confirmed,
+    ): void {
+        $overlaps = $this->overlappingDiaries($studentId, $startsOn, $endsOn);
+
+        if ($overlaps->isEmpty()) {
+            return;
+        }
+
+        $this->guardSameInstitutionOverlap($overlaps, $institutionId);
+
+        if ($confirmed) {
+            return;
+        }
+
+        /** @var User $student */
+        $student = User::query()->findOrFail($studentId);
+
+        throw new OverlapsRequireConfirmation([[
+            'student_id' => $studentId,
+            'student' => [
+                'id' => $student->id,
+                'full_name' => $student->full_name,
+                'iin' => $student->iin,
+            ],
+            'status' => 'warning',
+            'weeks' => $this->weeks->count($startsOn, $endsOn),
+            'reason' => 'overlap_other_institution',
+        ]]);
+    }
+
+    /**
+     * A same-institution conflict is never confirmable. It also applies when
+     * an existing assignment is moved into the institution of an overlapping
+     * diary; the assignment's own diary is excluded.
+     */
+    private function guardInstitutionChange(
+        Assignment $assignment,
+        ?Diary $diary,
+        int $institutionId,
+    ): void {
+        if ($diary === null) {
+            return;
+        }
+
+        $this->guardSameInstitutionOverlap(
+            $this->overlappingDiaries(
+                (int) $assignment->student_id,
+                $diary->starts_on->toDateString(),
+                $diary->ends_on->toDateString(),
+                (int) $diary->id,
+            ),
+            $institutionId,
+        );
+    }
+
+    /**
+     * @return EloquentCollection<int, Diary>
+     */
+    private function overlappingDiaries(
+        int $studentId,
+        string $startsOn,
+        string $endsOn,
+        ?int $ignoreDiaryId = null,
+    ): EloquentCollection {
+        return Diary::query()
+            ->when(
+                $ignoreDiaryId !== null,
+                fn ($query) => $query->whereKeyNot($ignoreDiaryId),
+            )
+            ->whereHas('assignment', fn ($query) => $query->where('student_id', $studentId))
+            ->whereDate('starts_on', '<=', $endsOn)
+            ->whereDate('ends_on', '>=', $startsOn)
+            ->with('assignment:id,student_id,institution_id')
+            ->get();
+    }
+
+    /**
+     * @param  EloquentCollection<int, Diary>  $overlaps
+     */
+    private function guardSameInstitutionOverlap(
+        EloquentCollection $overlaps,
+        int $institutionId,
+    ): void {
+        $sameInstitution = $overlaps->contains(
+            fn (Diary $diary): bool => (int) $diary->assignment->institution_id === $institutionId,
+        );
+
+        if (! $sameInstitution) {
+            return;
+        }
+
+        $conflicts = [];
+
+        foreach ($overlaps as $diary) {
+            if ((int) $diary->assignment->institution_id !== $institutionId) {
+                continue;
+            }
+
+            $conflicts[] = [
+                'diary_id' => $diary->id,
+                'starts_on' => $diary->starts_on->toDateString(),
+                'ends_on' => $diary->ends_on->toDateString(),
+                'institution_id' => $diary->assignment->institution_id,
+            ];
+        }
+
+        throw new AssignmentOverlapException(
+            $conflicts,
+            'overlap_same_institution',
+            __('messages.assignments.overlap_same_institution'),
+        );
+    }
+
     private function guardTutor(mixed $tutorId): void
     {
         /** @var User|null $tutor */
         $tutor = User::query()->find($tutorId);
 
-        if ($tutor === null || ! $tutor->hasRole('teacher')) {
-            throw ValidationException::withMessages([
-                'tutor_id' => __('messages.assignments.tutor_not_teacher'),
-            ]);
+        $reason = $tutor === null
+            ? TutorEligibility::NOT_TEACHER
+            : TutorEligibility::reason($tutor);
+
+        if ($reason === null) {
+            return;
         }
+
+        throw ValidationException::withMessages([
+            'tutor_id' => $reason === TutorEligibility::NOT_TEACHER
+                ? __('messages.assignments.tutor_not_teacher')
+                : __('messages.validation.assignment.tutor_active'),
+        ]);
     }
 }

@@ -24,6 +24,7 @@ class StoreAssignmentRequest extends FormRequest
             'tutor_id' => ['required', 'integer', 'exists:users,id'],
             'starts_on' => ['required', 'date_format:Y-m-d'],
             'ends_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
+            'confirm_overlaps' => ['nullable', 'boolean'],
         ];
     }
 }

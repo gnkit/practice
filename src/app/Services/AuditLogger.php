@@ -50,10 +50,45 @@ final class AuditLogger
             'action' => $action,
             'entity_type' => $entityType ?? 'system',
             'entity_id' => $entityId,
-            'before' => $before === [] ? null : $before,
-            'after' => $after === [] ? null : $after,
+            'before' => $before === [] ? null : $this->maskIin($before),
+            'after' => $after === [] ? null : $this->maskIin($after),
             'ip' => $request?->ip(),
             'user_agent' => Str::limit((string) $request?->userAgent(), 255, ''),
         ]);
+    }
+
+    /**
+     * Audit payloads may carry an IIN from a form, a login attempt or an
+     * import. Store only the last four digits; other fields (comments, report
+     * paths, names) stay untouched.
+     *
+     * @param  array<string|int, mixed>  $values
+     * @return array<string|int, mixed>
+     */
+    private function maskIin(array $values): array
+    {
+        foreach ($values as $key => $value) {
+            if (is_array($value)) {
+                $values[$key] = $this->maskIin($value);
+
+                continue;
+            }
+
+            if (! is_string($key) || mb_strtolower($key) !== 'iin') {
+                continue;
+            }
+
+            if (! is_string($value) && ! is_int($value)) {
+                continue;
+            }
+
+            $iin = (string) $value;
+
+            if (preg_match('/^\d{12}$/', $iin) === 1) {
+                $values[$key] = '********'.substr($iin, -4);
+            }
+        }
+
+        return $values;
     }
 }

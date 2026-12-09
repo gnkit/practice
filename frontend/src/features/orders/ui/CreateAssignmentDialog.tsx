@@ -15,7 +15,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
-import type { AssignmentItem } from '../api/ordersApi'
+import type { AssignmentItem, AssignmentOverlapWarning } from '../api/ordersApi'
 import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
@@ -32,6 +32,21 @@ interface CreateAssignmentDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
+function isOverlapWarning(value: unknown): value is AssignmentOverlapWarning {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  const warning = value as Record<string, unknown>
+
+  return (
+    typeof warning.student_id === 'number' &&
+    warning.status === 'warning' &&
+    'student' in warning &&
+    (warning.student === null || typeof warning.student === 'object')
+  )
+}
+
 export function CreateAssignmentDialog({
   open,
   onOpenChange,
@@ -46,6 +61,7 @@ export function CreateAssignmentDialog({
   const [tutorId, setTutorId] = useState('')
   const [studentIds, setStudentIds] = useState<number[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<AssignmentOverlapWarning[]>([])
 
   const createMutation = useCreateResource<AssignmentItem>('assignments')
   const { order: selectedOrder } = useOrderDetails(Number(orderId))
@@ -62,7 +78,7 @@ export function CreateAssignmentDialog({
     return null
   }
 
-  const submit = async () => {
+  const submit = async (confirmOverlaps = false) => {
     const invalid = validate()
 
     if (invalid) {
@@ -80,16 +96,51 @@ export function CreateAssignmentDialog({
         student_id: studentIds[0],
         starts_on: startsOn,
         ends_on: endsOn,
+        ...(confirmOverlaps ? { confirm_overlaps: true } : {}),
       })
+      setWarnings([])
       toast.success(t('orders.assignment.createdToast'))
       onOpenChange(false)
     } catch (failure) {
-      setError(toApiError(failure).message)
+      const apiError = toApiError(failure)
+
+      if (
+        apiError.status === 409 &&
+        apiError.code === 'overlaps_require_confirmation'
+      ) {
+        const bodyWarnings = apiError.body?.warnings
+
+        if (Array.isArray(bodyWarnings)) {
+          const parsed = bodyWarnings.filter(isOverlapWarning)
+
+          if (parsed.length > 0 && parsed.length === bodyWarnings.length) {
+            setWarnings(parsed)
+            setError(null)
+
+            return
+          }
+        }
+      }
+
+      setWarnings([])
+      setError(apiError.message)
     }
   }
 
+  const handleOpenChange = (next: boolean) => {
+    if (createMutation.isPending && !next) {
+      return
+    }
+
+    if (!next) {
+      setWarnings([])
+    }
+
+    onOpenChange(next)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('orders.assignment.single')}</DialogTitle>
@@ -107,11 +158,13 @@ export function CreateAssignmentDialog({
               placeholder={t('orders.validation.chooseOrder')}
               queryKey="orders"
               load={loadOrderOptions}
+              disabled={createMutation.isPending}
               onChange={(value) => {
                 setOrderId(value)
                 setPeriodId('')
                 setStartsOn('')
                 setEndsOn('')
+                setWarnings([])
               }}
             />
 
@@ -120,7 +173,7 @@ export function CreateAssignmentDialog({
               <Select
                 id={`${fieldId}-period`}
                 value={periodId}
-                disabled={availablePeriods.length === 0}
+                disabled={createMutation.isPending || availablePeriods.length === 0}
                 onChange={(event) => {
                   const value = event.target.value
                   setPeriodId(value)
@@ -133,6 +186,8 @@ export function CreateAssignmentDialog({
                     setStartsOn(period.starts_on)
                     setEndsOn(period.ends_on)
                   }
+
+                  setWarnings([])
                 }}
               >
                 <option value="">
@@ -154,7 +209,11 @@ export function CreateAssignmentDialog({
                 id={`${fieldId}-starts`}
                 aria-label={t('orders.label.from')}
                 value={startsOn}
-                onChange={setStartsOn}
+                disabled={createMutation.isPending}
+                onChange={(value) => {
+                  setStartsOn(value)
+                  setWarnings([])
+                }}
               />
             </div>
 
@@ -165,7 +224,11 @@ export function CreateAssignmentDialog({
                 aria-label={t('orders.label.to')}
                 value={endsOn}
                 min={startsOn || undefined}
-                onChange={setEndsOn}
+                disabled={createMutation.isPending}
+                onChange={(value) => {
+                  setEndsOn(value)
+                  setWarnings([])
+                }}
               />
             </div>
 
@@ -176,7 +239,11 @@ export function CreateAssignmentDialog({
               placeholder={t('orders.validation.chooseInstitution')}
               queryKey="institutions"
               load={loadInstitutionOptions}
-              onChange={setInstitutionId}
+              disabled={createMutation.isPending}
+              onChange={(value) => {
+                setInstitutionId(value)
+                setWarnings([])
+              }}
             />
 
             <RemoteSelect
@@ -186,6 +253,7 @@ export function CreateAssignmentDialog({
               placeholder={t('orders.validation.chooseTutor')}
               queryKey="teachers"
               load={loadTeacherOptions}
+              disabled={createMutation.isPending}
               onChange={setTutorId}
             />
           </div>
@@ -195,23 +263,61 @@ export function CreateAssignmentDialog({
             <StudentPicker
               multiple={false}
               selectedIds={studentIds}
-              onChange={setStudentIds}
+              onChange={(ids) => {
+                setStudentIds(ids)
+                setWarnings([])
+              }}
               disabled={createMutation.isPending}
             />
           </div>
 
+          {warnings.length > 0 ? (
+            <Alert variant="warning">
+              <p className="font-medium">{t('orders.assignment.overlapsTitle')}</p>
+              <p className="text-sm">{t('orders.assignment.overlapsDescription')}</p>
+              <ul className="list-disc space-y-1 pl-5 text-sm">
+                {warnings.map((warning, index) => (
+                  <li key={`${warning.student_id}-${index}`}>
+                    {warning.student?.full_name ?? '—'} —{' '}
+                    {warning.reason
+                      ? t(`orders.assignment.skip.${warning.reason}`, {
+                          defaultValue: warning.reason,
+                        })
+                      : t('orders.assignment.skip.overlap_other_institution')}
+                  </li>
+                ))}
+              </ul>
+            </Alert>
+          ) : null}
+
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              {t('common.cancel')}
-            </Button>
             <Button
               type="button"
+              variant="outline"
               disabled={createMutation.isPending}
-              onClick={() => void submit()}
+              onClick={() => handleOpenChange(false)}
             >
-              {createMutation.isPending ? <Spinner /> : null}
-              {t('orders.assignment.createSingle')}
+              {t('common.cancel')}
             </Button>
+            {warnings.length > 0 ? (
+              <Button
+                type="button"
+                disabled={createMutation.isPending}
+                onClick={() => void submit(true)}
+              >
+                {createMutation.isPending ? <Spinner /> : null}
+                {t('orders.assignment.createDespiteOverlaps')}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                disabled={createMutation.isPending}
+                onClick={() => void submit()}
+              >
+                {createMutation.isPending ? <Spinner /> : null}
+                {t('orders.assignment.createSingle')}
+              </Button>
+            )}
           </DialogFooter>
         </div>
       </DialogContent>

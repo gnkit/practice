@@ -13,8 +13,8 @@ use App\Models\ProgramGroup;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\AcademicCode;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -133,10 +133,28 @@ final class UserImportService
 
         $role = $batch->type === 'students' ? 'student' : 'teacher';
         $counts = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => 0];
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $batch->rows ?? [];
 
-        DB::transaction(function () use ($batch, $role, &$counts): void {
-            foreach ($batch->rows ?? [] as $row) {
-                if ($row['action'] === 'error') {
+        /** @var ImportBatch $batch */
+        $batch = DB::transaction(function () use ($batch, $role, &$counts, &$rows): ImportBatch {
+            // A persisted preview can be committed later, so re-check the
+            // batch state and every role under a row lock instead of trusting
+            // the stored `action` and the pre-transaction check.
+            /** @var ImportBatch $locked */
+            $locked = ImportBatch::query()
+                ->whereKey($batch->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status === 'committed') {
+                throw new RuntimeException(__('messages.imports.already_committed'));
+            }
+
+            $rows = $locked->rows ?? [];
+
+            foreach ($rows as $index => $row) {
+                if (($row['action'] ?? 'error') === 'error') {
                     $counts['errors']++;
 
                     continue;
@@ -148,8 +166,18 @@ final class UserImportService
                 $user = User::query()->where('iin', $data['iin'])->first();
 
                 if ($user === null) {
-                    $user = $this->createUser($data, $role);
+                    $this->createUser($data, $role);
                     $counts['created']++;
+
+                    continue;
+                }
+
+                // The IIN may have belonged to another role when the batch
+                // was previewed (or the role changed before commit). Never
+                // overwrite that profile; report the row instead.
+                if (! $user->hasRole($role)) {
+                    $rows[$index] = $this->roleConflictRow($row, $role);
+                    $counts['errors']++;
 
                     continue;
                 }
@@ -157,12 +185,15 @@ final class UserImportService
                 $this->updateUser($user, $data);
                 $counts['updated']++;
             }
-        });
 
-        $batch->forceFill([
-            'status' => 'committed',
-            'counts' => $counts,
-        ])->save();
+            $locked->forceFill([
+                'status' => 'committed',
+                'rows' => $rows,
+                'counts' => $counts,
+            ])->save();
+
+            return $locked;
+        });
 
         $filePath = $batch->file_path;
         $fileRemoved = false;
@@ -181,6 +212,34 @@ final class UserImportService
         ]);
 
         return $batch->refresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function roleConflictRow(array $row, string $role): array
+    {
+        $errors = $row['errors'] ?? [];
+
+        if (! is_array($errors)) {
+            $errors = [];
+        }
+
+        /** @var list<string> $errors */
+        $errors = array_values(array_map(
+            static fn (mixed $error): string => (string) $error,
+            $errors,
+        ));
+        $errors[] = (string) __('messages.imports.role_conflict', [
+            'role' => __('roles.'.$role),
+        ]);
+
+        $row['action'] = 'error';
+        $row['reason'] = 'role_conflict';
+        $row['errors'] = $errors;
+
+        return $row;
     }
 
     /**
@@ -268,6 +327,7 @@ final class UserImportService
     private function analyseRow(string $type, int $line, array $values, array &$seen, array $lookups): array
     {
         $errors = [];
+        $reason = null;
         $iin = preg_replace('/\D+/', '', $values['iin'] ?? '') ?? '';
 
         if (preg_match('/^\d{12}$/', $iin) !== 1) {
@@ -281,6 +341,19 @@ final class UserImportService
         $existingUser = preg_match('/^\d{12}$/', $iin) === 1
             ? User::query()->select(['id', 'program_id'])->where('iin', $iin)->first()
             : null;
+
+        if ($existingUser !== null) {
+            $expectedRole = $type === 'students' ? 'student' : 'teacher';
+
+            // Re-import must never turn a teacher into a student (or the other
+            // way around) by silently updating the profile behind that IIN.
+            if (! $existingUser->hasRole($expectedRole)) {
+                $reason = 'role_conflict';
+                $errors[] = __('messages.imports.role_conflict', [
+                    'role' => __('roles.'.$expectedRole),
+                ]);
+            }
+        }
 
         foreach (['last_name', 'first_name'] as $field) {
             if (($values[$field] ?? '') === '') {
@@ -395,13 +468,14 @@ final class UserImportService
                 $data['middle_name'],
             ]))),
             'action' => $errors !== [] ? 'error' : ($exists ? 'update' : 'create'),
+            'reason' => $reason,
             'errors' => $errors,
             'data' => $data,
         ];
     }
 
     /**
-     * @param  array<string, int>  $map
+     * @param  array<string, list<int>>  $map
      * @param  list<string>  $errors
      */
     private function matchLookup(string $value, array $map, string $label, array &$errors): ?int
@@ -413,7 +487,7 @@ final class UserImportService
         }
 
         if (isset($map[$normalized])) {
-            return $map[$normalized];
+            return $this->resolveLookup($map[$normalized], $label, $value, $errors);
         }
 
         $errors[] = (string) __('messages.imports.lookup_not_found', [
@@ -425,10 +499,11 @@ final class UserImportService
     }
 
     /**
-     * Match an academic programme/programme-group by its normalized code.
-     * Platonus cells look like "(6B02113) Дизайн интерьера" or "B031".
+     * Match an academic programme/programme-group by its normalized code or
+     * by a localized name. Platonus cells look like
+     * "(6B02113) Дизайн интерьера" or "B031".
      *
-     * @param  array<string, int>  $map
+     * @param  array<string, list<int>>  $map
      * @param  list<string>  $errors
      */
     private function matchCodeLookup(string $value, array $map, string $label, array &$errors): ?int
@@ -440,7 +515,13 @@ final class UserImportService
         $code = AcademicCode::parse($value)['code'];
 
         if ($code !== '' && isset($map[$code])) {
-            return $map[$code];
+            return $this->resolveLookup($map[$code], $label, $value, $errors);
+        }
+
+        $normalized = SpreadsheetReader::normalizeHeader($value);
+
+        if ($normalized !== '' && isset($map[$normalized])) {
+            return $this->resolveLookup($map[$normalized], $label, $value, $errors);
         }
 
         $errors[] = (string) __('messages.imports.lookup_not_found', [
@@ -452,16 +533,58 @@ final class UserImportService
     }
 
     /**
-     * @return array<string, array<string, int>>
+     * @param  list<int>  $ids
+     * @param  list<string>  $errors
+     */
+    private function resolveLookup(array $ids, string $label, string $value, array &$errors): ?int
+    {
+        $ids = array_values(array_unique($ids));
+
+        if (count($ids) === 1) {
+            return $ids[0];
+        }
+
+        $errors[] = (string) __('messages.imports.lookup_ambiguous', [
+            'field' => $label,
+            'value' => $value,
+        ]);
+
+        return null;
+    }
+
+    /**
+     * @return array{
+     *     faculties: array<string, list<int>>,
+     *     departments: array<string, list<int>>,
+     *     groups: array<string, list<int>>,
+     *     programs: array<string, list<int>>,
+     *     program_groups: array<string, list<int>>,
+     *     program_groups_by_program: array<int, int>
+     * }
      */
     private function lookups(): array
     {
         return [
-            'faculties' => $this->lookupMap(Faculty::query()->pluck('name_ru', 'id')),
-            'departments' => $this->lookupMap(Department::query()->pluck('name_ru', 'id')),
-            'groups' => $this->lookupMap(Group::query()->pluck('code', 'id')),
-            'programs' => $this->codeLookupMap(Program::query()->pluck('code', 'id')),
-            'program_groups' => $this->codeLookupMap(ProgramGroup::query()->pluck('code', 'id')),
+            'faculties' => $this->lookupMap(Faculty::query()->get()),
+            'departments' => $this->lookupMap(Department::query()->get()),
+            'groups' => $this->lookupMap(
+                Group::query()->get(),
+                static fn (Model $group): array => [
+                    SpreadsheetReader::normalizeHeader((string) $group->getAttribute('code')),
+                ],
+            ),
+            'programs' => $this->lookupMap(
+                Program::query()->get(),
+                static fn (Model $program): array => [
+                    AcademicCode::normalize((string) $program->getAttribute('code')),
+                ],
+            ),
+            'program_groups' => $this->lookupMap(
+                ProgramGroup::query()->get(),
+                static fn (Model $group): array => [
+                    AcademicCode::normalize((string) $group->getAttribute('code')),
+                ],
+            ),
             'program_groups_by_program' => Program::query()
                 ->whereNotNull('program_group_id')
                 ->pluck('program_group_id', 'id')
@@ -471,37 +594,54 @@ final class UserImportService
     }
 
     /**
-     * @param  Collection<int, mixed>  $items
-     * @return array<string, int>
+     * Map every localized name (and optional code) to the entity ids that
+     * carry it. A key with more than one id is ambiguous, never "first wins".
+     *
+     * @param  iterable<Model>  $entities
+     * @param  (callable(Model): list<string>)|null  $extraKeys
+     * @return array<string, list<int>>
      */
-    private function lookupMap(Collection $items): array
+    private function lookupMap(iterable $entities, ?callable $extraKeys = null): array
     {
         $map = [];
 
-        foreach ($items as $id => $name) {
-            $map[SpreadsheetReader::normalizeHeader((string) $name)] = (int) $id;
+        foreach ($entities as $entity) {
+            $id = (int) $entity->getKey();
+
+            foreach (['name_ru', 'name_kk', 'name_en'] as $column) {
+                $this->addLookupKey(
+                    $map,
+                    SpreadsheetReader::normalizeHeader((string) $entity->getAttribute($column)),
+                    $id,
+                );
+            }
+
+            if ($extraKeys !== null) {
+                foreach ($extraKeys($entity) as $key) {
+                    $this->addLookupKey($map, $key, $id);
+                }
+            }
         }
 
         return $map;
     }
 
     /**
-     * @param  Collection<int, mixed>  $items
-     * @return array<string, int>
+     * @param  array<string, list<int>>  $map
      */
-    private function codeLookupMap(Collection $items): array
+    private function addLookupKey(array &$map, string $key, int $id): void
     {
-        $map = [];
-
-        foreach ($items as $id => $code) {
-            $normalized = AcademicCode::normalize((string) $code);
-
-            if ($normalized !== '') {
-                $map[$normalized] = (int) $id;
-            }
+        if ($key === '') {
+            return;
         }
 
-        return $map;
+        $ids = $map[$key] ?? [];
+
+        if (! in_array($id, $ids, true)) {
+            $ids[] = $id;
+        }
+
+        $map[$key] = $ids;
     }
 
     /**

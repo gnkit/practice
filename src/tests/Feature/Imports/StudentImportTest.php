@@ -565,4 +565,192 @@ class StudentImportTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data');
     }
+
+    public function test_existing_user_with_another_role_is_a_row_error_and_is_not_updated(): void
+    {
+        $teacher = $this->userWithRole('teacher');
+        $teacher->forceFill([
+            'iin' => '990101300123',
+            'last_name' => 'Учитель',
+            'email' => 'teacher@example.com',
+        ])->save();
+
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Email', 'Факультет'],
+            ['990101300123', 'Новый', 'Студент', 'new@example.com', 'Факультет ИТ'],
+            ['990101300125', 'Новый', 'Студент', '', ''],
+        ];
+
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.rows.0.action', 'error')
+            ->assertJsonPath('data.rows.0.reason', 'role_conflict')
+            ->assertJsonPath('data.counts.errors', 1)
+            ->assertJsonPath('data.counts.created', 1)
+            ->json('data.id');
+
+        $this->assertStringContainsString('роль', (string) $this->getJson("/api/v1/imports/{$batchId}")->json('data.rows.0.errors.0'));
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk()
+            ->assertJsonPath('data.counts.created', 1)
+            ->assertJsonPath('data.counts.errors', 1);
+
+        $teacher->refresh();
+
+        $this->assertSame('Учитель', $teacher->last_name);
+        $this->assertSame('teacher@example.com', $teacher->email);
+        $this->assertNull($teacher->faculty_id);
+        $this->assertTrue($teacher->hasRole('teacher'));
+    }
+
+    public function test_reference_lookup_uses_kazakh_and_english_names(): void
+    {
+        $faculty = Faculty::factory()->create([
+            'name_ru' => 'Факультет КК',
+            'name_kk' => 'Қазақ атауы',
+            'name_en' => 'Kazakh Name Faculty',
+        ]);
+        $department = Department::factory()->create([
+            'faculty_id' => $faculty->id,
+            'name_ru' => 'Кафедра ЕН',
+            'name_kk' => 'Қазақ кафедрасы',
+            'name_en' => 'English Department',
+        ]);
+        $programGroup = ProgramGroup::factory()->create([
+            'code' => 'B777',
+            'name_ru' => 'Группа программ',
+            'name_kk' => 'Бағдарламалар тобы',
+            'name_en' => 'Programme Group EN',
+        ]);
+        $program = Program::factory()->create([
+            'department_id' => $department->id,
+            'program_group_id' => $programGroup->id,
+            'code' => '6B77777',
+            'name_ru' => 'Программа',
+            'name_kk' => 'Бағдарлама',
+            'name_en' => 'Programme EN',
+        ]);
+        $group = Group::factory()->create([
+            'program_id' => $program->id,
+            'code' => 'GR-777',
+            'name_ru' => 'Группа 777',
+            'name_kk' => 'Топ 777',
+            'name_en' => 'Group EN',
+        ]);
+
+        $rows = [
+            [
+                'ИИН',
+                'Фамилия',
+                'Имя',
+                'Группа',
+                'Кафедра',
+                'Факультет',
+                'Специализация/Образовательная программа',
+                'Специальность/Группа образовательных программ',
+            ],
+            [
+                '990101300126',
+                'Әлиев',
+                'Али',
+                'GROUP EN',
+                'english department',
+                'ҚАЗАҚ АТАУЫ',
+                'programme en',
+                'programme group en',
+            ],
+        ];
+
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.rows.0.action', 'create')
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk();
+
+        $student = User::query()->where('iin', '990101300126')->firstOrFail();
+
+        $this->assertSame($faculty->id, $student->faculty_id);
+        $this->assertSame($department->id, $student->department_id);
+        $this->assertSame($program->id, $student->program_id);
+        $this->assertSame($programGroup->id, $student->program_group_id);
+        $this->assertSame($group->id, $student->group_id);
+    }
+
+    public function test_ambiguous_reference_name_is_a_row_error(): void
+    {
+        Faculty::factory()->create(['name_ru' => 'Факультет А', 'name_kk' => 'Ортақ атау']);
+        Faculty::factory()->create(['name_ru' => 'Факультет Б', 'name_kk' => 'Ортақ атау']);
+
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Факультет'],
+            ['990101300127', 'Болатов', 'Ержан', 'Ортақ атау'],
+        ];
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated();
+
+        $this->assertSame('error', $response->json('data.rows.0.action'));
+        $this->assertStringContainsString('нескольк', (string) $response->json('data.rows.0.errors.0'));
+    }
+
+    public function test_commit_rechecks_role_when_the_user_appears_after_preview(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Email'],
+            ['990101300128', 'Новый', 'Студент', 'new@example.com'],
+        ];
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.rows.0.action', 'create')
+            ->json('data.id');
+
+        $teacher = $this->userWithRole('teacher');
+        $teacher->forceFill([
+            'iin' => '990101300128',
+            'last_name' => 'Учитель',
+            'email' => 'teacher@example.com',
+        ])->save();
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk()
+            ->assertJsonPath('data.counts.created', 0)
+            ->assertJsonPath('data.counts.errors', 1);
+
+        $teacher->refresh();
+
+        $this->assertSame('Учитель', $teacher->last_name);
+        $this->assertSame('teacher@example.com', $teacher->email);
+        $this->assertTrue($teacher->hasRole('teacher'));
+
+        $batch = ImportBatch::query()->findOrFail($batchId);
+
+        $this->assertSame('error', $batch->rows[0]['action']);
+        $this->assertSame('role_conflict', $batch->rows[0]['reason']);
+        $this->assertStringContainsString('роль', (string) $batch->rows[0]['errors'][0]);
+    }
 }

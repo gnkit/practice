@@ -820,4 +820,48 @@ class DiaryTest extends TestCase
             ->assertJsonPath('data.status', 'graded')
             ->assertJsonPath('data.final_grade', 4.5);
     }
+
+    public function test_pending_reviewer_names_are_staff_only_and_count_is_always_returned(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $external = $this->userWithRole('external_reviewer');
+        $diary->reviewers()->create(['user_id' => $external->id]);
+
+        $this->actingAs($this->student)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.pending_reviewers', [])
+            ->assertJsonPath('data.pending_reviewers_count', 2)
+            ->assertJsonPath('data.final_grade_pending', false);
+
+        $this->actingAs($this->tutor)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.pending_reviewers', [])
+            ->assertJsonPath('data.pending_reviewers_count', 2);
+
+        $this->actingAs($external)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.pending_reviewers', [])
+            ->assertJsonPath('data.pending_reviewers_count', 2);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonCount(2, 'data.pending_reviewers')
+            ->assertJsonPath('data.pending_reviewers_count', 2);
+
+        $regrader = $this->userWithPermissions([
+            'diaries.view',
+            'diaries.view_all',
+            'diaries.regrade',
+        ]);
+
+        $this->actingAs($regrader)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonCount(2, 'data.pending_reviewers')
+            ->assertJsonPath('data.pending_reviewers_count', 2);
+    }
 }

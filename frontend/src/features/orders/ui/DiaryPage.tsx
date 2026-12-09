@@ -840,7 +840,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
       {diary.final_grade_pending ? (
         <Alert>
           {t('orders.diary.finalGradePending', {
-            count: diary.pending_reviewers.length,
+            count: diary.pending_reviewers_count,
           })}
         </Alert>
       ) : null}

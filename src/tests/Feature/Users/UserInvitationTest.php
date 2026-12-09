@@ -218,4 +218,76 @@ class UserInvitationTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'invitation.issued']);
     }
+
+    public function test_external_only_invitation_expires_in_72_hours(): void
+    {
+        $external = User::factory()->pending()->create(['email' => 'external@example.com']);
+        $external->assignRole('external_reviewer');
+
+        $now = now()->startOfSecond();
+        $this->travelTo($now);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$external->id}/invitations")
+            ->assertCreated()
+            ->assertJsonPath('data.delivery', 'email');
+
+        $invitation = UserInvitation::query()->where('user_id', $external->id)->firstOrFail();
+
+        $this->assertTrue($invitation->expires_at?->equalTo($now->copy()->addHours(72)) ?? false);
+    }
+
+    public function test_staff_with_external_role_keeps_the_14_day_invitation(): void
+    {
+        $staff = User::factory()->pending()->create(['email' => 'staff@example.com']);
+        $staff->assignRole('department_staff');
+        $staff->assignRole('external_reviewer');
+
+        $now = now()->startOfSecond();
+        $this->travelTo($now);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$staff->id}/invitations")
+            ->assertCreated();
+
+        $invitation = UserInvitation::query()->where('user_id', $staff->id)->firstOrFail();
+
+        $this->assertTrue($invitation->expires_at?->equalTo($now->copy()->addDays(14)) ?? false);
+    }
+
+    public function test_student_invitation_keeps_the_14_day_lifetime(): void
+    {
+        $student = User::factory()->pending()->create(['email' => 'student@example.com']);
+        $student->assignRole('student');
+
+        $now = now()->startOfSecond();
+        $this->travelTo($now);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$student->id}/invitations")
+            ->assertCreated();
+
+        $invitation = UserInvitation::query()->where('user_id', $student->id)->firstOrFail();
+
+        $this->assertTrue($invitation->expires_at?->equalTo($now->copy()->addDays(14)) ?? false);
+    }
+
+    public function test_active_external_only_user_gets_a_72_hour_code_and_ignores_days(): void
+    {
+        $external = User::factory()->create(['email' => 'active-external@example.com']);
+        $external->assignRole('external_reviewer');
+
+        $now = now()->startOfSecond();
+        $this->travelTo($now);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$external->id}/invitations", ['days' => 30])
+            ->assertCreated()
+            ->assertJsonPath('data.delivery', 'staff_code');
+
+        $invitation = UserInvitation::query()->where('user_id', $external->id)->firstOrFail();
+
+        $this->assertTrue($invitation->expires_at?->equalTo($now->copy()->addHours(72)) ?? false);
+        Mail::assertNothingSent();
+    }
 }

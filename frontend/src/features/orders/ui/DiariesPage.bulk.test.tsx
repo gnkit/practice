@@ -73,6 +73,7 @@ function diary(
     final_grade: null,
     final_grade_pending: false,
     pending_reviewers: [],
+    pending_reviewers_count: 0,
     status: 'in_progress',
     assignment: {
       id: id * 10,

@@ -28,9 +28,15 @@ class DiaryResource extends JsonResource
 
         $canManageReviewers = $user?->can('manageReviewers', $diary) ?? false;
         $canCorrectReviewers = $user?->can('correctReviewersAfterPublication', $diary) ?? false;
+        $canSeePendingReviewers = $user !== null
+            && ($user->can('diaries.manage') || $user->can('diaries.regrade'));
         $publishBlockers = $canManageReviewers ? FinalGradeService::blockersFor($diary) : [];
 
         $diary->loadMissing(['weeks', 'reviewers', 'assignment.tutor']);
+
+        $pendingReviewersCount = $diary->reviewers
+            ->filter(fn ($reviewer): bool => $reviewer->grade === null)
+            ->count();
 
         $allWeeksChecked = $diary->weeks->isNotEmpty()
             && $diary->weeks->every(
@@ -51,7 +57,8 @@ class DiaryResource extends JsonResource
             'ends_on' => $diary->ends_on->toDateString(),
             'final_grade' => $diary->final_grade,
             'final_grade_pending' => FinalGradeService::isPending($diary),
-            'pending_reviewers' => $this->pendingReviewers($diary),
+            'pending_reviewers' => $canSeePendingReviewers ? $this->pendingReviewers($diary) : [],
+            'pending_reviewers_count' => $pendingReviewersCount,
             'status' => DiaryStatus::for($diary),
             'assignment' => $this->whenLoaded('assignment', fn (): array => [
                 'id' => $diary->assignment->id,

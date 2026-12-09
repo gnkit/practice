@@ -13,6 +13,7 @@ use App\Services\Grades\DiaryReviewerService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -251,6 +252,30 @@ class DiaryReviewerCompositionTest extends TestCase
             ->assertJsonValidationErrors('reviewer');
 
         $this->assertDatabaseHas('diary_reviewers', ['id' => $reviewer->id]);
+    }
+
+    public function test_concurrent_removals_cannot_leave_a_diary_without_reviewers(): void
+    {
+        $diary = $this->diaryFor();
+        $first = $this->reportReviewer($diary, $this->userWithRole('external_reviewer'), 80);
+        $second = $this->reportReviewer($diary, $this->userWithRole('external_reviewer'), 90);
+
+        // Both removals were authorised while two reviewers still existed.
+        $diary->reviewers()->where('user_id', $this->tutor->id)->delete();
+
+        $service = app(DiaryReviewerService::class);
+        $service->remove($first, $this->admin);
+
+        try {
+            $service->remove($second, $this->admin);
+            $this->fail('Ожидалось, что последний оценивающий останется в дневнике.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('reviewer', $exception->errors());
+        }
+
+        $this->assertDatabaseMissing('diary_reviewers', ['id' => $first->id]);
+        $this->assertDatabaseHas('diary_reviewers', ['id' => $second->id]);
+        $this->assertSame(1, $diary->reviewers()->count());
     }
 
     public function test_new_reviewer_without_a_grade_keeps_the_published_final_pending(): void

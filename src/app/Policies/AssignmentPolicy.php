@@ -40,7 +40,7 @@ class AssignmentPolicy
      */
     public function changeTutor(User $user, Assignment $assignment): bool
     {
-        if (! $this->update($user, $assignment)) {
+        if (! $user->can('diaries.view') || ! $this->update($user, $assignment)) {
             return false;
         }
 

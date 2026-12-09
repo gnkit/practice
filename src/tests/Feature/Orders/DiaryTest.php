@@ -6,6 +6,7 @@ namespace Tests\Feature\Orders;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\Assignment;
+use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Diary;
 use App\Models\Institution;
@@ -326,6 +327,78 @@ class DiaryTest extends TestCase
             ->assertJsonPath('data.weeks.0.ends_on', '2026-01-25');
 
         $this->assertDatabaseCount('diary_weeks', 1);
+    }
+
+    public function test_boundary_trim_writes_week_deleted_with_a_snapshot(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->weeks()->where('number', 1)->update([
+            'status' => DiaryWeekStatus::Submitted->value,
+        ]);
+
+        $removed = $diary->weeks()->where('number', 2)->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-01-25',
+            ])
+            ->assertOk();
+
+        $log = AuditLog::query()
+            ->where('action', 'week.deleted')
+            ->where('entity_id', $removed->id)
+            ->firstOrFail();
+
+        $this->assertSame('boundary_edit', $log->after['source']);
+        $this->assertSame(2, $log->before['number']);
+        $this->assertSame('2026-01-26', $log->before['starts_on']);
+        $this->assertSame('2026-02-01', $log->before['ends_on']);
+        $this->assertSame('draft', $log->before['status']);
+        $this->assertNull($log->before['report_path']);
+        $this->assertNull($log->before['student_comment']);
+        $this->assertNull($log->before['reviewer_comment']);
+        $this->assertNull($log->before['submission_open_until']);
+        $this->assertNull($log->before['submitted_at']);
+        $this->assertNull($log->before['checked_at']);
+        $this->assertSame([], $log->before['school_confirmations']);
+    }
+
+    public function test_draft_rebuild_audits_every_removed_trailing_week(): void
+    {
+        $diary = $this->diaryFor($this->student, '2026-01-19', '2026-02-02');
+        $removedIds = $diary->weeks()
+            ->where('number', '>', 1)
+            ->orderBy('number')
+            ->pluck('id')
+            ->all();
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-01-25',
+            ])
+            ->assertOk()
+            ->assertJsonCount(1, 'data.weeks');
+
+        $logs = AuditLog::query()
+            ->where('action', 'week.deleted')
+            ->whereIn('entity_id', $removedIds)
+            ->orderBy('entity_id')
+            ->get();
+
+        $this->assertCount(2, $logs);
+        $this->assertSame(
+            ['boundary_edit'],
+            $logs->map(static fn (AuditLog $log): string => $log->after['source'])
+                ->unique()
+                ->values()
+                ->all(),
+        );
+        $this->assertSame(
+            [2, 3],
+            $logs->map(static fn (AuditLog $log): int => (int) $log->before['number'])->all(),
+        );
     }
 
     public function test_admin_extension_appends_weeks_without_moving_existing_dates(): void

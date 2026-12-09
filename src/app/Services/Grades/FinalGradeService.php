@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Notifications\PracticeNotificationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Auth\Access\Gate;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class FinalGradeService
@@ -17,6 +19,7 @@ final class FinalGradeService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly PracticeNotificationService $notifications,
+        private readonly Gate $gate,
     ) {}
 
     /**
@@ -99,29 +102,54 @@ final class FinalGradeService
 
     public function publish(Diary $diary, User $actor): Diary
     {
-        $blockers = $this->blockers($diary);
+        $locked = DB::transaction(function () use ($diary, $actor): Diary {
+            // Publication owns the outermost transaction and follows the
+            // stable diary → weeks → reviewers lock order.
+            /** @var Diary $current */
+            $current = Diary::query()
+                ->whereKey($diary->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($blockers !== []) {
-            throw ValidationException::withMessages([
-                'publication' => $blockers,
+            $weeks = $current->weeks()->orderBy('id')->lockForUpdate()->get();
+            $reviewers = $current->reviewers()->orderBy('id')->lockForUpdate()->get();
+            $current->setRelation('weeks', $weeks);
+            $current->setRelation('reviewers', $reviewers);
+
+            // Blockers and the average are recomputed on the locked rows: a
+            // concurrent return or date edit must produce a 422 instead of a
+            // stale publication.
+            $blockers = $this->blockers($current);
+
+            if ($blockers !== []) {
+                throw ValidationException::withMessages([
+                    'publication' => $blockers,
+                ]);
+            }
+
+            $average = $this->average($current);
+
+            if ($average === null) {
+                throw ValidationException::withMessages([
+                    'publication' => __('messages.grades.average_failed'),
+                ]);
+            }
+
+            // Re-authorise on the locked diary: scope or permission may have
+            // changed while the request waited for the lock. Blockers run
+            // first so a stale second publish still returns 422.
+            $this->gate->forUser($actor)->authorize('publish', $current);
+
+            $current->update(['final_grade' => $average]);
+
+            $this->audit->log($actor, 'grade.published', $current, [], [
+                'final_grade' => $average,
             ]);
-        }
 
-        $average = $this->average($diary);
+            return $current;
+        });
 
-        if ($average === null) {
-            throw ValidationException::withMessages([
-                'publication' => __('messages.grades.average_failed'),
-            ]);
-        }
-
-        $diary->update(['final_grade' => $average]);
-
-        $this->audit->log($actor, 'grade.published', $diary, [], [
-            'final_grade' => $average,
-        ]);
-
-        $published = $diary->refresh()->load([
+        $published = $locked->refresh()->load([
             'assignment.order',
             'assignment.student',
             'assignment.institution',
@@ -130,6 +158,7 @@ final class FinalGradeService
             'reviewers.user',
         ]);
 
+        // Notification is sent only after a successful commit.
         $this->notifications->gradePublished($published);
 
         return $published;

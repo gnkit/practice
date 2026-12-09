@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Assignments\AssignmentService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -295,6 +296,34 @@ class AssignmentTest extends TestCase
         ]);
     }
 
+    public function test_tutor_change_requires_diaries_view(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $otherTutor = $this->userWithRole('teacher');
+        $staff = $this->userWithPermissions(
+            ['orders.view', 'assignments.manage'],
+            ['department_id' => $department->id],
+        );
+
+        $id = $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload([
+                'student_id' => $student->id,
+                'tutor_id' => $this->tutor->id,
+            ]))
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($staff)
+            ->patchJson("/api/v1/assignments/{$id}", ['tutor_id' => $otherTutor->id])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('assignments', [
+            'id' => $id,
+            'tutor_id' => $this->tutor->id,
+        ]);
+    }
+
     public function test_update_rejects_a_tutor_without_the_teacher_role(): void
     {
         $assignment = Assignment::factory()->create([
@@ -329,16 +358,26 @@ class AssignmentTest extends TestCase
         $this->actingAs($admin)->getJson('/api/v1/assignments')->assertOk()->assertJsonCount(0, 'data');
     }
 
-    public function test_delete_rollback_keeps_the_assignment_and_writes_no_audit(): void
+    public function test_delete_rollback_keeps_the_assignment_files_and_writes_no_audit(): void
     {
+        Storage::fake('local');
+
         $admin = $this->userWithRole('admin');
 
-        $assignment = Assignment::factory()->create([
-            'order_id' => $this->order->id,
-            'student_id' => $this->student->id,
-            'institution_id' => $this->institution->id,
-            'tutor_id' => $this->tutor->id,
-        ]);
+        $id = $this->actingAs($admin)
+            ->postJson('/api/v1/assignments', $this->payload())
+            ->assertCreated()
+            ->json('data.id');
+
+        /** @var Assignment $assignment */
+        $assignment = Assignment::query()->findOrFail($id);
+        /** @var Diary $diary */
+        $diary = $assignment->diary()->firstOrFail();
+        $week = $diary->weeks()->firstOrFail();
+
+        $path = "diaries/{$diary->id}/week-{$week->number}.pdf";
+        Storage::disk('local')->put($path, 'report');
+        $week->update(['report_path' => $path]);
 
         $rolledBack = false;
 
@@ -355,7 +394,9 @@ class AssignmentTest extends TestCase
 
         $this->assertTrue($rolledBack, 'The outer transaction must be rolled back.');
         $this->assertDatabaseHas('assignments', ['id' => $assignment->id]);
+        $this->assertDatabaseHas('diaries', ['id' => $diary->id]);
         $this->assertDatabaseMissing('audit_logs', ['action' => 'assignment.deleted']);
+        Storage::disk('local')->assertExists($path);
     }
 
     public function test_delete_removes_the_diary_weeks_and_files(): void
@@ -379,6 +420,10 @@ class AssignmentTest extends TestCase
         Storage::disk('local')->put($path, 'report');
         $week->update(['report_path' => $path]);
 
+        $characteristicPath = "diaries/{$diary->id}/school/characteristic.pdf";
+        Storage::disk('local')->put($characteristicPath, 'scan');
+        $diary->update(['school_characteristic_path' => $characteristicPath]);
+
         $this->actingAs($admin)
             ->deleteJson("/api/v1/assignments/{$id}")
             ->assertNoContent();
@@ -387,6 +432,7 @@ class AssignmentTest extends TestCase
         $this->assertDatabaseMissing('diary_weeks', ['diary_id' => $diary->id]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'diary.deleted']);
         Storage::disk('local')->assertMissing($path);
+        Storage::disk('local')->assertMissing($characteristicPath);
     }
 
     public function test_deleted_assignment_is_not_listed_for_the_order(): void
@@ -637,7 +683,9 @@ class AssignmentTest extends TestCase
             ->assertJsonPath('data.is_locked', true)
             ->assertJsonPath('data.can_update', true)
             ->assertJsonPath('data.can_delete', false)
-            ->assertJsonPath('data.can_change_tutor', true);
+            // Staff without diaries.view can edit the assignment but not the
+            // reviewer composition (tutor row).
+            ->assertJsonPath('data.can_change_tutor', false);
 
         $this->assertSame('2026-02-01', $assignment->diary()->firstOrFail()->ends_on->toDateString());
     }
@@ -701,6 +749,43 @@ class AssignmentTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.removed']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.added']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'assignment.updated']);
+    }
+
+    public function test_published_assignment_rechecks_publication_on_the_locked_diary(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $staff = $this->userWithPermissions(
+            ['orders.view', 'assignments.manage'],
+            ['department_id' => $department->id],
+        );
+
+        $id = $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload([
+                'student_id' => $student->id,
+            ]))
+            ->assertCreated()
+            ->json('data.id');
+
+        $stale = Assignment::query()->findOrFail($id);
+        $originalInstitution = $stale->institution_id;
+
+        Assignment::query()->findOrFail($id)->diary()->firstOrFail()
+            ->update(['final_grade' => 85]);
+
+        try {
+            app(AssignmentService::class)->update($stale, [
+                'institution_id' => Institution::factory()->create()->id,
+            ], $staff);
+            $this->fail('Ожидалось отклонение редактирования опубликованного назначения.');
+        } catch (HttpResponseException $exception) {
+            $this->assertSame(422, $exception->getResponse()->getStatusCode());
+        }
+
+        $this->assertSame(
+            $originalInstitution,
+            Assignment::query()->findOrFail($id)->institution_id,
+        );
     }
 
     public function test_published_assignment_rejects_date_fields(): void

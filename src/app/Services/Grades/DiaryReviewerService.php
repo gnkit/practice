@@ -12,6 +12,7 @@ use App\Services\AuditLogger;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -30,34 +31,41 @@ final class DiaryReviewerService
         ?string $reason = null,
         bool $confirm = false,
     ): DiaryReviewer {
-        $published = $this->guardCompositionChange($diary, $actor, $reason, $confirm);
-
-        $exists = $diary->reviewers()->where('user_id', $user->id)->exists();
-
-        if ($exists) {
-            throw ValidationException::withMessages([
-                'user_id' => __('messages.grades.reviewer_duplicate'),
-            ]);
-        }
-
         /** @var DiaryReviewer $reviewer */
-        $reviewer = $diary->reviewers()->create([
-            'user_id' => $user->id,
-        ]);
+        $reviewer = DB::transaction(function () use ($diary, $user, $actor, $reason, $confirm): DiaryReviewer {
+            /** @var Diary $locked */
+            $locked = Diary::query()->whereKey($diary->getKey())->lockForUpdate()->firstOrFail();
+            $published = $this->guardCompositionChange($locked, $actor, $reason, $confirm);
 
-        $after = [
-            'diary_id' => $diary->id,
-            'user_id' => $user->id,
-            'role' => DiaryReviewerKind::External->value,
-        ];
+            $exists = $locked->reviewers()->where('user_id', $user->id)->exists();
 
-        if ($published) {
-            $after['reason'] = $reason;
-            $after['published'] = true;
-            $after['source'] = 'composition_correction';
-        }
+            if ($exists) {
+                throw ValidationException::withMessages([
+                    'user_id' => __('messages.grades.reviewer_duplicate'),
+                ]);
+            }
 
-        $this->audit->log($actor, 'reviewer.added', $reviewer, [], $after);
+            /** @var DiaryReviewer $reviewer */
+            $reviewer = $locked->reviewers()->create([
+                'user_id' => $user->id,
+            ]);
+
+            $after = [
+                'diary_id' => $locked->id,
+                'user_id' => $user->id,
+                'role' => DiaryReviewerKind::External->value,
+            ];
+
+            if ($published) {
+                $after['reason'] = $reason;
+                $after['published'] = true;
+                $after['source'] = 'composition_correction';
+            }
+
+            $this->audit->log($actor, 'reviewer.added', $reviewer, [], $after);
+
+            return $reviewer;
+        });
 
         return $reviewer->load(['user', 'diary']);
     }
@@ -68,29 +76,41 @@ final class DiaryReviewerService
         ?string $reason = null,
         bool $confirm = false,
     ): void {
-        $diary = $reviewer->diary;
-        $published = $this->guardCompositionChange($diary, $actor, $reason, $confirm);
+        DB::transaction(function () use ($reviewer, $actor, $reason, $confirm): void {
+            /** @var Diary $diary */
+            $diary = Diary::query()
+                ->whereKey($reviewer->diary_id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if (DiaryReviewerKind::for($reviewer, $reviewer->diary) === DiaryReviewerKind::Tutor) {
-            throw ValidationException::withMessages([
-                'reviewer' => __('messages.grades.tutor_removal_forbidden'),
-            ]);
-        }
+            /** @var DiaryReviewer $locked */
+            $locked = DiaryReviewer::query()
+                ->whereKey($reviewer->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+            $locked->setRelation('diary', $diary);
 
-        if ($diary !== null && $diary->reviewers()->count() <= 1) {
-            throw ValidationException::withMessages([
-                'reviewer' => __('messages.grades.last_reviewer'),
-            ]);
-        }
+            $published = $this->guardCompositionChange($diary, $actor, $reason, $confirm);
 
-        DB::transaction(function () use ($reviewer, $actor, $published, $reason, $diary): void {
-            $this->removeSchoolConfirmations($reviewer, $actor);
+            if (DiaryReviewerKind::for($locked, $diary) === DiaryReviewerKind::Tutor) {
+                throw ValidationException::withMessages([
+                    'reviewer' => __('messages.grades.tutor_removal_forbidden'),
+                ]);
+            }
+
+            if ($diary->reviewers()->count() <= 1) {
+                throw ValidationException::withMessages([
+                    'reviewer' => __('messages.grades.last_reviewer'),
+                ]);
+            }
+
+            $this->removeSchoolConfirmations($locked, $actor);
 
             $before = [
-                'diary_id' => $reviewer->diary_id,
-                'user_id' => $reviewer->user_id,
+                'diary_id' => $locked->diary_id,
+                'user_id' => $locked->user_id,
                 'role' => DiaryReviewerKind::External->value,
-                'grade' => $reviewer->grade,
+                'grade' => $locked->grade,
             ];
 
             $after = [];
@@ -103,11 +123,11 @@ final class DiaryReviewerService
                 ];
             }
 
-            $this->audit->log($actor, 'reviewer.removed', $reviewer, $before, $after);
+            $this->audit->log($actor, 'reviewer.removed', $locked, $before, $after);
 
-            $reviewer->delete();
+            $locked->delete();
 
-            if ($published && $diary !== null) {
+            if ($published) {
                 $this->recalculateAfterComposition($diary, $actor, $reason);
             }
         });
@@ -115,46 +135,53 @@ final class DiaryReviewerService
 
     public function grade(DiaryReviewer $reviewer, ?int $grade, User $actor): DiaryReviewer
     {
-        $this->gate->forUser($actor)->authorize('grade', $reviewer);
+        /** @var DiaryReviewer $updated */
+        $updated = DB::transaction(function () use ($reviewer, $grade, $actor): DiaryReviewer {
+            /** @var Diary $diary */
+            $diary = Diary::query()
+                ->whereKey($reviewer->diary_id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $diary = $reviewer->diary;
+            $weeks = $diary->weeks()->orderBy('id')->lockForUpdate()->get();
+            $reviewers = $diary->reviewers()->orderBy('id')->lockForUpdate()->get();
+            $diary->setRelation('weeks', $weeks);
+            $diary->setRelation('reviewers', $reviewers);
 
-        if ($diary === null) {
-            throw ValidationException::withMessages([
-                'diary' => __('messages.diaries.missing'),
-            ]);
-        }
+            /** @var DiaryReviewer|null $locked */
+            $locked = $reviewers->firstWhere('id', (int) $reviewer->getKey());
 
-        $published = $diary->final_grade !== null;
+            if ($locked === null) {
+                throw (new ModelNotFoundException)->setModel(
+                    DiaryReviewer::class,
+                    [$reviewer->getKey()],
+                );
+            }
 
-        if ($published && $reviewer->grade !== null) {
-            throw ValidationException::withMessages([
-                'diary' => __('messages.grades.published_locked'),
-            ]);
-        }
+            $locked->setRelation('diary', $diary);
 
-        $before = ['grade' => $reviewer->grade];
+            // Re-authorise on the locked rows: ownership, the publication
+            // rule and the all-weeks-checked gate may have changed after the
+            // request loaded the model.
+            $this->gate->forUser($actor)->authorize('grade', $locked);
 
-        DB::transaction(function () use (
-            $reviewer,
-            $grade,
-            $actor,
-            $before,
-            $published,
-            $diary,
-        ): void {
-            $reviewer->update(['grade' => $grade]);
+            $published = $diary->final_grade !== null;
+            $before = ['grade' => $locked->grade];
 
-            $this->audit->log($actor, 'grade.updated', $reviewer, $before, [
+            $locked->update(['grade' => $grade]);
+
+            $this->audit->log($actor, 'grade.updated', $locked, $before, [
                 'grade' => $grade,
             ]);
 
             if ($published && $grade !== null) {
                 $this->recalculateAfterComposition($diary, $actor, 'reviewer_composition');
             }
+
+            return $locked;
         });
 
-        return $reviewer->refresh()->load(['user', 'diary']);
+        return $updated->refresh()->load(['user', 'diary']);
     }
 
     public function regrade(
@@ -163,24 +190,62 @@ final class DiaryReviewerService
         string $reason,
         User $actor,
     ): DiaryReviewer {
-        if ($reviewer->diary?->final_grade === null) {
-            throw ValidationException::withMessages([
-                'grade' => __('messages.grades.not_published'),
+        /** @var DiaryReviewer $updated */
+        $updated = DB::transaction(function () use ($reviewer, $grade, $reason, $actor): DiaryReviewer {
+            /** @var Diary $diary */
+            $diary = Diary::query()
+                ->whereKey($reviewer->diary_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $reviewers = $diary->reviewers()->orderBy('id')->lockForUpdate()->get();
+            $diary->setRelation('reviewers', $reviewers);
+
+            /** @var DiaryReviewer|null $locked */
+            $locked = $reviewers->firstWhere('id', (int) $reviewer->getKey());
+
+            if ($locked === null) {
+                throw (new ModelNotFoundException)->setModel(
+                    DiaryReviewer::class,
+                    [$reviewer->getKey()],
+                );
+            }
+
+            $locked->setRelation('diary', $diary);
+
+            if ($diary->final_grade === null) {
+                throw ValidationException::withMessages([
+                    'grade' => __('messages.grades.not_published'),
+                ]);
+            }
+
+            if ($reviewers->contains(
+                static fn (DiaryReviewer $row): bool => $row->grade === null,
+            )) {
+                throw ValidationException::withMessages([
+                    'grade' => __('messages.grades.grades_missing'),
+                ]);
+            }
+
+            // Re-authorise on the locked rows, like grade(): the request may
+            // have been authorised before the scope or publication changed.
+            $this->gate->forUser($actor)->authorize('regrade', $locked);
+
+            $before = ['grade' => $locked->grade];
+
+            $locked->update(['grade' => $grade]);
+
+            $this->audit->log($actor, 'grade.regraded', $locked, $before, [
+                'grade' => $grade,
+                'reason' => $reason,
             ]);
-        }
 
-        $before = ['grade' => $reviewer->grade];
+            $this->grades->recalculate($diary, $actor, $reason);
 
-        $reviewer->update(['grade' => $grade]);
+            return $locked;
+        });
 
-        $this->audit->log($actor, 'grade.regraded', $reviewer, $before, [
-            'grade' => $grade,
-            'reason' => $reason,
-        ]);
-
-        $this->grades->recalculate($reviewer->diary, $actor, $reason);
-
-        return $reviewer->refresh()->load(['user', 'diary']);
+        return $updated->refresh()->load(['user', 'diary']);
     }
 
     private function removeSchoolConfirmations(DiaryReviewer $reviewer, User $actor): void

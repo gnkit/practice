@@ -7,7 +7,9 @@ namespace Tests\Feature\Diary;
 use App\Models\Diary;
 use App\Models\Institution;
 use App\Models\User;
+use App\Services\Diaries\DiarySchoolCharacteristicService;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -124,6 +126,19 @@ class SchoolCharacteristicTest extends TestCase
         $this->assertNotNull($this->diary->refresh()->school_characteristic_path);
     }
 
+    public function test_school_representative_without_diaries_view_cannot_manage_the_scan(): void
+    {
+        $this->revokeRolePermission($this->external, 'diaries.view');
+
+        $this->upload($this->external)->assertForbidden();
+        $this->actingAs($this->external)
+            ->deleteJson("/api/v1/diaries/{$this->diary->id}/school-characteristic/file")
+            ->assertForbidden();
+
+        $this->assertNull($this->diary->fresh()->school_characteristic_path);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
     public function test_institution_mismatch_blocks_upload_and_null_or_matching_allows(): void
     {
         $otherInstitution = Institution::factory()->create();
@@ -180,6 +195,55 @@ class SchoolCharacteristicTest extends TestCase
         $this->assertNotSame($oldPath, $newPath);
         Storage::disk('local')->assertMissing($oldPath);
         Storage::disk('local')->assertExists($newPath);
+    }
+
+    public function test_upload_is_rejected_after_a_concurrent_publication_and_removes_the_new_file(): void
+    {
+        $stale = Diary::query()->findOrFail($this->diary->id);
+
+        // Another request publishes the diary after it was loaded.
+        $this->diary->update(['final_grade' => 85]);
+
+        $file = UploadedFile::fake()->create('scan.pdf', 100, 'application/pdf');
+
+        $this->actingAs($this->external);
+
+        try {
+            app(DiarySchoolCharacteristicService::class)->upload($stale, $file, $this->external);
+            $this->fail('Ожидалось, что публикация заблокирует загрузку скана.');
+        } catch (AuthorizationException) {
+            // Expected: the policy is re-checked under the lock.
+        }
+
+        $this->assertNull($this->diary->fresh()->school_characteristic_path);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'diary.school_characteristic_uploaded',
+        ]);
+    }
+
+    public function test_delete_is_rejected_after_a_concurrent_publication(): void
+    {
+        $this->upload($this->external)->assertOk();
+        $path = $this->diary->refresh()->school_characteristic_path;
+
+        $stale = Diary::query()->findOrFail($this->diary->id);
+
+        // Another request publishes the diary after it was loaded.
+        $this->diary->update(['final_grade' => 85]);
+
+        try {
+            app(DiarySchoolCharacteristicService::class)->deleteFile($stale, $this->external);
+            $this->fail('Ожидалось, что публикация заблокирует удаление скана.');
+        } catch (AuthorizationException) {
+            // Expected: the policy is re-checked under the lock.
+        }
+
+        $this->assertSame($path, $this->diary->fresh()->school_characteristic_path);
+        Storage::disk('local')->assertExists($path);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'diary.school_characteristic_deleted',
+        ]);
     }
 
     public function test_published_diary_locks_upload_and_delete_but_not_download(): void

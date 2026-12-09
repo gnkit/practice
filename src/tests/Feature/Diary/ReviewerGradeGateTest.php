@@ -132,6 +132,31 @@ class ReviewerGradeGateTest extends TestCase
         app(DiaryReviewerService::class)->grade($reviewer, 80, $this->tutor);
     }
 
+    public function test_grade_cannot_land_after_a_concurrent_return(): void
+    {
+        $this->checkAllWeeks();
+
+        $reviewer = $this->tutorReviewer();
+
+        // Another request returns the week after the reviewer was loaded.
+        $this->diary->weeks()->orderBy('id')->firstOrFail()->update([
+            'status' => DiaryWeekStatus::Draft->value,
+        ]);
+
+        try {
+            app(DiaryReviewerService::class)->grade($reviewer, 90, $this->tutor);
+            $this->fail('Ожидалось, что возвращённая неделя закроет оценку.');
+        } catch (AuthorizationException) {
+            // Expected: the gate is re-checked under the lock.
+        }
+
+        $this->assertNull($reviewer->fresh()->grade);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'grade.updated',
+            'entity_id' => $reviewer->id,
+        ]);
+    }
+
     public function test_grade_is_blocked_after_publication(): void
     {
         $this->checkAllWeeks();

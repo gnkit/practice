@@ -19,13 +19,14 @@ use App\Services\Diaries\DiaryWeekService;
 use App\Services\Reports\WeekMetrics;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Mockery;
+use RuntimeException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -117,6 +118,27 @@ class WeekSubmissionTest extends TestCase
         $this->assertNotNull($week->report_path);
         Storage::disk('local')->assertExists($week->report_path);
         $this->assertDatabaseHas('audit_logs', ['action' => 'week.report_uploaded']);
+    }
+
+    public function test_student_without_diaries_view_cannot_write_own_week(): void
+    {
+        $week = $this->diaryFor($this->student)->weeks->first();
+
+        $this->revokeRolePermission($this->student, 'diaries.view');
+
+        $this->upload($week)->assertForbidden();
+
+        $this->actingAs($this->student)
+            ->patchJson("/api/v1/diary-weeks/{$week->id}", ['student_comment' => 'Текст'])
+            ->assertForbidden();
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diary-weeks/{$week->id}/submit")
+            ->assertForbidden();
+
+        $this->assertNull($week->fresh()->report_path);
+        $this->assertNull($week->fresh()->student_comment);
+        $this->assertSame(DiaryWeekStatus::Draft, $week->fresh()->status);
     }
 
     public function test_uploading_a_new_report_replaces_the_old_one(): void
@@ -760,24 +782,46 @@ class WeekSubmissionTest extends TestCase
     {
         $week = $this->pastDiary($this->student)->weeks->first();
 
-        // An unsaved actor id violates audit_logs.user_id → users.id, so the
-        // audit insert fails after the window update was issued.
-        $ghost = new User;
-        $ghost->id = 999999;
+        $failAudit = true;
+
+        DB::listen(static function ($query) use (&$failAudit): void {
+            if ($failAudit && str_contains($query->sql, 'audit_logs')) {
+                throw new RuntimeException('audit failed');
+            }
+        });
 
         try {
             app(DiaryWeekService::class)->openSubmission(
                 $week,
                 CarbonImmutable::today()->addDays(7),
-                $ghost,
+                $this->admin,
             );
             $this->fail('Ожидалась ошибка записи аудита.');
-        } catch (QueryException) {
-            // Expected: the FK rejects the ghost actor inside the transaction.
+        } catch (RuntimeException) {
+            $failAudit = false;
+            // Expected: the audit insert fails inside the transaction.
         }
 
         $this->assertNull($week->fresh()->submission_open_until);
         $this->assertDatabaseMissing('audit_logs', ['action' => 'week.submission_opened']);
+    }
+
+    public function test_close_submission_is_blocked_after_publication(): void
+    {
+        $diary = $this->pastDiary($this->student);
+        $week = $diary->weeks->first();
+
+        $this->openSubmission($week)->assertOk();
+
+        $diary->update(['final_grade' => 80]);
+
+        $this->actingAs($this->admin)
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/open-submission")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('week');
+
+        $this->assertNotNull($week->fresh()->submission_open_until);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.submission_closed']);
     }
 
     public function test_audit_failure_rolls_back_the_close(): void
@@ -786,14 +830,20 @@ class WeekSubmissionTest extends TestCase
 
         $this->openSubmission($week)->assertOk();
 
-        $ghost = new User;
-        $ghost->id = 999999;
+        $failAudit = true;
+
+        DB::listen(static function ($query) use (&$failAudit): void {
+            if ($failAudit && str_contains($query->sql, 'audit_logs')) {
+                throw new RuntimeException('audit failed');
+            }
+        });
 
         try {
-            app(DiaryWeekService::class)->closeSubmission($week, $ghost);
+            app(DiaryWeekService::class)->closeSubmission($week, $this->admin);
             $this->fail('Ожидалась ошибка записи аудита.');
-        } catch (QueryException) {
-            // Expected: the FK rejects the ghost actor inside the transaction.
+        } catch (RuntimeException) {
+            $failAudit = false;
+            // Expected: the audit insert fails inside the transaction.
         }
 
         $this->assertSame(

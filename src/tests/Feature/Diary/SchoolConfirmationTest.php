@@ -7,6 +7,7 @@ namespace Tests\Feature\Diary;
 use App\Enums\DiaryWeekStatus;
 use App\Http\Middleware\ResolveActiveRole;
 use App\Models\Assignment;
+use App\Models\AuditLog;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\DiaryWeekSchoolConfirmation;
@@ -16,6 +17,7 @@ use App\Services\Diaries\DiarySchoolConfirmationService;
 use App\Services\Diaries\DiaryService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -173,6 +175,14 @@ class SchoolConfirmationTest extends TestCase
             'user_id' => $this->external->id,
             'comment' => 'Второе',
         ]);
+
+        $log = AuditLog::query()
+            ->where('action', 'week.school_confirmed')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame(['comment' => 'Первое'], $log->before);
+        $this->assertSame('Второе', $log->after['comment']);
     }
 
     public function test_draft_week_cannot_be_confirmed(): void
@@ -208,6 +218,22 @@ class SchoolConfirmationTest extends TestCase
         $this->actingAs($this->admin)
             ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
             ->assertForbidden();
+    }
+
+    public function test_school_representative_without_diaries_view_cannot_confirm(): void
+    {
+        $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
+
+        $this->revokeRolePermission($this->external, 'diaries.view');
+
+        $this->actingAs($this->external)
+            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", [
+                'comment' => 'Подтверждение',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('diary_week_school_confirmations', 0);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.school_confirmed']);
     }
 
     public function test_institution_mismatch_blocks_confirmation_and_empty_institution_allows_it(): void
@@ -370,6 +396,82 @@ class SchoolConfirmationTest extends TestCase
         $this->assertDatabaseMissing('diary_week_school_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
+        ]);
+    }
+
+    public function test_confirmation_rejects_a_week_that_became_draft_after_loading(): void
+    {
+        $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
+        $stale = DiaryWeek::query()->findOrFail($week->id);
+
+        // Another request returns the week after it was loaded.
+        $week->update(['status' => DiaryWeekStatus::Draft->value]);
+
+        try {
+            app(DiarySchoolConfirmationService::class)->update(
+                $stale,
+                'Подтверждение',
+                $this->external,
+            );
+            $this->fail('Ожидалось отклонение подтверждения черновой недели.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(422, $exception->status);
+            $this->assertArrayHasKey('week', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('diary_week_school_confirmations', 0);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.school_confirmed']);
+    }
+
+    public function test_confirmation_rechecks_that_the_actor_is_still_a_representative(): void
+    {
+        $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
+        $stale = DiaryWeek::query()->findOrFail($week->id);
+
+        // Another request removes the external reviewer after the week loaded.
+        $this->diary->reviewers()->where('user_id', $this->external->id)->delete();
+
+        try {
+            app(DiarySchoolConfirmationService::class)->update(
+                $stale,
+                'Подтверждение',
+                $this->external,
+            );
+            $this->fail('Ожидалось, что снятый представитель не подтвердит неделю.');
+        } catch (AuthorizationException) {
+            // Expected: representative eligibility is re-checked under lock.
+        }
+
+        $this->assertDatabaseCount('diary_week_school_confirmations', 0);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.school_confirmed']);
+    }
+
+    public function test_removal_is_blocked_after_a_concurrent_publication(): void
+    {
+        $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
+
+        $this->actingAs($this->external)
+            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->assertOk();
+
+        $stale = DiaryWeek::query()->findOrFail($week->id);
+
+        // Another request publishes the diary after the week was loaded.
+        $this->diary->update(['final_grade' => 85]);
+
+        try {
+            app(DiarySchoolConfirmationService::class)->remove($stale, $this->external);
+            $this->fail('Ожидалось, что публикация заблокирует удаление.');
+        } catch (AuthorizationException) {
+            // Expected: the publication rule is re-checked under the lock.
+        }
+
+        $this->assertDatabaseHas('diary_week_school_confirmations', [
+            'diary_week_id' => $week->id,
+            'user_id' => $this->external->id,
+        ]);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'week.school_confirmation_removed',
         ]);
     }
 

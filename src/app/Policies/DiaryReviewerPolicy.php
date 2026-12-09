@@ -16,7 +16,7 @@ class DiaryReviewerPolicy
     {
         $diary = $reviewer->diary;
 
-        if ($reviewer->user_id !== $user->id || $diary === null) {
+        if (! $user->can('diaries.view') || $reviewer->user_id !== $user->id || $diary === null) {
             return false;
         }
 
@@ -36,7 +36,8 @@ class DiaryReviewerPolicy
 
     public function regrade(User $user, DiaryReviewer $reviewer): bool
     {
-        return $user->can('diaries.regrade')
+        return $user->can('diaries.view')
+            && $user->can('diaries.regrade')
             && $reviewer->diary !== null
             && DataScope::canManageDiary($user, $reviewer->diary)
             && $reviewer->diary->final_grade !== null;
@@ -46,7 +47,8 @@ class DiaryReviewerPolicy
     {
         $diary = $reviewer->diary;
 
-        if ($diary === null
+        if (! $user->can('diaries.view')
+            || $diary === null
             || DiaryReviewerKind::for($reviewer, $diary) === DiaryReviewerKind::Tutor) {
             return false;
         }

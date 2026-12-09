@@ -28,21 +28,33 @@ final class DiarySchoolCharacteristicService
 
     public function upload(Diary $diary, UploadedFile $file, User $actor): Diary
     {
-        $this->gate->authorize('manageSchoolCharacteristic', $diary);
-
-        $old = $diary->school_characteristic_path;
+        $this->gate->forUser($actor)->authorize('manageSchoolCharacteristic', $diary);
 
         // Keep the old file until the new one is stored and the row is updated.
         $path = $this->store($diary, $file);
+        /** @var string|null $old */
+        $old = null;
 
         try {
-            DB::transaction(function () use ($diary, $path, $old, $actor): void {
-                $diary->update(['school_characteristic_path' => $path]);
+            DB::transaction(function () use ($diary, $path, $actor, &$old): void {
+                /** @var Diary $locked */
+                $locked = Diary::query()
+                    ->whereKey($diary->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // The diary may have been published or lost its representative
+                // after the request policy passed.
+                $this->gate->forUser($actor)->authorize('manageSchoolCharacteristic', $locked);
+
+                $old = $locked->school_characteristic_path;
+
+                $locked->update(['school_characteristic_path' => $path]);
 
                 $this->audit->log(
                     $actor,
                     'diary.school_characteristic_uploaded',
-                    $diary,
+                    $locked,
                     $old === null ? [] : ['school_characteristic_path' => $old],
                     ['school_characteristic_path' => $path],
                 );
@@ -62,23 +74,36 @@ final class DiarySchoolCharacteristicService
 
     public function deleteFile(Diary $diary, User $actor): Diary
     {
-        $this->gate->authorize('manageSchoolCharacteristic', $diary);
+        $this->gate->forUser($actor)->authorize('manageSchoolCharacteristic', $diary);
 
-        $path = $diary->school_characteristic_path;
+        /** @var string|null $path */
+        $path = DB::transaction(function () use ($diary, $actor): ?string {
+            /** @var Diary $locked */
+            $locked = Diary::query()
+                ->whereKey($diary->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($path === null) {
-            return $diary->refresh();
-        }
+            $this->gate->forUser($actor)->authorize('manageSchoolCharacteristic', $locked);
 
-        DB::transaction(function () use ($diary, $path, $actor): void {
-            $diary->update(['school_characteristic_path' => null]);
+            $path = $locked->school_characteristic_path;
 
-            $this->audit->log($actor, 'diary.school_characteristic_deleted', $diary, [
+            if ($path === null) {
+                return null;
+            }
+
+            $locked->update(['school_characteristic_path' => null]);
+
+            $this->audit->log($actor, 'diary.school_characteristic_deleted', $locked, [
                 'school_characteristic_path' => $path,
             ]);
+
+            return $path;
         });
 
-        Storage::disk('local')->delete($path);
+        if ($path !== null) {
+            Storage::disk('local')->delete($path);
+        }
 
         return $diary->refresh();
     }

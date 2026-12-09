@@ -10,6 +10,7 @@ use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Auth\AccountInvitationService;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,7 @@ final class ReviewerInviteService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly AccountInvitationService $invitations,
+        private readonly Gate $gate,
     ) {}
 
     /**
@@ -69,6 +71,11 @@ final class ReviewerInviteService
         }
 
         return DB::transaction(function () use ($diary, $data, $actor, $iin, $email): array {
+            /** @var Diary $locked */
+            $locked = Diary::query()->whereKey($diary->getKey())->lockForUpdate()->firstOrFail();
+            $this->gate->forUser($actor)->authorize('inviteReviewer', $locked);
+            $this->assertInvitable($locked);
+
             /** @var User $user */
             $user = User::query()->create([
                 'iin' => $iin,
@@ -97,12 +104,12 @@ final class ReviewerInviteService
             ]);
 
             /** @var DiaryReviewer $reviewer */
-            $reviewer = $diary->reviewers()->create([
+            $reviewer = $locked->reviewers()->create([
                 'user_id' => $user->id,
             ]);
 
             $this->audit->log($actor, 'reviewer.added_by_student', $reviewer, [], [
-                'diary_id' => $diary->id,
+                'diary_id' => $locked->id,
                 'user_id' => $user->id,
                 'role' => DiaryReviewerKind::External->value,
             ]);
@@ -124,23 +131,42 @@ final class ReviewerInviteService
             ]);
         }
 
-        if ($diary->reviewers()->where('user_id', $user->id)->exists()) {
+        /** @var DiaryReviewer $reviewer */
+        $reviewer = DB::transaction(function () use ($diary, $user, $actor): DiaryReviewer {
+            /** @var Diary $locked */
+            $locked = Diary::query()->whereKey($diary->getKey())->lockForUpdate()->firstOrFail();
+            $this->gate->forUser($actor)->authorize('inviteReviewer', $locked);
+            $this->assertInvitable($locked, $user->id);
+
+            /** @var DiaryReviewer $reviewer */
+            $reviewer = $locked->reviewers()->create([
+                'user_id' => $user->id,
+            ]);
+
+            $this->audit->log($actor, 'reviewer.added_by_student', $reviewer, [], [
+                'diary_id' => $locked->id,
+                'user_id' => $user->id,
+                'role' => DiaryReviewerKind::External->value,
+            ]);
+
+            return $reviewer;
+        });
+
+        return $reviewer->load('user');
+    }
+
+    private function assertInvitable(Diary $diary, ?int $userId = null): void
+    {
+        if ($diary->final_grade !== null) {
+            throw ValidationException::withMessages([
+                'diary' => __('messages.grades.published_locked'),
+            ]);
+        }
+
+        if ($userId !== null && $diary->reviewers()->where('user_id', $userId)->exists()) {
             throw ValidationException::withMessages([
                 'iin' => __('messages.grades.reviewer_duplicate'),
             ]);
         }
-
-        /** @var DiaryReviewer $reviewer */
-        $reviewer = $diary->reviewers()->create([
-            'user_id' => $user->id,
-        ]);
-
-        $this->audit->log($actor, 'reviewer.added_by_student', $reviewer, [], [
-            'diary_id' => $diary->id,
-            'user_id' => $user->id,
-            'role' => DiaryReviewerKind::External->value,
-        ]);
-
-        return $reviewer->load('user');
     }
 }

@@ -13,7 +13,9 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\DataScope;
 use App\Support\DiaryActivity;
+use App\Support\DiaryWeekSnapshot;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,6 +35,7 @@ final class DiaryService
     public function __construct(
         private readonly WeekGenerator $generator,
         private readonly AuditLogger $audit,
+        private readonly Gate $gate,
     ) {}
 
     public function createForAssignment(
@@ -96,6 +99,8 @@ final class DiaryService
                 ]);
             }
 
+            $this->gate->forUser($actor)->authorize('update', $locked);
+
             $before = [
                 'starts_on' => $locked->starts_on->toDateString(),
                 'ends_on' => $locked->ends_on->toDateString(),
@@ -109,7 +114,7 @@ final class DiaryService
             // concurrent submit/upload/check would otherwise be invisible to
             // this transaction and its week could be moved or deleted.
             /** @var Collection<int, DiaryWeek> $weeks */
-            $weeks = $locked->weeks()->orderBy('number')->lockForUpdate()->get();
+            $weeks = $locked->weeks()->with('schoolConfirmations')->orderBy('number')->lockForUpdate()->get();
             $locked->setRelation('weeks', $weeks);
 
             $hasActivity = DiaryActivity::hasActivity($locked);
@@ -125,9 +130,9 @@ final class DiaryService
             }
 
             if ($hasActivity) {
-                $this->applyBoundaryUpdate($locked, $startsOn, $endsOn, $weeks);
+                $this->applyBoundaryUpdate($locked, $startsOn, $endsOn, $weeks, $actor);
             } else {
-                $this->rebuildDraftSchedule($locked, $startsOn, $endsOn, $weeks);
+                $this->rebuildDraftSchedule($locked, $startsOn, $endsOn, $weeks, $actor);
             }
 
             $locked->update([
@@ -172,6 +177,7 @@ final class DiaryService
         string $startsOn,
         string $endsOn,
         Collection $weeks,
+        User $actor,
     ): void {
         $count = $this->generator->count($startsOn, $endsOn);
 
@@ -192,6 +198,7 @@ final class DiaryService
         }
 
         foreach ($trailing as $week) {
+            $this->auditWeekDeleted($week, $actor);
             $week->delete();
         }
 
@@ -229,9 +236,10 @@ final class DiaryService
         string $startsOn,
         string $endsOn,
         Collection $weeks,
+        User $actor,
     ): void {
         if ($weeks->isEmpty()) {
-            $this->rebuildDraftSchedule($diary, $startsOn, $endsOn, $weeks);
+            $this->rebuildDraftSchedule($diary, $startsOn, $endsOn, $weeks, $actor);
 
             return;
         }
@@ -285,8 +293,16 @@ final class DiaryService
         }
 
         foreach ($removed as $week) {
+            $this->auditWeekDeleted($week, $actor);
             $week->delete();
         }
+    }
+
+    private function auditWeekDeleted(DiaryWeek $week, User $actor): void
+    {
+        $this->audit->log($actor, 'week.deleted', $week, DiaryWeekSnapshot::for($week), [
+            'source' => 'boundary_edit',
+        ]);
     }
 
     private function appendWeeks(Diary $diary, DiaryWeek $last, string $endsOn): void

@@ -14,9 +14,17 @@ class UpdateAssignmentRequest extends FormRequest
     {
         $assignment = $this->route('assignment');
 
-        return $assignment instanceof Assignment
-            && $this->user() !== null
-            && $this->user()->can('update', $assignment);
+        if (! $assignment instanceof Assignment || $this->user() === null) {
+            return false;
+        }
+
+        $tutorId = $this->input('tutor_id');
+
+        if ($tutorId !== null && (int) $tutorId !== (int) $assignment->tutor_id) {
+            return $this->user()->can('changeTutor', $assignment);
+        }
+
+        return $this->user()->can('update', $assignment);
     }
 
     /** @return array<string, mixed> */

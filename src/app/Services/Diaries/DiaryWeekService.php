@@ -14,6 +14,7 @@ use App\Services\AuditLogger;
 use App\Services\Notifications\PracticeNotificationService;
 use App\Support\DataScope;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -46,6 +47,7 @@ final class DiaryWeekService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly PracticeNotificationService $notifications,
+        private readonly Gate $gate,
     ) {}
 
     public function uploadReport(DiaryWeek $week, UploadedFile $file, User $actor): DiaryWeek
@@ -57,6 +59,7 @@ final class DiaryWeekService
             $oldPath = DB::transaction(function () use ($week, $file, $actor, &$path): ?string {
                 $locked = $this->lockWeek($week);
                 $this->assertOpenDraft($locked);
+                $this->gate->forUser($actor)->authorize('uploadReport', $locked);
                 $old = $locked->report_path;
 
                 // Keep the old file until the new one is stored and the row is updated.
@@ -94,6 +97,7 @@ final class DiaryWeekService
         $path = DB::transaction(function () use ($week, $actor): ?string {
             $locked = $this->lockWeek($week);
             $this->assertOpenDraft($locked);
+            $this->gate->forUser($actor)->authorize('deleteReport', $locked);
             $path = $locked->report_path;
 
             if ($path !== null) {
@@ -120,12 +124,15 @@ final class DiaryWeekService
 
         $updated = DB::transaction(function () use ($week, $comment, $actor): DiaryWeek {
             $locked = $this->lockWeek($week);
+            $this->assertUnpublished($locked);
 
             if ($locked->status !== DiaryWeekStatus::Submitted) {
                 throw ValidationException::withMessages([
                     'week' => __('messages.weeks.check_draft_only'),
                 ]);
             }
+
+            $this->gate->forUser($actor)->authorize('check', $locked);
 
             $locked->update([
                 'status' => DiaryWeekStatus::Checked->value,
@@ -156,12 +163,15 @@ final class DiaryWeekService
 
         $updated = DB::transaction(function () use ($week, $comment, $until, $actor): DiaryWeek {
             $locked = $this->lockWeek($week);
+            $this->assertUnpublished($locked);
 
             if (! in_array($locked->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
                 throw ValidationException::withMessages([
                     'week' => __('messages.weeks.return_state'),
                 ]);
             }
+
+            $this->gate->forUser($actor)->authorize('returnWeek', $locked);
 
             $wasChecked = $locked->status === DiaryWeekStatus::Checked;
 
@@ -198,6 +208,7 @@ final class DiaryWeekService
             }
 
             $this->assertOpenDraft($locked);
+            $this->gate->forUser($actor)->authorize('submit', $locked);
 
             if ($locked->report_path === null) {
                 throw ValidationException::withMessages([
@@ -249,6 +260,7 @@ final class DiaryWeekService
 
             $this->assertOpenable($locked);
             $this->assertNotShrinking($locked, $until);
+            $this->gate->forUser($actor)->authorize('openSubmission', $locked);
             $this->openSubmissionWindow($locked, $until, $actor, 'single');
 
             $refreshed = $locked->refresh();
@@ -347,6 +359,7 @@ final class DiaryWeekService
                     // Keep the already loaded diary on the week so the
                     // resource policy checks need no extra queries.
                     $week->setRelation('diary', $diary);
+                    $this->gate->forUser($actor)->authorize('openSubmission', $week);
 
                     $this->openSubmissionWindow($week, $until, $actor, 'bulk');
 
@@ -376,13 +389,18 @@ final class DiaryWeekService
         return DB::transaction(function () use ($week, $actor): DiaryWeek {
             // Same diary → week lock order as open/bulk, so a concurrent
             // group extension and an explicit close serialise correctly.
-            Diary::query()->whereKey($week->diary_id)->lockForUpdate()->firstOrFail();
+            /** @var Diary $diary */
+            $diary = Diary::query()->whereKey($week->diary_id)->lockForUpdate()->firstOrFail();
 
             /** @var DiaryWeek $locked */
             $locked = DiaryWeek::query()
                 ->whereKey($week->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+            $locked->setRelation('diary', $diary);
+
+            $this->assertUnpublished($locked);
+            $this->gate->forUser($actor)->authorize('closeSubmission', $locked);
 
             $before = ['submission_open_until' => $locked->submission_open_until?->toDateString()];
 
@@ -401,6 +419,7 @@ final class DiaryWeekService
         return DB::transaction(function () use ($week, $comment, $actor): DiaryWeek {
             $locked = $this->lockWeek($week);
             $this->assertOpenDraft($locked);
+            $this->gate->forUser($actor)->authorize('update', $locked);
             $before = ['student_comment' => $locked->student_comment];
 
             $locked->update(['student_comment' => $comment]);
@@ -434,6 +453,8 @@ final class DiaryWeekService
      */
     private function assertOpenDraft(DiaryWeek $week): void
     {
+        $this->assertUnpublished($week);
+
         if (! SubmissionWindow::isOpen($week)) {
             throw ValidationException::withMessages([
                 'week' => __('messages.diaries.window_state_changed'),
@@ -442,17 +463,39 @@ final class DiaryWeekService
     }
 
     /**
+     * A concurrent publication must close every ordinary week write even when
+     * the policy passed on the model loaded before the lock.
+     */
+    private function assertUnpublished(DiaryWeek $week): void
+    {
+        if ($week->diary?->final_grade !== null) {
+            throw ValidationException::withMessages([
+                'week' => __('messages.diaries.published_period_locked'),
+            ]);
+        }
+    }
+
+    /**
      * Serialises week writes with period correction and the other week
-     * mutations. Must be called inside a transaction so the lock is held until
-     * commit.
+     * mutations. The diary is locked first so publication/reviewer composition
+     * and every week write share one lock order. Must be called inside a
+     * transaction so the locks are held until commit.
      */
     private function lockWeek(DiaryWeek $week): DiaryWeek
     {
+        /** @var Diary $diary */
+        $diary = Diary::query()
+            ->whereKey($week->diary_id)
+            ->lockForUpdate()
+            ->firstOrFail();
+
         /** @var DiaryWeek $locked */
         $locked = DiaryWeek::query()
             ->whereKey($week->getKey())
             ->lockForUpdate()
             ->firstOrFail();
+
+        $locked->setRelation('diary', $diary);
 
         return $locked;
     }

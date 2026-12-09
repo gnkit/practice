@@ -8,10 +8,11 @@ use App\Enums\DiaryWeekStatus;
 use App\Exceptions\DiaryPeriodException;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
-use App\Models\DiaryWeekSchoolConfirmation;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\DiaryWeekSnapshot;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -36,7 +37,10 @@ final class DiaryPeriodCorrectionService
         'reviewers.user',
     ];
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly Gate $gate,
+    ) {}
 
     /**
      * @param  array{
@@ -63,6 +67,8 @@ final class DiaryPeriodCorrectionService
                     __('messages.diaries.published_period_locked'),
                 );
             }
+
+            $this->gate->forUser($actor)->authorize('correctPeriod', $locked);
 
             /** @var Collection<int, DiaryWeek> $weeks */
             $weeks = $locked->weeks()
@@ -117,7 +123,7 @@ final class DiaryPeriodCorrectionService
             );
 
             $deleted = $deletedWeeks
-                ->map(fn (DiaryWeek $week): array => $this->weekSnapshot($week))
+                ->map(static fn (DiaryWeek $week): array => DiaryWeekSnapshot::for($week))
                 ->values()
                 ->all();
 
@@ -127,7 +133,7 @@ final class DiaryPeriodCorrectionService
 
             if ($changed) {
                 foreach ($deletedWeeks as $week) {
-                    $this->audit->log($actor, 'week.deleted', $week, $this->weekSnapshot($week), [
+                    $this->audit->log($actor, 'week.deleted', $week, DiaryWeekSnapshot::for($week), [
                         'source' => 'period_correction',
                     ]);
 
@@ -282,29 +288,6 @@ final class DiaryPeriodCorrectionService
     /**
      * @return array<string, mixed>
      */
-    private function weekSnapshot(DiaryWeek $week): array
-    {
-        return [
-            'number' => $week->number,
-            'starts_on' => $week->starts_on->toDateString(),
-            'ends_on' => $week->ends_on->toDateString(),
-            'status' => $week->status->value,
-            'report_path' => $week->report_path,
-            'student_comment' => $week->student_comment,
-            'reviewer_comment' => $week->reviewer_comment,
-            'submission_open_until' => $week->submission_open_until?->toDateString(),
-            'submitted_at' => $week->submitted_at?->toIso8601String(),
-            'checked_at' => $week->checked_at?->toIso8601String(),
-            'school_confirmations' => $week->schoolConfirmations
-                ->map(static fn (DiaryWeekSchoolConfirmation $confirmation): array => [
-                    'user_id' => $confirmation->user_id,
-                    'comment' => $confirmation->comment,
-                ])
-                ->values()
-                ->all(),
-        ];
-    }
-
     /**
      * @param  Collection<int, DiaryWeek>  $weeks
      * @param  list<array{id: int|string, starts_on: string, ends_on: string}>  $rows

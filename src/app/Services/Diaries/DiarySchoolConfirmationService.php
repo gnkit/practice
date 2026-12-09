@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Diaries;
 
 use App\Enums\DiaryWeekStatus;
+use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\DiaryWeekSchoolConfirmation;
 use App\Models\User;
@@ -25,14 +26,6 @@ final class DiarySchoolConfirmationService
 
     public function update(DiaryWeek $week, ?string $comment, User $actor): DiaryWeek
     {
-        $this->gate->authorize('manageSchoolConfirmation', $week);
-
-        if (! in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
-            throw ValidationException::withMessages([
-                'week' => __('messages.weeks.confirm_school_state'),
-            ]);
-        }
-
         if ($comment !== null && Str::length($comment) > 500) {
             throw ValidationException::withMessages([
                 'comment' => __('messages.validation.comment.max'),
@@ -42,22 +35,46 @@ final class DiarySchoolConfirmationService
         $created = false;
 
         DB::transaction(function () use ($week, $comment, $actor, &$created): void {
+            /** @var Diary $diary */
+            $diary = Diary::query()
+                ->whereKey($week->diary_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             /** @var DiaryWeek $locked */
             $locked = DiaryWeek::query()
                 ->whereKey($week->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+            $locked->setRelation('diary', $diary);
+
+            // Re-check publication, status and representative eligibility on
+            // the locked rows, after the policy passed on the loaded model.
+            $this->gate->forUser($actor)->authorize('manageSchoolConfirmation', $locked);
+
+            if (! in_array($locked->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
+                throw ValidationException::withMessages([
+                    'week' => __('messages.weeks.confirm_school_state'),
+                ]);
+            }
 
             $hadAny = $locked->schoolConfirmations()->exists();
             $existing = $locked->schoolConfirmations()
                 ->where('user_id', $actor->id)
+                ->lockForUpdate()
                 ->first();
+            $beforeComment = $existing?->comment;
 
-            /** @var DiaryWeekSchoolConfirmation $confirmation */
-            $confirmation = $locked->schoolConfirmations()->updateOrCreate(
-                ['user_id' => $actor->id],
-                ['comment' => $comment],
-            );
+            if ($existing !== null) {
+                $existing->update(['comment' => $comment]);
+                $confirmation = $existing;
+            } else {
+                /** @var DiaryWeekSchoolConfirmation $confirmation */
+                $confirmation = $locked->schoolConfirmations()->create([
+                    'user_id' => $actor->id,
+                    'comment' => $comment,
+                ]);
+            }
 
             // Only the first confirmation of the week notifies, not the first
             // confirmation of each representative.
@@ -67,7 +84,7 @@ final class DiarySchoolConfirmationService
                 $actor,
                 'week.school_confirmed',
                 $locked,
-                $existing === null ? [] : ['comment' => $existing->comment],
+                $existing === null ? [] : ['comment' => $beforeComment],
                 [
                     'confirmation_id' => $confirmation->id,
                     'user_id' => $actor->id,
@@ -87,15 +104,29 @@ final class DiarySchoolConfirmationService
 
     public function remove(DiaryWeek $week, User $actor): DiaryWeek
     {
-        $this->gate->authorize('manageSchoolConfirmation', $week);
-
         DB::transaction(function () use ($week, $actor): void {
-            /** @var DiaryWeekSchoolConfirmation $confirmation */
-            $confirmation = $week->schoolConfirmations()
-                ->where('user_id', $actor->id)
+            /** @var Diary $diary */
+            $diary = Diary::query()
+                ->whereKey($week->diary_id)
+                ->lockForUpdate()
                 ->firstOrFail();
 
-            $this->audit->log($actor, 'week.school_confirmation_removed', $week, [
+            /** @var DiaryWeek $locked */
+            $locked = DiaryWeek::query()
+                ->whereKey($week->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+            $locked->setRelation('diary', $diary);
+
+            $this->gate->forUser($actor)->authorize('manageSchoolConfirmation', $locked);
+
+            /** @var DiaryWeekSchoolConfirmation $confirmation */
+            $confirmation = $locked->schoolConfirmations()
+                ->where('user_id', $actor->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->audit->log($actor, 'week.school_confirmation_removed', $locked, [
                 'confirmation_id' => $confirmation->id,
                 'user_id' => $actor->id,
                 'comment' => $confirmation->comment,

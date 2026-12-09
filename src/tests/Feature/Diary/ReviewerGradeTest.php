@@ -12,9 +12,13 @@ use App\Models\DiaryReviewer;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
+use App\Services\Grades\DiaryReviewerService;
+use App\Services\Grades\FinalGradeService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesReportData;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -270,6 +274,63 @@ class ReviewerGradeTest extends TestCase
         );
     }
 
+    public function test_publish_rechecks_a_returned_week_on_the_locked_rows(): void
+    {
+        $diary = $this->finishedAndCheckedDiary();
+        $this->tutorReviewer($diary)->update(['grade' => 80]);
+
+        $stale = Diary::query()->findOrFail($diary->id);
+
+        // Another request returns a week after the diary was loaded.
+        $diary->weeks()->orderBy('id')->firstOrFail()->update([
+            'status' => DiaryWeekStatus::Draft->value,
+        ]);
+
+        try {
+            app(FinalGradeService::class)->publish($stale, $this->admin);
+            $this->fail('Ожидалось отклонение публикации по устаревшей модели.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(422, $exception->status);
+            $this->assertContains(
+                __('messages.grades.blocker.weeks_unchecked'),
+                $exception->errors()['publication'],
+            );
+        }
+
+        $this->assertNull($diary->fresh()->final_grade);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'grade.published']);
+    }
+
+    public function test_regrade_rejects_a_reviewer_without_a_grade_before_writing(): void
+    {
+        $diary = $this->finishedAndCheckedDiary();
+        $tutorReviewer = $this->tutorReviewer($diary);
+        $tutorReviewer->update(['grade' => 80]);
+
+        $external = $this->userWithRole('external_reviewer');
+        $this->addReviewer($diary, $external);
+        $diary->update(['final_grade' => 80]);
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diary-reviewers/{$tutorReviewer->id}/regrade", [
+                'grade' => 95,
+                'reason' => 'Пересмотр после публикации',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('grade');
+
+        $this->assertSame(80, $tutorReviewer->fresh()->grade);
+        $this->assertSame(80.0, $diary->fresh()->final_grade);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'grade.regraded',
+            'entity_id' => $tutorReviewer->id,
+        ]);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'grade.recalculated',
+            'entity_id' => $diary->id,
+        ]);
+    }
+
     public function test_external_reviewer_sees_only_own_grade_after_publication(): void
     {
         $diary = $this->finishedAndCheckedDiary();
@@ -331,6 +392,77 @@ class ReviewerGradeTest extends TestCase
         $this->actingAs($this->tutor)
             ->patchJson("/api/v1/diary-reviewers/{$this->tutorReviewer($diary)->id}", ['grade' => 100])
             ->assertForbidden();
+    }
+
+    public function test_reviewer_without_diaries_view_cannot_grade(): void
+    {
+        $diary = $this->finishedAndCheckedDiary();
+        $reviewer = $this->tutorReviewer($diary);
+
+        $this->revokeRolePermission($this->tutor, 'diaries.view');
+
+        $this->actingAs($this->tutor)
+            ->patchJson("/api/v1/diary-reviewers/{$reviewer->id}", ['grade' => 80])
+            ->assertForbidden();
+
+        $this->assertNull($reviewer->fresh()->grade);
+    }
+
+    public function test_regrade_without_diaries_view_is_forbidden(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
+
+        $diary = $this->reportDiary($student, $this->tutor, institution: $this->institution);
+        $this->reportWeek($diary, 1, 'checked');
+        $reviewer = $this->reportReviewer($diary, $this->tutor, 80);
+        $diary->update(['final_grade' => 80]);
+
+        $this->revokeRolePermission($dean, 'diaries.view');
+
+        $this->actingAs($dean)
+            ->postJson("/api/v1/diary-reviewers/{$reviewer->id}/regrade", [
+                'grade' => 95,
+                'reason' => 'Пересмотр после публикации',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(80, $reviewer->fresh()->grade);
+        $this->assertSame(80.0, $diary->fresh()->final_grade);
+    }
+
+    public function test_regrade_rechecks_permissions_on_the_locked_rows(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
+        $student = $this->reportStudent($faculty, $department, $group);
+        $dean = $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
+
+        $diary = $this->reportDiary($student, $this->tutor, institution: $this->institution);
+        $this->reportWeek($diary, 1, 'checked');
+        $reviewer = $this->reportReviewer($diary, $this->tutor, 80);
+        $diary->update(['final_grade' => 80]);
+
+        $this->revokeRolePermission($dean, 'diaries.view');
+
+        try {
+            app(DiaryReviewerService::class)->regrade(
+                $reviewer,
+                95,
+                'Пересмотр после публикации',
+                $dean,
+            );
+            $this->fail('Ожидалось, что regrade перепроверит diaries.view под lock.');
+        } catch (AuthorizationException) {
+            // Expected: regrade re-authorises on the locked reviewer.
+        }
+
+        $this->assertSame(80, $reviewer->fresh()->grade);
+        $this->assertSame(80.0, $diary->fresh()->final_grade);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'grade.regraded',
+            'entity_id' => $reviewer->id,
+        ]);
     }
 
     public function test_admin_regrades_after_publication(): void

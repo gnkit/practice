@@ -82,7 +82,8 @@ class DiaryWeekPolicy
      */
     public function manageSchoolConfirmation(User $user, DiaryWeek $week): bool
     {
-        return $week->diary !== null
+        return $user->can('diaries.view')
+            && $week->diary !== null
             && $week->diary->final_grade === null
             && SchoolRepresentative::matches($user, $week->diary);
     }
@@ -111,6 +112,10 @@ class DiaryWeekPolicy
 
     private function canReview(User $user, DiaryWeek $week): bool
     {
+        if (! $user->can('diaries.view')) {
+            return false;
+        }
+
         if ($this->canManageDiary($user, $week)) {
             return true;
         }
@@ -130,14 +135,17 @@ class DiaryWeekPolicy
 
     private function canManageDiary(User $user, DiaryWeek $week): bool
     {
-        return $user->can('diaries.manage')
+        return $user->can('diaries.view')
+            && $user->can('diaries.manage')
             && $week->diary !== null
             && DataScope::canManageDiary($user, $week->diary);
     }
 
     private function ownedOpenDraft(User $user, DiaryWeek $week): bool
     {
-        if (! $user->hasRole('student') || ! SubmissionWindow::isOpen($week)) {
+        if (! $user->can('diaries.view')
+            || ! $user->hasRole('student')
+            || ! SubmissionWindow::isOpen($week)) {
             return false;
         }
 

@@ -54,7 +54,8 @@ class DiaryPolicy
 
     public function update(User $user, Diary $diary): bool
     {
-        return $user->can('diaries.manage')
+        return $user->can('diaries.view')
+            && $user->can('diaries.manage')
             && DataScope::canManageDiary($user, $diary)
             && $diary->final_grade === null;
     }
@@ -71,7 +72,8 @@ class DiaryPolicy
      */
     public function correctReviewersAfterPublication(User $user, Diary $diary): bool
     {
-        return $user->can('diaries.regrade')
+        return $user->can('diaries.view')
+            && $user->can('diaries.regrade')
             && DataScope::canManageDiary($user, $diary)
             && $diary->final_grade !== null;
     }
@@ -84,13 +86,14 @@ class DiaryPolicy
      */
     public function correctPeriod(User $user, Diary $diary): bool
     {
-        return $user->can('diaries.manage_past_submission')
+        return $user->can('diaries.view')
+            && $user->can('diaries.manage_past_submission')
             && DataScope::canManageDiary($user, $diary);
     }
 
     public function manageSchoolCharacteristic(User $user, Diary $diary): bool
     {
-        if ($diary->final_grade !== null) {
+        if (! $user->can('diaries.view') || $diary->final_grade !== null) {
             return false;
         }
 
@@ -105,14 +108,16 @@ class DiaryPolicy
     {
         // Blockers are returned by FinalGradeService as a 422 with reasons;
         // checking them here would turn every blocker into a generic 403.
-        return $user->can('diaries.manage')
+        return $user->can('diaries.view')
+            && $user->can('diaries.manage')
             && DataScope::canManageDiary($user, $diary)
             && $diary->final_grade === null;
     }
 
     public function inviteReviewer(User $user, Diary $diary): bool
     {
-        return $diary->final_grade === null
+        return $user->can('diaries.view')
+            && $diary->final_grade === null
             && $user->hasRole('student')
             && $diary->assignment()->where('student_id', $user->id)->exists();
     }

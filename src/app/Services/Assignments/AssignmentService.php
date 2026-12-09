@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Assignments;
 
 use App\Models\Assignment;
+use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\Order;
 use App\Models\User;
@@ -16,6 +17,7 @@ use App\Support\DiaryActivity;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -114,49 +116,97 @@ final class AssignmentService
             );
         }
 
-        $oldTutorId = (int) $assignment->tutor_id;
-        $newTutorId = array_key_exists('tutor_id', $data)
+        $requestedTutorId = array_key_exists('tutor_id', $data)
             ? (int) $data['tutor_id']
-            : $oldTutorId;
-        $tutorChanged = $newTutorId !== $oldTutorId;
+            : null;
         $reason = isset($data['reason']) ? (string) $data['reason'] : null;
         $confirm = (bool) ($data['confirm'] ?? false);
 
-        $diary = $assignment->diary()->first();
-        $published = $diary !== null && $diary->final_grade !== null;
-
-        if ($published) {
-            $otherFields = array_intersect(
-                array_keys($data),
-                ['order_id', 'student_id', 'institution_id'],
-            );
-
-            // A published diary accepts only the tutor field. Dates are not
-            // accepted by this endpoint at all, before or after publication.
-            if ($otherFields !== [] || ! $tutorChanged) {
-                throw $this->publishedAssignmentLocked();
-            }
-        }
+        $diaryId = $assignment->diary()->value('id');
 
         DB::transaction(function () use (
             $assignment,
+            $diaryId,
             $data,
             $actor,
-            $oldTutorId,
-            $newTutorId,
-            $tutorChanged,
+            $requestedTutorId,
             $reason,
             $confirm,
         ): void {
-            $assignment->update(array_intersect_key($data, array_flip([
+            // Assignment updates can change the diary owner chain and reviewer
+            // composition. Follow the same diary-first order as every other
+            // diary write, then lock the assignment row itself.
+            /** @var Diary|null $diary */
+            $diary = $diaryId === null
+                ? null
+                : Diary::query()->whereKey($diaryId)->lockForUpdate()->firstOrFail();
+
+            /** @var Assignment $locked */
+            $locked = Assignment::query()->whereKey($assignment->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($diary !== null) {
+                $locked->setRelation('diary', $diary);
+            }
+
+            // Derive the old tutor from the locked assignment: another edit
+            // may have changed it between the request and the transaction.
+            $oldTutorId = (int) $locked->tutor_id;
+            $newTutorId = $requestedTutorId ?? $oldTutorId;
+            $tutorChanged = $newTutorId !== $oldTutorId;
+
+            // Serialise order moves with create() and other updates: the
+            // duplicate guard must run after the target order row is locked,
+            // otherwise two concurrent PATCHes can both move a student's
+            // assignments into the same order.
+            if (array_key_exists('order_id', $data)) {
+                $targetOrderId = (int) $data['order_id'];
+                Order::query()->whereKey($targetOrderId)->lockForUpdate()->firstOrFail();
+                $this->guardDuplicate(
+                    $targetOrderId,
+                    (int) $locked->student_id,
+                    (int) $locked->getKey(),
+                );
+            }
+
+            $published = $diary?->final_grade !== null;
+
+            if ($published) {
+                $otherFields = array_intersect(
+                    array_keys($data),
+                    ['order_id', 'student_id', 'institution_id'],
+                );
+
+                // A published diary accepts only the tutor field. The check is
+                // repeated on the locked diary: publication may have committed
+                // after the request was validated.
+                if ($otherFields !== [] || ! $tutorChanged) {
+                    throw $this->publishedAssignmentLocked();
+                }
+            }
+
+            // A tutor change is a reviewer-composition write, so it uses the
+            // same read gate and publication rule as the reviewer endpoints.
+            if ($tutorChanged && ! $actor->can('changeTutor', $locked)) {
+                throw new AuthorizationException(
+                    $published
+                        ? __('messages.grades.published_locked')
+                        : __('messages.grades.composition_forbidden'),
+                );
+            }
+
+            if (! $tutorChanged && ! $actor->can('update', $locked)) {
+                throw new AuthorizationException(__('messages.assignments.out_of_scope'));
+            }
+
+            $locked->update(array_intersect_key($data, array_flip([
                 'order_id',
                 'institution_id',
                 'tutor_id',
             ])));
 
-            if ($tutorChanged) {
+            if ($tutorChanged && $diary !== null) {
                 $this->syncTutorReviewer(
-                    $assignment,
+                    $diary,
                     $oldTutorId,
                     $newTutorId,
                     $actor,
@@ -168,7 +218,7 @@ final class AssignmentService
             $this->audit->log(
                 $actor,
                 'assignment.updated',
-                $assignment,
+                $locked,
                 [],
                 $reason === null ? [] : ['reason' => $reason],
             );
@@ -178,22 +228,18 @@ final class AssignmentService
     }
 
     private function syncTutorReviewer(
-        Assignment $assignment,
+        Diary $diary,
         int $oldTutorId,
         int $newTutorId,
         User $actor,
         ?string $reason,
         bool $confirm,
     ): void {
-        $diary = $assignment->diary()->first();
-
-        if ($diary === null) {
-            return;
-        }
-
         $published = $diary->final_grade !== null;
 
         if ($published) {
+            // The caller already re-checked the changeTutor policy on the
+            // locked rows; keep the service-level guard for direct calls.
             if (! $actor->can('diaries.regrade')) {
                 throw new AuthorizationException(__('messages.grades.published_locked'));
             }
@@ -214,8 +260,9 @@ final class AssignmentService
         }
 
         /** @var DiaryReviewer|null $oldReviewer */
-        $oldReviewer = $diary->reviewers()->where('user_id', $oldTutorId)->first();
-        $newReviewer = $diary->reviewers()->where('user_id', $newTutorId)->first();
+        $oldReviewer = $diary->reviewers()->where('user_id', $oldTutorId)->lockForUpdate()->first();
+        /** @var DiaryReviewer|null $newReviewer */
+        $newReviewer = $diary->reviewers()->where('user_id', $newTutorId)->lockForUpdate()->first();
 
         // The tutor is a derived row, not a second reviewer. If the chosen
         // teacher is already an external reviewer, converting that row would
@@ -296,28 +343,76 @@ final class AssignmentService
         $this->guardManageScope($assignment, $actor);
         $this->guardCorrections($assignment, $actor, Response::HTTP_FORBIDDEN);
 
-        DB::transaction(function () use ($assignment, $actor): void {
-            $this->audit->log($actor, 'assignment.deleted', $assignment, [
-                'order_id' => $assignment->order_id,
-                'student_id' => $assignment->student_id,
-                'institution_id' => $assignment->institution_id,
-                'tutor_id' => $assignment->tutor_id,
-            ]);
+        $diaryId = $assignment->diary()->value('id');
 
-            $diary = $assignment->diary()->first();
+        /** @var list<string> $filePaths */
+        $filePaths = DB::transaction(function () use ($assignment, $diaryId, $actor): array {
+            // Deletion removes the diary with all its rows. Lock it first so a
+            // concurrent publish/grade cannot commit between the guards and
+            // the delete.
+            /** @var Diary|null $diary */
+            $diary = $diaryId === null
+                ? null
+                : Diary::query()->whereKey($diaryId)->lockForUpdate()->firstOrFail();
+
+            /** @var Assignment $locked */
+            $locked = Assignment::query()->whereKey($assignment->getKey())->lockForUpdate()->firstOrFail();
 
             if ($diary !== null) {
+                $locked->setRelation('diary', $diary);
+            }
+
+            $this->guardCorrections($locked, $actor, Response::HTTP_FORBIDDEN);
+
+            if (! $actor->can('delete', $locked)) {
+                throw new AuthorizationException(__('messages.assignments.out_of_scope'));
+            }
+
+            $this->audit->log($actor, 'assignment.deleted', $locked, [
+                'order_id' => $locked->order_id,
+                'student_id' => $locked->student_id,
+                'institution_id' => $locked->institution_id,
+                'tutor_id' => $locked->tutor_id,
+            ]);
+
+            $filePaths = [];
+
+            if ($diary !== null) {
+                $diary->loadMissing('weeks');
+
+                foreach ($diary->weeks as $week) {
+                    if ($week->report_path !== null) {
+                        $filePaths[] = $week->report_path;
+                    }
+                }
+
+                if ($diary->school_characteristic_path !== null) {
+                    $filePaths[] = $diary->school_characteristic_path;
+                }
+
                 $this->audit->log($actor, 'diary.deleted', $diary, [
                     'assignment_id' => $diary->assignment_id,
                     'starts_on' => $diary->starts_on->toDateString(),
                     'ends_on' => $diary->ends_on->toDateString(),
                 ]);
 
-                $diary->delete();
+                // Bypass the model deleting event: private files are removed
+                // only after the transaction commits.
+                Diary::query()->whereKey($diary->getKey())->delete();
             }
 
-            $assignment->delete();
+            $locked->delete();
+
+            return array_values(array_unique($filePaths));
         });
+
+        if ($filePaths !== []) {
+            DB::afterCommit(static function () use ($filePaths): void {
+                foreach ($filePaths as $path) {
+                    Storage::disk('local')->delete($path);
+                }
+            });
+        }
     }
 
     private function guardManageScope(Assignment $assignment, User $actor): void
@@ -333,7 +428,9 @@ final class AssignmentService
             return;
         }
 
-        $diary = $assignment->diary()->first();
+        $diary = $assignment->relationLoaded('diary')
+            ? $assignment->diary
+            : $assignment->diary()->first();
 
         if ($diary !== null && DiaryActivity::hasActivity($diary)) {
             throw new HttpResponseException(response()->json([

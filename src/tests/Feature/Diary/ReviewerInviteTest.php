@@ -10,8 +10,10 @@ use App\Models\Diary;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
+use App\Services\Grades\ReviewerInviteService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\CreatesUsers;
@@ -207,6 +209,31 @@ class ReviewerInviteTest extends TestCase
         $this->actingAs($stranger)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", ['iin' => '880101300123'])
             ->assertForbidden();
+    }
+
+    public function test_service_reauthorizes_invite_under_diary_lock(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $external = $this->userWithRole('external_reviewer');
+        $external->forceFill(['iin' => '880101300123'])->save();
+
+        $this->revokeRolePermission($this->student, 'diaries.view');
+
+        try {
+            app(ReviewerInviteService::class)->inviteByIin(
+                $diary,
+                ['iin' => '880101300123'],
+                $this->student,
+            );
+            $this->fail('Ожидалось, что invite перепроверит diaries.view под lock.');
+        } catch (AuthorizationException) {
+            // Expected: invite re-authorises on the locked diary.
+        }
+
+        $this->assertDatabaseMissing('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $external->id,
+        ]);
     }
 
     public function test_lookup_reports_existing_and_missing_users(): void

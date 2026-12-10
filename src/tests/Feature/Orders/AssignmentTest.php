@@ -591,7 +591,7 @@ class AssignmentTest extends TestCase
 
     public function test_pending_student_is_rejected(): void
     {
-        $this->student->update(['status' => 'pending']);
+        $this->student->forceFill(['status' => 'pending'])->save();
 
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments', $this->payload())

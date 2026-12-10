@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Notifications;
 
+use App\Jobs\SendNotificationOutboxJob;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\NotificationOutbox;
@@ -17,13 +18,9 @@ use App\Notifications\WeekReturnedNotification;
 use App\Notifications\WeekSubmittedNotification;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Notification;
-use Throwable;
 
 /**
  * The single place that creates in-app notifications. Every send is deferred
@@ -141,23 +138,9 @@ final class PracticeNotificationService
         }
 
         $notification = new SlaDigestNotification($data['params'], $data['url'], $key);
+        $outbox = $this->enqueue($recipient, $notification);
 
-        DB::afterCommit(function () use ($recipient, $notification, $data, $key): void {
-            try {
-                Notification::send([$recipient], $notification);
-            } catch (UniqueConstraintViolationException) {
-                // Another run won the unique dedupe_key race; merge into it.
-                $existing = DatabaseNotification::query()
-                    ->where('notifiable_type', User::class)
-                    ->where('notifiable_id', $recipient->id)
-                    ->where('dedupe_key', $key)
-                    ->first();
-
-                $existing?->forceFill(['data' => $data, 'read_at' => null])->save();
-            } catch (Throwable $exception) {
-                $this->queueForRetry($recipient, $notification, $exception);
-            }
-        });
+        DB::afterCommit(static fn () => SendNotificationOutboxJob::dispatch([$outbox->id]));
 
         return true;
     }
@@ -178,35 +161,32 @@ final class PracticeNotificationService
             return;
         }
 
-        DB::afterCommit(function () use ($users, $notification): void {
-            foreach ($users as $user) {
-                try {
-                    Notification::send([$user], $notification);
-                } catch (Throwable $exception) {
-                    $this->queueForRetry($user, $notification, $exception);
-                }
-            }
-        });
+        $ids = [];
+
+        foreach ($users as $user) {
+            $ids[] = $this->enqueue($user, $notification)->id;
+        }
+
+        // The rows are written in the caller's transaction. If the process
+        // dies right after the commit, the hourly outbox command still sends.
+        DB::afterCommit(static fn () => SendNotificationOutboxJob::dispatch($ids));
     }
 
-    private function queueForRetry(User $user, PracticeNotification $notification, Throwable $exception): void
+    private function enqueue(User $user, PracticeNotification $notification): NotificationOutbox
     {
-        NotificationOutbox::query()->create([
+        /** @var NotificationOutbox $outbox */
+        $outbox = NotificationOutbox::query()->create([
             'notification_class' => $notification::class,
             'notifiable_type' => User::class,
             'notifiable_id' => $user->id,
             'payload' => $notification->toDatabase($user),
             'status' => 'pending',
             'attempts' => 0,
-            'error' => mb_substr($exception->getMessage(), 0, 500),
-            'next_attempt_at' => now()->addMinute(),
+            'error' => null,
+            'next_attempt_at' => null,
         ]);
 
-        Log::warning('Notification delivery queued for retry.', [
-            'notification' => $notification::class,
-            'user_id' => $user->id,
-            'error' => mb_substr($exception->getMessage(), 0, 200),
-        ]);
+        return $outbox;
     }
 
     /**

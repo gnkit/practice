@@ -17,8 +17,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
 use Throwable;
@@ -82,9 +82,15 @@ final class GenerateReportExport implements ShouldQueue
                 'error' => null,
             ])->save();
         } catch (Throwable $exception) {
+            Log::error('Report export failed', [
+                'export_id' => $export->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            // The owner sees a stable code; SQL/FS details stay in the log.
             $export->forceFill([
                 'status' => 'failed',
-                'error' => Str::limit($exception->getMessage(), 500, ''),
+                'error' => 'export_failed',
             ])->save();
 
             throw $exception;

@@ -46,7 +46,7 @@ export function ResetPasswordPage() {
     } catch (error) {
       const apiError = toApiError(error)
 
-      if (apiError.code === 'user_not_found' || apiError.code === 'invalid_activation_code') {
+      if (apiError.code === 'invalid_reset_code') {
         setFormError(apiError.message)
 
         return

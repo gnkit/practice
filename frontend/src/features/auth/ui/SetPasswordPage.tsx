@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -13,11 +13,19 @@ import { setPasswordByToken } from '../api/authApi'
 import { authKeys } from '../model/useUser'
 import { AuthCard } from './AuthCard'
 
+/**
+ * The one-time token comes in the URL fragment, which browsers never send to
+ * the server, so it cannot reach nginx or proxy access logs.
+ */
+function readTokenFromHash(): string {
+  return decodeURIComponent(window.location.hash.replace(/^#/, ''))
+}
+
 export function SetPasswordPage() {
-  const { token = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const [token] = useState(readTokenFromHash)
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -48,6 +56,7 @@ export function SetPasswordPage() {
       queryClient.clear()
       queryClient.setQueryData(authKeys.me, user)
       toast.success(t('auth.setPassword.success'))
+      window.history.replaceState(null, '', '/')
       navigate('/', { replace: true })
     } catch (failure) {
       setError(toApiError(failure).message)

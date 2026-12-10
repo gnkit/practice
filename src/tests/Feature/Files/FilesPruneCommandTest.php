@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Files;
 
+use App\Models\ImportBatch;
 use App\Models\Order;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -47,5 +48,29 @@ class FilesPruneCommandTest extends TestCase
         $this->assertSame(0, Artisan::call('files:prune', ['--dry-run' => true]));
 
         Storage::disk('local')->assertExists('orders/orphan.pdf');
+    }
+
+    public function test_import_files_are_pruned_only_when_unreferenced(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('imports/keep.xlsx', 'keep');
+        Storage::disk('local')->put('imports/orphan.xlsx', 'orphan');
+
+        ImportBatch::query()->create([
+            'type' => 'students',
+            'file_name' => 'keep.xlsx',
+            'file_path' => 'imports/keep.xlsx',
+            'status' => 'previewed',
+        ]);
+
+        touch(
+            Storage::disk('local')->path('imports/orphan.xlsx'),
+            now()->subDays(30)->getTimestamp(),
+        );
+
+        $this->assertSame(0, Artisan::call('files:prune', ['--days' => 7]));
+
+        Storage::disk('local')->assertExists('imports/keep.xlsx');
+        Storage::disk('local')->assertMissing('imports/orphan.xlsx');
     }
 }

@@ -66,7 +66,7 @@ class AuthAuditTest extends TestCase
         $this->postJson('/api/v1/auth/login', [
             'iin' => $user->iin,
             'password' => 'secret-password',
-        ])->assertStatus(403);
+        ])->assertStatus(422);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'auth.login_blocked',

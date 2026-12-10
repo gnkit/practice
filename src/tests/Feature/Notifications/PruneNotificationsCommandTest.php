@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notifications;
 
+use App\Models\NotificationOutbox;
 use App\Models\User;
 use App\Notifications\SlaDigestNotification;
 use App\Notifications\WeekCheckedNotification;
@@ -127,5 +128,35 @@ class PruneNotificationsCommandTest extends TestCase
         $this->assertSame(100, DatabaseNotification::query()
             ->where('notifiable_id', $this->student->id)
             ->count());
+    }
+
+    public function test_outbox_sent_and_failed_rows_are_pruned_by_status_age(): void
+    {
+        CarbonImmutable::setTestNow('2026-10-01 12:00:00');
+        $oldSent = $this->outbox('sent');
+        $oldFailed = $this->outbox('failed');
+
+        CarbonImmutable::setTestNow('2026-12-31 12:00:00');
+        $freshSent = $this->outbox('sent');
+        $freshFailed = $this->outbox('failed');
+
+        $this->assertSame(0, Artisan::call('notifications:prune'));
+
+        $this->assertDatabaseMissing('notification_outbox', ['id' => $oldSent->id]);
+        $this->assertDatabaseMissing('notification_outbox', ['id' => $oldFailed->id]);
+        $this->assertDatabaseHas('notification_outbox', ['id' => $freshSent->id]);
+        $this->assertDatabaseHas('notification_outbox', ['id' => $freshFailed->id]);
+    }
+
+    private function outbox(string $status): NotificationOutbox
+    {
+        return NotificationOutbox::query()->create([
+            'notification_class' => WeekCheckedNotification::class,
+            'notifiable_type' => User::class,
+            'notifiable_id' => $this->student->id,
+            'payload' => [],
+            'status' => $status,
+            'attempts' => 0,
+        ]);
     }
 }

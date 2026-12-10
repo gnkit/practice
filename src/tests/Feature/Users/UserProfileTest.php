@@ -78,6 +78,28 @@ class UserProfileTest extends TestCase
         ]);
     }
 
+    public function test_system_fields_cannot_be_mass_assigned(): void
+    {
+        $student = $this->userWithRole('student');
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/users/{$student->id}", [
+                'last_name' => 'Новый',
+                'status' => 'blocked',
+                'must_change_password' => true,
+                'auth_provider' => 'sso',
+                'external_id' => 'foreign-id',
+            ])
+            ->assertOk();
+
+        $student->refresh();
+
+        $this->assertSame('active', $student->status);
+        $this->assertFalse((bool) $student->must_change_password);
+        $this->assertSame('local', $student->auth_provider);
+        $this->assertNull($student->external_id);
+    }
+
     public function test_non_admin_cannot_update_profiles(): void
     {
         $student = $this->userWithRole('student');

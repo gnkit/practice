@@ -207,7 +207,6 @@
       "iin": "IIN",
       "password": "Password",
       "submit": "Sign in",
-      "notActivated": "Account is not activated. Enter the one-time code.",
       "resetLink": "Reset password with a code"
     },
     "activate": {
@@ -876,7 +875,8 @@
       "columnsHint": "Columns are matched by headers: IIN, Last name, First name, Middle name, Phone, Group, Department, Faculty, Position.",
       "type": "Type",
       "file": "File",
-      "check": "Check file"
+      "check": "Check file",
+      "sizeHint": "Excel up to 64 MB. A large file takes up to a minute to check."
     },
     "types": {
       "students": "Students",

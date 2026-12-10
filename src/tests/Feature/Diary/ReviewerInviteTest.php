@@ -117,7 +117,7 @@ class ReviewerInviteTest extends TestCase
             return $mail->hasTo('external@example.com');
         });
 
-        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $token = (string) parse_url($url, PHP_URL_FRAGMENT);
 
         $this->postJson('/api/v1/auth/set-password', [
             'token' => $token,
@@ -253,6 +253,57 @@ class ReviewerInviteTest extends TestCase
             ->getJson("/api/v1/diaries/{$diary->id}/reviewer-lookup?iin=880808300123")
             ->assertOk()
             ->assertJsonPath('data.found', false);
+    }
+
+    public function test_lookup_does_not_disclose_a_non_reviewer_name(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $staff = $this->userWithRole('dean', ['iin' => '880404300123']);
+
+        $this->actingAs($this->student)
+            ->getJson("/api/v1/diaries/{$diary->id}/reviewer-lookup?iin={$staff->iin}")
+            ->assertOk()
+            ->assertJsonPath('data.found', true)
+            ->assertJsonPath('data.can_add', false)
+            ->assertJsonMissingPath('data.user');
+    }
+
+    public function test_staff_with_external_role_cannot_be_invited(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $mixed = $this->userWithRole('dean', ['iin' => '880505300123']);
+        $mixed->assignRole('external_reviewer');
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => $mixed->iin,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('iin');
+
+        $this->assertDatabaseMissing('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $mixed->id,
+        ]);
+    }
+
+    public function test_pending_external_reviewer_cannot_be_invited(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $pending = User::factory()->pending()->create(['iin' => '880606300123']);
+        $pending->assignRole('external_reviewer');
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => $pending->iin,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('iin');
+
+        $this->assertDatabaseMissing('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $pending->id,
+        ]);
     }
 
     public function test_invite_is_blocked_after_publication(): void

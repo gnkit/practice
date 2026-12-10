@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\Diary;
 use App\Models\DiaryWeek;
+use App\Models\ImportBatch;
 use App\Models\Order;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -41,9 +42,13 @@ final class FilesPruneCommand extends Command
             $referenced[(string) $path] = true;
         }
 
+        foreach (ImportBatch::query()->whereNotNull('file_path')->pluck('file_path') as $path) {
+            $referenced[(string) $path] = true;
+        }
+
         $paths = [];
 
-        foreach (['orders', 'diaries'] as $directory) {
+        foreach (['orders', 'diaries', 'imports'] as $directory) {
             foreach (Storage::disk('local')->allFiles($directory) as $path) {
                 if (isset($referenced[$path])) {
                     continue;

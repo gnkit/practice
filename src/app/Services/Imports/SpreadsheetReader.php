@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Imports;
 
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Exception as SpreadsheetException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use RuntimeException;
+use ZipArchive;
 
 /**
  * Reads the first sheet of an uploaded spreadsheet into plain rows.
@@ -18,9 +22,30 @@ final class SpreadsheetReader
      */
     public function read(string $path): array
     {
-        $spreadsheet = IOFactory::load($path);
+        $this->assertArchiveIsNotABomb($path);
+
+        try {
+            $reader = IOFactory::createReaderForFile($path);
+            $reader->setReadDataOnly(true);
+            $reader->setReadEmptyCells(false);
+
+            $spreadsheet = $reader->load($path);
+        } catch (SpreadsheetException $exception) {
+            // Never pass PhpSpreadsheet internals (zip paths, XML details) to
+            // the API client; ImportController only sees this localized text.
+            throw new RuntimeException(__('messages.imports.read_failed'), 0, $exception);
+        }
+
         $sheet = $spreadsheet->getActiveSheet();
+
+        $this->assertSheetFits($sheet);
+
         $matrix = $sheet->toArray(null, true, false, false);
+
+        // The workbook is no longer needed: keep only the plain array so the
+        // 15k x 50 import does not retain two full copies in memory.
+        $spreadsheet->disconnectWorksheets();
+        unset($spreadsheet, $sheet);
 
         $headerRow = null;
         $headers = [];
@@ -77,6 +102,53 @@ final class SpreadsheetReader
         }
 
         return ['headers' => array_values(array_filter($headers)), 'rows' => $rows];
+    }
+
+    /**
+     * An xlsx is a zip archive: reject it before PhpSpreadsheet inflates a
+     * compressed payload that is larger than the memory budget.
+     */
+    private function assertArchiveIsNotABomb(string $path): void
+    {
+        $zip = new ZipArchive;
+
+        if ($zip->open($path) !== true) {
+            return;
+        }
+
+        $total = 0;
+        $limit = (int) config('imports.max_unpacked_bytes');
+
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $stat = $zip->statIndex($index);
+
+            if ($stat === false) {
+                continue;
+            }
+
+            $total += (int) ($stat['size'] ?? 0);
+
+            if ($total > $limit) {
+                $zip->close();
+
+                throw new RuntimeException(__('messages.imports.file_too_large'));
+            }
+        }
+
+        $zip->close();
+    }
+
+    private function assertSheetFits(Worksheet $sheet): void
+    {
+        // +1 for the header row: the limit counts data rows, while
+        // getHighestDataRow() includes the header.
+        if ($sheet->getHighestDataRow() > (int) config('imports.max_rows') + 1) {
+            throw new RuntimeException(__('messages.imports.too_many_rows'));
+        }
+
+        if (Coordinate::columnIndexFromString($sheet->getHighestDataColumn()) > (int) config('imports.max_columns')) {
+            throw new RuntimeException(__('messages.imports.too_many_columns'));
+        }
     }
 
     public static function normalizeHeader(string $value): string

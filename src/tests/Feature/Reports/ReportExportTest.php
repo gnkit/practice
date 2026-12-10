@@ -181,6 +181,32 @@ class ReportExportTest extends TestCase
             ->assertJsonPath('code', 'export_too_large');
     }
 
+    public function test_failed_export_returns_a_stable_code_without_internal_details(): void
+    {
+        $export = ReportExport::query()->create([
+            'user_id' => $this->admin->id,
+            'role' => 'admin',
+            'report' => 'unknown-report',
+            'filters' => [],
+            'status' => 'pending',
+        ]);
+
+        try {
+            GenerateReportExport::dispatchSync($export->id);
+            $this->fail('The export job must rethrow the failure for the queue.');
+        } catch (\Throwable) {
+            // Expected: the job rethrows after storing the stable code.
+        }
+
+        $this->assertSame('failed', $export->refresh()->status);
+        $this->assertSame('export_failed', $export->error);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/reports/exports/{$export->id}")
+            ->assertOk()
+            ->assertJsonPath('data.error', 'export_failed');
+    }
+
     private function sheet(Export $export): Worksheet
     {
         $raw = Excel::raw($export, ExcelWriter::XLSX);

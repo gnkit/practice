@@ -75,8 +75,8 @@ class LoginTest extends TestCase
             'iin' => $user->iin,
             'password' => 'secret-password',
         ])
-            ->assertStatus(403)
-            ->assertJsonPath('code', 'activation_required');
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_credentials');
     }
 
     public function test_blocked_user_cannot_log_in(): void
@@ -87,8 +87,8 @@ class LoginTest extends TestCase
             'iin' => $user->iin,
             'password' => 'secret-password',
         ])
-            ->assertStatus(403)
-            ->assertJsonPath('code', 'account_blocked');
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_credentials');
     }
 
     public function test_user_with_temporary_password_must_change_it(): void

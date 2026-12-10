@@ -13,6 +13,7 @@ use App\Models\ProgramGroup;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsSpreadsheets;
 use Tests\Concerns\CreatesUsers;
@@ -84,6 +85,145 @@ class StudentImportTest extends TestCase
             ->assertJsonPath('data.counts.errors', 1);
 
         $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_upload_over_the_configured_size_is_rejected(): void
+    {
+        config(['imports.max_upload_kb' => 1]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('file');
+
+        $this->assertDatabaseCount('import_batches', 0);
+    }
+
+    public function test_too_many_columns_are_rejected_before_materialising(): void
+    {
+        config(['imports.max_columns' => 3]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'import_failed');
+
+        $this->assertDatabaseCount('import_batches', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles('imports'));
+    }
+
+    public function test_preview_payload_over_the_limit_is_rejected_and_the_file_removed(): void
+    {
+        config(['imports.max_payload_bytes' => 10]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'import_failed');
+
+        $this->assertDatabaseCount('import_batches', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles('imports'));
+    }
+
+    public function test_a_second_import_waiting_for_the_lock_is_rejected(): void
+    {
+        $lock = Cache::lock('imports:process', 600);
+        $this->assertTrue($lock->get());
+
+        try {
+            $this->actingAs($this->userWithRole('admin'))
+                ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                    'Accept' => 'application/json',
+                ])
+                ->assertStatus(409)
+                ->assertJsonPath('code', 'import_in_progress');
+        } finally {
+            $lock->release();
+        }
+
+        $this->assertDatabaseCount('import_batches', 0);
+    }
+
+    public function test_oversized_unpacked_archive_is_rejected_before_parsing(): void
+    {
+        config(['imports.max_unpacked_bytes' => 100]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'import_failed');
+
+        $this->assertDatabaseCount('import_batches', 0);
+    }
+
+    public function test_too_many_rows_are_rejected_before_materialising(): void
+    {
+        config(['imports.max_rows' => 2]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'import_failed');
+
+        $this->assertDatabaseCount('import_batches', 0);
+    }
+
+    public function test_failed_chunk_marks_the_batch_failed_and_retry_does_not_duplicate(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $badIin = '990101399999';
+        $fail = true;
+
+        User::creating(static function (User $user) use (&$fail, $badIin): void {
+            if ($fail && $user->iin === $badIin) {
+                throw new \RuntimeException('simulated chunk failure');
+            }
+        });
+
+        $rows = [['ИИН', 'Фамилия', 'Имя']];
+
+        for ($index = 1; $index <= 500; $index++) {
+            $rows[] = ['9901013'.str_pad((string) $index, 5, '0', STR_PAD_LEFT), 'Студент', (string) $index];
+        }
+
+        $rows[] = [$badIin, 'Плохой', 'Студент'];
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertStatus(409);
+
+        $batch = ImportBatch::query()->findOrFail($batchId);
+
+        $this->assertSame('failed', $batch->status);
+        $this->assertSame(500, $batch->counts['created']);
+        $this->assertSame(500, User::query()->where('status', 'pending')->count());
+
+        $fail = false;
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'committed');
+
+        $this->assertSame(501, User::query()->where('status', 'pending')->count());
+        $this->assertSame(1, User::query()->where('iin', '990101300001')->count());
     }
 
     public function test_commit_creates_students_with_role_and_group(): void

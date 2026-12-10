@@ -10,4 +10,29 @@ return [
      * daily at 03:15 Asia/Almaty (see routes/console.php).
      */
     'retention_days' => (int) env('IMPORT_RETENTION_DAYS', 14),
+
+    /*
+     * Guard rails for uploaded spreadsheets. The archive size is checked on
+     * the packed xlsx before PhpSpreadsheet loads it, and the row/column
+     * limits are checked before the whole sheet is materialised (111).
+     * Real imports stay below about 30 MB; 64 MB leaves headroom.
+     */
+    'max_upload_kb' => (int) env('IMPORT_MAX_UPLOAD_KB', 65_536),
+    'max_unpacked_bytes' => (int) env('IMPORT_MAX_UNPACKED_BYTES', 314_572_800),
+    'max_rows' => (int) env('IMPORT_MAX_ROWS', 20_000),
+    'max_columns' => (int) env('IMPORT_MAX_COLUMNS', 60),
+
+    /*
+     * The import request raises its own PHP limits instead of lifting them
+     * for every endpoint: one preview may need more memory than the default
+     * 512M, but regular requests must stay cheap.
+     */
+    'memory_limit' => (string) env('IMPORT_MEMORY_LIMIT', '1536M'),
+    'time_limit' => (int) env('IMPORT_TIME_LIMIT', 300),
+
+    /*
+     * `import_batches.rows` is a JSON column; keep it well below the MySQL
+     * max_allowed_packet (64 MB) so a large preview cannot fail with a 500.
+     */
+    'max_payload_bytes' => (int) env('IMPORT_MAX_PAYLOAD_BYTES', 33_554_432),
 ];

@@ -110,7 +110,7 @@ final class AccountInvitationService
             try {
                 Mail::to($user->email)->send(new SetPasswordMail(
                     $user,
-                    rtrim((string) config('app.url'), '/').'/set-password/'.$emailPayload['token'],
+                    rtrim((string) config('app.url'), '/').'/set-password#'.$emailPayload['token'],
                     $emailPayload['expires_at'],
                 ));
             } catch (Throwable) {

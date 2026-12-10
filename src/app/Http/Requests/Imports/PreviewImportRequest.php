@@ -25,7 +25,10 @@ class PreviewImportRequest extends FormRequest
                 'required',
                 'file',
                 'extensions:xls,xlsx,csv',
-                'max:10240',
+                // CSV is reported as text/plain by PHP's MIME guesser, so the
+                // text fallback is required for genuine CSV uploads.
+                'mimetypes:application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/zip,application/octet-stream,text/csv,text/plain,application/csv,text/x-csv',
+                'max:'.(int) config('imports.max_upload_kb'),
             ],
         ];
     }
@@ -36,6 +39,7 @@ class PreviewImportRequest extends FormRequest
         return [
             'file.required' => __('messages.validation.import.file_required'),
             'file.extensions' => __('messages.validation.import.file_extensions'),
+            'file.mimetypes' => __('messages.validation.import.file_extensions'),
             'file.max' => __('messages.validation.file.too_large'),
         ];
     }

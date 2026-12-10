@@ -11,6 +11,17 @@ use Tests\TestCase;
 
 class EnsureAccountIsActiveTest extends TestCase
 {
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function userWith(array $attributes): User
+    {
+        $user = new User;
+        $user->forceFill($attributes);
+
+        return $user;
+    }
+
     private function invokeMiddleware(User $user)
     {
         $request = Request::create('/api/v1/protected');
@@ -24,14 +35,14 @@ class EnsureAccountIsActiveTest extends TestCase
 
     public function test_active_user_passes_through(): void
     {
-        $response = $this->invokeMiddleware(new User(['status' => 'active']));
+        $response = $this->invokeMiddleware($this->userWith(['status' => 'active']));
 
         $this->assertSame(200, $response->getStatusCode());
     }
 
     public function test_pending_user_is_blocked(): void
     {
-        $response = $this->invokeMiddleware(new User(['status' => 'pending']));
+        $response = $this->invokeMiddleware($this->userWith(['status' => 'pending']));
 
         $this->assertSame(403, $response->getStatusCode());
         $this->assertSame('activation_required', json_decode((string) $response->getContent(), true)['code']);
@@ -39,7 +50,7 @@ class EnsureAccountIsActiveTest extends TestCase
 
     public function test_blocked_user_is_blocked(): void
     {
-        $response = $this->invokeMiddleware(new User(['status' => 'blocked']));
+        $response = $this->invokeMiddleware($this->userWith(['status' => 'blocked']));
 
         $this->assertSame(403, $response->getStatusCode());
         $this->assertSame('account_blocked', json_decode((string) $response->getContent(), true)['code']);

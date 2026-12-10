@@ -10,6 +10,7 @@ use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Auth\AccountInvitationService;
+use App\Support\Rbac\RoleCompatibility;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -89,10 +90,12 @@ final class ReviewerInviteService
                 'first_name' => $data['first_name'],
                 'middle_name' => $data['middle_name'] ?? null,
                 'email' => $email,
+            ]);
+            $user->forceFill([
                 'status' => 'pending',
                 'auth_provider' => 'local',
                 'must_change_password' => false,
-            ]);
+            ])->save();
 
             /** @var string $role */
             $role = $data['role'];
@@ -142,7 +145,7 @@ final class ReviewerInviteService
 
     private function attachExisting(Diary $diary, User $user, User $actor): DiaryReviewer
     {
-        if (! $user->hasRole('external_reviewer')) {
+        if (! RoleCompatibility::isPureExternal($user)) {
             throw ValidationException::withMessages([
                 'iin' => __('messages.grades.external_role_invalid'),
             ]);
@@ -155,14 +158,24 @@ final class ReviewerInviteService
             $this->gate->forUser($actor)->authorize('inviteReviewer', $locked);
             $this->assertInvitable($locked, $user->id);
 
+            // Re-check under the transaction: a concurrent role change or
+            // block must not turn a non-pure account into a reviewer.
+            $fresh = User::query()->with('roles')->find($user->id);
+
+            if ($fresh === null || ! RoleCompatibility::isPureExternal($fresh)) {
+                throw ValidationException::withMessages([
+                    'iin' => __('messages.grades.external_role_invalid'),
+                ]);
+            }
+
             /** @var DiaryReviewer $reviewer */
             $reviewer = $locked->reviewers()->create([
-                'user_id' => $user->id,
+                'user_id' => $fresh->id,
             ]);
 
             $this->audit->log($actor, 'reviewer.added_by_student', $reviewer, [], [
                 'diary_id' => $locked->id,
-                'user_id' => $user->id,
+                'user_id' => $fresh->id,
                 'role' => DiaryReviewerKind::External->value,
             ]);
 

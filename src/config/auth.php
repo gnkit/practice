@@ -119,11 +119,30 @@ return [
     | Login throttling
     |--------------------------------------------------------------------------
     |
-    | "attempts,minutes" for the login and activation endpoints. Local E2E
-    | runs raise it, production keeps the strict default.
+    | "attempts,minutes" for the public auth endpoints. The attempts part is
+    | capped in code at ten per minute, so a loose local AUTH_THROTTLE can
+    | never weaken production brute-force protection (111).
     |
     */
 
-    'throttle' => env('AUTH_THROTTLE', '10,1'),
+    'throttle' => (static function (): string {
+        $parts = array_pad(explode(',', (string) env('AUTH_THROTTLE', '10,1')), 2, '1');
+
+        return min(10, max(1, (int) $parts[0])).','.max(1, (int) $parts[1]);
+    })(),
+
+    /*
+    |--------------------------------------------------------------------------
+    | One-time code throttling
+    |--------------------------------------------------------------------------
+    |
+    | Per-account budget for the six-digit activation and password-reset
+    | codes. The window is intentionally longer than the per-IP throttle.
+    |
+    */
+
+    'code_attempts' => (int) env('AUTH_CODE_ATTEMPTS', 5),
+
+    'code_decay_seconds' => (int) env('AUTH_CODE_DECAY_SECONDS', 900),
 
 ];

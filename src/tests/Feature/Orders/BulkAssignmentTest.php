@@ -128,7 +128,7 @@ class BulkAssignmentTest extends TestCase
 
     public function test_pending_student_is_skipped(): void
     {
-        $this->students[0]->update(['status' => 'pending']);
+        $this->students[0]->forceFill(['status' => 'pending'])->save();
 
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$this->students[0]]))

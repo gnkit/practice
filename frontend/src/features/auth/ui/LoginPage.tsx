@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field-error'
@@ -36,14 +35,6 @@ export function LoginPage() {
     const apiError = toApiError(error)
 
     switch (apiError.code) {
-      case 'activation_required':
-        toast.info(t('auth.login.notActivated'))
-        navigate('/activate', {
-          replace: true,
-          state: { iin: form.getValues('iin') },
-        })
-
-        return
       case 'password_change_required': {
         const user = (apiError.body as { user?: AuthUser } | undefined)?.user
 
@@ -56,11 +47,6 @@ export function LoginPage() {
 
         return
       }
-      case 'invalid_credentials':
-      case 'account_blocked':
-        setFormError(apiError.message)
-
-        return
       default:
         break
     }

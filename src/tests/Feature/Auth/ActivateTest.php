@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\UserInvitation;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 class ActivateTest extends TestCase
@@ -138,8 +140,8 @@ class ActivateTest extends TestCase
             'password' => 'brand-new-password',
             'password_confirmation' => 'brand-new-password',
         ])
-            ->assertStatus(404)
-            ->assertJsonPath('code', 'user_not_found');
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_activation_code');
     }
 
     public function test_short_password_is_rejected(): void
@@ -188,5 +190,97 @@ class ActivateTest extends TestCase
         ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'already_activated');
+    }
+
+    public function test_sixth_wrong_code_is_rate_limited_per_account(): void
+    {
+        $user = User::factory()->pending()->create();
+        $user->assignRole('student');
+        $this->invitation($user);
+
+        $payload = [
+            'iin' => $user->iin,
+            'code' => '000000',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ];
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/v1/auth/activate', $payload)->assertStatus(422);
+        }
+
+        $this->postJson('/api/v1/auth/activate', $payload)
+            ->assertStatus(429)
+            ->assertHeader('Retry-After')
+            ->assertJsonPath('code', 'too_many_attempts');
+
+        // Only the five attempts that actually checked the code are audited.
+        $this->assertDatabaseCount('audit_logs', 5);
+        $this->assertSame(
+            5,
+            AuditLog::query()->where('action', 'auth.activation_failed')->count(),
+        );
+    }
+
+    public function test_valid_code_is_rejected_while_the_account_code_budget_is_spent(): void
+    {
+        $user = User::factory()->pending()->create();
+        $user->assignRole('student');
+        $this->invitation($user);
+
+        $key = 'auth-code-user:'.$user->id.':activation';
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            RateLimiter::hit($key, 900);
+        }
+
+        $payload = [
+            'iin' => $user->iin,
+            'code' => '123456',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ];
+
+        $this->postJson('/api/v1/auth/activate', $payload)
+            ->assertStatus(429)
+            ->assertJsonPath('code', 'too_many_attempts')
+            ->assertHeader('Retry-After');
+
+        $this->travel(16)->minutes();
+
+        $this->postJson('/api/v1/auth/activate', $payload)->assertOk();
+    }
+
+    public function test_code_budgets_are_isolated_per_iin(): void
+    {
+        $first = User::factory()->pending()->create();
+        $first->assignRole('student');
+        $this->invitation($first, code: '111111');
+
+        $second = User::factory()->pending()->create();
+        $second->assignRole('student');
+        $this->invitation($second, code: '222222');
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson('/api/v1/auth/activate', [
+                'iin' => $first->iin,
+                'code' => '000000',
+                'password' => 'brand-new-password',
+                'password_confirmation' => 'brand-new-password',
+            ])->assertStatus(422);
+        }
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $first->iin,
+            'code' => '111111',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ])->assertStatus(429);
+
+        $this->postJson('/api/v1/auth/activate', [
+            'iin' => $second->iin,
+            'code' => '222222',
+            'password' => 'brand-new-password',
+            'password_confirmation' => 'brand-new-password',
+        ])->assertOk();
     }
 }

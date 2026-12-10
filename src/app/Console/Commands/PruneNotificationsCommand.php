@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\NotificationOutbox;
 use App\Notifications\SlaDigestNotification;
 use Illuminate\Console\Command;
 use Illuminate\Notifications\DatabaseNotification;
@@ -16,7 +17,9 @@ final class PruneNotificationsCommand extends Command
         {--sla-days=15 : Keep SLA digests for this many days}
         {--read-days=90 : Keep read event notifications for this many days}
         {--unread-days=180 : Keep unread event notifications for this many days}
-        {--keep=100 : Keep at most this many newest notifications per user; 0 disables the cap}';
+        {--keep=100 : Keep at most this many newest notifications per user; 0 disables the cap}
+        {--outbox-sent-days=7 : Keep delivered outbox rows for this many days}
+        {--outbox-failed-days=30 : Keep failed outbox rows for this many days}';
 
     /** @var string */
     protected $description = 'Delete old in-app notifications and cap each user\'s history';
@@ -58,12 +61,27 @@ final class PruneNotificationsCommand extends Command
 
         $overCap = $keep > 0 ? $this->deleteOverCap($keep) : 0;
 
+        $outboxSentDays = max(1, (int) $this->option('outbox-sent-days'));
+        $outboxFailedDays = max(1, (int) $this->option('outbox-failed-days'));
+
+        $outboxSent = NotificationOutbox::query()
+            ->where('status', 'sent')
+            ->where('updated_at', '<', $now->copy()->subDays($outboxSentDays))
+            ->delete();
+
+        $outboxFailed = NotificationOutbox::query()
+            ->where('status', 'failed')
+            ->where('updated_at', '<', $now->copy()->subDays($outboxFailedDays))
+            ->delete();
+
         $this->info(sprintf(
-            'Notifications pruned: sla=%d, read=%d, unread=%d, over_cap=%d',
+            'Notifications pruned: sla=%d, read=%d, unread=%d, over_cap=%d, outbox_sent=%d, outbox_failed=%d',
             $sla,
             $read,
             $unread,
             $overCap,
+            $outboxSent,
+            $outboxFailed,
         ));
 
         return self::SUCCESS;

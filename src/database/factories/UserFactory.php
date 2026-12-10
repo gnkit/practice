@@ -20,6 +20,20 @@ class UserFactory extends Factory
     protected static ?string $password;
 
     /**
+     * System fields (status, provider, password-change flag) are intentionally
+     * not mass assignable on the model, so the factory fills them explicitly.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function newModel(array $attributes = []): User
+    {
+        $user = new User;
+        $user->forceFill($attributes);
+
+        return $user;
+    }
+
+    /**
      * Define the model's default state.
      *
      * @return array<string, mixed>

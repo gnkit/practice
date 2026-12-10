@@ -112,7 +112,7 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/activate" element={<ActivatePage />} />
         <Route path="/password/reset" element={<ResetPasswordPage />} />
-        <Route path="/set-password/:token" element={<SetPasswordPage />} />
+        <Route path="/set-password" element={<SetPasswordPage />} />
 
         <Route element={<RequireAuth />}>
           <Route path="/password" element={<ChangePasswordPage />} />

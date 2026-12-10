@@ -78,6 +78,8 @@ final class UserImportService
 
     public function preview(string $type, UploadedFile $file, User $actor): ImportBatch
     {
+        $this->raiseResourceLimits();
+
         $path = $file->store('imports', 'local');
 
         if ($path === false) {
@@ -85,6 +87,25 @@ final class UserImportService
         }
 
         $absolute = Storage::disk('local')->path($path);
+
+        try {
+            return $this->buildPreview($type, $file, $actor, $path, $absolute);
+        } catch (\Throwable $exception) {
+            // A failed parse must not leave a 64 MB file with PII on disk: no
+            // batch row exists yet, so imports:prune cannot see it either.
+            Storage::disk('local')->delete($path);
+
+            throw $exception;
+        }
+    }
+
+    private function buildPreview(
+        string $type,
+        UploadedFile $file,
+        User $actor,
+        string $path,
+        string $absolute,
+    ): ImportBatch {
         $sheet = $this->reader->read($absolute);
 
         $headerToField = $this->mapHeaders($type, $sheet['headers']);
@@ -110,6 +131,9 @@ final class UserImportService
                 'values' => $this->rowValues($row['values'], $headerToField),
             ];
         }
+
+        // Release the full 50-column row set before the per-row analysis.
+        unset($sheet);
 
         $iins = [];
         $emails = [];
@@ -170,16 +194,7 @@ final class UserImportService
             );
         }
 
-        $batch = ImportBatch::query()->create([
-            'type' => $type,
-            'file_name' => $file->getClientOriginalName(),
-            'file_path' => $path,
-            'status' => 'previewed',
-            'preview_hash' => $this->hashRows($rows),
-            'rows' => $rows,
-            'counts' => $this->counts($rows),
-            'created_by' => $actor->id,
-        ]);
+        $batch = $this->persistPreview($type, $file, $actor, $path, $rows);
 
         $this->audit->log($actor, 'import.previewed', $batch, [], [
             'type' => $type,
@@ -189,8 +204,38 @@ final class UserImportService
         return $batch;
     }
 
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function persistPreview(
+        string $type,
+        UploadedFile $file,
+        User $actor,
+        string $path,
+        array $rows,
+    ): ImportBatch {
+        $encoded = json_encode($rows, JSON_UNESCAPED_UNICODE);
+
+        if ($encoded === false || strlen($encoded) > (int) config('imports.max_payload_bytes')) {
+            throw new RuntimeException(__('messages.imports.rows_too_large'));
+        }
+
+        return ImportBatch::query()->create([
+            'type' => $type,
+            'file_name' => $file->getClientOriginalName(),
+            'file_path' => $path,
+            'status' => 'previewed',
+            'preview_hash' => $this->hashRows($rows),
+            'rows' => $rows,
+            'counts' => $this->counts($rows),
+            'created_by' => $actor->id,
+        ]);
+    }
+
     public function commit(ImportBatch $batch, User $actor): ImportBatch
     {
+        $this->raiseResourceLimits();
+
         if ($batch->status === 'committed') {
             return $batch;
         }
@@ -256,8 +301,12 @@ final class UserImportService
                 return $locked;
             });
         } catch (\Throwable $exception) {
+            // Chunks already committed stay committed, so the batch is marked
+            // failed with the counts reached so far. A retry re-applies by IIN
+            // and does not duplicate the users created before the failure.
             ImportBatch::query()->whereKey($batch->getKey())->update([
-                'status' => 'previewed',
+                'status' => 'failed',
+                'counts' => $counts,
             ]);
 
             throw $exception;
@@ -363,6 +412,16 @@ final class UserImportService
     }
 
     /**
+     * Import is the only request that needs more than the default 512M/60s.
+     * The limits are raised per request, not for every PHP worker.
+     */
+    private function raiseResourceLimits(): void
+    {
+        ini_set('memory_limit', (string) config('imports.memory_limit'));
+        set_time_limit(max(1, (int) config('imports.time_limit')));
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     private function createUser(array $data, string $role): User
@@ -385,10 +444,12 @@ final class UserImportService
             'program_group_id' => $data['program_group_id'] ?? null,
             'group_id' => $data['group_id'] ?? null,
             'course' => $data['course'] ?? null,
+        ]);
+        $user->forceFill([
             'status' => 'pending',
             'auth_provider' => 'local',
             'must_change_password' => false,
-        ]);
+        ])->save();
 
         $user->syncRoles([$role]);
 

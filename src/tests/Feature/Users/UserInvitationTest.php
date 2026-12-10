@@ -165,7 +165,7 @@ class UserInvitationTest extends TestCase
             return $mail->hasTo((string) $student->email);
         });
 
-        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $token = (string) parse_url($url, PHP_URL_FRAGMENT);
 
         $this->postJson('/api/v1/auth/set-password', [
             'token' => $token,

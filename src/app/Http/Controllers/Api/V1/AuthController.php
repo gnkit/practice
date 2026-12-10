@@ -22,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 
 class AuthController extends Controller
 {
@@ -32,25 +33,23 @@ class AuthController extends Controller
         $iin = $credentials['iin'];
 
         if (! Auth::guard('web')->attempt($credentials)) {
-            // A pending account has no password yet, so the credentials can
-            // never match. Tell the user to activate instead of "wrong password".
+            // Every failure answers with the same 422 payload so the endpoint
+            // cannot be used to enumerate IINs or account states. The real
+            // reason stays in the audit trail.
             $candidate = User::query()->where('iin', $iin)->first();
 
-            if ($candidate !== null && $candidate->status === 'pending') {
+            if ($candidate !== null && in_array($candidate->status, ['pending', 'blocked'], true)) {
                 $audit->log($candidate, 'auth.login_blocked', $candidate, [], [
-                    'reason' => 'activation_required',
+                    'reason' => $candidate->status === 'pending'
+                        ? 'activation_required'
+                        : 'account_blocked',
                 ]);
-
-                return response()->json([
-                    'message' => __('messages.auth.activation_required'),
-                    'code' => 'activation_required',
-                ], 403);
+            } else {
+                $audit->record(null, 'auth.login_failed', User::class, null, [], [
+                    'iin' => $iin,
+                    'reason' => 'invalid_credentials',
+                ]);
             }
-
-            $audit->record(null, 'auth.login_failed', User::class, null, [], [
-                'iin' => $iin,
-                'reason' => 'invalid_credentials',
-            ]);
 
             return response()->json([
                 'message' => __('messages.auth.invalid_credentials'),
@@ -68,9 +67,9 @@ class AuthController extends Controller
             ]);
 
             return response()->json([
-                'message' => __('messages.auth.activation_required'),
-                'code' => 'activation_required',
-            ], 403);
+                'message' => __('messages.auth.invalid_credentials'),
+                'code' => 'invalid_credentials',
+            ], 422);
         }
 
         if ($user->status === 'blocked') {
@@ -80,9 +79,9 @@ class AuthController extends Controller
             ]);
 
             return response()->json([
-                'message' => __('messages.auth.account_blocked'),
-                'code' => 'account_blocked',
-            ], 403);
+                'message' => __('messages.auth.invalid_credentials'),
+                'code' => 'invalid_credentials',
+            ], 422);
         }
 
         if ($user->must_change_password) {
@@ -107,6 +106,12 @@ class AuthController extends Controller
     public function activate(ActivateRequest $request, AuditLogger $audit): JsonResponse
     {
         $data = $request->validated();
+
+        $attemptKey = $this->codeAttemptKey($data['iin'], UserInvitation::PURPOSE_ACTIVATION);
+
+        if ($attemptKey !== null && RateLimiter::tooManyAttempts($attemptKey, $this->codeAttempts())) {
+            return $this->tooManyCodeAttempts($attemptKey);
+        }
 
         /** @var array{error?: string, user?: User, invitation?: UserInvitation} $result */
         $result = DB::transaction(function () use ($data): array {
@@ -160,10 +165,15 @@ class AuthController extends Controller
         $user = $result['user'] ?? null;
 
         if ($user === null) {
+            $audit->record(null, 'auth.activation_failed', User::class, null, [], [
+                'iin' => $data['iin'],
+                'reason' => 'user_not_found',
+            ]);
+
             return response()->json([
-                'message' => __('messages.auth.user_not_found'),
-                'code' => 'user_not_found',
-            ], 404);
+                'message' => __('messages.auth.invalid_activation_code'),
+                'code' => 'invalid_activation_code',
+            ], 422);
         }
 
         if (($result['error'] ?? null) === 'account_blocked') {
@@ -183,6 +193,7 @@ class AuthController extends Controller
         }
 
         if (($result['error'] ?? null) === 'invalid_activation_code') {
+            $this->hitCodeAttempt($attemptKey);
             $audit->log($user, 'auth.activation_failed', $user);
 
             return response()->json([
@@ -190,6 +201,8 @@ class AuthController extends Controller
                 'code' => 'invalid_activation_code',
             ], 422);
         }
+
+        $this->clearCodeAttempt($attemptKey);
 
         Auth::guard('web')->login($user);
 
@@ -207,6 +220,12 @@ class AuthController extends Controller
     public function resetPassword(ResetPasswordRequest $request, AuditLogger $audit): JsonResponse
     {
         $data = $request->validated();
+
+        $attemptKey = $this->codeAttemptKey($data['iin'], UserInvitation::PURPOSE_PASSWORD_RESET);
+
+        if ($attemptKey !== null && RateLimiter::tooManyAttempts($attemptKey, $this->codeAttempts())) {
+            return $this->tooManyCodeAttempts($attemptKey);
+        }
 
         /** @var array{error?: string, user?: User, invitation?: UserInvitation} $result */
         $result = DB::transaction(function () use ($data): array {
@@ -261,10 +280,15 @@ class AuthController extends Controller
         $user = $result['user'] ?? null;
 
         if ($user === null) {
+            $audit->record(null, 'auth.password_reset_failed', User::class, null, [], [
+                'iin' => $data['iin'],
+                'reason' => 'user_not_found',
+            ]);
+
             return response()->json([
-                'message' => __('messages.auth.user_not_found'),
-                'code' => 'user_not_found',
-            ], 404);
+                'message' => __('messages.auth.invalid_activation_code'),
+                'code' => 'invalid_reset_code',
+            ], 422);
         }
 
         if (($result['error'] ?? null) === 'account_blocked') {
@@ -278,12 +302,13 @@ class AuthController extends Controller
 
         if (($result['error'] ?? null) === 'not_activated') {
             return response()->json([
-                'message' => __('messages.auth.activation_required'),
-                'code' => 'activation_required',
+                'message' => __('messages.auth.invalid_activation_code'),
+                'code' => 'invalid_reset_code',
             ], 422);
         }
 
         if (($result['error'] ?? null) === 'invalid_reset_code') {
+            $this->hitCodeAttempt($attemptKey);
             $audit->log($user, 'auth.password_reset_failed', $user);
 
             return response()->json([
@@ -291,6 +316,8 @@ class AuthController extends Controller
                 'code' => 'invalid_reset_code',
             ], 422);
         }
+
+        $this->clearCodeAttempt($attemptKey);
 
         $audit->log($user, 'auth.password_reset', $user, [], [
             'invitation_id' => $result['invitation']->id ?? null,
@@ -477,5 +504,50 @@ class AuthController extends Controller
         return response()->json([
             'message' => __('messages.auth.logout'),
         ]);
+    }
+
+    /**
+     * Per-account code budget key. Unknown IINs have no key and rely on the
+     * per-IP limiter only, so an attacker cannot grow the cache with new keys.
+     */
+    private function codeAttemptKey(string $iin, string $purpose): ?string
+    {
+        $user = User::query()->select('id')->where('iin', $iin)->first();
+
+        return $user === null
+            ? null
+            : 'auth-code-user:'.$user->getKey().':'.$purpose;
+    }
+
+    private function codeAttempts(): int
+    {
+        return max(1, (int) config('auth.code_attempts'));
+    }
+
+    private function hitCodeAttempt(?string $key): void
+    {
+        if ($key !== null) {
+            RateLimiter::hit($key, max(1, (int) config('auth.code_decay_seconds')));
+        }
+    }
+
+    private function clearCodeAttempt(?string $key): void
+    {
+        if ($key !== null) {
+            RateLimiter::clear($key);
+        }
+    }
+
+    private function tooManyCodeAttempts(string $key): JsonResponse
+    {
+        $retryAfter = max(1, (int) RateLimiter::availableIn($key));
+
+        return response()
+            ->json([
+                'message' => __('messages.auth.too_many_attempts'),
+                'code' => 'too_many_attempts',
+                'retry_after' => $retryAfter,
+            ], 429)
+            ->header('Retry-After', (string) $retryAfter);
     }
 }

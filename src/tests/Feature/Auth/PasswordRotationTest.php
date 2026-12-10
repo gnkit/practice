@@ -98,4 +98,17 @@ class PasswordRotationTest extends TestCase
 
         $this->assertFalse((bool) $student->refresh()->must_change_password);
     }
+
+    public function test_profile_update_is_blocked_before_the_password_change(): void
+    {
+        $student = $this->userWithRole('student', ['email' => 'old@example.com']);
+        $student->forceFill(['must_change_password' => true])->save();
+
+        $this->actingAs($student)
+            ->patchJson('/api/v1/auth/me', ['email' => 'new@example.com'])
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'password_change_required');
+
+        $this->assertSame('old@example.com', $student->refresh()->email);
+    }
 }

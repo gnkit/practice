@@ -120,6 +120,7 @@ export function ImportsPage() {
                   setBatch(null)
                 }}
               />
+              <p className="text-sm text-muted-foreground">{t('imports.upload.sizeHint')}</p>
             </div>
 
             <Button disabled={preview.isPending || !file} onClick={() => void handlePreview()}>

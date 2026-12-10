@@ -143,13 +143,15 @@ class UserController extends Controller
             $data['first_name'] ?? null,
             $data['middle_name'] ?? null,
         ])));
-        $data['status'] = 'pending';
-        $data['auth_provider'] = 'local';
-        $data['must_change_password'] = false;
 
         /** @var User $user */
         $user = DB::transaction(function () use ($data, $roles, $request, $audit): User {
             $user = User::query()->create($data);
+            $user->forceFill([
+                'status' => 'pending',
+                'auth_provider' => 'local',
+                'must_change_password' => false,
+            ])->save();
             $user->syncRoles($roles);
 
             $audit->log($request->user(), 'user.created', $user, [], [

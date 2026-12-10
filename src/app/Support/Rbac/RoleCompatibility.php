@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Rbac;
 
 use App\Exceptions\RoleRuleException;
+use App\Models\User;
 
 /**
  * Server-side guard for the admin-editable permission matrix and for role
@@ -106,6 +107,19 @@ final class RoleCompatibility
     {
         return RoleCatalog::family($role) === 'staff'
             && ! RoleCatalog::combinable($role);
+    }
+
+    /**
+     * A reviewer account may join a diary only when it is a standalone active
+     * external reviewer: no staff position, no teacher hat, no pending/blocked
+     * status (111, P2-6).
+     */
+    public static function isPureExternal(User $user): bool
+    {
+        $roles = $user->getRoleNames()->all();
+        sort($roles);
+
+        return $roles === ['external_reviewer'] && $user->status === 'active';
     }
 
     /**

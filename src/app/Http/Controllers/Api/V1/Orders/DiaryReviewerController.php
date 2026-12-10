@@ -19,6 +19,7 @@ use App\Models\DiaryReviewer;
 use App\Models\User;
 use App\Services\Grades\DiaryReviewerService;
 use App\Services\Grades\ReviewerInviteService;
+use App\Support\Rbac\RoleCompatibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -93,20 +94,26 @@ class DiaryReviewerController extends Controller
         }
 
         $alreadyReviewer = $diary->reviewers()->where('user_id', $user->id)->exists();
+        $canAdd = RoleCompatibility::isPureExternal($user) && ! $alreadyReviewer;
 
-        return response()->json([
-            'data' => [
-                'found' => true,
-                'can_add' => $user->hasRole('external_reviewer') && ! $alreadyReviewer,
-                'already_reviewer' => $alreadyReviewer,
-                'user' => [
-                    'id' => $user->id,
-                    'full_name' => $user->full_name,
-                    'role' => DiaryReviewerKind::External->value,
-                    'role_label' => DiaryReviewerKind::External->label(),
-                ],
-            ],
-        ]);
+        $payload = [
+            'found' => true,
+            'can_add' => $canAdd,
+            'already_reviewer' => $alreadyReviewer,
+        ];
+
+        // Names are only disclosed for accounts that can actually be added as
+        // an external reviewer; staff/student/blocked accounts stay anonymous.
+        if ($canAdd) {
+            $payload['user'] = [
+                'id' => $user->id,
+                'full_name' => $user->full_name,
+                'role' => DiaryReviewerKind::External->value,
+                'role_label' => DiaryReviewerKind::External->label(),
+            ];
+        }
+
+        return response()->json(['data' => $payload]);
     }
 
     public function inviteByIin(

@@ -64,13 +64,13 @@ Route::prefix('v1')->group(function (): void {
 
     Route::prefix('auth')->group(function (): void {
         Route::post('/login', [AuthController::class, 'login'])
-            ->middleware('throttle:'.config('auth.throttle'));
+            ->middleware('throttle:auth-ip');
         Route::post('/activate', [AuthController::class, 'activate'])
-            ->middleware('throttle:'.config('auth.throttle'));
+            ->middleware(['throttle:auth-ip', 'throttle:auth-code']);
         Route::post('/password/reset', [AuthController::class, 'resetPassword'])
-            ->middleware('throttle:'.config('auth.throttle'));
+            ->middleware(['throttle:auth-ip', 'throttle:auth-code']);
         Route::post('/set-password', [AuthController::class, 'setPassword'])
-            ->middleware('throttle:'.config('auth.throttle'));
+            ->middleware('throttle:auth-ip');
 
         Route::middleware('auth:sanctum')->group(function (): void {
             // Always reachable: the user must be able to leave a session.
@@ -83,10 +83,11 @@ Route::prefix('v1')->group(function (): void {
 
                 // Reachable while a password change is pending by definition.
                 Route::post('/password', [AuthController::class, 'changePassword']);
-                Route::patch('/me', [ProfileController::class, 'update']);
 
-                // The switcher is not available on the password-change screen.
+                // The switcher and profile edits are not available on the
+                // password-change screen.
                 Route::middleware('password.changed')->group(function (): void {
+                    Route::patch('/me', [ProfileController::class, 'update']);
                     Route::put('/active-role', [AuthController::class, 'switchRole']);
                 });
             });
@@ -94,7 +95,8 @@ Route::prefix('v1')->group(function (): void {
     });
 
     Route::middleware(['auth:sanctum', 'active.role', 'account.active', 'password.changed'])->group(function (): void {
-        Route::get('dashboard', [DashboardController::class, 'index']);
+        Route::get('dashboard', [DashboardController::class, 'index'])
+            ->middleware('throttle:60,1,dashboard');
 
         Route::apiResource('faculties', FacultyController::class)
             ->parameters(['faculties' => 'faculty']);
@@ -165,14 +167,18 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('diary-weeks/{week}/school-confirmation', [DiarySchoolConfirmationController::class, 'destroy']);
 
         Route::prefix('reports')->group(function (): void {
-            Route::get('filters', [ReportFilterController::class, 'index']);
-            Route::get('performance', [PerformanceReportController::class, 'index']);
+            Route::get('filters', [ReportFilterController::class, 'index'])
+                ->middleware('throttle:60,1,reports-read');
+            Route::get('performance', [PerformanceReportController::class, 'index'])
+                ->middleware('throttle:60,1,reports-read');
             Route::get('performance/export', [PerformanceReportController::class, 'export'])
                 ->middleware('throttle:10,1,report-export');
-            Route::get('grade-sheet', [GradeSheetController::class, 'index']);
+            Route::get('grade-sheet', [GradeSheetController::class, 'index'])
+                ->middleware('throttle:60,1,reports-read');
             Route::get('grade-sheet/export', [GradeSheetController::class, 'export'])
                 ->middleware('throttle:10,1,report-export');
-            Route::get('faculty-progress', [FacultyProgressController::class, 'index']);
+            Route::get('faculty-progress', [FacultyProgressController::class, 'index'])
+                ->middleware('throttle:60,1,reports-read');
             Route::get('faculty-progress/export', [FacultyProgressController::class, 'export'])
                 ->middleware('throttle:10,1,report-export');
             Route::post('{report}/exports', [ReportExportController::class, 'store'])
@@ -190,7 +196,8 @@ Route::prefix('v1')->group(function (): void {
         Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])
             ->whereUuid('notification');
 
-        Route::get('sla/summary', [SlaSummaryController::class, 'index']);
+        Route::get('sla/summary', [SlaSummaryController::class, 'index'])
+            ->middleware('throttle:60,1,sla');
 
         Route::get('roles', [RoleController::class, 'index']);
         Route::get('roles/options', [RoleController::class, 'options']);
@@ -202,7 +209,8 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('imports', [ImportController::class, 'index']);
         Route::post('imports/{type}', [ImportController::class, 'store'])
-            ->whereIn('type', UserImportService::TYPES);
+            ->whereIn('type', UserImportService::TYPES)
+            ->middleware('throttle:10,1,import-preview');
         Route::get('imports/{batch}', [ImportController::class, 'show'])->whereNumber('batch');
         Route::post('imports/{batch}/commit', [ImportController::class, 'commit'])->whereNumber('batch');
     });

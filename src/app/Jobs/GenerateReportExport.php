@@ -14,6 +14,7 @@ use App\Services\Reports\FacultyProgressService;
 use App\Services\Reports\GradeSheetService;
 use App\Services\Reports\PerformanceReportService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -25,7 +26,7 @@ use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
 use Throwable;
 
-final class GenerateReportExport implements ShouldQueue
+final class GenerateReportExport implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
@@ -36,7 +37,14 @@ final class GenerateReportExport implements ShouldQueue
 
     public int $timeout = 600;
 
+    public int $uniqueFor = 3600;
+
     public function __construct(public readonly int $exportId) {}
+
+    public function uniqueId(): string
+    {
+        return 'report-export:'.$this->exportId;
+    }
 
     public function handle(
         PerformanceReportService $performance,

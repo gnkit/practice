@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Policies\ReportPolicy;
 use App\Services\Ops\Heartbeat;
+use App\Services\Ops\PhpConfigGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -41,6 +42,14 @@ class AppServiceProvider extends ServiceProvider
                 throw new RuntimeException('SESSION_SECURE_COOKIE must be true in production.');
             }
 
+            if (trim((string) config('app.key')) === '') {
+                throw new RuntimeException('APP_KEY must be set in production.');
+            }
+
+            if (trim((string) config('database.connections.mysql.password')) === '') {
+                throw new RuntimeException('DB_PASSWORD must be set in production.');
+            }
+
             $initialPassword = (string) config('auth.initial_password');
 
             if ($initialPassword === ''
@@ -60,6 +69,8 @@ class AppServiceProvider extends ServiceProvider
                 ]);
             }
         }
+
+        app(PhpConfigGuard::class)->assertSafeForFpm();
 
         Gate::define('viewReports', [ReportPolicy::class, 'view']);
         Gate::define('exportReports', [ReportPolicy::class, 'export']);

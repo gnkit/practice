@@ -57,6 +57,7 @@ Thumbs.db
 # Docker local data
 /docker/data/
 /docker/logs/
+/docker/certs/
 
 # Backups must stay off the repository, but ignore an accidental local copy
 /backups/

@@ -26,6 +26,19 @@ return Application::configure(basePath: dirname(__DIR__))
         // so it runs before locale resolution and route middleware.
         $middleware->api(prepend: [AssignRequestId::class]);
 
+        // Empty by default: nginx is the edge. A future load balancer sets
+        // TRUSTED_PROXIES to its addresses; X-Forwarded-For is ignored until then.
+        $trustedProxies = env('TRUSTED_PROXIES');
+
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            $middleware->trustProxies(at: array_values(array_filter(array_map(
+                'trim',
+                explode(',', $trustedProxies),
+            ))));
+        } elseif (is_array($trustedProxies)) {
+            $middleware->trustProxies(at: $trustedProxies);
+        }
+
         // Runs for every /api request before route middleware and controllers,
         // so validation and business messages use the requested locale.
         $middleware->api(append: [SetLocale::class]);

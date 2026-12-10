@@ -28,5 +28,6 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 COPY php.ini /usr/local/etc/php/conf.d/99-practice.ini
 COPY opcache.ini /usr/local/etc/php/conf.d/99-opcache.ini
+COPY php-fpm.d/zz-practice.conf /usr/local/etc/php-fpm.d/zz-practice.conf
 
 WORKDIR /var/www

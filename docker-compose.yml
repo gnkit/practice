@@ -29,13 +29,58 @@ services:
     build:
       context: ./docker/php
     container_name: practice_queue
-    command: php artisan queue:work --tries=3 --timeout=620 --max-time=3600
+    command: php artisan queue:work --queue=notifications,default --tries=3 --timeout=120 --max-time=3600 --max-jobs=500 --memory=192
     volumes:
       - ./src:/var/www
     depends_on:
       mysql:
         condition: service_healthy
     restart: unless-stopped
+    stop_grace_period: 150s
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "php", "artisan", "ops:check", "--only=heartbeat", "--quiet"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    environment:
+      OPS_HEARTBEAT_NAME: worker
+
+  queue-exports:
+    build:
+      context: ./docker/php
+    container_name: practice_queue_exports
+    command: php -d memory_limit=512M artisan queue:work --queue=exports --tries=2 --timeout=600 --max-time=7200 --max-jobs=20 --memory=384
+    volumes:
+      - ./src:/var/www
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 11m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "php", "artisan", "ops:check", "--only=heartbeat", "--quiet"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    environment:
+      OPS_HEARTBEAT_NAME: worker
+
+  queue-imports:
+    build:
+      context: ./docker/php
+    container_name: practice_queue_imports
+    command: php -d memory_limit=1G artisan queue:work --queue=imports --tries=1 --timeout=600 --max-time=7200 --max-jobs=10 --memory=800
+    volumes:
+      - ./src:/var/www
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 11m
     logging: *default-logging
     healthcheck:
       test: ["CMD", "php", "artisan", "ops:check", "--only=heartbeat", "--quiet"]
@@ -100,8 +145,6 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
       - ./docker/mysql/my.cnf:/etc/mysql/conf.d/my.cnf:ro
-    ports:
-      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
@@ -114,7 +157,7 @@ services:
   phpmyadmin:
     image: phpmyadmin:5
     container_name: practice_phpmyadmin
-    profiles: ["tools"]
+    profiles: ["dev"]
     environment:
       PMA_HOST: mysql
       PMA_PORT: 3306
@@ -130,6 +173,7 @@ services:
   mailpit:
     image: axllent/mailpit
     container_name: practice_mailpit
+    profiles: ["dev"]
     ports:
       - "127.0.0.1:8025:8025"
       - "127.0.0.1:1025:1025"

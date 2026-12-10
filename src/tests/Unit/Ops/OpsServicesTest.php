@@ -40,4 +40,23 @@ class OpsServicesTest extends TestCase
             ini_set('memory_limit', $previous);
         }
     }
+
+    public function test_long_execution_time_and_display_errors_are_violations(): void
+    {
+        $previousTime = (string) ini_get('max_execution_time');
+        $previousDisplay = (string) ini_get('display_errors');
+
+        ini_set('max_execution_time', '3000');
+        ini_set('display_errors', '1');
+
+        try {
+            $violations = (new PhpConfigGuard)->violations();
+
+            $this->assertContains('max_execution_time', $violations);
+            $this->assertContains('display_errors', $violations);
+        } finally {
+            ini_set('max_execution_time', $previousTime);
+            ini_set('display_errors', $previousDisplay);
+        }
+    }
 }

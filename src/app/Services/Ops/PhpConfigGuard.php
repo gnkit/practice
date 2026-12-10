@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Ops;
 
+use RuntimeException;
+
 /**
  * PHP settings are part of the security boundary: a stack trace or an
  * unbounded request time in production is a vulnerability, not a preference.
@@ -44,6 +46,26 @@ final class PhpConfigGuard
     public static function isFpm(): bool
     {
         return PHP_SAPI === 'fpm-fcgi';
+    }
+
+    /**
+     * Boot guard: production FPM must not expose PHP, print stack traces or
+     * allow an unbounded request. CLI workers are exempt because they raise
+     * memory_limit on their own command line.
+     */
+    public function assertSafeForFpm(): void
+    {
+        if (! self::isFpm() || ! app()->environment('production')) {
+            return;
+        }
+
+        $violations = $this->violations();
+
+        if ($violations !== []) {
+            throw new RuntimeException(
+                'Unsafe PHP configuration for production FPM: '.implode(', ', $violations).'.',
+            );
+        }
     }
 
     private function iniBool(string $key): bool

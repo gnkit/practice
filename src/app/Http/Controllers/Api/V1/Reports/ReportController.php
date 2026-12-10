@@ -19,6 +19,15 @@ abstract class ReportController extends Controller
 {
     use ResolvesPerPage;
 
+    public const SYNC_EXPORT_LIMIT = 5000;
+
+    protected function syncExportLimit(): int
+    {
+        $limit = (int) config('reports.sync_export_limit', self::SYNC_EXPORT_LIMIT);
+
+        return $limit > 0 ? $limit : self::SYNC_EXPORT_LIMIT;
+    }
+
     protected function reporter(Request $request, string $ability): User
     {
         $this->authorize($ability);
@@ -32,15 +41,18 @@ abstract class ReportController extends Controller
     /**
      * @param  list<array<string, mixed>>  $rows
      */
-    protected function page(Request $request, array $rows): JsonResponse
+    protected function page(Request $request, array $rows, ?int $total = null): JsonResponse
     {
         $perPage = $this->perPage($request);
-        $total = count($rows);
+        $paginated = $total !== null;
+        $total ??= count($rows);
         $lastPage = max(1, (int) ceil($total / $perPage));
         $currentPage = min(max(1, $request->integer('page', 1)), $lastPage);
 
         return response()->json([
-            'data' => array_slice($rows, ($currentPage - 1) * $perPage, $perPage),
+            'data' => $paginated
+                ? $rows
+                : array_slice($rows, ($currentPage - 1) * $perPage, $perPage),
             'meta' => [
                 'current_page' => $currentPage,
                 'last_page' => $lastPage,

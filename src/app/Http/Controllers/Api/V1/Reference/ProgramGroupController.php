@@ -12,10 +12,11 @@ use App\Http\Resources\ProgramGroupResource;
 use App\Models\ProgramGroup;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\ReferenceDeletion;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 class ProgramGroupController extends Controller
 {
@@ -77,30 +78,28 @@ class ProgramGroupController extends Controller
     {
         $this->authorize('delete', $programGroup);
 
-        if ($programGroup->programs()->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.program_group_in_use'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
-        if (User::query()->where('program_group_id', $programGroup->id)->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.program_group_has_users'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
         $before = [
             'code' => $programGroup->code,
             'name_ru' => $programGroup->name_ru,
         ];
 
-        DB::transaction(function () use ($programGroup, $audit, $before): void {
-            $programGroup->delete();
+        $deleted = ReferenceDeletion::run(
+            $programGroup,
+            request()->user(),
+            $audit,
+            'program_group.deleted',
+            $before,
+            static fn (Model $locked): bool => $locked instanceof ProgramGroup
+                && ! $locked->programs()->exists()
+                && ! User::query()->where('program_group_id', $locked->id)->exists(),
+        );
 
-            $audit->log(request()->user(), 'program_group.deleted', $programGroup, $before, []);
-        });
+        if (! $deleted) {
+            return response()->json([
+                'message' => __('messages.reference.program_group_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
 
         return response()->noContent();
     }

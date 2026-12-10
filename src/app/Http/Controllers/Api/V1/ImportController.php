@@ -10,6 +10,7 @@ use App\Http\Resources\ImportBatchResource;
 use App\Models\ImportBatch;
 use App\Models\User;
 use App\Services\Imports\UserImportService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -87,6 +88,11 @@ class ImportController extends Controller
 
         try {
             $batch = $service->commit($batch, $actor);
+        } catch (QueryException) {
+            return response()->json([
+                'message' => __('messages.imports.commit_failed'),
+                'code' => 'import_commit_failed',
+            ], Response::HTTP_CONFLICT);
         } catch (RuntimeException $exception) {
             return response()->json([
                 'message' => $exception->getMessage(),

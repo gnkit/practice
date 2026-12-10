@@ -198,6 +198,24 @@ class RoleTest extends TestCase
         $this->assertDatabaseMissing('roles', ['name' => 'auditor']);
     }
 
+    public function test_matrix_self_lockout_is_rejected(): void
+    {
+        $role = Role::create(['name' => 'auditor', 'guard_name' => 'web']);
+        // Legacy direct grant bypassing the matrix guardrails.
+        $role->givePermissionTo('roles.manage');
+        $user = User::factory()->create();
+        $user->assignRole('auditor');
+
+        $this->actingAs($user)
+            ->putJson('/api/v1/roles/matrix', [
+                'matrix' => ['auditor' => ['users.view']],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'self_lockout');
+
+        $this->assertTrue($role->refresh()->hasPermissionTo('roles.manage'));
+    }
+
     public function test_matrix_grants_access_to_a_custom_role(): void
     {
         Role::create(['name' => 'auditor', 'guard_name' => 'web']);

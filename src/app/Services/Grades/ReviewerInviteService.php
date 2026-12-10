@@ -70,7 +70,8 @@ final class ReviewerInviteService
             ]);
         }
 
-        return DB::transaction(function () use ($diary, $data, $actor, $iin, $email): array {
+        /** @var array{reviewer: DiaryReviewer, user: User} $created */
+        $created = DB::transaction(function () use ($diary, $data, $actor, $iin, $email): array {
             /** @var Diary $locked */
             $locked = Diary::query()->whereKey($diary->getKey())->lockForUpdate()->firstOrFail();
             $this->gate->forUser($actor)->authorize('inviteReviewer', $locked);
@@ -114,13 +115,29 @@ final class ReviewerInviteService
                 'role' => DiaryReviewerKind::External->value,
             ]);
 
-            $issued = $this->invitations->issue($user, $actor);
-
             return [
-                'reviewer' => $reviewer->load('user'),
-                'delivery' => $issued['delivery'],
+                'reviewer' => $reviewer,
+                'user' => $user,
             ];
         });
+
+        try {
+            // SMTP runs after the user/reviewer transaction commits.
+            $issued = $this->invitations->issue($created['user'], $actor);
+        } catch (\Throwable $exception) {
+            DB::transaction(static function () use ($created): void {
+                $created['reviewer']->delete();
+                $created['user']->syncRoles([]);
+                $created['user']->delete();
+            });
+
+            throw $exception;
+        }
+
+        return [
+            'reviewer' => $created['reviewer']->load('user'),
+            'delivery' => $issued['delivery'],
+        ];
     }
 
     private function attachExisting(Diary $diary, User $user, User $actor): DiaryReviewer

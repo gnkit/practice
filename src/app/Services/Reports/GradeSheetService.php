@@ -17,23 +17,28 @@ final class GradeSheetService
      * @param  array<string, mixed>  $filters
      * @return array{rows: list<array<string, mixed>>, total: int}
      */
-    public function build(User $viewer, array $filters): array
+    public function build(User $viewer, array $filters, int $page = 1, int $perPage = 20): array
     {
         $query = ReportQuery::base($viewer);
         ReportQuery::applyFilters($query, $filters);
 
         $status = (string) ($filters['status'] ?? '');
 
+        if ($status !== '') {
+            DiaryStatus::applyFilter($query, $status);
+        }
+
+        $total = (clone $query)->count();
+
+        $diaries = $query
+            ->orderByDesc('diaries.id')
+            ->forPage(max(1, $page), max(1, $perPage))
+            ->get();
+
         $rows = [];
 
         /** @var Diary $diary */
-        foreach ($query->get() as $diary) {
-            $diaryStatus = DiaryStatus::for($diary);
-
-            if ($status !== '' && $diaryStatus !== $status) {
-                continue;
-            }
-
+        foreach ($diaries as $diary) {
             $reviewers = ReportQuery::reviewers($diary);
 
             $rows[] = array_merge(ReportQuery::context($diary), [
@@ -41,20 +46,14 @@ final class GradeSheetService
                 'reviewers' => $reviewers,
                 'average' => ReportQuery::average($reviewers),
                 'final_grade' => $diary->final_grade,
-                'status' => $diaryStatus,
+                'status' => DiaryStatus::for($diary),
                 'published' => $diary->final_grade !== null,
             ]);
         }
 
-        usort(
-            $rows,
-            static fn (array $a, array $b): int => [$a['student']['full_name'], $a['id']]
-                <=> [$b['student']['full_name'], $b['id']],
-        );
-
         return [
             'rows' => $rows,
-            'total' => count($rows),
+            'total' => $total,
         ];
     }
 }

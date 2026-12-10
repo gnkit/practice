@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Assignments;
 
-use App\Exceptions\AssignmentOverlapException;
-use App\Exceptions\OverlapsRequireConfirmation;
 use App\Models\Assignment;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
@@ -31,12 +29,18 @@ final class AssignmentService
     /** @var list<string> */
     private const RELATIONS = [
         'order',
-        'student',
+        'student.group.program.department.faculty',
+        'student.program.department.faculty',
+        'student.department.faculty',
+        'student.faculty',
         'institution',
         'tutor',
         'diary.weeks.schoolConfirmations',
         'diary.reviewers',
     ];
+
+    /** @var list<array<string, mixed>> */
+    private array $warnings = [];
 
     public function __construct(
         private readonly DiaryService $diaries,
@@ -46,10 +50,22 @@ final class AssignmentService
     ) {}
 
     /**
+     * Non-blocking overlap warnings produced by the last create().
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function warnings(): array
+    {
+        return $this->warnings;
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function create(array $data, User $actor): Assignment
     {
+        $this->warnings = [];
+
         return DB::transaction(function () use ($data, $actor): Assignment {
             // Serialise concurrent creates for the same order: the duplicate
             // guard and the insert must not interleave.
@@ -59,12 +75,11 @@ final class AssignmentService
             DataScope::assertCanViewOrder($actor, (int) $data['order_id']);
             $this->guardTutor($data['tutor_id']);
             $this->guardDuplicate((int) $data['order_id'], (int) $data['student_id']);
-            $this->guardOverlap(
+            $this->warnings = $this->overlapWarnings(
                 (int) $data['student_id'],
                 (int) $data['institution_id'],
                 (string) $data['starts_on'],
                 (string) $data['ends_on'],
-                (bool) ($data['confirm_overlaps'] ?? false),
             );
 
             /** @var Assignment $assignment */
@@ -211,14 +226,6 @@ final class AssignmentService
 
             if (! $tutorChanged && ! $actor->can('update', $locked)) {
                 throw new AuthorizationException(__('messages.assignments.out_of_scope'));
-            }
-
-            // Changing the institution can turn an existing cross-institution
-            // overlap into a forbidden same-institution overlap. The dates are
-            // owned by the diary and do not move here.
-            if (array_key_exists('institution_id', $data)
-                && (int) $data['institution_id'] !== (int) $locked->institution_id) {
-                $this->guardInstitutionChange($locked, $diary, (int) $data['institution_id']);
             }
 
             $locked->update(array_intersect_key($data, array_flip([
@@ -495,67 +502,52 @@ final class AssignmentService
     }
 
     /**
-     * The single create path applies the same overlap rules as bulk: a diary
-     * in the same institution blocks, another institution needs confirmation.
+     * Overlaps are legal (ADR-060). They are returned as non-blocking warnings
+     * so staff can see an unusual double practice without losing the write.
+     *
+     * @return list<array<string, mixed>>
      */
-    private function guardOverlap(
+    private function overlapWarnings(
         int $studentId,
         int $institutionId,
         string $startsOn,
         string $endsOn,
-        bool $confirmed,
-    ): void {
+    ): array {
         $overlaps = $this->overlappingDiaries($studentId, $startsOn, $endsOn);
 
         if ($overlaps->isEmpty()) {
-            return;
-        }
-
-        $this->guardSameInstitutionOverlap($overlaps, $institutionId);
-
-        if ($confirmed) {
-            return;
+            return [];
         }
 
         /** @var User $student */
         $student = User::query()->findOrFail($studentId);
+        $weeks = $this->weeks->count($startsOn, $endsOn);
 
-        throw new OverlapsRequireConfirmation([[
-            'student_id' => $studentId,
-            'student' => [
-                'id' => $student->id,
-                'full_name' => $student->full_name,
-                'iin' => $student->iin,
-            ],
-            'status' => 'warning',
-            'weeks' => $this->weeks->count($startsOn, $endsOn),
-            'reason' => 'overlap_other_institution',
-        ]]);
-    }
+        $warnings = [];
 
-    /**
-     * A same-institution conflict is never confirmable. It also applies when
-     * an existing assignment is moved into the institution of an overlapping
-     * diary; the assignment's own diary is excluded.
-     */
-    private function guardInstitutionChange(
-        Assignment $assignment,
-        ?Diary $diary,
-        int $institutionId,
-    ): void {
-        if ($diary === null) {
-            return;
+        foreach ($overlaps as $diary) {
+            $sameInstitution = (int) $diary->assignment->institution_id === $institutionId;
+
+            $warnings[] = [
+                'student_id' => $studentId,
+                'student' => [
+                    'id' => $student->id,
+                    'full_name' => $student->full_name,
+                    'iin' => $student->iin,
+                ],
+                'diary_id' => $diary->id,
+                'institution_id' => $diary->assignment->institution_id,
+                'starts_on' => $diary->starts_on->toDateString(),
+                'ends_on' => $diary->ends_on->toDateString(),
+                'status' => 'warning',
+                'weeks' => $weeks,
+                'reason' => $sameInstitution
+                    ? 'overlap_same_institution'
+                    : 'overlap_other_institution',
+            ];
         }
 
-        $this->guardSameInstitutionOverlap(
-            $this->overlappingDiaries(
-                (int) $assignment->student_id,
-                $diary->starts_on->toDateString(),
-                $diary->ends_on->toDateString(),
-                (int) $diary->id,
-            ),
-            $institutionId,
-        );
+        return $warnings;
     }
 
     /**
@@ -577,43 +569,6 @@ final class AssignmentService
             ->whereDate('ends_on', '>=', $startsOn)
             ->with('assignment:id,student_id,institution_id')
             ->get();
-    }
-
-    /**
-     * @param  EloquentCollection<int, Diary>  $overlaps
-     */
-    private function guardSameInstitutionOverlap(
-        EloquentCollection $overlaps,
-        int $institutionId,
-    ): void {
-        $sameInstitution = $overlaps->contains(
-            fn (Diary $diary): bool => (int) $diary->assignment->institution_id === $institutionId,
-        );
-
-        if (! $sameInstitution) {
-            return;
-        }
-
-        $conflicts = [];
-
-        foreach ($overlaps as $diary) {
-            if ((int) $diary->assignment->institution_id !== $institutionId) {
-                continue;
-            }
-
-            $conflicts[] = [
-                'diary_id' => $diary->id,
-                'starts_on' => $diary->starts_on->toDateString(),
-                'ends_on' => $diary->ends_on->toDateString(),
-                'institution_id' => $diary->assignment->institution_id,
-            ];
-        }
-
-        throw new AssignmentOverlapException(
-            $conflicts,
-            'overlap_same_institution',
-            __('messages.assignments.overlap_same_institution'),
-        );
     }
 
     private function guardTutor(mixed $tutorId): void

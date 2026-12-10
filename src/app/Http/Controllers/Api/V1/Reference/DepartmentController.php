@@ -12,10 +12,11 @@ use App\Http\Resources\DepartmentResource;
 use App\Models\Department;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\ReferenceDeletion;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 class DepartmentController extends Controller
 {
@@ -73,30 +74,28 @@ class DepartmentController extends Controller
     {
         $this->authorize('delete', $department);
 
-        if ($department->programs()->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.department_in_use'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
-        if (User::query()->where('department_id', $department->id)->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.department_has_users'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
         $before = [
             'faculty_id' => $department->faculty_id,
             'name_ru' => $department->name_ru,
         ];
 
-        DB::transaction(function () use ($department, $audit, $before): void {
-            $department->delete();
+        $deleted = ReferenceDeletion::run(
+            $department,
+            request()->user(),
+            $audit,
+            'department.deleted',
+            $before,
+            static fn (Model $locked): bool => $locked instanceof Department
+                && ! $locked->programs()->exists()
+                && ! User::query()->where('department_id', $locked->id)->exists(),
+        );
 
-            $audit->log(request()->user(), 'department.deleted', $department, $before, []);
-        });
+        if (! $deleted) {
+            return response()->json([
+                'message' => __('messages.reference.department_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
 
         return response()->noContent();
     }

@@ -91,11 +91,18 @@ export function LoginPage() {
       title={t('auth.login.title')}
       description={t('auth.login.description')}
       footer={
-        <span>
-          {t('auth.login.footerQuestion')}{' '}
-          <Link className="font-medium text-foreground underline" to="/activate">
-            {t('auth.login.activateLink')}
-          </Link>
+        <span className="space-y-2">
+          <span className="block">
+            {t('auth.login.footerQuestion')}{' '}
+            <Link className="font-medium text-foreground underline" to="/activate">
+              {t('auth.login.activateLink')}
+            </Link>
+          </span>
+          <span className="block">
+            <Link className="font-medium text-foreground underline" to="/password/reset">
+              {t('auth.login.resetLink')}
+            </Link>
+          </span>
         </span>
       }
     >

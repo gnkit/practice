@@ -42,6 +42,7 @@ class SetPasswordRequest extends FormRequest
         /** @var UserInvitation|null $invitation */
         $invitation = UserInvitation::query()
             ->where('token_hash', hash('sha256', $token))
+            ->where('purpose', UserInvitation::PURPOSE_ACTIVATION)
             ->whereNull('used_at')
             ->where('expires_at', '>', now())
             ->latest('id')

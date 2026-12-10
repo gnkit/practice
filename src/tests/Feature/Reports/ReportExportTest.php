@@ -7,6 +7,8 @@ namespace Tests\Feature\Reports;
 use App\Exports\Reports\FacultyProgressExport;
 use App\Exports\Reports\GradeSheetExport;
 use App\Exports\Reports\PerformanceReportExport;
+use App\Jobs\GenerateReportExport;
+use App\Models\ReportExport;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Reports\FacultyProgressService;
@@ -14,6 +16,7 @@ use App\Services\Reports\GradeSheetService;
 use App\Services\Reports\PerformanceReportService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
@@ -113,6 +116,69 @@ class ReportExportTest extends TestCase
 
         $this->assertSame(DataType::TYPE_STRING, $cell->getDataType());
         $this->assertStringContainsString('=1+1', (string) $cell->getValue());
+    }
+
+    public function test_full_export_is_queued_and_owner_scoped(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
+        $diary = $this->reportDiary($this->reportStudent($faculty, $department, $group), $this->userWithRole('teacher'));
+        $this->reportWeek($diary, 1, 'draft');
+
+        Queue::fake();
+
+        $id = $this->actingAs($this->admin)
+            ->postJson('/api/v1/reports/performance/exports')
+            ->assertStatus(202)
+            ->assertJsonPath('data.status', 'pending')
+            ->json('data.id');
+
+        Queue::assertPushed(GenerateReportExport::class);
+        $this->assertDatabaseHas('report_exports', [
+            'id' => $id,
+            'user_id' => $this->admin->id,
+            'report' => 'performance',
+        ]);
+
+        $this->actingAs($this->userWithRole('teacher'))
+            ->getJson("/api/v1/reports/exports/{$id}")
+            ->assertNotFound();
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/reports/exports/{$id}")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'pending');
+
+        ReportExport::query()->whereKey($id)->update([
+            'status' => 'completed',
+            'path' => 'missing.xlsx',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get("/api/v1/reports/exports/{$id}/download")
+            ->assertNotFound();
+    }
+
+    public function test_sync_export_rejects_reports_over_the_limit(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
+        $tutor = $this->userWithRole('teacher');
+
+        $this->reportWeek($this->reportDiary($this->reportStudent($faculty, $department, $group, 'Первый'), $tutor), 1, 'draft');
+        $this->reportWeek($this->reportDiary($this->reportStudent($faculty, $department, $group, 'Второй'), $tutor), 1, 'draft');
+
+        config(['reports.sync_export_limit' => 1]);
+
+        $this->actingAs($this->admin)
+            ->get('/api/v1/reports/performance/export?min_overdue=0')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'export_too_large')
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.limit', 1);
+
+        $this->actingAs($this->admin)
+            ->get('/api/v1/reports/grade-sheet/export')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'export_too_large');
     }
 
     private function sheet(Export $export): Worksheet

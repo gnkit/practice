@@ -143,11 +143,12 @@ class DiaryController extends Controller
      */
     private function relationsFor(User $user): array
     {
-        $needsPlacement = ! $user->can('diaries.view_all')
-            && ($user->can('diaries.manage')
-                || $user->can('diaries.manage_past_submission')
-                || $user->can('diaries.regrade')
-                || $user->can('diaries.extend_submission'));
+        // Write scope is placement-only, even when the role also has a read
+        // view_all flag, so the placement chain is required for every writer.
+        $needsPlacement = $user->can('diaries.manage')
+            || $user->can('diaries.manage_past_submission')
+            || $user->can('diaries.regrade')
+            || $user->can('diaries.extend_submission');
 
         return $needsPlacement
             ? [...self::RELATIONS, ...self::PLACEMENT_RELATIONS]

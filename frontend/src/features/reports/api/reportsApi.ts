@@ -154,6 +154,34 @@ export async function fetchReportFilters(): Promise<ReportFilterOptions> {
   return data.data
 }
 
+export interface ReportExportStatus {
+  id: number
+  report: ReportPath
+  status: 'pending' | 'processing' | 'completed' | 'failed'
+  rows: number
+  error: string | null
+  download_url: string | null
+  created_at: string | null
+}
+
+export async function createReportExport(
+  path: ReportPath,
+  filters: ReportFilters,
+): Promise<ReportExportStatus> {
+  const { data } = await axiosApi.post<{ data: ReportExportStatus }>(
+    `/api/v1/reports/${path}/exports`,
+    buildReportParams(filters),
+  )
+
+  return data.data
+}
+
+export async function fetchReportExport(id: number): Promise<ReportExportStatus> {
+  const { data } = await axiosApi.get<{ data: ReportExportStatus }>(`/api/v1/reports/exports/${id}`)
+
+  return data.data
+}
+
 export function reportExportUrl(path: ReportPath, filters: ReportFilters): string {
   const params = new URLSearchParams()
 

@@ -207,7 +207,8 @@
       "iin": "IIN",
       "password": "Password",
       "submit": "Sign in",
-      "notActivated": "Account is not activated. Enter the one-time code."
+      "notActivated": "Account is not activated. Enter the one-time code.",
+      "resetLink": "Reset password with a code"
     },
     "activate": {
       "title": "Account activation",
@@ -259,6 +260,12 @@
       "notActivated": "Account is not activated.",
       "blocked": "Account is blocked.",
       "unexpectedResponse": "The server returned an unexpected response."
+    },
+    "reset": {
+      "title": "Reset password",
+      "description": "Enter the IIN and the one-time code issued by staff.",
+      "success": "Password changed. Sign in with the new password.",
+      "submit": "Reset password"
     }
   },
   "users": {
@@ -493,7 +500,6 @@
       "periodEndBeforeStart": "The period end date is before the start date.",
       "endBeforeStart": "The end date is before the start date.",
       "chooseAtLeastOneStudent": "Select at least one student.",
-      "confirmOverlaps": "Confirm creation with overlaps.",
       "gradeRange": "Grade must be an integer from 0 to 100.",
       "regradeReasonMin": "Give a reason for regrading (at least 5 characters).",
       "returnCommentMin": "Describe what needs fixing (at least 5 characters).",
@@ -580,13 +586,9 @@
       "deletedToast": "Assignment deleted.",
       "createdToast": "Assignment created together with the diary.",
       "createSingle": "Create assignment",
-      "overlapsTitle": "Date overlaps",
-      "overlapsDescription": "The student already has a practice in another institution on these dates. Review the overlaps and confirm creation.",
-      "createDespiteOverlaps": "Create despite overlaps",
       "bulkCreatedToast": "Created: {{created}}. Skipped: {{skipped}}.",
       "previewSummary": "To create: {{create}} · skipped: {{skip}} · warnings: {{warning}} · weeks: {{weeks}}",
       "previewStatusCreate": "create",
-      "confirmOverlapsCheckbox": "Create despite date overlaps",
       "check": "Check",
       "createCount": "Create {{count}}",
       "editTitle": "Edit assignment",
@@ -812,7 +814,11 @@
   },
   "reports": {
     "export": {
-      "excel": "Export to Excel"
+      "excel": "Export to Excel",
+      "full": "Full export (background)",
+      "running": "Exporting…",
+      "download": "Download file",
+      "failed": "Export failed"
     },
     "filter": {
       "order": "Order",

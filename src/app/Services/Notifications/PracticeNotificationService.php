@@ -6,6 +6,7 @@ namespace App\Services\Notifications;
 
 use App\Models\Diary;
 use App\Models\DiaryWeek;
+use App\Models\NotificationOutbox;
 use App\Models\User;
 use App\Notifications\FinalGradePublishedNotification;
 use App\Notifications\PracticeNotification;
@@ -20,7 +21,9 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 /**
  * The single place that creates in-app notifications. Every send is deferred
@@ -139,7 +142,7 @@ final class PracticeNotificationService
 
         $notification = new SlaDigestNotification($data['params'], $data['url'], $key);
 
-        DB::afterCommit(static function () use ($recipient, $notification, $data, $key): void {
+        DB::afterCommit(function () use ($recipient, $notification, $data, $key): void {
             try {
                 Notification::send([$recipient], $notification);
             } catch (UniqueConstraintViolationException) {
@@ -151,6 +154,8 @@ final class PracticeNotificationService
                     ->first();
 
                 $existing?->forceFill(['data' => $data, 'read_at' => null])->save();
+            } catch (Throwable $exception) {
+                $this->queueForRetry($recipient, $notification, $exception);
             }
         });
 
@@ -173,9 +178,35 @@ final class PracticeNotificationService
             return;
         }
 
-        DB::afterCommit(static function () use ($users, $notification): void {
-            Notification::send($users, $notification);
+        DB::afterCommit(function () use ($users, $notification): void {
+            foreach ($users as $user) {
+                try {
+                    Notification::send([$user], $notification);
+                } catch (Throwable $exception) {
+                    $this->queueForRetry($user, $notification, $exception);
+                }
+            }
         });
+    }
+
+    private function queueForRetry(User $user, PracticeNotification $notification, Throwable $exception): void
+    {
+        NotificationOutbox::query()->create([
+            'notification_class' => $notification::class,
+            'notifiable_type' => User::class,
+            'notifiable_id' => $user->id,
+            'payload' => $notification->toDatabase($user),
+            'status' => 'pending',
+            'attempts' => 0,
+            'error' => mb_substr($exception->getMessage(), 0, 500),
+            'next_attempt_at' => now()->addMinute(),
+        ]);
+
+        Log::warning('Notification delivery queued for retry.', [
+            'notification' => $notification::class,
+            'user_id' => $user->id,
+            'error' => mb_substr($exception->getMessage(), 0, 200),
+        ]);
     }
 
     /**

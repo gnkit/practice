@@ -53,15 +53,25 @@ final class PruneImportBatchesCommand extends Command
         $paths = [];
 
         $query->orderBy('id')->chunkById(500, static function (Collection $chunk) use (&$deleted, &$paths): void {
-            foreach ($chunk as $batch) {
+            // A batch may be committed between the outer select and this
+            // callback. Re-check status under the delete so a committed batch
+            // and its file are never removed.
+            $stale = ImportBatch::query()
+                ->whereIn('id', $chunk->modelKeys())
+                ->where('status', '!=', 'committed')
+                ->get(['id', 'file_path']);
+
+            foreach ($stale as $batch) {
                 if ($batch->file_path !== null) {
                     $paths[] = $batch->file_path;
                 }
             }
 
-            $deleted += $chunk->count();
+            $deleted += $stale->count();
 
-            ImportBatch::query()->whereKey($chunk->modelKeys())->delete();
+            if ($stale->isNotEmpty()) {
+                ImportBatch::query()->whereKey($stale->modelKeys())->delete();
+            }
         });
 
         foreach (array_values(array_unique($paths)) as $path) {

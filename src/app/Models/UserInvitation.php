@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $user_id
+ * @property string $purpose
  * @property string $token_hash
  * @property Carbon $expires_at
  * @property Carbon|null $used_at
@@ -18,8 +19,13 @@ use Illuminate\Support\Carbon;
  */
 class UserInvitation extends Model
 {
+    public const PURPOSE_ACTIVATION = 'activation';
+
+    public const PURPOSE_PASSWORD_RESET = 'password_reset';
+
     protected $fillable = [
         'user_id',
+        'purpose',
         'token_hash',
         'expires_at',
         'used_at',

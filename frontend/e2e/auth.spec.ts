@@ -29,6 +29,14 @@ test('activation screen is reachable from login', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Активация аккаунта' })).toBeVisible()
 })
 
+test('password reset screen is reachable from login', async ({ page }) => {
+  await page.goto('/login')
+
+  await page.getByRole('link', { name: 'Сбросить пароль по коду' }).click()
+
+  await expect(page).toHaveURL(/\/password\/reset$/)
+})
+
 test('user can log in and log out', async ({ page }) => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 

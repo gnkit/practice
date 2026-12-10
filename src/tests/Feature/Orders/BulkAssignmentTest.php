@@ -175,19 +175,27 @@ class BulkAssignmentTest extends TestCase
             ->assertJsonPath('data.students.0.student.iin', $student->iin);
     }
 
-    public function test_overlap_in_the_same_institution_is_skipped(): void
+    public function test_overlap_in_the_same_institution_is_a_warning(): void
     {
         $student = $this->students[0];
         $this->existingDiary($student, $this->institution, '2026-01-01', '2026-02-10');
 
-        $this->actingAs($this->userWithRole('admin'))
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$student]))
             ->assertOk()
-            ->assertJsonPath('data.students.0.status', 'skip')
+            ->assertJsonPath('data.students.0.status', 'warning')
             ->assertJsonPath('data.students.0.reason', 'overlap_same_institution');
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/assignments/bulk', $this->payload([$student]))
+            ->assertCreated()
+            ->assertJsonPath('data.summary.create', 1)
+            ->assertJsonPath('data.summary.warning', 1);
     }
 
-    public function test_overlap_in_another_institution_requires_confirmation(): void
+    public function test_overlap_in_another_institution_is_a_warning(): void
     {
         $student = $this->students[0];
         $this->existingDiary($student, Institution::factory()->create(), '2026-01-01', '2026-02-10');
@@ -202,11 +210,6 @@ class BulkAssignmentTest extends TestCase
 
         $this->actingAs($admin)
             ->postJson('/api/v1/assignments/bulk', $this->payload([$student]))
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'overlaps_require_confirmation');
-
-        $this->actingAs($admin)
-            ->postJson('/api/v1/assignments/bulk', $this->payload([$student], ['confirm_overlaps' => true]))
             ->assertCreated()
             ->assertJsonPath('data.summary.create', 1)
             ->assertJsonPath('data.summary.warning', 1);

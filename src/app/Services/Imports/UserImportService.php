@@ -14,7 +14,9 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\AcademicCode;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -99,12 +101,73 @@ final class UserImportService
         }
 
         $lookups = $this->lookups();
-        $seen = [];
-        $rows = [];
+
+        $prepared = [];
 
         foreach ($sheet['rows'] as $row) {
-            $values = $this->rowValues($row['values'], $headerToField);
-            $rows[] = $this->analyseRow($type, $row['line'], $values, $seen, $lookups);
+            $prepared[] = [
+                'line' => $row['line'],
+                'values' => $this->rowValues($row['values'], $headerToField),
+            ];
+        }
+
+        $iins = [];
+        $emails = [];
+
+        foreach ($prepared as $row) {
+            $iin = preg_replace('/\D+/', '', $row['values']['iin'] ?? '') ?? '';
+
+            if (preg_match('/^\d{12}$/', $iin) === 1) {
+                $iins[] = $iin;
+            }
+
+            $email = mb_strtolower(trim((string) ($row['values']['email'] ?? '')));
+
+            if ($email !== '') {
+                $emails[] = $email;
+            }
+        }
+
+        /** @var Collection<string, User> $existingUsers */
+        $existingUsers = User::query()
+            ->whereIn('iin', array_values(array_unique($iins)))
+            ->with('roles')
+            ->get()
+            ->keyBy('iin');
+
+        /** @var array<string, true> $existingEmails */
+        $existingEmails = User::query()
+            ->whereIn('email', array_values(array_unique($emails)))
+            ->pluck('email')
+            ->mapWithKeys(static fn (mixed $email): array => [mb_strtolower((string) $email) => true])
+            ->all();
+
+        $seen = [];
+        $seenEmails = [];
+        $rows = [];
+
+        foreach ($prepared as $row) {
+            $values = $row['values'];
+            $iin = preg_replace('/\D+/', '', $values['iin'] ?? '') ?? '';
+            $email = mb_strtolower(trim((string) ($values['email'] ?? '')));
+            $existingUser = $existingUsers->get($iin);
+            $emailTaken = $email !== ''
+                && (isset($seenEmails[$email]) || isset($existingEmails[$email]))
+                && ($existingUser === null || mb_strtolower((string) $existingUser->email) !== $email);
+
+            if ($email !== '') {
+                $seenEmails[$email] = true;
+            }
+
+            $rows[] = $this->analyseRow(
+                $type,
+                $row['line'],
+                $values,
+                $seen,
+                $lookups,
+                $existingUser,
+                $emailTaken,
+            );
         }
 
         $batch = ImportBatch::query()->create([
@@ -112,6 +175,7 @@ final class UserImportService
             'file_name' => $file->getClientOriginalName(),
             'file_path' => $path,
             'status' => 'previewed',
+            'preview_hash' => $this->hashRows($rows),
             'rows' => $rows,
             'counts' => $this->counts($rows),
             'created_by' => $actor->id,
@@ -128,76 +192,76 @@ final class UserImportService
     public function commit(ImportBatch $batch, User $actor): ImportBatch
     {
         if ($batch->status === 'committed') {
-            throw new RuntimeException(__('messages.imports.already_committed'));
+            return $batch;
         }
 
         $role = $batch->type === 'students' ? 'student' : 'teacher';
         $counts = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => 0];
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $batch->rows ?? [];
 
         /** @var ImportBatch $batch */
-        $batch = DB::transaction(function () use ($batch, $role, &$counts, &$rows): ImportBatch {
-            // A persisted preview can be committed later, so re-check the
-            // batch state and every role under a row lock instead of trusting
-            // the stored `action` and the pre-transaction check.
+        $batch = DB::transaction(function () use ($batch): ImportBatch {
             /** @var ImportBatch $locked */
             $locked = ImportBatch::query()
                 ->whereKey($batch->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if ($locked->status === 'processing') {
+                throw new RuntimeException(__('messages.imports.commit_in_progress'));
+            }
+
             if ($locked->status === 'committed') {
-                throw new RuntimeException(__('messages.imports.already_committed'));
+                return $locked;
             }
 
             $rows = $locked->rows ?? [];
 
-            foreach ($rows as $index => $row) {
-                if (($row['action'] ?? 'error') === 'error') {
-                    $counts['errors']++;
-
-                    continue;
-                }
-
-                /** @var array<string, mixed> $data */
-                $data = $row['data'];
-                /** @var User|null $user */
-                $user = User::query()->where('iin', $data['iin'])->first();
-
-                if ($user === null) {
-                    $this->createUser($data, $role);
-                    $counts['created']++;
-
-                    continue;
-                }
-
-                // The IIN may have belonged to another role when the batch
-                // was previewed (or the role changed before commit). Never
-                // overwrite that profile; report the row instead.
-                if (! $user->hasRole($role)) {
-                    $rows[$index] = $this->roleConflictRow($row, $role);
-                    $counts['errors']++;
-
-                    continue;
-                }
-
-                $this->updateUser($user, $data);
-                $counts['updated']++;
+            if ($locked->preview_hash !== null
+                && ! hash_equals($locked->preview_hash, $this->hashRows($rows))) {
+                throw new RuntimeException(__('messages.imports.stale_preview'));
             }
 
-            // The row report is needed only until the batch is applied: it
-            // carries full IIN, name and email. ТЗ §6.1 keeps the totals
-            // (created/updated/skipped/errors), so clear row-level PII as soon
-            // as the commit transaction succeeds.
-            $locked->forceFill([
-                'status' => 'committed',
-                'rows' => null,
-                'counts' => $counts,
-            ])->save();
+            $locked->forceFill(['status' => 'processing'])->save();
 
             return $locked;
         });
+
+        if ($batch->status === 'committed') {
+            return $batch;
+        }
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $batch->rows ?? [];
+
+        try {
+            foreach (array_chunk($rows, 500) as $chunk) {
+                $this->commitChunk($chunk, $role, $counts);
+            }
+
+            $batch = DB::transaction(function () use ($batch, $counts, $actor): ImportBatch {
+                /** @var ImportBatch $locked */
+                $locked = ImportBatch::query()
+                    ->whereKey($batch->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $locked->forceFill([
+                    'status' => 'committed',
+                    'rows' => null,
+                    'counts' => $counts,
+                ])->save();
+
+                $this->audit->log($actor, 'import.committed', $locked, [], $counts);
+
+                return $locked;
+            });
+        } catch (\Throwable $exception) {
+            ImportBatch::query()->whereKey($batch->getKey())->update([
+                'status' => 'previewed',
+            ]);
+
+            throw $exception;
+        }
 
         $filePath = $batch->file_path;
         $fileRemoved = false;
@@ -210,40 +274,92 @@ final class UserImportService
             }
         }
 
-        $this->audit->log($actor, 'import.committed', $batch, [], [
-            ...$counts,
-            'file_removed' => $fileRemoved,
-        ]);
-
         return $batch->refresh();
     }
 
     /**
-     * @param  array<string, mixed>  $row
-     * @return array<string, mixed>
+     * @param  list<array<string, mixed>>  $chunk
+     * @param  array{created: int, updated: int, skipped: int, errors: int}  $counts
      */
-    private function roleConflictRow(array $row, string $role): array
+    private function commitChunk(array $chunk, string $role, array &$counts): void
     {
-        $errors = $row['errors'] ?? [];
+        DB::transaction(function () use ($chunk, $role, &$counts): void {
+            /** @var list<string> $iins */
+            $iins = [];
 
-        if (! is_array($errors)) {
-            $errors = [];
+            foreach ($chunk as $row) {
+                if (($row['action'] ?? 'error') !== 'error' && isset($row['data']['iin'])) {
+                    $iins[] = (string) $row['data']['iin'];
+                }
+            }
+
+            /** @var Collection<string, User> $users */
+            $users = User::query()
+                ->whereIn('iin', array_values(array_unique($iins)))
+                ->with('roles')
+                ->get()
+                ->keyBy('iin');
+
+            foreach ($chunk as $row) {
+                if (($row['action'] ?? 'error') === 'error') {
+                    $counts['errors']++;
+
+                    continue;
+                }
+
+                /** @var array<string, mixed> $data */
+                $data = $row['data'];
+                /** @var User|null $user */
+                $user = $users->get((string) $data['iin']);
+
+                try {
+                    if ($user === null) {
+                        $created = $this->createUser($data, $role);
+                        $users->put((string) $data['iin'], $created);
+                        $counts['created']++;
+
+                        continue;
+                    }
+
+                    if (! $user->hasRole($role)) {
+                        $counts['errors']++;
+
+                        continue;
+                    }
+
+                    $this->updateUser($user, $data);
+                    $counts['updated']++;
+                } catch (QueryException) {
+                    $counts['errors']++;
+                }
+            }
+        });
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function hashRows(array $rows): string
+    {
+        return hash('sha256', (string) json_encode(
+            $this->canonicalize($rows),
+            JSON_UNESCAPED_UNICODE,
+        ));
+    }
+
+    private function canonicalize(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
         }
 
-        /** @var list<string> $errors */
-        $errors = array_values(array_map(
-            static fn (mixed $error): string => (string) $error,
-            $errors,
-        ));
-        $errors[] = (string) __('messages.imports.role_conflict', [
-            'role' => __('roles.'.$role),
-        ]);
+        if (array_is_list($value)) {
+            return array_map(fn (mixed $item): mixed => $this->canonicalize($item), $value);
+        }
 
-        $row['action'] = 'error';
-        $row['reason'] = 'role_conflict';
-        $row['errors'] = $errors;
+        ksort($value);
 
-        return $row;
+        return array_map(fn (mixed $item): mixed => $this->canonicalize($item), $value);
     }
 
     /**
@@ -328,8 +444,15 @@ final class UserImportService
      * @param  array<string, mixed>  $lookups
      * @return array<string, mixed>
      */
-    private function analyseRow(string $type, int $line, array $values, array &$seen, array $lookups): array
-    {
+    private function analyseRow(
+        string $type,
+        int $line,
+        array $values,
+        array &$seen,
+        array $lookups,
+        ?User $existingUser,
+        bool $emailTaken,
+    ): array {
         $errors = [];
         $reason = null;
         $iin = preg_replace('/\D+/', '', $values['iin'] ?? '') ?? '';
@@ -342,9 +465,9 @@ final class UserImportService
             $seen[$iin] = $line;
         }
 
-        $existingUser = preg_match('/^\d{12}$/', $iin) === 1
-            ? User::query()->select(['id', 'program_id'])->where('iin', $iin)->first()
-            : null;
+        if ($emailTaken) {
+            $errors[] = __('messages.imports.email_taken');
+        }
 
         if ($existingUser !== null) {
             $expectedRole = $type === 'students' ? 'student' : 'teacher';

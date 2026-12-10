@@ -86,7 +86,7 @@ class PasswordPolicyTest extends TestCase
 
     public function test_strong_password_is_accepted(): void
     {
-        $user = User::factory()->create(['iin' => '990101300126']);
+        $user = User::factory()->pending()->create(['iin' => '990101300126']);
         $user->syncRoles(['student']);
         $this->invitationFor($user);
 

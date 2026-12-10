@@ -7,6 +7,7 @@ namespace Tests\Feature\Users;
 use App\Models\AuditLog;
 use App\Models\Group;
 use App\Models\User;
+use App\Models\UserInvitation;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -317,12 +318,19 @@ class UserRoleTest extends TestCase
         $this->addSession($student);
         $admin = $this->userWithRole('admin');
 
+        $invitation = UserInvitation::query()->create([
+            'user_id' => $student->id,
+            'token_hash' => hash('sha256', '123456'),
+            'expires_at' => now()->addDay(),
+        ]);
+
         $this->actingAs($admin)
             ->postJson("/api/v1/users/{$student->id}/block")
             ->assertOk()
             ->assertJsonPath('data.status', 'blocked');
 
         $this->assertDatabaseMissing('sessions', ['user_id' => $student->id]);
+        $this->assertDatabaseMissing('user_invitations', ['id' => $invitation->id]);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'user.blocked',
             'entity_id' => $student->id,

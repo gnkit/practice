@@ -1,9 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toApiError } from '@/lib/api-error'
 import {
+  createReportExport,
+  fetchReportExport,
   fetchReportFilters,
   listReport,
+  type ReportExportStatus,
   type ReportFilterKey,
   type FacultyProgressRow,
   type GradeSheetRow,
@@ -111,4 +114,33 @@ export function useGradeSheet(filters: ReportFilters, page: number) {
 
 export function useFacultyProgress(filters: ReportFilters, page: number) {
   return useReport<FacultyProgressRow>('faculty-progress', filters, page)
+}
+
+export function useFullReportExport(path: ReportPath, filters: ReportFilters) {
+  const [exportId, setExportId] = useState<number | null>(null)
+
+  const start = useMutation({
+    mutationFn: () => createReportExport(path, filters),
+    onSuccess: (result) => setExportId(result.id),
+  })
+
+  const status = useQuery({
+    queryKey: ['report-export', exportId],
+    queryFn: () => fetchReportExport(exportId as number),
+    enabled: exportId !== null,
+    refetchInterval: (query) => {
+      const value = query.state.data?.status
+
+      return value === 'pending' || value === 'processing' ? 1000 : false
+    },
+    retry: false,
+  })
+
+  return {
+    start: () => start.mutate(),
+    status: status.data as ReportExportStatus | undefined,
+    isStarting: start.isPending,
+    isPolling: status.isFetching && (status.data?.status === 'pending' || status.data?.status === 'processing'),
+    error: (start.error ?? status.error) ? toApiError(start.error ?? status.error) : null,
+  }
 }

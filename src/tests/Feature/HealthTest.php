@@ -13,6 +13,8 @@ class HealthTest extends TestCase
         $this->getJson('/api/v1/health')
             ->assertOk()
             ->assertJsonPath('status', 'ok')
-            ->assertJsonPath('service', 'practice-api');
+            ->assertJsonPath('service', 'practice-api')
+            ->assertJsonPath('checks.database', true)
+            ->assertJsonPath('checks.queue_table', true);
     }
 }

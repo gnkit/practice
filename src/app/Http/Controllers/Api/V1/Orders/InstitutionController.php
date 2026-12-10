@@ -92,30 +92,37 @@ class InstitutionController extends Controller
     {
         $this->authorize('delete', $institution);
 
-        if ($institution->assignments()->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.institution_in_use'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
+        $conflict = DB::transaction(function () use ($institution, $audit): ?string {
+            /** @var Institution $locked */
+            $locked = Institution::query()->whereKey($institution->getKey())->lockForUpdate()->firstOrFail();
 
-        if (User::query()->where('institution_id', $institution->id)->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.institution_has_users'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
+            if ($locked->assignments()->exists()) {
+                return 'in_use';
+            }
 
-        $before = [
-            'name' => $institution->name,
-            'bin' => $institution->bin,
-        ];
+            if (User::query()->where('institution_id', $locked->id)->exists()) {
+                return 'has_users';
+            }
 
-        DB::transaction(function () use ($institution, $audit, $before): void {
-            $institution->delete();
+            $before = [
+                'name' => $locked->name,
+                'bin' => $locked->bin,
+            ];
 
-            $audit->log(request()->user(), 'institution.deleted', $institution, $before, []);
+            $locked->delete();
+            $audit->log(request()->user(), 'institution.deleted', $locked, $before, []);
+
+            return null;
         });
+
+        if ($conflict !== null) {
+            return response()->json([
+                'message' => $conflict === 'in_use'
+                    ? __('messages.reference.institution_in_use')
+                    : __('messages.reference.institution_has_users'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
 
         return response()->noContent();
     }

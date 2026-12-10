@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Assignments;
 
-use App\Exceptions\OverlapsRequireConfirmation;
 use App\Models\Assignment;
 use App\Models\Diary;
 use App\Models\Order;
@@ -49,17 +48,15 @@ final class BulkAssignmentService
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{created: list<array<string, mixed>>, skipped: list<array<string, mixed>>, summary: array<string, int>}
-     *
-     * @throws OverlapsRequireConfirmation
+     * @return array{created: list<array<string, mixed>>, skipped: list<array<string, mixed>>, warnings: list<array<string, mixed>>, summary: array<string, int>}
      */
-    public function create(array $data, User $actor, bool $confirmOverlaps): array
+    public function create(array $data, User $actor): array
     {
         $created = [];
         $skipped = [];
-        $warnings = 0;
+        $warnings = [];
 
-        DB::transaction(function () use ($data, $actor, $confirmOverlaps, &$created, &$skipped, &$warnings): void {
+        DB::transaction(function () use ($data, $actor, &$created, &$skipped, &$warnings): void {
             // Serialise concurrent creates for the same order.
             Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
 
@@ -72,17 +69,10 @@ final class BulkAssignmentService
 
             $rows = $this->evaluateMany($data, $actor);
 
-            $warnings = count(array_filter(
+            $warnings = array_values(array_filter(
                 $rows,
                 static fn (array $row): bool => $row['status'] === 'warning',
             ));
-
-            if ($warnings > 0 && ! $confirmOverlaps) {
-                throw new OverlapsRequireConfirmation(array_values(array_filter(
-                    $rows,
-                    static fn (array $row): bool => $row['status'] === 'warning',
-                )));
-            }
 
             foreach ($rows as $row) {
                 if ($row['status'] === 'skip') {
@@ -127,10 +117,11 @@ final class BulkAssignmentService
         return [
             'created' => $created,
             'skipped' => $skipped,
+            'warnings' => $warnings,
             'summary' => [
                 'create' => count($created),
                 'skip' => count($skipped),
-                'warning' => $warnings,
+                'warning' => count($warnings),
                 'weeks' => $this->weeks->count((string) $data['starts_on'], (string) $data['ends_on']),
             ],
         ];
@@ -223,7 +214,7 @@ final class BulkAssignmentService
         );
 
         if ($sameInstitution) {
-            return $this->row($studentId, $student, 'skip', $weeks, 'overlap_same_institution');
+            return $this->row($studentId, $student, 'warning', $weeks, 'overlap_same_institution');
         }
 
         if ($overlaps->isNotEmpty()) {

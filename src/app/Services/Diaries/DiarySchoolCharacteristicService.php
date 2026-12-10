@@ -30,13 +30,14 @@ final class DiarySchoolCharacteristicService
     {
         $this->gate->forUser($actor)->authorize('manageSchoolCharacteristic', $diary);
 
-        // Keep the old file until the new one is stored and the row is updated.
-        $path = $this->store($diary, $file);
+        // Store after the row lock so two replacements cannot orphan a file.
+        /** @var string|null $path */
+        $path = null;
         /** @var string|null $old */
         $old = null;
 
         try {
-            DB::transaction(function () use ($diary, $path, $actor, &$old): void {
+            DB::transaction(function () use ($diary, $file, $actor, &$path, &$old): void {
                 /** @var Diary $locked */
                 $locked = Diary::query()
                     ->whereKey($diary->getKey())
@@ -47,6 +48,7 @@ final class DiarySchoolCharacteristicService
                 // after the request policy passed.
                 $this->gate->forUser($actor)->authorize('manageSchoolCharacteristic', $locked);
 
+                $path = $this->store($locked, $file);
                 $old = $locked->school_characteristic_path;
 
                 $locked->update(['school_characteristic_path' => $path]);
@@ -60,7 +62,9 @@ final class DiarySchoolCharacteristicService
                 );
             });
         } catch (Throwable $exception) {
-            Storage::disk('local')->delete($path);
+            if ($path !== null) {
+                Storage::disk('local')->delete($path);
+            }
 
             throw $exception;
         }

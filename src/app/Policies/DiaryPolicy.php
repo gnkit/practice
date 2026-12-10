@@ -116,9 +116,14 @@ class DiaryPolicy
 
     public function inviteReviewer(User $user, Diary $diary): bool
     {
-        return $user->can('diaries.view')
-            && $diary->final_grade === null
-            && $user->hasRole('student')
-            && $diary->assignment()->where('student_id', $user->id)->exists();
+        if (! $user->can('diaries.view')
+            || $diary->final_grade !== null
+            || ! $user->hasRole('student')) {
+            return false;
+        }
+
+        $diary->loadMissing('assignment');
+
+        return (int) $diary->assignment?->student_id === $user->id;
     }
 }

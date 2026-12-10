@@ -58,6 +58,23 @@ final class ReportQuery
     }
 
     /**
+     * Draft weeks whose effective deadline is before the given date.
+     * Bindings: one date (today).
+     *
+     * @return literal-string
+     */
+    public static function overdueWeeksSql(): string
+    {
+        return '(select count(*) from diary_weeks'
+            .' where diary_weeks.diary_id = diaries.id'
+            ." and diary_weeks.status = 'draft'"
+            .' and greatest('
+            .'date_add(diary_weeks.ends_on, interval 1 day),'
+            .'coalesce(diary_weeks.submission_open_until, diary_weeks.ends_on)'
+            .') < ?)';
+    }
+
+    /**
      * @param  Builder<Diary>  $query
      * @param  array<string, mixed>  $filters
      */

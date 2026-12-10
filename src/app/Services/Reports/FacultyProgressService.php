@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Reports;
 
-use App\Models\Diary;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Faculty progress aggregates diaries by the student's faculty. It is grouped
@@ -19,93 +21,109 @@ final class FacultyProgressService
      */
     public function build(User $viewer, array $filters): array
     {
-        $query = ReportQuery::base($viewer, ReportQuery::FACULTY_RELATIONS);
+        $today = CarbonImmutable::today()->toDateString();
+        $deadline = 'greatest('
+            .'date_add(dw.ends_on, interval 1 day),'
+            .'coalesce(dw.submission_open_until, dw.ends_on)'
+            .') < ?';
+
+        $query = ReportQuery::base($viewer, []);
         ReportQuery::applyFilters($query, $filters);
 
-        /** @var array<int, array<string, mixed>> $groups */
-        $groups = [];
+        $query
+            ->join('assignments as fa', 'fa.id', '=', 'diaries.assignment_id')
+            ->join('users as fu', 'fu.id', '=', 'fa.student_id')
+            ->leftJoin('groups as fg', 'fg.id', '=', 'fu.group_id')
+            ->leftJoin('programs as fgp', 'fgp.id', '=', 'fg.program_id')
+            ->leftJoin('departments as fgd', 'fgd.id', '=', 'fgp.department_id')
+            ->leftJoin('faculties as fgf', 'fgf.id', '=', 'fgd.faculty_id')
+            ->leftJoin('programs as fup', function (JoinClause $join): void {
+                $join->on('fup.id', '=', 'fu.program_id')
+                    ->whereNull('fgd.id');
+            })
+            ->leftJoin('departments as fud', function (JoinClause $join): void {
+                $join->on('fud.id', '=', 'fup.department_id')
+                    ->whereNull('fgd.id');
+            })
+            ->leftJoin('faculties as fuff', function (JoinClause $join): void {
+                $join->on('fuff.id', '=', 'fud.faculty_id')
+                    ->whereNull('fgd.id');
+            })
+            ->leftJoin('departments as fud2', function (JoinClause $join): void {
+                $join->on('fud2.id', '=', 'fu.department_id')
+                    ->whereNull('fgd.id')
+                    ->whereNull('fup.id');
+            })
+            ->leftJoin('faculties as fudf', function (JoinClause $join): void {
+                $join->on('fudf.id', '=', 'fud2.faculty_id')
+                    ->whereNull('fgd.id')
+                    ->whereNull('fup.id');
+            })
+            ->leftJoin('faculties as fdf', function (JoinClause $join): void {
+                $join->on('fdf.id', '=', 'fu.faculty_id')
+                    ->whereNull('fgd.id')
+                    ->whereNull('fup.id')
+                    ->whereNull('fud2.id');
+            });
 
-        /** @var Diary $diary */
-        foreach ($query->get() as $diary) {
-            $context = ReportQuery::context($diary);
-            $faculty = $context['faculty'];
-            $key = $faculty['id'] ?? 0;
+        $query
+            ->selectRaw('diaries.id as diary_id')
+            ->selectRaw('fa.student_id as student_id')
+            ->selectRaw('diaries.final_grade as final_grade')
+            ->selectRaw('coalesce(fgf.id, fuff.id, fudf.id, fdf.id, 0) as faculty_id')
+            ->selectRaw("coalesce(fgf.name_ru, fuff.name_ru, fudf.name_ru, fdf.name_ru, 'Не указан') as faculty_name")
+            ->selectRaw('(select count(*) from diary_weeks dw where dw.diary_id = diaries.id) as weeks')
+            ->selectRaw("(select count(*) from diary_weeks dw where dw.diary_id = diaries.id and {$deadline}) as past_weeks", [$today])
+            ->selectRaw("(select count(*) from diary_weeks dw where dw.diary_id = diaries.id and dw.status = 'submitted') as submitted", [])
+            ->selectRaw("(select count(*) from diary_weeks dw where dw.diary_id = diaries.id and dw.status = 'checked') as checked", [])
+            ->selectRaw("(select count(*) from diary_weeks dw where dw.diary_id = diaries.id and dw.status = 'draft' and {$deadline}) as overdue", [$today])
+            ->selectRaw("(select count(*) from diary_weeks dw where dw.diary_id = diaries.id and dw.status = 'draft' and dw.report_path is null and {$deadline}) as without_report", [$today]);
 
-            if (! isset($groups[$key])) {
-                $groups[$key] = [
-                    'faculty' => $faculty,
-                    'students' => [],
-                    'diaries' => 0,
-                    'weeks' => 0,
-                    'past_weeks' => 0,
-                    'submitted' => 0,
-                    'checked' => 0,
-                    'overdue' => 0,
-                    'without_report' => 0,
-                    'published' => 0,
-                    'grades' => [],
-                    'success' => 0,
-                ];
-            }
-
-            $metrics = WeekMetrics::for($diary);
-
-            $groups[$key]['students'][$context['student']['id']] = true;
-            $groups[$key]['diaries']++;
-            $groups[$key]['weeks'] += $metrics['total_weeks'];
-            $groups[$key]['past_weeks'] += $metrics['past_weeks'];
-            $groups[$key]['submitted'] += $metrics['submitted_weeks'];
-            $groups[$key]['checked'] += $metrics['checked_weeks'];
-            $groups[$key]['overdue'] += $metrics['overdue_weeks'];
-            $groups[$key]['without_report'] += $metrics['without_report'];
-
-            if ($diary->final_grade === null) {
-                continue;
-            }
-
-            $groups[$key]['published']++;
-            $groups[$key]['grades'][] = (float) $diary->final_grade;
-
-            if ($diary->final_grade > 70) {
-                $groups[$key]['success']++;
-            }
-        }
+        $aggregates = DB::query()
+            ->fromSub($query, 'd')
+            ->selectRaw('d.faculty_id')
+            ->selectRaw('max(d.faculty_name) as faculty_name')
+            ->selectRaw('count(distinct d.student_id) as students')
+            ->selectRaw('count(distinct d.diary_id) as diaries')
+            ->selectRaw('sum(d.weeks) as weeks')
+            ->selectRaw('sum(d.past_weeks) as past_weeks')
+            ->selectRaw('sum(d.submitted) as submitted')
+            ->selectRaw('sum(d.checked) as checked')
+            ->selectRaw('sum(d.overdue) as overdue')
+            ->selectRaw('sum(d.without_report) as without_report')
+            ->selectRaw('sum(case when d.final_grade is not null then 1 else 0 end) as published')
+            ->selectRaw('sum(case when d.final_grade > 70 then 1 else 0 end) as success')
+            ->selectRaw('avg(case when d.final_grade is not null then d.final_grade end) as average')
+            ->groupBy('d.faculty_id')
+            ->orderBy('faculty_name')
+            ->get();
 
         $rows = [];
 
-        foreach ($groups as $group) {
-            $weeks = (int) $group['weeks'];
-            $done = (int) $group['submitted'] + (int) $group['checked'];
-            $grades = $group['grades'];
+        foreach ($aggregates as $row) {
+            $facultyId = (int) $row->faculty_id;
+            $weeks = (int) $row->weeks;
+            $done = (int) $row->submitted + (int) $row->checked;
 
             $rows[] = [
-                'faculty' => $group['faculty'],
-                'students' => count($group['students']),
-                'diaries' => (int) $group['diaries'],
+                'faculty' => $facultyId === 0 ? null : [
+                    'id' => $facultyId,
+                    'name' => (string) $row->faculty_name,
+                ],
+                'students' => (int) $row->students,
+                'diaries' => (int) $row->diaries,
                 'weeks' => $weeks,
-                'past_weeks' => (int) $group['past_weeks'],
-                'submitted' => (int) $group['submitted'],
-                'checked' => (int) $group['checked'],
-                'overdue' => (int) $group['overdue'],
-                'without_report' => (int) $group['without_report'],
+                'past_weeks' => (int) $row->past_weeks,
+                'submitted' => (int) $row->submitted,
+                'checked' => (int) $row->checked,
+                'overdue' => (int) $row->overdue,
+                'without_report' => (int) $row->without_report,
                 'progress' => $weeks > 0 ? round($done / $weeks * 100, 1) : 0.0,
-                'published' => (int) $group['published'],
-                'average' => $grades === [] ? null : round(array_sum($grades) / count($grades), 2),
-                'success' => (int) $group['success'],
+                'published' => (int) $row->published,
+                'average' => $row->average === null ? null : round((float) $row->average, 2),
+                'success' => (int) $row->success,
             ];
         }
-
-        usort($rows, static function (array $a, array $b): int {
-            if ($a['faculty'] === null) {
-                return 1;
-            }
-
-            if ($b['faculty'] === null) {
-                return -1;
-            }
-
-            return strcmp($a['faculty']['name'], $b['faculty']['name']);
-        });
 
         return [
             'rows' => $rows,

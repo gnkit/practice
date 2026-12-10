@@ -12,6 +12,7 @@ use App\Http\Requests\Users\UserIndexRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Auth\AccountInvitationService;
 use App\Services\Users\UserRoleService;
 use App\Support\DataScope;
 use App\Support\Rbac\RoleCompatibility;
@@ -20,6 +21,7 @@ use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class UserController extends Controller
 {
@@ -145,13 +147,18 @@ class UserController extends Controller
         $data['auth_provider'] = 'local';
         $data['must_change_password'] = false;
 
-        $user = User::query()->create($data);
-        $user->syncRoles($roles);
+        /** @var User $user */
+        $user = DB::transaction(function () use ($data, $roles, $request, $audit): User {
+            $user = User::query()->create($data);
+            $user->syncRoles($roles);
 
-        $audit->log($request->user(), 'user.created', $user, [], [
-            'roles' => $roles,
-            'iin' => $data['iin'],
-        ]);
+            $audit->log($request->user(), 'user.created', $user, [], [
+                'roles' => $roles,
+                'iin' => $data['iin'],
+            ]);
+
+            return $user;
+        });
 
         return (new UserResource($user->load(self::RELATIONS)))
             ->response()
@@ -176,15 +183,17 @@ class UserController extends Controller
             array_key_exists('middle_name', $data) ? $data['middle_name'] : $user->middle_name,
         ])));
 
-        $user->update($data);
+        DB::transaction(function () use ($user, $data, $before, $request, $audit): void {
+            $user->update($data);
 
-        $audit->log(
-            $request->user(),
-            'user.profile_updated',
-            $user,
-            $before,
-            $user->only(self::PROFILE_FIELDS),
-        );
+            $audit->log(
+                $request->user(),
+                'user.profile_updated',
+                $user,
+                $before,
+                $user->only(self::PROFILE_FIELDS),
+            );
+        });
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }
@@ -212,8 +221,11 @@ class UserController extends Controller
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }
 
-    public function block(User $user, AuditLogger $audit): UserResource|JsonResponse
-    {
+    public function block(
+        User $user,
+        AuditLogger $audit,
+        AccountInvitationService $invitations,
+    ): UserResource|JsonResponse {
         $this->authorize('block', $user);
 
         if ($user->status === 'blocked') {
@@ -224,10 +236,21 @@ class UserController extends Controller
         }
 
         $previous = $user->status;
-        $user->forceFill(['status' => 'blocked'])->save();
-        UserSessions::revoke($user);
+        $actor = request()->user();
 
-        $audit->log(request()->user(), 'user.blocked', $user, ['status' => $previous], ['status' => 'blocked']);
+        DB::transaction(function () use ($user, $audit, $invitations, $previous, $actor): void {
+            $user->forceFill(['status' => 'blocked'])->save();
+            UserSessions::revoke($user);
+            $invitations->revokeAll($user, $actor instanceof User ? $actor : null, 'blocked');
+
+            $audit->log(
+                $actor instanceof User ? $actor : null,
+                'user.blocked',
+                $user,
+                ['status' => $previous],
+                ['status' => 'blocked'],
+            );
+        });
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }
@@ -244,9 +267,19 @@ class UserController extends Controller
         }
 
         $status = $user->password === null ? 'pending' : 'active';
-        $user->forceFill(['status' => $status])->save();
+        $actor = request()->user();
 
-        $audit->log(request()->user(), 'user.unblocked', $user, ['status' => 'blocked'], ['status' => $status]);
+        DB::transaction(function () use ($user, $audit, $status, $actor): void {
+            $user->forceFill(['status' => $status])->save();
+
+            $audit->log(
+                $actor instanceof User ? $actor : null,
+                'user.unblocked',
+                $user,
+                ['status' => 'blocked'],
+                ['status' => $status],
+            );
+        });
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }

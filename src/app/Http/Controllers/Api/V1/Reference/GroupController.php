@@ -12,11 +12,12 @@ use App\Http\Resources\GroupResource;
 use App\Models\Group;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\ReferenceDeletion;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 class GroupController extends Controller
 {
@@ -90,13 +91,6 @@ class GroupController extends Controller
     {
         $this->authorize('delete', $group);
 
-        if (User::query()->where('group_id', $group->id)->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.group_in_use'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
         $before = [
             'program_id' => $group->program_id,
             'code' => $group->code,
@@ -104,11 +98,22 @@ class GroupController extends Controller
             'course' => $group->course,
         ];
 
-        DB::transaction(function () use ($group, $audit, $before): void {
-            $group->delete();
+        $deleted = ReferenceDeletion::run(
+            $group,
+            request()->user(),
+            $audit,
+            'group.deleted',
+            $before,
+            static fn (Model $locked): bool => $locked instanceof Group
+                && ! User::query()->where('group_id', $locked->id)->exists(),
+        );
 
-            $audit->log(request()->user(), 'group.deleted', $group, $before, []);
-        });
+        if (! $deleted) {
+            return response()->json([
+                'message' => __('messages.reference.group_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
 
         return response()->noContent();
     }

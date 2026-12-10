@@ -75,6 +75,11 @@ export async function fetchMe(): Promise<AuthUser> {
   return readUser(data)
 }
 
+export async function resetPassword(payload: ActivatePayload): Promise<void> {
+  await initCsrf()
+  await axiosApi.post('/api/v1/auth/password/reset', payload)
+}
+
 export async function setPasswordByToken(payload: {
   token: string
   password: string

@@ -7,6 +7,7 @@ namespace App\Services\Reports;
 use App\Models\Diary;
 use App\Models\User;
 use App\Support\DiaryStatus;
+use Carbon\CarbonImmutable;
 
 /**
  * Builds the "Успеваемость / отстающие" rows. The same data feeds the screen
@@ -18,34 +19,41 @@ final class PerformanceReportService
      * @param  array<string, mixed>  $filters
      * @return array{rows: list<array<string, mixed>>, total: int}
      */
-    public function build(User $viewer, array $filters): array
+    public function build(User $viewer, array $filters, int $page = 1, int $perPage = 20): array
     {
         $query = ReportQuery::base($viewer);
         ReportQuery::applyFilters($query, $filters);
 
         $status = (string) ($filters['status'] ?? '');
 
+        if ($status !== '') {
+            DiaryStatus::applyFilter($query, $status);
+        }
+
         // Statuses submitted/checked/graded normally have no overdue weeks, so
         // the laggards threshold must not hide them unless it was set explicitly.
         $defaultMinOverdue = $status === '' ? 1 : 0;
         $minOverdue = max(0, (int) ($filters['min_overdue'] ?? $defaultMinOverdue));
+        $today = CarbonImmutable::today()->toDateString();
+        $overdueSql = ReportQuery::overdueWeeksSql();
+
+        if ($minOverdue > 0) {
+            $query->whereRaw("{$overdueSql} >= ?", [$today, $minOverdue]);
+        }
+
+        $total = (clone $query)->count();
+
+        $diaries = $query
+            ->orderByRaw("{$overdueSql} DESC", [$today])
+            ->orderByDesc('diaries.id')
+            ->forPage(max(1, $page), max(1, $perPage))
+            ->get();
 
         $rows = [];
 
         /** @var Diary $diary */
-        foreach ($query->get() as $diary) {
+        foreach ($diaries as $diary) {
             $metrics = WeekMetrics::for($diary);
-
-            if ($metrics['overdue_weeks'] < $minOverdue) {
-                continue;
-            }
-
-            $diaryStatus = DiaryStatus::for($diary);
-
-            if ($status !== '' && $diaryStatus !== $status) {
-                continue;
-            }
-
             $reviewers = ReportQuery::reviewers($diary);
 
             $rows[] = array_merge(ReportQuery::context($diary), $metrics, [
@@ -53,18 +61,13 @@ final class PerformanceReportService
                 'reviewers' => $reviewers,
                 'average' => ReportQuery::average($reviewers),
                 'final_grade' => $diary->final_grade,
-                'status' => $diaryStatus,
+                'status' => DiaryStatus::for($diary),
             ]);
         }
 
-        usort($rows, static function (array $a, array $b): int {
-            return [$b['overdue_weeks'], $a['student']['full_name'], $a['id']]
-                <=> [$a['overdue_weeks'], $b['student']['full_name'], $b['id']];
-        });
-
         return [
             'rows' => $rows,
-            'total' => count($rows),
+            'total' => $total,
         ];
     }
 }

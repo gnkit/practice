@@ -12,10 +12,11 @@ use App\Http\Resources\ProgramResource;
 use App\Models\Program;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\ReferenceDeletion;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 class ProgramController extends Controller
 {
@@ -78,31 +79,29 @@ class ProgramController extends Controller
     {
         $this->authorize('delete', $program);
 
-        if ($program->groups()->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.program_in_use'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
-        if (User::query()->where('program_id', $program->id)->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.program_has_users'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
         $before = [
             'department_id' => $program->department_id,
             'code' => $program->code,
             'name_ru' => $program->name_ru,
         ];
 
-        DB::transaction(function () use ($program, $audit, $before): void {
-            $program->delete();
+        $deleted = ReferenceDeletion::run(
+            $program,
+            request()->user(),
+            $audit,
+            'program.deleted',
+            $before,
+            static fn (Model $locked): bool => $locked instanceof Program
+                && ! $locked->groups()->exists()
+                && ! User::query()->where('program_id', $locked->id)->exists(),
+        );
 
-            $audit->log(request()->user(), 'program.deleted', $program, $before, []);
-        });
+        if (! $deleted) {
+            return response()->json([
+                'message' => __('messages.reference.program_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
 
         return response()->noContent();
     }

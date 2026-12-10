@@ -75,7 +75,6 @@ export function AssignmentsPage() {
   const [tutorId, setTutorId] = useState('')
   const [selectedStudents, setSelectedStudents] = useState<number[]>([])
   const [preview, setPreview] = useState<BulkPreviewResult | null>(null)
-  const [confirmOverlaps, setConfirmOverlaps] = useState(false)
   const [bulkError, setBulkError] = useState<string | null>(null)
 
   const [editing, setEditing] = useState<AssignmentItem | null>(null)
@@ -115,7 +114,6 @@ export function AssignmentsPage() {
 
   const resetPreview = () => {
     setPreview(null)
-    setConfirmOverlaps(false)
     setBulkError(null)
   }
 
@@ -188,7 +186,6 @@ export function AssignmentsPage() {
     starts_on: startsOn,
     ends_on: endsOn,
     student_ids: selectedStudents,
-    confirm_overlaps: confirmOverlaps,
   })
 
   const bulkValidation = (): string | null => {
@@ -215,19 +212,13 @@ export function AssignmentsPage() {
     try {
       const result = await previewMutation.mutateAsync(bulkPayload())
       setPreview(result)
-      setConfirmOverlaps(false)
-    } catch (failure) {
+      } catch (failure) {
       setBulkError(toApiError(failure).message)
     }
   }
 
   const runCreate = async () => {
     if (!preview) {
-      return
-    }
-
-    if (preview.summary.warning > 0 && !confirmOverlaps) {
-      setBulkError(t('orders.validation.confirmOverlaps'))
       return
     }
 
@@ -606,16 +597,6 @@ export function AssignmentsPage() {
                   </table>
                 </div>
 
-                {preview.summary.warning > 0 ? (
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={confirmOverlaps}
-                      onChange={(event) => setConfirmOverlaps(event.target.checked)}
-                    />
-                    {t('orders.assignment.confirmOverlapsCheckbox')}
-                  </label>
-                ) : null}
               </div>
             ) : null}
 

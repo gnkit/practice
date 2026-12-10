@@ -514,7 +514,7 @@ class StudentImportTest extends TestCase
         $this->assertStringContainsString('от 1 до 6', $response->json('data.rows.0.errors.0'));
     }
 
-    public function test_committed_batch_cannot_be_reapplied(): void
+    public function test_committed_batch_is_idempotent_on_reapply(): void
     {
         $admin = $this->userWithRole('admin');
 
@@ -528,8 +528,9 @@ class StudentImportTest extends TestCase
 
         $this->actingAs($admin)
             ->postJson("/api/v1/imports/{$batchId}/commit")
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'import_commit_failed');
+            ->assertOk()
+            ->assertJsonPath('data.status', 'committed')
+            ->assertJsonPath('data.rows', null);
     }
 
     public function test_students_cannot_import(): void
@@ -754,5 +755,69 @@ class StudentImportTest extends TestCase
         $this->assertNull($batch->rows);
         $this->assertSame(0, $batch->counts['created']);
         $this->assertSame(1, $batch->counts['errors']);
+    }
+
+    public function test_duplicate_email_is_a_row_error_and_does_not_roll_back_other_rows(): void
+    {
+        $existing = $this->userWithRole('teacher');
+        $existing->forceFill(['email' => 'taken@example.com'])->save();
+
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Email'],
+            ['990101300129', 'Новый', 'Студент', 'taken@example.com'],
+            ['990101300130', 'Второй', 'Студент', 'fresh@example.com'],
+        ];
+
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.rows.0.action', 'error')
+            ->assertJsonPath('data.rows.1.action', 'create')
+            ->json('data.id');
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk()
+            ->assertJsonPath('data.counts.created', 1)
+            ->assertJsonPath('data.counts.errors', 1);
+
+        $this->assertSame('taken@example.com', $existing->fresh()->email);
+        $this->assertNotNull(User::query()->where('iin', '990101300130')->first());
+        $this->assertNull(User::query()->where('iin', '990101300129')->first());
+    }
+
+    public function test_stale_preview_is_rejected_without_leaking_pii(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя'],
+            ['990101300131', 'Новый', 'Студент'],
+        ];
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows)], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $batch = ImportBatch::query()->findOrFail($batchId);
+        $tampered = $batch->rows;
+        $tampered[0]['data']['last_name'] = 'Подменённый';
+        $batch->forceFill(['rows' => $tampered])->save();
+
+        $response = $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertStatus(409);
+
+        $body = (string) $response->getContent();
+        $this->assertStringNotContainsString('990101300131', $body);
+        $this->assertStringNotContainsString('SQLSTATE', $body);
+        $this->assertSame('previewed', $batch->fresh()->status);
     }
 }

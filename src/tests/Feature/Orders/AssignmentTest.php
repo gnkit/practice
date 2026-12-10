@@ -849,7 +849,7 @@ class AssignmentTest extends TestCase
             ->assertJsonPath('code', 'published_assignment_locked');
     }
 
-    public function test_single_create_rejects_same_institution_overlap(): void
+    public function test_single_create_allows_same_institution_overlap_with_warnings(): void
     {
         $admin = $this->userWithRole('admin');
 
@@ -866,14 +866,15 @@ class AssignmentTest extends TestCase
                 'starts_on' => '2026-01-26',
                 'ends_on' => '2026-02-08',
             ]))
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'overlap_same_institution')
-            ->assertJsonPath('conflicts.0.diary_id', $diaryId);
+            ->assertCreated()
+            ->assertJsonPath('meta.warnings.0.student_id', $this->student->id)
+            ->assertJsonPath('meta.warnings.0.reason', 'overlap_same_institution')
+            ->assertJsonPath('meta.warnings.0.diary_id', $diaryId);
 
-        $this->assertDatabaseCount('assignments', 1);
+        $this->assertDatabaseCount('assignments', 2);
     }
 
-    public function test_same_institution_overlap_cannot_be_confirmed_on_create(): void
+    public function test_single_create_allows_another_institution_overlap_with_warnings(): void
     {
         $admin = $this->userWithRole('admin');
 
@@ -884,43 +885,13 @@ class AssignmentTest extends TestCase
         $this->actingAs($admin)
             ->postJson('/api/v1/assignments', $this->payload([
                 'order_id' => Order::factory()->create()->id,
+                'institution_id' => Institution::factory()->create()->id,
                 'starts_on' => '2026-01-26',
                 'ends_on' => '2026-02-08',
-                'confirm_overlaps' => true,
             ]))
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'overlap_same_institution');
-
-        $this->assertDatabaseCount('assignments', 1);
-    }
-
-    public function test_single_create_requires_confirmation_for_another_institution_overlap(): void
-    {
-        $admin = $this->userWithRole('admin');
-
-        $this->actingAs($admin)
-            ->postJson('/api/v1/assignments', $this->payload())
-            ->assertCreated();
-
-        $payload = $this->payload([
-            'order_id' => Order::factory()->create()->id,
-            'institution_id' => Institution::factory()->create()->id,
-            'starts_on' => '2026-01-26',
-            'ends_on' => '2026-02-08',
-        ]);
-
-        $this->actingAs($admin)
-            ->postJson('/api/v1/assignments', $payload)
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'overlaps_require_confirmation')
-            ->assertJsonPath('warnings.0.student_id', $this->student->id)
-            ->assertJsonPath('warnings.0.reason', 'overlap_other_institution');
-
-        $this->assertDatabaseCount('assignments', 1);
-
-        $this->actingAs($admin)
-            ->postJson('/api/v1/assignments', [...$payload, 'confirm_overlaps' => true])
-            ->assertCreated();
+            ->assertCreated()
+            ->assertJsonPath('meta.warnings.0.student_id', $this->student->id)
+            ->assertJsonPath('meta.warnings.0.reason', 'overlap_other_institution');
 
         $this->assertDatabaseCount('assignments', 2);
     }
@@ -944,7 +915,7 @@ class AssignmentTest extends TestCase
         $this->assertDatabaseCount('assignments', 2);
     }
 
-    public function test_update_cannot_move_into_a_same_institution_overlap(): void
+    public function test_update_can_move_into_a_same_institution_overlap(): void
     {
         $admin = $this->userWithRole('admin');
 
@@ -957,7 +928,6 @@ class AssignmentTest extends TestCase
             ->postJson('/api/v1/assignments', $this->payload([
                 'order_id' => Order::factory()->create()->id,
                 'institution_id' => $secondInstitution->id,
-                'confirm_overlaps' => true,
             ]))
             ->assertCreated()
             ->json('data.id');
@@ -966,22 +936,13 @@ class AssignmentTest extends TestCase
             ->patchJson("/api/v1/assignments/{$secondId}", [
                 'institution_id' => $this->institution->id,
             ])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'overlap_same_institution');
+            ->assertOk()
+            ->assertJsonPath('data.institution.id', $this->institution->id);
 
         $this->assertDatabaseHas('assignments', [
             'id' => $secondId,
-            'institution_id' => $secondInstitution->id,
+            'institution_id' => $this->institution->id,
         ]);
-
-        $thirdInstitution = Institution::factory()->create();
-
-        $this->actingAs($admin)
-            ->patchJson("/api/v1/assignments/{$secondId}", [
-                'institution_id' => $thirdInstitution->id,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.institution.id', $thirdInstitution->id);
     }
 
     public function test_blocked_tutor_cannot_be_assigned_on_create(): void

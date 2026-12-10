@@ -58,12 +58,6 @@ async function openBulkAssignment(
 }
 
 async function createFromPreview(dialog: Locator) {
-  const confirmOverlap = dialog.getByLabel('Создать несмотря на пересечения по датам')
-
-  if (await confirmOverlap.isVisible()) {
-    await confirmOverlap.check()
-  }
-
   await dialog.getByRole('button', { name: /^Создать \d+$/ }).click()
 }
 
@@ -167,7 +161,7 @@ test.describe('orders and assignments', () => {
     await expect(page.getByRole('cell', { name: orderNumber })).toHaveCount(0)
   })
 
-  test('overlap in another institution needs explicit confirmation', async ({ page }) => {
+  test('overlapping practice in another institution is created with a warning', async ({ page }) => {
     const tag = suffix()
     const firstOrder = `E2E-A-${tag}`
     const secondOrder = `E2E-B-${tag}`
@@ -197,9 +191,6 @@ test.describe('orders and assignments', () => {
     await dialog.getByRole('button', { name: 'Проверить' }).click()
     await expect(dialog.getByText(/предупреждений: 1/)).toBeVisible()
 
-    const confirmOverlap = dialog.getByLabel('Создать несмотря на пересечения по датам')
-    await expect(confirmOverlap).toBeVisible()
-    await confirmOverlap.check()
     await dialog.getByRole('button', { name: /^Создать \d+$/ }).click()
 
     await expect(page.getByText('Создано назначений: 1. Пропущено: 0.')).toBeVisible()

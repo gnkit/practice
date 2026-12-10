@@ -117,12 +117,6 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: 'Проверить' }).click()
     await expect(dialog.getByText(/К созданию: 1/)).toBeVisible()
 
-    const confirmOverlap = dialog.getByLabel('Создать несмотря на пересечения по датам')
-
-    if (await confirmOverlap.isVisible()) {
-      await confirmOverlap.check()
-    }
-
     await dialog.getByRole('button', { name: /^Создать \d+$/ }).click()
     await expect(page.getByText(/Создано назначений: 1/)).toBeVisible()
 

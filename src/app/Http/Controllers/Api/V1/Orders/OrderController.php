@@ -22,6 +22,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
@@ -82,24 +83,24 @@ class OrderController extends Controller
         $periods = $data['periods'] ?? [];
         unset($data['periods']);
 
+        /** @var User $user */
+        $user = $request->user();
+
         /** @var Order $order */
-        $order = DB::transaction(function () use ($data, $periods): Order {
+        $order = DB::transaction(function () use ($data, $periods, $user, $audit): Order {
             $order = Order::query()->create($data);
 
             if ($periods !== []) {
                 $order->periods()->createMany($periods);
             }
 
+            $audit->log($user, 'order.created', $order, [], [
+                'number' => $order->number,
+                'periods' => count($periods),
+            ]);
+
             return $order;
         });
-
-        /** @var User $user */
-        $user = $request->user();
-
-        $audit->log($user, 'order.created', $order, [], [
-            'number' => $order->number,
-            'periods' => count($periods),
-        ]);
 
         return $this->resource($order, $user)
             ->response()
@@ -132,7 +133,10 @@ class OrderController extends Controller
             'has_document' => $order->document_path !== null,
         ];
 
-        DB::transaction(function () use ($order, $data, $hasPeriods, $periods): void {
+        /** @var User $user */
+        $user = $request->user();
+
+        DB::transaction(function () use ($order, $data, $hasPeriods, $periods, $user, $audit, $before): void {
             if ($data !== []) {
                 $order->update($data);
             }
@@ -144,18 +148,15 @@ class OrderController extends Controller
                     $order->periods()->createMany($periods);
                 }
             }
+
+            $order->refresh();
+
+            $audit->log($user, 'order.updated', $order, $before, [
+                'number' => $order->number,
+                'periods' => $order->periods()->count(),
+                'has_document' => $order->document_path !== null,
+            ]);
         });
-
-        /** @var User $user */
-        $user = $request->user();
-
-        $order->refresh();
-
-        $audit->log($user, 'order.updated', $order, $before, [
-            'number' => $order->number,
-            'periods' => $order->periods()->count(),
-            'has_document' => $order->document_path !== null,
-        ]);
 
         return $this->resource($order, $user);
     }
@@ -164,24 +165,35 @@ class OrderController extends Controller
     {
         $this->authorize('delete', $order);
 
-        if ($order->assignments()->exists()) {
+        /** @var string|null $documentPath */
+        $documentPath = null;
+
+        $inUse = DB::transaction(function () use ($request, $order, $audit, &$documentPath): bool {
+            /** @var Order $locked */
+            $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->assignments()->exists()) {
+                return true;
+            }
+
+            $documentPath = $locked->document_path;
+            $before = [
+                'number' => $locked->number,
+                'has_document' => $documentPath !== null,
+            ];
+
+            $locked->delete();
+            $audit->log($request->user(), 'order.deleted', $locked, $before, []);
+
+            return false;
+        });
+
+        if ($inUse) {
             return response()->json([
                 'message' => __('messages.orders.in_use'),
                 'code' => 'reference_in_use',
             ], Response::HTTP_CONFLICT);
         }
-
-        $documentPath = $order->document_path;
-        $before = [
-            'number' => $order->number,
-            'has_document' => $documentPath !== null,
-        ];
-
-        DB::transaction(function () use ($request, $order, $audit, $before): void {
-            $order->delete();
-
-            $audit->log($request->user(), 'order.deleted', $order, $before, []);
-        });
 
         // The file is removed only after the row deletion committed.
         if ($documentPath !== null) {
@@ -205,30 +217,34 @@ class OrderController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $old = $order->document_path;
-
-        $path = $file->storeAs('orders/'.$order->id, $file->hashName(), 'local');
-
-        if ($path === false) {
-            return response()->json([
-                'message' => __('messages.common.file_save_failed'),
-                'code' => 'file_save_failed',
-            ], Response::HTTP_INTERNAL_SERVER_ERROR);
-        }
-
-        $order->update(['document_path' => $path]);
-
-        // The old document is removed only after the new one is saved.
-        if ($old !== null && $old !== $path) {
-            Storage::disk('local')->delete($old);
-        }
-
-        $audit->log($request->user(), 'order.document_uploaded', $order);
-
         /** @var User $user */
         $user = $request->user();
 
-        return $this->resource($order->refresh(), $user);
+        /** @var Order $locked */
+        $locked = DB::transaction(function () use ($file, $order, $user, $audit): Order {
+            /** @var Order $current */
+            $current = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+            $old = $current->document_path;
+
+            $path = $file->storeAs('orders/'.$current->id, $file->hashName(), 'local');
+
+            if ($path === false) {
+                throw ValidationException::withMessages([
+                    'file' => __('messages.common.file_save_failed'),
+                ]);
+            }
+
+            $current->update(['document_path' => $path]);
+            $audit->log($user, 'order.document_uploaded', $current);
+
+            if ($old !== null && $old !== $path) {
+                DB::afterCommit(static fn () => Storage::disk('local')->delete($old));
+            }
+
+            return $current;
+        });
+
+        return $this->resource($locked->refresh(), $user);
     }
 
     public function downloadDocument(

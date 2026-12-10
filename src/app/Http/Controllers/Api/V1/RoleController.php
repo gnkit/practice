@@ -103,16 +103,21 @@ class RoleController extends Controller
         $data = $request->validated();
 
         /** @var Role $role */
-        // Always the web guard: during an API request the auth middleware
-        // switches the default guard to sanctum, and Spatie would inherit it.
-        $role = Role::create([
-            'name' => (string) $data['name'],
-            'guard_name' => 'web',
-        ]);
+        $role = DB::transaction(function () use ($data, $request, $audit): Role {
+            // Always the web guard: during an API request the auth middleware
+            // switches the default guard to sanctum, and Spatie would inherit it.
+            /** @var Role $role */
+            $role = Role::create([
+                'name' => (string) $data['name'],
+                'guard_name' => 'web',
+            ]);
 
-        $audit->log($request->user(), 'role.created', $role, [], [
-            'name' => $role->name,
-        ]);
+            $audit->log($request->user(), 'role.created', $role, [], [
+                'name' => $role->name,
+            ]);
+
+            return $role;
+        });
 
         $role->setAttribute('users_count', 0);
 
@@ -131,11 +136,14 @@ class RoleController extends Controller
         }
 
         $before = $role->name;
-        $role->update(['name' => (string) $request->validated()['name']]);
 
-        $audit->log($request->user(), 'role.renamed', $role, ['name' => $before], [
-            'name' => $role->name,
-        ]);
+        DB::transaction(function () use ($role, $request, $audit, $before): void {
+            $role->update(['name' => (string) $request->validated()['name']]);
+
+            $audit->log($request->user(), 'role.renamed', $role, ['name' => $before], [
+                'name' => $role->name,
+            ]);
+        });
 
         $role->setAttribute('users_count', $this->userCount($role));
 
@@ -153,15 +161,26 @@ class RoleController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        if ($this->userCount($role) > 0) {
+        $inUse = DB::transaction(function () use ($request, $role, $audit): bool {
+            /** @var Role $locked */
+            $locked = Role::query()->whereKey($role->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($this->userCount($locked) > 0) {
+                return true;
+            }
+
+            $audit->log($request->user(), 'role.deleted', $locked, ['name' => $locked->name], []);
+            $locked->delete();
+
+            return false;
+        });
+
+        if ($inUse) {
             return response()->json([
                 'message' => __('messages.roles.in_use'),
                 'code' => 'role_in_use',
             ], Response::HTTP_CONFLICT);
         }
-
-        $audit->log($request->user(), 'role.deleted', $role, ['name' => $role->name], []);
-        $role->delete();
 
         return response()->noContent();
     }
@@ -291,6 +310,10 @@ class RoleController extends Controller
 
         try {
             DB::transaction(function () use ($matrix, $actor, $audit, $catalog): void {
+                // Serialise matrix edits: the final "someone can manage roles"
+                // check must see the other transaction's committed state.
+                Role::query()->lockForUpdate()->get();
+
                 foreach ($matrix as $roleName => $permissions) {
                     $role = Role::findByName($roleName, 'web');
 

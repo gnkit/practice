@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Files;
+
+use App\Models\Order;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class FilesPruneCommandTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_it_removes_only_old_unreferenced_files(): void
+    {
+        Storage::fake('local');
+
+        Storage::disk('local')->put('orders/keep.pdf', 'keep');
+        Storage::disk('local')->put('orders/orphan.pdf', 'orphan');
+        Storage::disk('local')->put('orders/new-orphan.pdf', 'new');
+
+        Order::factory()->create(['document_path' => 'orders/keep.pdf']);
+
+        $orphanPath = Storage::disk('local')->path('orders/orphan.pdf');
+        touch($orphanPath, now()->subDays(30)->getTimestamp());
+
+        $this->assertSame(0, Artisan::call('files:prune', ['--days' => 7]));
+
+        Storage::disk('local')->assertExists('orders/keep.pdf');
+        Storage::disk('local')->assertMissing('orders/orphan.pdf');
+        Storage::disk('local')->assertExists('orders/new-orphan.pdf');
+    }
+
+    public function test_dry_run_keeps_files(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('orders/orphan.pdf', 'orphan');
+
+        touch(
+            Storage::disk('local')->path('orders/orphan.pdf'),
+            now()->subDays(30)->getTimestamp(),
+        );
+
+        $this->assertSame(0, Artisan::call('files:prune', ['--dry-run' => true]));
+
+        Storage::disk('local')->assertExists('orders/orphan.pdf');
+    }
+}

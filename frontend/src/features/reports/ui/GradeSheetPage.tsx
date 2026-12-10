@@ -15,6 +15,7 @@ import {
   useReportFilterState,
   useReportFilters,
 } from '../model/useReports'
+import { ReportExportButton } from './ReportExportButton'
 import { ReportFilterBar } from './ReportFilterBar'
 
 export function GradeSheetPage() {
@@ -103,12 +104,15 @@ export function GradeSheetPage() {
         description={t('reports.gradeSheet.description')}
         actions={
           canExport ? (
-            <a
-              className={buttonVariants({ variant: 'outline' })}
-              href={reportExportUrl('grade-sheet', filters)}
-            >
-              {t('reports.export.excel')}
-            </a>
+            <div className="flex items-start gap-2">
+              <a
+                className={buttonVariants({ variant: 'outline' })}
+                href={reportExportUrl('grade-sheet', filters)}
+              >
+                {t('reports.export.excel')}
+              </a>
+              <ReportExportButton path="grade-sheet" filters={filters} />
+            </div>
           ) : null
         }
       />

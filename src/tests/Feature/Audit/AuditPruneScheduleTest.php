@@ -13,7 +13,7 @@ class AuditPruneScheduleTest extends TestCase
     {
         $this->assertSame(0, Artisan::call('schedule:list', ['--json' => true]));
 
-        /** @var list<array{expression: string, command: string, timezone: string}> $events */
+        /** @var list<array{expression: string, command: string, timezone: string, has_mutex: bool}> $events */
         $events = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
 
         $event = collect($events)

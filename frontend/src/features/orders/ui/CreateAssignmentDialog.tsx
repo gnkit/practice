@@ -18,7 +18,7 @@ import { FieldError } from '@/components/ui/field-error'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
-import type { AssignmentItem, AssignmentOverlapWarning } from '../api/ordersApi'
+import type { AssignmentItem } from '../api/ordersApi'
 import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
 import { applyFieldErrors } from '@/lib/form-errors'
@@ -35,21 +35,6 @@ import { StudentPicker } from './StudentPicker'
 interface CreateAssignmentDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-}
-
-function isOverlapWarning(value: unknown): value is AssignmentOverlapWarning {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-
-  const warning = value as Record<string, unknown>
-
-  return (
-    typeof warning.student_id === 'number' &&
-    warning.status === 'warning' &&
-    'student' in warning &&
-    (warning.student === null || typeof warning.student === 'object')
-  )
 }
 
 const emptyValues: AssignmentValues = {
@@ -84,19 +69,7 @@ export function CreateAssignmentDialog({
   const { order: selectedOrder } = useOrderDetails(Number(orderId))
   const availablePeriods = selectedOrder?.periods ?? []
   const [error, setError] = useState<string | null>(null)
-  const [warnings, setWarnings] = useState<AssignmentOverlapWarning[]>([])
-
-  const clearWarnings = () => {
-    form.clearErrors()
-    setWarnings([])
-  }
-
-  const setWarningsState = (next: AssignmentOverlapWarning[]) => {
-    setWarnings(next)
-    setError(null)
-  }
-
-  const submit = async (values: AssignmentValues, confirmOverlaps = false) => {
+  const submit = async (values: AssignmentValues) => {
     setError(null)
 
     try {
@@ -107,32 +80,12 @@ export function CreateAssignmentDialog({
         student_id: Number(values.student_id),
         starts_on: values.starts_on,
         ends_on: values.ends_on,
-        ...(confirmOverlaps ? { confirm_overlaps: true } : {}),
       })
-      setWarnings([])
       toast.success(t('orders.assignment.createdToast'))
       onOpenChange(false)
     } catch (failure) {
       const apiError = toApiError(failure)
 
-      if (
-        apiError.status === 409 &&
-        apiError.code === 'overlaps_require_confirmation'
-      ) {
-        const bodyWarnings = apiError.body?.warnings
-
-        if (Array.isArray(bodyWarnings)) {
-          const parsed = bodyWarnings.filter(isOverlapWarning)
-
-          if (parsed.length > 0 && parsed.length === bodyWarnings.length) {
-            setWarningsState(parsed)
-
-            return
-          }
-        }
-      }
-
-      setWarnings([])
       applyFieldErrors(apiError, form.setError, [
         'order_id',
         'student_id',
@@ -146,15 +99,10 @@ export function CreateAssignmentDialog({
   }
 
   const onSubmit = form.handleSubmit((values) => submit(values))
-  const onConfirmOverlaps = form.handleSubmit((values) => submit(values, true))
 
   const handleOpenChange = (next: boolean) => {
     if (createMutation.isPending && !next) {
       return
-    }
-
-    if (!next) {
-      setWarnings([])
     }
 
     onOpenChange(next)
@@ -186,7 +134,6 @@ export function CreateAssignmentDialog({
                   form.setValue('period_id', '')
                   form.setValue('starts_on', '')
                   form.setValue('ends_on', '')
-                  clearWarnings()
                 }}
               />
               <FieldError message={form.formState.errors.order_id?.message} />
@@ -217,7 +164,6 @@ export function CreateAssignmentDialog({
                     })
                   }
 
-                  clearWarnings()
                 }}
               >
                 <option value="">
@@ -245,7 +191,6 @@ export function CreateAssignmentDialog({
                     shouldDirty: true,
                     shouldValidate: true,
                   })
-                  clearWarnings()
                 }}
               />
               <FieldError message={form.formState.errors.starts_on?.message} />
@@ -264,7 +209,6 @@ export function CreateAssignmentDialog({
                     shouldDirty: true,
                     shouldValidate: true,
                   })
-                  clearWarnings()
                 }}
               />
               <FieldError message={form.formState.errors.ends_on?.message} />
@@ -281,7 +225,6 @@ export function CreateAssignmentDialog({
                 disabled={createMutation.isPending}
                 onChange={(value) => {
                   form.setValue('institution_id', value, { shouldDirty: true })
-                  clearWarnings()
                 }}
               />
               <FieldError message={form.formState.errors.institution_id?.message} />
@@ -314,31 +257,11 @@ export function CreateAssignmentDialog({
                   shouldDirty: true,
                   shouldValidate: true,
                 })
-                clearWarnings()
               }}
               disabled={createMutation.isPending}
             />
             <FieldError message={form.formState.errors.student_id?.message} />
           </div>
-
-          {warnings.length > 0 ? (
-            <Alert variant="warning">
-              <p className="font-medium">{t('orders.assignment.overlapsTitle')}</p>
-              <p className="text-sm">{t('orders.assignment.overlapsDescription')}</p>
-              <ul className="list-disc space-y-1 pl-5 text-sm">
-                {warnings.map((warning, index) => (
-                  <li key={`${warning.student_id}-${index}`}>
-                    {warning.student?.full_name ?? '—'} —{' '}
-                    {warning.reason
-                      ? t(`orders.assignment.skip.${warning.reason}`, {
-                          defaultValue: warning.reason,
-                        })
-                      : t('orders.assignment.skip.overlap_other_institution')}
-                  </li>
-                ))}
-              </ul>
-            </Alert>
-          ) : null}
 
           <DialogFooter>
             <Button
@@ -349,21 +272,10 @@ export function CreateAssignmentDialog({
             >
               {t('common.cancel')}
             </Button>
-            {warnings.length > 0 ? (
-              <Button
-                type="button"
-                disabled={createMutation.isPending}
-                onClick={() => void onConfirmOverlaps()}
-              >
-                {createMutation.isPending ? <Spinner /> : null}
-                {t('orders.assignment.createDespiteOverlaps')}
-              </Button>
-            ) : (
-              <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending ? <Spinner /> : null}
-                {t('orders.assignment.createSingle')}
-              </Button>
-            )}
+            <Button type="submit" disabled={createMutation.isPending}>
+              {createMutation.isPending ? <Spinner /> : null}
+              {t('orders.assignment.createSingle')}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

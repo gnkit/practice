@@ -176,7 +176,6 @@ export interface BulkPayload {
   starts_on: string
   ends_on: string
   student_ids: number[]
-  confirm_overlaps?: boolean
 }
 
 export interface BulkPreviewRow {

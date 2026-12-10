@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserInvitation;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\CreatesUsers;
@@ -107,7 +108,7 @@ class UserInvitationTest extends TestCase
             ->assertJsonPath('data.delivery', 'staff_code')
             ->json('data.code');
 
-        $this->postJson('/api/v1/auth/activate', [
+        $this->postJson('/api/v1/auth/password/reset', [
             'iin' => $active->iin,
             'code' => $code,
             'password' => 'NewStrongPass123',
@@ -289,5 +290,67 @@ class UserInvitationTest extends TestCase
 
         $this->assertTrue($invitation->expires_at?->equalTo($now->copy()->addHours(72)) ?? false);
         Mail::assertNothingSent();
+    }
+
+    public function test_activation_code_cannot_reset_an_active_password(): void
+    {
+        $active = User::factory()->create([
+            'iin' => '990101300124',
+            'email' => 'active-reset@example.com',
+            'password' => Hash::make('OldStrongPass123'),
+        ]);
+        $active->assignRole('student');
+
+        UserInvitation::query()->create([
+            'user_id' => $active->id,
+            'purpose' => UserInvitation::PURPOSE_ACTIVATION,
+            'token_hash' => hash('sha256', '123456'),
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $this->postJson('/api/v1/auth/password/reset', [
+            'iin' => $active->iin,
+            'code' => '123456',
+            'password' => 'NewStrongPass123',
+            'password_confirmation' => 'NewStrongPass123',
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_reset_code');
+
+        $this->assertTrue(Hash::check('OldStrongPass123', (string) $active->fresh()->password));
+    }
+
+    public function test_password_reset_revokes_other_sessions(): void
+    {
+        $active = User::factory()->create([
+            'iin' => '990101300125',
+            'email' => 'active-sessions@example.com',
+            'password' => Hash::make('OldStrongPass123'),
+        ]);
+        $active->assignRole('student');
+
+        DB::table('sessions')->insert([
+            'id' => 'session-old-1',
+            'user_id' => $active->id,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'phpunit',
+            'payload' => '',
+            'last_activity' => now()->getTimestamp(),
+        ]);
+
+        $code = $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/users/{$active->id}/invitations")
+            ->assertCreated()
+            ->json('data.code');
+
+        $this->postJson('/api/v1/auth/password/reset', [
+            'iin' => $active->iin,
+            'code' => $code,
+            'password' => 'NewStrongPass123',
+            'password_confirmation' => 'NewStrongPass123',
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('sessions', ['id' => 'session-old-1']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'auth.password_reset']);
     }
 }

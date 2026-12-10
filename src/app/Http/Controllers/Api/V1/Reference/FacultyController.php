@@ -12,10 +12,11 @@ use App\Http\Resources\FacultyResource;
 use App\Models\Faculty;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\ReferenceDeletion;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 class FacultyController extends Controller
 {
@@ -67,31 +68,29 @@ class FacultyController extends Controller
     {
         $this->authorize('delete', $faculty);
 
-        if ($faculty->departments()->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.faculty_in_use'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
-        if (User::query()->where('faculty_id', $faculty->id)->exists()) {
-            return response()->json([
-                'message' => __('messages.reference.faculty_has_users'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
         $before = [
             'name_ru' => $faculty->name_ru,
             'name_kk' => $faculty->name_kk,
             'name_en' => $faculty->name_en,
         ];
 
-        DB::transaction(function () use ($faculty, $audit, $before): void {
-            $faculty->delete();
+        $deleted = ReferenceDeletion::run(
+            $faculty,
+            request()->user(),
+            $audit,
+            'faculty.deleted',
+            $before,
+            static fn (Model $locked): bool => $locked instanceof Faculty
+                && ! $locked->departments()->exists()
+                && ! User::query()->where('faculty_id', $locked->id)->exists(),
+        );
 
-            $audit->log(request()->user(), 'faculty.deleted', $faculty, $before, []);
-        });
+        if (! $deleted) {
+            return response()->json([
+                'message' => __('messages.reference.faculty_in_use'),
+                'code' => 'reference_in_use',
+            ], Response::HTTP_CONFLICT);
+        }
 
         return response()->noContent();
     }

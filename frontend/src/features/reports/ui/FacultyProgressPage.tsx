@@ -12,6 +12,7 @@ import {
   useReportFilterState,
   useReportFilters,
 } from '../model/useReports'
+import { ReportExportButton } from './ReportExportButton'
 import { ReportFilterBar } from './ReportFilterBar'
 
 export function FacultyProgressPage() {
@@ -96,12 +97,15 @@ export function FacultyProgressPage() {
         description={t('reports.faculty.description')}
         actions={
           canExport ? (
-            <a
-              className={buttonVariants({ variant: 'outline' })}
-              href={reportExportUrl('faculty-progress', filters)}
-            >
-              {t('reports.export.excel')}
-            </a>
+            <div className="flex items-start gap-2">
+              <a
+                className={buttonVariants({ variant: 'outline' })}
+                href={reportExportUrl('faculty-progress', filters)}
+              >
+                {t('reports.export.excel')}
+              </a>
+              <ReportExportButton path="faculty-progress" filters={filters} />
+            </div>
           ) : null
         }
       />

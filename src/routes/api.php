@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\Reference\ProgramGroupController;
 use App\Http\Controllers\Api\V1\Reports\FacultyProgressController;
 use App\Http\Controllers\Api\V1\Reports\GradeSheetController;
 use App\Http\Controllers\Api\V1\Reports\PerformanceReportController;
+use App\Http\Controllers\Api\V1\Reports\ReportExportController;
 use App\Http\Controllers\Api\V1\Reports\ReportFilterController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\SlaSummaryController;
@@ -32,21 +33,41 @@ use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserInvitationController;
 use App\Services\Imports\UserImportService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     Route::get('/health', function (): JsonResponse {
+        $checks = ['database' => true, 'queue_table' => true];
+
+        try {
+            DB::select('select 1');
+        } catch (Throwable) {
+            $checks['database'] = false;
+        }
+
+        try {
+            DB::table('jobs')->count();
+        } catch (Throwable) {
+            $checks['queue_table'] = false;
+        }
+
+        $healthy = $checks['database'] && $checks['queue_table'];
+
         return response()->json([
-            'status' => 'ok',
+            'status' => $healthy ? 'ok' : 'error',
             'service' => 'practice-api',
+            'checks' => $checks,
             'time' => now()->toIso8601String(),
-        ]);
+        ], $healthy ? 200 : 503);
     })->name('api.health');
 
     Route::prefix('auth')->group(function (): void {
         Route::post('/login', [AuthController::class, 'login'])
             ->middleware('throttle:'.config('auth.throttle'));
         Route::post('/activate', [AuthController::class, 'activate'])
+            ->middleware('throttle:'.config('auth.throttle'));
+        Route::post('/password/reset', [AuthController::class, 'resetPassword'])
             ->middleware('throttle:'.config('auth.throttle'));
         Route::post('/set-password', [AuthController::class, 'setPassword'])
             ->middleware('throttle:'.config('auth.throttle'));
@@ -154,6 +175,13 @@ Route::prefix('v1')->group(function (): void {
             Route::get('faculty-progress', [FacultyProgressController::class, 'index']);
             Route::get('faculty-progress/export', [FacultyProgressController::class, 'export'])
                 ->middleware('throttle:10,1,report-export');
+            Route::post('{report}/exports', [ReportExportController::class, 'store'])
+                ->whereIn('report', ['performance', 'grade-sheet', 'faculty-progress'])
+                ->middleware('throttle:10,1,report-export');
+            Route::get('exports/{export}', [ReportExportController::class, 'show'])
+                ->whereNumber('export');
+            Route::get('exports/{export}/download', [ReportExportController::class, 'downloadFile'])
+                ->whereNumber('export');
         });
 
         Route::get('notifications', [NotificationController::class, 'index']);

@@ -20,8 +20,6 @@ class StoreBulkAssignmentRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        return array_merge($this->bulkRules(), [
-            'confirm_overlaps' => ['nullable', 'boolean'],
-        ]);
+        return $this->bulkRules();
     }
 }

@@ -31,6 +31,12 @@ return [
     'time_limit' => (int) env('IMPORT_TIME_LIMIT', 300),
 
     /*
+     * The import lock must outlive a normal request but expire soon after a
+     * fatal timeout, otherwise a dead request keeps the next import out.
+     */
+    'lock_ttl' => (int) env('IMPORT_LOCK_TTL', 360),
+
+    /*
      * `import_batches.rows` is a JSON column; keep it well below the MySQL
      * max_allowed_packet (64 MB) so a large preview cannot fail with a 500.
      */

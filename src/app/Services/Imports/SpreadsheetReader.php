@@ -12,8 +12,9 @@ use RuntimeException;
 use ZipArchive;
 
 /**
- * Reads the first sheet of an uploaded spreadsheet into plain rows.
- * Header mapping is by name, never by column position.
+ * Reads the first visible sheet of an uploaded spreadsheet into plain rows.
+ * Header mapping is by name, never by column position. Other sheets are
+ * ignored, including service sheets of legacy multi-sheet workbooks.
  */
 final class SpreadsheetReader
 {
@@ -26,17 +27,31 @@ final class SpreadsheetReader
 
         try {
             $reader = IOFactory::createReaderForFile($path);
-            $reader->setReadDataOnly(true);
-            $reader->setReadEmptyCells(false);
-
-            $spreadsheet = $reader->load($path);
+            /** @var list<array{worksheetName: string, lastColumnLetter: string, lastColumnIndex: int, totalRows: int, totalColumns: int, sheetState: string}> $sheets */
+            $sheets = $reader->listWorksheetInfo($path);
         } catch (SpreadsheetException $exception) {
             // Never pass PhpSpreadsheet internals (zip paths, XML details) to
             // the API client; ImportController only sees this localized text.
             throw new RuntimeException(__('messages.imports.read_failed'), 0, $exception);
         }
 
-        $sheet = $spreadsheet->getActiveSheet();
+        $first = $this->firstVisibleSheet($sheets);
+        $this->assertSheetDimensionsFit($first);
+
+        try {
+            // Only the first visible sheet is imported. Loading every sheet of
+            // a legacy multi-sheet .xls can take minutes and time out (112).
+            $reader->setLoadSheetsOnly([$first['worksheetName']]);
+            $reader->setReadDataOnly(true);
+            $reader->setReadEmptyCells(false);
+
+            $spreadsheet = $reader->load($path);
+        } catch (SpreadsheetException $exception) {
+            throw new RuntimeException(__('messages.imports.read_failed'), 0, $exception);
+        }
+
+        $sheet = $spreadsheet->getSheetByName($first['worksheetName'])
+            ?? $spreadsheet->getActiveSheet();
 
         $this->assertSheetFits($sheet);
 
@@ -102,6 +117,43 @@ final class SpreadsheetReader
         }
 
         return ['headers' => array_values(array_filter($headers)), 'rows' => $rows];
+    }
+
+    /**
+     * @param  list<array{worksheetName: string, lastColumnLetter: string, lastColumnIndex: int, totalRows: int, totalColumns: int, sheetState: string}>  $sheets
+     * @return array{worksheetName: string, lastColumnLetter: string, lastColumnIndex: int, totalRows: int, totalColumns: int, sheetState: string}
+     */
+    private function firstVisibleSheet(array $sheets): array
+    {
+        foreach ($sheets as $sheet) {
+            if (($sheet['sheetState'] ?? 'visible') === 'visible') {
+                return $sheet;
+            }
+        }
+
+        if ($sheets === []) {
+            throw new RuntimeException(__('messages.imports.sheet_empty'));
+        }
+
+        return $sheets[0];
+    }
+
+    /**
+     * Reject an oversized sheet from workbook metadata before PhpSpreadsheet
+     * materialises its cells. This is what keeps a legacy .xls with a huge
+     * used range from burning the whole 300-second import budget.
+     *
+     * @param  array{worksheetName: string, lastColumnLetter: string, lastColumnIndex: int, totalRows: int, totalColumns: int, sheetState: string}  $sheet
+     */
+    private function assertSheetDimensionsFit(array $sheet): void
+    {
+        if ((int) $sheet['totalRows'] > (int) config('imports.max_rows') + 1) {
+            throw new RuntimeException(__('messages.imports.too_many_rows'));
+        }
+
+        if ((int) $sheet['totalColumns'] > (int) config('imports.max_columns')) {
+            throw new RuntimeException(__('messages.imports.too_many_columns'));
+        }
     }
 
     /**

@@ -87,6 +87,29 @@ class StudentImportTest extends TestCase
         $this->assertDatabaseCount('users', 1);
     }
 
+    public function test_only_the_first_visible_sheet_is_imported(): void
+    {
+        $wideSecondSheet = [
+            array_map(static fn (int $index): string => 'Колонка '.$index, range(1, 70)),
+            array_fill(0, 70, 'служебное значение'),
+        ];
+
+        $file = $this->multiSheetSpreadsheet([
+            'Студенты' => $this->rows(),
+            'Служебный лист' => $wideSecondSheet,
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $file], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.counts.created', 2)
+            ->assertJsonPath('data.counts.errors', 1);
+
+        $this->assertDatabaseMissing('users', ['iin' => '990101300999']);
+    }
+
     public function test_upload_over_the_configured_size_is_rejected(): void
     {
         config(['imports.max_upload_kb' => 1]);

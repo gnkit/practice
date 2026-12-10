@@ -128,7 +128,7 @@ class ImportController extends Controller
      */
     private function withImportLock(Closure $callback): mixed
     {
-        $lock = Cache::lock('imports:process', 600);
+        $lock = Cache::lock('imports:process', max(60, (int) config('imports.lock_ttl')));
 
         if (! $lock->get()) {
             throw new ImportInProgressException(__('messages.imports.import_in_progress'));

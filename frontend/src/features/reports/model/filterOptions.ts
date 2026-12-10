@@ -35,9 +35,7 @@ export function filterReportOptions(
   const allowedProgramIds = new Set(programs.map((program) => program.id))
 
   const groups = options.groups.filter((group) =>
-    programId !== null
-      ? group.program_id === programId
-      : allowedProgramIds.has(group.program_id),
+    programId !== null ? group.program_id === programId : allowedProgramIds.has(group.program_id),
   )
 
   return { departments, programs, groups }

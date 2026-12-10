@@ -11,11 +11,9 @@ const mocks = vi.hoisted(() => {
 
   return {
     state,
-    setAuthErrorHandler: vi.fn(
-      (handler: ((error: unknown) => void) | null): void => {
-        state.handler = handler
-      },
-    ),
+    setAuthErrorHandler: vi.fn((handler: ((error: unknown) => void) | null): void => {
+      state.handler = handler
+    }),
   }
 })
 

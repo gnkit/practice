@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Imports;
 
+use App\Enums\ImportBatchStatus;
 use App\Models\ImportBatch;
 use App\Models\Role;
 use App\Models\User;
@@ -65,7 +66,7 @@ class ImportAuthorizationTest extends TestCase
             ->postJson("/api/v1/imports/{$batch->id}/commit")
             ->assertForbidden();
 
-        $this->assertSame('previewed', $batch->fresh()->status);
+        $this->assertSame(ImportBatchStatus::Previewed, $batch->fresh()->status);
         $this->assertSame($countBefore, User::query()->count());
     }
 
@@ -78,7 +79,7 @@ class ImportAuthorizationTest extends TestCase
             ->postJson("/api/v1/imports/{$batch->id}/commit")
             ->assertForbidden();
 
-        $this->assertSame('previewed', $batch->fresh()->status);
+        $this->assertSame(ImportBatchStatus::Previewed, $batch->fresh()->status);
     }
 
     public function test_admin_commits_own_batch(): void

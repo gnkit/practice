@@ -89,9 +89,7 @@ export function DashboardPage() {
     return null
   }
 
-  const activeRole = user.active_role
-    ? roleLabel(user.active_role, user.role_labels)
-    : null
+  const activeRole = user.active_role ? roleLabel(user.active_role, user.role_labels) : null
 
   const errorAlert = error ? (
     <Alert variant="destructive" className="space-y-3">

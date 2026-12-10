@@ -6,7 +6,6 @@ import {
   fetchReportExport,
   fetchReportFilters,
   listReport,
-  type ReportExportStatus,
   type ReportFilterKey,
   type FacultyProgressRow,
   type GradeSheetRow,
@@ -124,9 +123,11 @@ export function useFullReportExport(path: ReportPath, filters: ReportFilters) {
     onSuccess: (result) => setExportId(result.id),
   })
 
+  const activeExportId = exportId ?? 0
+
   const status = useQuery({
-    queryKey: ['report-export', exportId],
-    queryFn: () => fetchReportExport(exportId as number),
+    queryKey: ['report-export', activeExportId],
+    queryFn: () => fetchReportExport(activeExportId),
     enabled: exportId !== null,
     refetchInterval: (query) => {
       const value = query.state.data?.status
@@ -138,9 +139,11 @@ export function useFullReportExport(path: ReportPath, filters: ReportFilters) {
 
   return {
     start: () => start.mutate(),
-    status: status.data as ReportExportStatus | undefined,
+    status: status.data,
     isStarting: start.isPending,
-    isPolling: status.isFetching && (status.data?.status === 'pending' || status.data?.status === 'processing'),
+    isPolling:
+      status.isFetching &&
+      (status.data?.status === 'pending' || status.data?.status === 'processing'),
     error: (start.error ?? status.error) ? toApiError(start.error ?? status.error) : null,
   }
 }

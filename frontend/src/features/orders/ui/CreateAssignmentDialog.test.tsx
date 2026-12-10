@@ -46,11 +46,7 @@ vi.mock('@/shared/ui/RemoteSelect', () => ({
   }) => (
     <div>
       <label htmlFor={id}>{label}</label>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">{placeholder}</option>
         <option value="1">Вариант 1</option>
       </select>
@@ -164,12 +160,6 @@ describe('CreateAssignmentDialog dates', () => {
     expect(await screen.findByText('Подтвердите создание')).toBeInTheDocument()
     expect(screen.queryByText('Пересечения по датам')).not.toBeInTheDocument()
   })
-
-
-
-
-
-
 
   it('maps server field errors to the matching field', async () => {
     mocks.create.mockRejectedValueOnce(

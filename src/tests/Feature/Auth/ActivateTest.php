@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\UserStatus;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\UserInvitation;
@@ -54,7 +55,7 @@ class ActivateTest extends TestCase
 
         $user->refresh();
 
-        $this->assertSame('active', $user->status);
+        $this->assertSame(UserStatus::Active, $user->status);
         $this->assertFalse((bool) $user->must_change_password);
         $this->assertTrue(Hash::check('brand-new-password', (string) $user->password));
 
@@ -99,7 +100,7 @@ class ActivateTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('code', 'invalid_activation_code');
 
-        $this->assertSame('pending', $user->fresh()->status);
+        $this->assertSame(UserStatus::Pending, $user->fresh()->status);
     }
 
     public function test_used_code_is_rejected(): void
@@ -174,7 +175,7 @@ class ActivateTest extends TestCase
             ->assertJsonPath('code', 'account_blocked');
 
         $this->assertNull($invitation->fresh()->used_at);
-        $this->assertSame('blocked', $user->fresh()->status);
+        $this->assertSame(UserStatus::Blocked, $user->fresh()->status);
     }
 
     public function test_active_user_cannot_use_activation(): void

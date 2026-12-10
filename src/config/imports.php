@@ -37,6 +37,13 @@ return [
     'lock_ttl' => (int) env('IMPORT_LOCK_TTL', 360),
 
     /*
+     * A batch left in `processing` after a worker crash has no recovery
+     * otherwise: a retry is allowed once the row has not been touched for
+     * this many minutes.
+     */
+    'processing_timeout_minutes' => (int) env('IMPORT_PROCESSING_TIMEOUT_MINUTES', 15),
+
+    /*
      * `import_batches.rows` is a JSON column; keep it well below the MySQL
      * max_allowed_packet (64 MB) so a large preview cannot fail with a 500.
      */

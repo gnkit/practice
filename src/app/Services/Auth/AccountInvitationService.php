@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Enums\UserStatus;
 use App\Mail\SetPasswordMail;
 use App\Models\User;
 use App\Models\UserInvitation;
@@ -35,7 +36,7 @@ final class AccountInvitationService
         $issued = DB::transaction(function () use ($user, $actor, $days, $action, $forceCode, &$emailPayload): array {
             $this->revokeActive($user, $actor, 'reissued');
 
-            $purpose = $user->status === 'pending'
+            $purpose = $user->status === UserStatus::Pending
                 ? UserInvitation::PURPOSE_ACTIVATION
                 : UserInvitation::PURPOSE_PASSWORD_RESET;
 
@@ -51,7 +52,7 @@ final class AccountInvitationService
 
             // Active users need a password reset; the email link is only for
             // pending activation, so they always receive a staff code.
-            $forceCode = $forceCode || $user->status !== 'pending';
+            $forceCode = $forceCode || $user->status !== UserStatus::Pending;
 
             if (! $forceCode && $user->email !== null) {
                 $token = Str::random(64);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\NotificationOutboxStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -14,7 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $notifiable_type
  * @property int $notifiable_id
  * @property array<string, mixed> $payload
- * @property string $status
+ * @property NotificationOutboxStatus $status
  * @property int $attempts
  * @property string|null $error
  * @property Carbon|null $next_attempt_at
@@ -39,6 +40,7 @@ class NotificationOutbox extends Model
     {
         return [
             'payload' => 'array',
+            'status' => NotificationOutboxStatus::class,
             'attempts' => 'integer',
             'next_attempt_at' => 'datetime',
         ];

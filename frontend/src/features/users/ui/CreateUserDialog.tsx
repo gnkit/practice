@@ -62,14 +62,22 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
   const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
 
-  const { rows: faculties } = useReferenceList<Faculty>('faculties', { perPage: 100 }, { enabled: open })
+  const { rows: faculties } = useReferenceList<Faculty>(
+    'faculties',
+    { perPage: 100 },
+    { enabled: open },
+  )
   const { rows: departments } = useReferenceList<Department>(
     'departments',
     { perPage: 100 },
     { enabled: open },
   )
   const { rows: groups } = useReferenceList<Group>('groups', { perPage: 100 }, { enabled: open })
-  const { rows: programs } = useReferenceList<Program>('programs', { perPage: 100 }, { enabled: open })
+  const { rows: programs } = useReferenceList<Program>(
+    'programs',
+    { perPage: 100 },
+    { enabled: open },
+  )
   const { rows: programGroups } = useReferenceList<ProgramGroup>(
     'program-groups',
     { perPage: 100 },
@@ -125,9 +133,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('users.create.title')}</DialogTitle>
-          <DialogDescription>
-            {t('users.create.description')}
-          </DialogDescription>
+          <DialogDescription>{t('users.create.description')}</DialogDescription>
         </DialogHeader>
 
         <form className="space-y-4" noValidate onSubmit={onSubmit}>
@@ -241,9 +247,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
                     </option>
                   ))}
                 </Select>
-                <p className="text-xs text-muted-foreground">
-                  {t('users.create.groupHint')}
-                </p>
+                <p className="text-xs text-muted-foreground">{t('users.create.groupHint')}</p>
               </div>
             ) : null}
 
@@ -272,7 +276,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
               </Select>
               <FieldError message={institutionsError?.message} />
             </div>
-
           </div>
 
           <DialogFooter>

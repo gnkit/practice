@@ -145,9 +145,7 @@ export async function updateUser(id: number, payload: UserProfilePayload): Promi
   return data.data
 }
 
-export async function updateOwnProfile(payload: {
-  email?: string | null
-}): Promise<AuthUser> {
+export async function updateOwnProfile(payload: { email?: string | null }): Promise<AuthUser> {
   const { data } = await axiosApi.patch<{ data: AuthUser }>('/api/v1/auth/me', payload)
 
   return data.data

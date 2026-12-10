@@ -13,7 +13,9 @@ describe('facultySchema', () => {
   })
 
   it('accepts optional translations', () => {
-    expect(facultySchema.safeParse({ name_ru: 'Экономика', name_en: 'Economics' }).success).toBe(true)
+    expect(facultySchema.safeParse({ name_ru: 'Экономика', name_en: 'Economics' }).success).toBe(
+      true,
+    )
   })
 })
 

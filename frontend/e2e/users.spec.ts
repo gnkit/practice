@@ -1,26 +1,22 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { storageStateFor } from './auth-state'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-}
+test.use({ storageState: storageStateFor('admin') })
 
 test.describe('users', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 
   test('admin sees the users list and filters by role', async ({ page }) => {
-    await login(page)
+    await page.goto('/')
     await page.getByRole('navigation').getByRole('link', { name: 'Пользователи' }).click()
 
     const adminRow = page.getByRole('row').filter({ hasText: iin! })
 
     await expect(page.getByRole('heading', { name: 'Пользователи', level: 1 })).toBeVisible()
+    await page.getByLabel('Поиск').fill(iin!)
     await expect(adminRow.first()).toBeVisible()
 
     await page.getByLabel('Роль').selectOption({ label: 'Декан' })
@@ -31,8 +27,9 @@ test.describe('users', () => {
   })
 
   test('role dialog requires a reason', async ({ page }) => {
-    await login(page)
+    await page.goto('/')
     await page.goto('/users')
+    await page.getByLabel('Поиск').fill(iin!)
 
     const row = page.getByRole('row').filter({ hasText: iin! })
     await row.getByRole('button', { name: 'Роль' }).click()

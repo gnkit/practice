@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Diary;
 
+use App\Enums\UserStatus;
 use App\Mail\SetPasswordMail;
 use App\Models\Assignment;
 use App\Models\Diary;
@@ -102,7 +103,7 @@ class ReviewerInviteTest extends TestCase
         /** @var User $external */
         $external = User::query()->where('iin', '880202300123')->firstOrFail();
 
-        $this->assertSame('pending', $external->status);
+        $this->assertSame(UserStatus::Pending, $external->status);
         $this->assertTrue($external->hasRole('external_reviewer'));
         $this->assertDatabaseHas('diary_reviewers', [
             'diary_id' => $diary->id,
@@ -127,7 +128,7 @@ class ReviewerInviteTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.user.status', 'active');
 
-        $this->assertSame('active', $external->refresh()->status);
+        $this->assertSame(UserStatus::Active, $external->refresh()->status);
     }
 
     public function test_student_cannot_invite_themselves(): void

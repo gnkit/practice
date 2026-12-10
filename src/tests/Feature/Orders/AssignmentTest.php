@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Orders;
 
+use App\Exceptions\AssignmentStateException;
 use App\Models\Assignment;
 use App\Models\Department;
 use App\Models\Diary;
@@ -14,7 +15,6 @@ use App\Services\Assignments\AssignmentService;
 use App\Services\Assignments\BulkAssignmentService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -784,8 +784,9 @@ class AssignmentTest extends TestCase
                 'institution_id' => Institution::factory()->create()->id,
             ], $staff);
             $this->fail('Ожидалось отклонение редактирования опубликованного назначения.');
-        } catch (HttpResponseException $exception) {
-            $this->assertSame(422, $exception->getResponse()->getStatusCode());
+        } catch (AssignmentStateException $exception) {
+            $this->assertSame(422, $exception->status);
+            $this->assertSame('published_assignment_locked', $exception->errorCode);
         }
 
         $this->assertSame(

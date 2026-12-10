@@ -8,16 +8,9 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
-import {
-  reportExportUrl,
-  type PerformanceRow,
-} from '../api/reportsApi'
+import { reportExportUrl, type PerformanceRow } from '../api/reportsApi'
 import { numberOrDash, reviewersText } from '../model/labels'
-import {
-  usePerformanceReport,
-  useReportFilterState,
-  useReportFilters,
-} from '../model/useReports'
+import { usePerformanceReport, useReportFilterState, useReportFilters } from '../model/useReports'
 import { ReportExportButton } from './ReportExportButton'
 import { ReportFilterBar } from './ReportFilterBar'
 
@@ -47,7 +40,9 @@ export function PerformancePage() {
       key: 'group',
       header: t('reference.field.group'),
       render: (row) =>
-        row.group === null ? '—' : (
+        row.group === null ? (
+          '—'
+        ) : (
           <div>
             <p>{row.group.name}</p>
             <p className="text-xs text-muted-foreground">
@@ -79,7 +74,8 @@ export function PerformancePage() {
     {
       key: 'period',
       header: t('orders.label.period'),
-      render: (row) => `${formatIsoDate(row.period.starts_on)} — ${formatIsoDate(row.period.ends_on)}`,
+      render: (row) =>
+        `${formatIsoDate(row.period.starts_on)} — ${formatIsoDate(row.period.ends_on)}`,
     },
     {
       key: 'weeks',
@@ -165,9 +161,7 @@ export function PerformancePage() {
         ]}
         onChange={update}
       />
-      <p className="text-xs text-muted-foreground">
-        {t('reports.performance.hint')}
-      </p>
+      <p className="text-xs text-muted-foreground">{t('reports.performance.hint')}</p>
 
       <div className="overflow-x-auto">
         <DataTable<PerformanceRow>

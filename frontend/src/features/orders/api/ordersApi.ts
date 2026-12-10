@@ -311,10 +311,7 @@ export async function correctDiaryPeriod(
   return data.data
 }
 
-export async function confirmSchoolWeek(
-  weekId: number,
-  comment?: string,
-): Promise<DiaryWeekItem> {
+export async function confirmSchoolWeek(weekId: number, comment?: string): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.put<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/school-confirmation`,
     { comment: comment && comment !== '' ? comment : null },
@@ -457,9 +454,7 @@ export async function regradeReviewer(
 }
 
 export async function publishDiary(diaryId: number): Promise<DiaryItem> {
-  const { data } = await axiosApi.post<{ data: DiaryItem }>(
-    `/api/v1/diaries/${diaryId}/publish`,
-  )
+  const { data } = await axiosApi.post<{ data: DiaryItem }>(`/api/v1/diaries/${diaryId}/publish`)
 
   return data.data
 }
@@ -485,10 +480,7 @@ export async function returnWeek(
   return data.data
 }
 
-export async function openWeekSubmission(
-  weekId: number,
-  until: string,
-): Promise<DiaryWeekItem> {
+export async function openWeekSubmission(weekId: number, until: string): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/open-submission`,
     { until },
@@ -551,14 +543,10 @@ export async function submitWeek(weekId: number): Promise<DiaryWeekItem> {
   return data.data
 }
 
-export async function updateWeekComment(
-  weekId: number,
-  comment: string,
-): Promise<DiaryWeekItem> {
-  const { data } = await axiosApi.patch<{ data: DiaryWeekItem }>(
-    `/api/v1/diary-weeks/${weekId}`,
-    { student_comment: comment === '' ? null : comment },
-  )
+export async function updateWeekComment(weekId: number, comment: string): Promise<DiaryWeekItem> {
+  const { data } = await axiosApi.patch<{ data: DiaryWeekItem }>(`/api/v1/diary-weeks/${weekId}`, {
+    student_comment: comment === '' ? null : comment,
+  })
 
   return data.data
 }

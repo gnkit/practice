@@ -111,9 +111,7 @@ function ProgressSummary({
   percent: number
 }) {
   const { t } = useTranslation()
-  const label = checked > 0 && percent === 0
-    ? t('dashboard.lessThanOnePercent')
-    : `${percent}%`
+  const label = checked > 0 && percent === 0 ? t('dashboard.lessThanOnePercent') : `${percent}%`
   const width = checked > 0 ? Math.max(percent, 2) : 0
 
   return (
@@ -150,10 +148,7 @@ function ProgressSummary({
   )
 }
 
-function deadlineInfo(
-  date: string,
-  t: TFunction,
-): { hint: string; tone: MetricTone } {
+function deadlineInfo(date: string, t: TFunction): { hint: string; tone: MetricTone } {
   const now = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
@@ -181,9 +176,7 @@ function FinalGradeBadge({ grade }: { grade: number | null }) {
   return (
     <div
       className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${
-        grade === null
-          ? 'border-border bg-card'
-          : 'border-emerald-500/30 bg-emerald-500/10'
+        grade === null ? 'border-border bg-card' : 'border-emerald-500/30 bg-emerald-500/10'
       }`}
     >
       <Award className="size-4 text-muted-foreground" />
@@ -394,16 +387,8 @@ export function DashboardCards({ data, permissions }: DashboardCardsProps) {
 
     content = (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricTile
-          icon={Users}
-          label={t('dashboard.metric.students')}
-          value={card.students}
-        />
-        <MetricTile
-          icon={FileText}
-          label={t('dashboard.metric.orders')}
-          value={card.orders}
-        />
+        <MetricTile icon={Users} label={t('dashboard.metric.students')} value={card.students} />
+        <MetricTile icon={FileText} label={t('dashboard.metric.orders')} value={card.orders} />
         <MetricTile
           icon={AlertTriangle}
           label={t('dashboard.metric.overdueWeeks')}
@@ -426,11 +411,7 @@ export function DashboardCards({ data, permissions }: DashboardCardsProps) {
     content = (
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
-          <MetricTile
-            icon={Users}
-            label={t('dashboard.metric.students')}
-            value={card.students}
-          />
+          <MetricTile icon={Users} label={t('dashboard.metric.students')} value={card.students} />
           <MetricTile
             icon={ClipboardCheck}
             label={t('dashboard.metric.weeksWithoutGrade')}
@@ -449,21 +430,9 @@ export function DashboardCards({ data, permissions }: DashboardCardsProps) {
 
     content = (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricTile
-          icon={Users}
-          label={t('dashboard.metric.users')}
-          value={card.users}
-        />
-        <MetricTile
-          icon={FileText}
-          label={t('dashboard.metric.orders')}
-          value={card.orders}
-        />
-        <MetricTile
-          icon={BookOpen}
-          label={t('dashboard.metric.diaries')}
-          value={card.diaries}
-        />
+        <MetricTile icon={Users} label={t('dashboard.metric.users')} value={card.users} />
+        <MetricTile icon={FileText} label={t('dashboard.metric.orders')} value={card.orders} />
+        <MetricTile icon={BookOpen} label={t('dashboard.metric.diaries')} value={card.diaries} />
         <MetricTile
           icon={AlertTriangle}
           label={t('dashboard.metric.overdueWeeks')}
@@ -479,9 +448,7 @@ export function DashboardCards({ data, permissions }: DashboardCardsProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{t(`dashboard.cardTitle.${kind}`)}</h2>
-          <p className="text-sm text-muted-foreground">
-            {t(`dashboard.cardDescription.${kind}`)}
-          </p>
+          <p className="text-sm text-muted-foreground">{t(`dashboard.cardDescription.${kind}`)}</p>
         </div>
         {headerBadge}
       </div>

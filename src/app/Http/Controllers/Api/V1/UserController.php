@@ -11,17 +11,14 @@ use App\Http\Requests\Users\UpdateUserRolesRequest;
 use App\Http\Requests\Users\UserIndexRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
-use App\Services\AuditLogger;
-use App\Services\Auth\AccountInvitationService;
+use App\Services\Users\UserAdminService;
 use App\Services\Users\UserRoleService;
 use App\Support\DataScope;
-use App\Support\Rbac\RoleCompatibility;
 use App\Support\UserPlacement;
-use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 class UserController extends Controller
 {
@@ -35,21 +32,6 @@ class UserController extends Controller
         'department.faculty',
         'faculty',
         'institution',
-    ];
-
-    /** @var list<string> */
-    private const PROFILE_FIELDS = [
-        'last_name',
-        'first_name',
-        'middle_name',
-        'email',
-        'faculty_id',
-        'department_id',
-        'program_id',
-        'program_group_id',
-        'group_id',
-        'institution_id',
-        'course',
     ];
 
     public function index(UserIndexRequest $request): AnonymousResourceCollection
@@ -126,41 +108,17 @@ class UserController extends Controller
 
     public function store(
         StoreUserRequest $request,
-        AuditLogger $audit,
-        RoleCompatibility $compatibility,
+        UserAdminService $service,
     ): JsonResponse {
         $data = $request->validated();
 
         /** @var list<string> $roles */
         $roles = array_values($data['roles']);
-        sort($roles);
-        unset($data['roles']);
 
-        $compatibility->assertRoleSet($roles);
+        /** @var User $actor */
+        $actor = $request->user();
 
-        $data['name'] = trim(implode(' ', array_filter([
-            $data['last_name'] ?? null,
-            $data['first_name'] ?? null,
-            $data['middle_name'] ?? null,
-        ])));
-
-        /** @var User $user */
-        $user = DB::transaction(function () use ($data, $roles, $request, $audit): User {
-            $user = User::query()->create($data);
-            $user->forceFill([
-                'status' => 'pending',
-                'auth_provider' => 'local',
-                'must_change_password' => false,
-            ])->save();
-            $user->syncRoles($roles);
-
-            $audit->log($request->user(), 'user.created', $user, [], [
-                'roles' => $roles,
-                'iin' => $data['iin'],
-            ]);
-
-            return $user;
-        });
+        $user = $service->create($data, $roles, $actor);
 
         return (new UserResource($user->load(self::RELATIONS)))
             ->response()
@@ -174,30 +132,17 @@ class UserController extends Controller
         return new UserResource($user->load(self::RELATIONS));
     }
 
-    public function update(UpdateUserRequest $request, User $user, AuditLogger $audit): UserResource
-    {
-        $data = $request->validated();
-        $before = $user->only(self::PROFILE_FIELDS);
+    public function update(
+        UpdateUserRequest $request,
+        User $user,
+        UserAdminService $service,
+    ): UserResource {
+        /** @var User $actor */
+        $actor = $request->user();
 
-        $data['name'] = trim(implode(' ', array_filter([
-            array_key_exists('last_name', $data) ? $data['last_name'] : $user->last_name,
-            array_key_exists('first_name', $data) ? $data['first_name'] : $user->first_name,
-            array_key_exists('middle_name', $data) ? $data['middle_name'] : $user->middle_name,
-        ])));
+        $user = $service->update($user, $request->validated(), $actor);
 
-        DB::transaction(function () use ($user, $data, $before, $request, $audit): void {
-            $user->update($data);
-
-            $audit->log(
-                $request->user(),
-                'user.profile_updated',
-                $user,
-                $before,
-                $user->only(self::PROFILE_FIELDS),
-            );
-        });
-
-        return new UserResource($user->refresh()->load(self::RELATIONS));
+        return new UserResource($user->load(self::RELATIONS));
     }
 
     public function updateRoles(
@@ -223,65 +168,26 @@ class UserController extends Controller
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }
 
-    public function block(
-        User $user,
-        AuditLogger $audit,
-        AccountInvitationService $invitations,
-    ): UserResource|JsonResponse {
+    public function block(Request $request, User $user, UserAdminService $service): UserResource
+    {
         $this->authorize('block', $user);
 
-        if ($user->status === 'blocked') {
-            return response()->json([
-                'message' => __('messages.users.already_blocked'),
-                'code' => 'already_blocked',
-            ], Response::HTTP_CONFLICT);
-        }
+        /** @var User $actor */
+        $actor = $request->user();
 
-        $previous = $user->status;
-        $actor = request()->user();
-
-        DB::transaction(function () use ($user, $audit, $invitations, $previous, $actor): void {
-            $user->forceFill(['status' => 'blocked'])->save();
-            UserSessions::revoke($user);
-            $invitations->revokeAll($user, $actor instanceof User ? $actor : null, 'blocked');
-
-            $audit->log(
-                $actor instanceof User ? $actor : null,
-                'user.blocked',
-                $user,
-                ['status' => $previous],
-                ['status' => 'blocked'],
-            );
-        });
+        $service->block($user, $actor);
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }
 
-    public function unblock(User $user, AuditLogger $audit): UserResource|JsonResponse
+    public function unblock(Request $request, User $user, UserAdminService $service): UserResource
     {
         $this->authorize('block', $user);
 
-        if ($user->status !== 'blocked') {
-            return response()->json([
-                'message' => __('messages.users.not_blocked'),
-                'code' => 'not_blocked',
-            ], Response::HTTP_CONFLICT);
-        }
+        /** @var User $actor */
+        $actor = $request->user();
 
-        $status = $user->password === null ? 'pending' : 'active';
-        $actor = request()->user();
-
-        DB::transaction(function () use ($user, $audit, $status, $actor): void {
-            $user->forceFill(['status' => $status])->save();
-
-            $audit->log(
-                $actor instanceof User ? $actor : null,
-                'user.unblocked',
-                $user,
-                ['status' => 'blocked'],
-                ['status' => $status],
-            );
-        });
+        $service->unblock($user, $actor);
 
         return new UserResource($user->refresh()->load(self::RELATIONS));
     }

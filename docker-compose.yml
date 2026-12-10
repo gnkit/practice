@@ -29,7 +29,7 @@ services:
     build:
       context: ./docker/php
     container_name: practice_queue
-    command: php artisan queue:work --tries=3 --max-time=3600
+    command: php artisan queue:work --tries=3 --timeout=620 --max-time=3600
     volumes:
       - ./src:/var/www
     depends_on:

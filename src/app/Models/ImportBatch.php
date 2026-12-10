@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ImportBatchStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,7 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $type
  * @property string $file_name
  * @property string|null $file_path
- * @property string $status
+ * @property ImportBatchStatus $status
  * @property string|null $preview_hash
  * @property list<array<string, mixed>>|null $rows
  * @property array<string, int>|null $counts
@@ -38,6 +39,7 @@ class ImportBatch extends Model
         return [
             'rows' => 'array',
             'counts' => 'array',
+            'status' => ImportBatchStatus::class,
         ];
     }
 }

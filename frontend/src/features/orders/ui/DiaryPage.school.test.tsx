@@ -289,9 +289,7 @@ describe('SchoolConfirmationForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить неделю' }))
 
-    await waitFor(() =>
-      expect(mocks.confirm).toHaveBeenCalledWith({ weekId: 5, comment: '' }),
-    )
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith({ weekId: 5, comment: '' }))
   })
 
   it('maps a server field error to the comment', async () => {
@@ -345,21 +343,18 @@ describe('SchoolCharacteristicSection', () => {
     const selected = new File(['scan'], 'scan.pdf', { type: 'application/pdf' })
     fireEvent.change(input, { target: { files: [selected] } })
 
-    await waitFor(() =>
-      expect(mocks.upload).toHaveBeenCalledWith({ diaryId: 7, file: selected }),
-    )
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith({ diaryId: 7, file: selected }))
   })
 
   it('offers download, replace and delete when a scan exists', async () => {
     mocks.removeFile.mockResolvedValue({})
 
-    render(
-      <SchoolCharacteristicSection diary={diary({ school_characteristic_file: scan })} />,
-    )
+    render(<SchoolCharacteristicSection diary={diary({ school_characteristic_file: scan })} />)
 
-    expect(
-      screen.getByRole('link', { name: 'Скачать скан (characteristic.pdf)' }),
-    ).toHaveAttribute('href', '/api/v1/diaries/7/school-characteristic/file')
+    expect(screen.getByRole('link', { name: 'Скачать скан (characteristic.pdf)' })).toHaveAttribute(
+      'href',
+      '/api/v1/diaries/7/school-characteristic/file',
+    )
     expect(screen.getByRole('button', { name: 'Заменить скан' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Удалить скан' }))
@@ -367,9 +362,7 @@ describe('SchoolCharacteristicSection', () => {
     expect(mocks.removeFile).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toHaveTextContent('Удалить файл характеристики?')
 
-    fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
-    )
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => expect(mocks.removeFile).toHaveBeenCalledWith(7))
   })
@@ -415,12 +408,7 @@ describe('ReviewerRow grade gate', () => {
     render(
       <table>
         <tbody>
-          <ReviewerRow
-            reviewer={reviewer}
-            canManage
-            allWeeksChecked={false}
-            isPublished={false}
-          />
+          <ReviewerRow reviewer={reviewer} canManage allWeeksChecked={false} isPublished={false} />
         </tbody>
       </table>,
     )
@@ -430,13 +418,9 @@ describe('ReviewerRow grade gate', () => {
     expect(mocks.removeReviewer).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toHaveTextContent('Удалить проверяющего?')
 
-    fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
-    )
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
 
-    await waitFor(() =>
-      expect(mocks.removeReviewer).toHaveBeenCalledWith({ reviewerId: 21 }),
-    )
+    await waitFor(() => expect(mocks.removeReviewer).toHaveBeenCalledWith({ reviewerId: 21 }))
   })
 
   it('limits the regrade reason to 500 characters', () => {
@@ -453,12 +437,7 @@ describe('ReviewerRow grade gate', () => {
     render(
       <table>
         <tbody>
-          <ReviewerRow
-            reviewer={reviewer}
-            canManage={false}
-            allWeeksChecked
-            isPublished
-          />
+          <ReviewerRow reviewer={reviewer} canManage={false} allWeeksChecked isPublished />
         </tbody>
       </table>,
     )
@@ -493,8 +472,6 @@ describe('ReviewerRow grade gate', () => {
     )
 
     expect(screen.getByRole('spinbutton', { name: 'Оценка' })).toBeDisabled()
-    expect(
-      screen.getByText('Оценка откроется после проверки всех недель.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Оценка откроется после проверки всех недель.')).toBeInTheDocument()
   })
 })

@@ -129,20 +129,26 @@ export function DiaryPage() {
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg border p-3">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('orders.label.period')}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            {t('orders.label.period')}
+          </p>
           <p className="text-sm font-medium">
             {formatIsoDate(diary.starts_on)} — {formatIsoDate(diary.ends_on)}
           </p>
         </div>
         <div className="rounded-lg border p-3">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('orders.label.status')}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            {t('orders.label.status')}
+          </p>
           <StatusBadge
             label={diaryStatusLabels()[diary.status] ?? diary.status}
             tone={DIARY_STATUS_TONES[diary.status] ?? 'neutral'}
           />
         </div>
         <div className="rounded-lg border p-3">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('orders.diary.result')}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            {t('orders.diary.result')}
+          </p>
           <p className="text-sm font-medium">
             {diary.final_grade === null ? t('orders.diary.resultNotSet') : diary.final_grade}
           </p>
@@ -171,9 +177,10 @@ export function DiaryWeeksSection({
     Record<number, { starts_on: string; ends_on: string }>
   >({})
   const [pendingAction, setPendingAction] = useState<'save' | 'add' | null>(null)
-  const [activeEditor, setActiveEditor] = useState<
-    { type: 'window' | 'school'; weekId: number } | null
-  >(null)
+  const [activeEditor, setActiveEditor] = useState<{
+    type: 'window' | 'school'
+    weekId: number
+  } | null>(null)
   const [deleteCandidate, setDeleteCandidate] = useState<DiaryWeekItem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [schoolRemoveCandidate, setSchoolRemoveCandidate] = useState<DiaryWeekItem | null>(null)
@@ -219,9 +226,7 @@ export function DiaryWeeksSection({
     setError(null)
   }
 
-  const validateRows = (
-    rows: Array<{ starts_on: string; ends_on: string }>,
-  ): string | null => {
+  const validateRows = (rows: Array<{ starts_on: string; ends_on: string }>): string | null => {
     let previousEnd: string | null = null
 
     for (const row of rows) {
@@ -395,7 +400,12 @@ export function DiaryWeeksSection({
         <h2 className="text-lg font-semibold">{t('orders.diary.weeks')}</h2>
         {canEdit ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" disabled={correct.isPending} onClick={() => void addWeek()}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={correct.isPending}
+              onClick={() => void addWeek()}
+            >
               {pendingAction === 'add' ? <Spinner /> : null}
               {t('orders.diary.addWeek')}
             </Button>
@@ -484,9 +494,7 @@ export function DiaryWeeksSection({
                       }}
                     />
                   </td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {week.student_comment ?? '—'}
-                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">{week.student_comment ?? '—'}</td>
                   <td className="px-3 py-2 text-muted-foreground">
                     {week.reviewer_comment ?? '—'}
                   </td>
@@ -539,9 +547,7 @@ export function DiaryWeeksSection({
                         week={week}
                         isStudentOwner={isStudentOwner}
                         canManage={
-                          isStudentOwner &&
-                          week.status === 'draft' &&
-                          week.is_open_for_submission
+                          isStudentOwner && week.status === 'draft' && week.is_open_for_submission
                         }
                       />
 
@@ -590,9 +596,7 @@ export function DiaryWeeksSection({
             <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
               <li>
                 {t('orders.diary.confirmDeleteWeekStatus', {
-                  status:
-                    weekStatusLabels()[deleteCandidate.status] ??
-                    deleteCandidate.status,
+                  status: weekStatusLabels()[deleteCandidate.status] ?? deleteCandidate.status,
                 })}
               </li>
               {deleteCandidate.report !== null ? (
@@ -723,9 +727,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
         diaryId: diary.id,
         payload: {
           user_id: Number(values.user_id),
-          ...(published
-            ? { reason: values.reason.trim(), confirm: true }
-            : {}),
+          ...(published ? { reason: values.reason.trim(), confirm: true } : {}),
         },
       })
       toast.success(t('orders.diary.reviewerAdded'))
@@ -733,11 +735,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
       resetAddDialog()
     } catch (failure) {
       const apiError = toApiError(failure)
-      applyFieldErrors(apiError, addForm.setError, [
-        'user_id',
-        'reason',
-        'confirm',
-      ] as const)
+      applyFieldErrors(apiError, addForm.setError, ['user_id', 'reason', 'confirm'] as const)
       setError(apiError.message)
     }
   })
@@ -763,11 +761,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
       resetTutorDialog()
     } catch (failure) {
       const apiError = toApiError(failure)
-      applyFieldErrors(apiError, tutorForm.setError, [
-        'tutor_id',
-        'reason',
-        'confirm',
-      ] as const)
+      applyFieldErrors(apiError, tutorForm.setError, ['tutor_id', 'reason', 'confirm'] as const)
       setTutorError(apiError.message)
     }
   })
@@ -948,9 +942,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
       ) : null}
 
       {diary.final_grade !== null ? (
-        <p className="text-sm">
-          {t('orders.diary.publishedResult', { grade: diary.final_grade })}
-        </p>
+        <p className="text-sm">{t('orders.diary.publishedResult', { grade: diary.final_grade })}</p>
       ) : diary.can_manage_reviewers ? (
         <div className="space-y-2 rounded-lg border p-3">
           {diary.publish_blockers.length === 0 ? (
@@ -971,9 +963,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
             {publish.isPending ? <Spinner /> : null}
             {t('orders.diary.publish')}
           </Button>
-          <p className="text-xs text-muted-foreground">
-            {t('orders.diary.publishHint')}
-          </p>
+          <p className="text-xs text-muted-foreground">{t('orders.diary.publishHint')}</p>
         </div>
       ) : null}
 
@@ -982,9 +972,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
           <form className="space-y-4" noValidate onSubmit={handleAdd}>
             <DialogHeader>
               <DialogTitle>{t('orders.diary.addDialogTitle')}</DialogTitle>
-              <DialogDescription>
-                {t('orders.diary.addDialogDescription')}
-              </DialogDescription>
+              <DialogDescription>{t('orders.diary.addDialogDescription')}</DialogDescription>
             </DialogHeader>
 
             {error ? <Alert variant="destructive">{error}</Alert> : null}
@@ -1023,11 +1011,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
                 </div>
                 <div className="space-y-1">
                   <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      {...addForm.register('confirm')}
-                    />
+                    <input type="checkbox" className="mt-1" {...addForm.register('confirm')} />
                     {t('orders.diary.compositionConfirm')}
                   </label>
                   <FieldError message={addForm.formState.errors.confirm?.message} />
@@ -1053,9 +1037,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
           <form className="space-y-4" noValidate onSubmit={handleTutorChange}>
             <DialogHeader>
               <DialogTitle>{t('orders.diary.changeTutorTitle')}</DialogTitle>
-              <DialogDescription>
-                {t('orders.diary.changeTutorDescription')}
-              </DialogDescription>
+              <DialogDescription>{t('orders.diary.changeTutorDescription')}</DialogDescription>
             </DialogHeader>
 
             {tutorError ? <Alert variant="destructive">{tutorError}</Alert> : null}
@@ -1094,11 +1076,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
                 </div>
                 <div className="space-y-1">
                   <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      {...tutorForm.register('confirm')}
-                    />
+                    <input type="checkbox" className="mt-1" {...tutorForm.register('confirm')} />
                     {t('orders.diary.compositionConfirm')}
                   </label>
                   <FieldError message={tutorForm.formState.errors.confirm?.message} />
@@ -1124,9 +1102,7 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
           <form className="space-y-4" noValidate onSubmit={handleInvite}>
             <DialogHeader>
               <DialogTitle>{t('orders.diary.inviteDialogTitle')}</DialogTitle>
-              <DialogDescription>
-                {t('orders.diary.inviteDialogDescription')}
-              </DialogDescription>
+              <DialogDescription>{t('orders.diary.inviteDialogDescription')}</DialogDescription>
             </DialogHeader>
 
             {inviteError ? <Alert variant="destructive">{inviteError}</Alert> : null}
@@ -1175,42 +1151,27 @@ export function ReviewersSection({ diary }: { diary: DiaryItem }) {
               </div>
             ) : lookup !== null ? (
               <div className="space-y-3 rounded-md border p-3">
-                <p className="text-sm text-muted-foreground">
-                  {t('orders.diary.userNotFound')}
-                </p>
+                <p className="text-sm text-muted-foreground">{t('orders.diary.userNotFound')}</p>
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label htmlFor="reviewer-last-name">{t('orders.diary.lastName')}</Label>
-                    <Input
-                      id="reviewer-last-name"
-                      {...inviteForm.register('last_name')}
-                    />
+                    <Input id="reviewer-last-name" {...inviteForm.register('last_name')} />
                     <FieldError message={inviteForm.formState.errors.last_name?.message} />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="reviewer-first-name">{t('orders.diary.firstName')}</Label>
-                    <Input
-                      id="reviewer-first-name"
-                      {...inviteForm.register('first_name')}
-                    />
+                    <Input id="reviewer-first-name" {...inviteForm.register('first_name')} />
                     <FieldError message={inviteForm.formState.errors.first_name?.message} />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="reviewer-middle-name">{t('orders.diary.middleName')}</Label>
-                    <Input
-                      id="reviewer-middle-name"
-                      {...inviteForm.register('middle_name')}
-                    />
+                    <Input id="reviewer-middle-name" {...inviteForm.register('middle_name')} />
                     <FieldError message={inviteForm.formState.errors.middle_name?.message} />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="reviewer-email">{t('common.email')}</Label>
-                    <Input
-                      id="reviewer-email"
-                      type="email"
-                      {...inviteForm.register('email')}
-                    />
+                    <Input id="reviewer-email" type="email" {...inviteForm.register('email')} />
                     <FieldError message={inviteForm.formState.errors.email?.message} />
                   </div>
                   <div className="space-y-1 sm:col-span-2">
@@ -1340,9 +1301,7 @@ export function ReviewerRow({
     try {
       await remove.mutateAsync({
         reviewerId: reviewer.id,
-        ...(isPublished
-          ? { payload: { reason: values.reason.trim(), confirm: true } }
-          : {}),
+        ...(isPublished ? { payload: { reason: values.reason.trim(), confirm: true } } : {}),
       })
       toast.success(t('orders.diary.reviewerRemoved'))
       setRemoveOpen(false)
@@ -1471,11 +1430,7 @@ export function ReviewerRow({
             </div>
             <div className="space-y-1">
               <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  {...removeForm.register('confirm')}
-                />
+                <input type="checkbox" className="mt-1" {...removeForm.register('confirm')} />
                 {t('orders.diary.compositionConfirm')}
               </label>
               <FieldError message={removeForm.formState.errors.confirm?.message} />
@@ -1489,9 +1444,7 @@ export function ReviewerRow({
           <form className="space-y-4" noValidate onSubmit={handleRegrade}>
             <DialogHeader>
               <DialogTitle>{t('orders.diary.regradeTitle')}</DialogTitle>
-              <DialogDescription>
-                {t('orders.diary.regradeDescription')}
-              </DialogDescription>
+              <DialogDescription>{t('orders.diary.regradeDescription')}</DialogDescription>
             </DialogHeader>
 
             {regradeError ? <Alert variant="destructive">{regradeError}</Alert> : null}
@@ -1521,11 +1474,7 @@ export function ReviewerRow({
             </div>
 
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setRegradeOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setRegradeOpen(false)}>
                 {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={regrade.isPending}>
@@ -1729,10 +1678,7 @@ export function WeekFiles({
               type="submit"
               variant="outline"
               size="sm"
-              disabled={
-                commentMutation.isPending ||
-                comment === (week.student_comment ?? '')
-              }
+              disabled={commentMutation.isPending || comment === (week.student_comment ?? '')}
             >
               {commentMutation.isPending ? <Spinner /> : null}
               {t('orders.diary.saveComment')}
@@ -1740,9 +1686,7 @@ export function WeekFiles({
           </form>
 
           {!hasReport ? (
-            <p className="text-xs text-muted-foreground">
-              {t('orders.diary.reportNeeded')}
-            </p>
+            <p className="text-xs text-muted-foreground">{t('orders.diary.reportNeeded')}</p>
           ) : null}
         </div>
       ) : null}
@@ -1818,10 +1762,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
       returnForm.reset({ reviewer_comment: '', until: returnMax })
     } catch (failure) {
       const apiError = toApiError(failure)
-      applyFieldErrors(apiError, returnForm.setError, [
-        'reviewer_comment',
-        'until',
-      ] as const)
+      applyFieldErrors(apiError, returnForm.setError, ['reviewer_comment', 'until'] as const)
       setReturnError(apiError.message)
     }
   })
@@ -1873,9 +1814,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
           <form className="space-y-4" noValidate onSubmit={handleReturn}>
             <DialogHeader>
               <DialogTitle>{t('orders.diary.returnDialogTitle')}</DialogTitle>
-              <DialogDescription>
-                {t('orders.diary.returnDialogDescription')}
-              </DialogDescription>
+              <DialogDescription>{t('orders.diary.returnDialogDescription')}</DialogDescription>
             </DialogHeader>
 
             {returnError ? <Alert variant="destructive">{returnError}</Alert> : null}
@@ -1910,11 +1849,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
             </div>
 
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setReturnOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setReturnOpen(false)}>
                 {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={returnMutation.isPending}>
@@ -2002,9 +1937,8 @@ export function SchoolConfirmationForm({
   const ownComment = own?.comment ?? ''
   const [error, setError] = useState<string | null>(null)
   const confirm = useConfirmSchoolWeek()
-  const actionLabel = own !== undefined
-    ? t('orders.diary.editConfirmation')
-    : t('orders.diary.confirmSchool')
+  const actionLabel =
+    own !== undefined ? t('orders.diary.editConfirmation') : t('orders.diary.confirmSchool')
   const form = useForm<SchoolConfirmationValues>({
     resolver: zodResolver(schoolConfirmationSchema),
     defaultValues: { comment: ownComment },
@@ -2048,9 +1982,7 @@ export function SchoolConfirmationForm({
           className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           {...form.register('comment')}
         />
-        <p className="text-xs text-muted-foreground">
-          {t('orders.diary.confirmationHint')}
-        </p>
+        <p className="text-xs text-muted-foreground">{t('orders.diary.confirmationHint')}</p>
         <FieldError message={form.formState.errors.comment?.message} />
       </div>
 
@@ -2132,7 +2064,9 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
             {t('orders.diary.downloadCharacteristic')} ({file.file_name})
           </a>
         ) : (
-          <span className="text-muted-foreground">{t('orders.diary.characteristicNotUploaded')}</span>
+          <span className="text-muted-foreground">
+            {t('orders.diary.characteristicNotUploaded')}
+          </span>
         )}
 
         {canManage ? (
@@ -2143,7 +2077,11 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
               type="file"
               className="hidden"
               accept=".pdf,.jpg,.jpeg,.png"
-              aria-label={hasFile ? t('orders.diary.replaceCharacteristic') : t('orders.diary.uploadCharacteristic')}
+              aria-label={
+                hasFile
+                  ? t('orders.diary.replaceCharacteristic')
+                  : t('orders.diary.uploadCharacteristic')
+              }
               onChange={(event) => {
                 const selected = event.target.files?.[0]
 
@@ -2229,9 +2167,7 @@ export function SubmissionWindowCell({
             : t('orders.diary.extensionExpired', { date: formatIsoDate(openUntil) })}
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">
-          {t('orders.diary.submissionClosedShort')}
-        </p>
+        <p className="text-xs text-muted-foreground">{t('orders.diary.submissionClosedShort')}</p>
       )}
 
       <div className="flex flex-wrap gap-1">

@@ -2,11 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
-import type {
-  ReportFilterKey,
-  ReportFilterOptions,
-  ReportFilters,
-} from '../api/reportsApi'
+import type { ReportFilterKey, ReportFilterOptions, ReportFilters } from '../api/reportsApi'
 import { filterReportOptions } from '../model/filterOptions'
 
 const LABELS: Record<ReportFilterKey, string> = {
@@ -51,11 +47,7 @@ export function ReportFilterBar({ values, options, keys, onChange }: ReportFilte
                 onChange={(event) => onChange(key, event.target.value)}
               />
             ) : (
-              <Select
-                id={id}
-                value={value}
-                onChange={(event) => onChange(key, event.target.value)}
-              >
+              <Select id={id} value={value} onChange={(event) => onChange(key, event.target.value)}>
                 <option value="">{t('common.all')}</option>
                 {key === 'order_id'
                   ? options?.orders.map((order) => (

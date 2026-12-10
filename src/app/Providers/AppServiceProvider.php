@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Providers;
 
 use App\Policies\ReportPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -50,5 +53,23 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('auth-code', static fn (Request $request): Limit => Limit::perMinute(
             max(1, (int) config('auth.code_attempts') * 2),
         )->by('auth-code:'.sha1((string) $request->input('iin'))));
+
+        // Ten invitations per student per diary, not per student: a student
+        // with one practice can look up at most ten IINs a day, while a fresh
+        // diary (and every E2E run) starts with its own budget.
+        RateLimiter::for('reviewer-invite-iin', static function (Request $request): Limit {
+            // The limiter runs before route model binding in some stacks, so
+            // accept both the bound model and the raw `{diary}` id.
+            $diary = $request->route('diary');
+            $diaryId = $diary instanceof Model
+                ? (string) $diary->getKey()
+                : (is_scalar($diary) ? (string) $diary : 'none');
+
+            return Limit::perDay(10)->by(sprintf(
+                'reviewer-invite-iin:%s:%s',
+                (string) ($request->user()?->getAuthIdentifier() ?? $request->ip()),
+                $diaryId,
+            ));
+        });
     }
 }

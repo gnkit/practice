@@ -24,9 +24,7 @@ describe('reference remote options', () => {
       meta,
     })
 
-    await expect(loadFacultyOptions('')).resolves.toEqual([
-      { id: 1, label: 'Faculty KK' },
-    ])
+    await expect(loadFacultyOptions('')).resolves.toEqual([{ id: 1, label: 'Faculty KK' }])
   })
 
   it('uses the locale-resolved department name', async () => {

@@ -123,68 +123,132 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route
               path="users"
-              element={<PermissionRoute permission={PERMISSIONS.usersView}><UsersPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.usersView}>
+                  <UsersPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="imports"
-              element={<PermissionRoute permission={PERMISSIONS.usersImport}><ImportsPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.usersImport}>
+                  <ImportsPage />
+                </PermissionRoute>
+              }
             />
             <Route path="profile" element={<ProfilePage />} />
             <Route
               path="orders"
-              element={<PermissionRoute permission={PERMISSIONS.ordersView}><OrdersPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.ordersView}>
+                  <OrdersPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="assignments"
-              element={<PermissionRoute permission={PERMISSIONS.ordersView}><AssignmentsPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.ordersView}>
+                  <AssignmentsPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="institutions"
-              element={<PermissionRoute permission={PERMISSIONS.ordersView}><InstitutionsPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.ordersView}>
+                  <InstitutionsPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="diaries"
-              element={<PermissionRoute permission={PERMISSIONS.diariesView}><DiariesPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.diariesView}>
+                  <DiariesPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="diaries/:id"
-              element={<PermissionRoute permission={PERMISSIONS.diariesView}><DiaryPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.diariesView}>
+                  <DiaryPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="reports/performance"
-              element={<PermissionRoute permission={PERMISSIONS.reportsView}><PerformancePage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.reportsView}>
+                  <PerformancePage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="reports/grade-sheet"
-              element={<PermissionRoute permission={PERMISSIONS.reportsView}><GradeSheetPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.reportsView}>
+                  <GradeSheetPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="reports/faculty-progress"
-              element={<PermissionRoute permission={PERMISSIONS.reportsView}><FacultyProgressPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.reportsView}>
+                  <FacultyProgressPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="roles"
-              element={<PermissionRoute permission={PERMISSIONS.rolesView}><RolesPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.rolesView}>
+                  <RolesPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="reference/faculties"
-              element={<PermissionRoute permission={PERMISSIONS.referenceView}><FacultyPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.referenceView}>
+                  <FacultyPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="reference/departments"
-              element={<PermissionRoute permission={PERMISSIONS.referenceView}><DepartmentPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.referenceView}>
+                  <DepartmentPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="reference/programs"
-              element={<PermissionRoute permission={PERMISSIONS.referenceView}><ProgramPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.referenceView}>
+                  <ProgramPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="reference/program-groups"
-              element={<PermissionRoute permission={PERMISSIONS.referenceView}><ProgramGroupPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.referenceView}>
+                  <ProgramGroupPage />
+                </PermissionRoute>
+              }
             />
             <Route
               path="reference/groups"
-              element={<PermissionRoute permission={PERMISSIONS.referenceView}><GroupPage /></PermissionRoute>}
+              element={
+                <PermissionRoute permission={PERMISSIONS.referenceView}>
+                  <GroupPage />
+                </PermissionRoute>
+              }
             />
           </Route>
         </Route>

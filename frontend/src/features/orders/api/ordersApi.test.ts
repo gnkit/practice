@@ -111,9 +111,7 @@ describe('school confirmation and characteristic scan API', () => {
   })
 
   it('sends trailing deletion and added weeks', async () => {
-    const weeks = [
-      { id: 10, starts_on: '2026-09-08', ends_on: '2026-09-14' },
-    ]
+    const weeks = [{ id: 10, starts_on: '2026-09-08', ends_on: '2026-09-14' }]
 
     await correctDiaryPeriod(7, {
       weeks,

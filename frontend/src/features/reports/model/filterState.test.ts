@@ -31,23 +31,17 @@ describe('applyReportFilterChange', () => {
   })
 
   it('resets the laggards threshold when a status is selected', () => {
-    const result = applyReportFilterChange(
-      { min_overdue: '1' },
-      'status',
-      'graded',
-      { resetMinOverdueOnStatus: true },
-    )
+    const result = applyReportFilterChange({ min_overdue: '1' }, 'status', 'graded', {
+      resetMinOverdueOnStatus: true,
+    })
 
     expect(result).toEqual({ min_overdue: '0', status: 'graded' })
   })
 
   it('does not touch the threshold when status is cleared', () => {
-    const result = applyReportFilterChange(
-      { min_overdue: '1', status: 'graded' },
-      'status',
-      '',
-      { resetMinOverdueOnStatus: true },
-    )
+    const result = applyReportFilterChange({ min_overdue: '1', status: 'graded' }, 'status', '', {
+      resetMinOverdueOnStatus: true,
+    })
 
     expect(result).toEqual({ min_overdue: '1' })
   })

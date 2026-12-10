@@ -124,7 +124,10 @@ export function useMarkAllNotificationsRead() {
           old
             ? {
                 ...old,
-                data: old.data.map((item) => ({ ...item, read_at: item.read_at ?? new Date().toISOString() })),
+                data: old.data.map((item) => ({
+                  ...item,
+                  read_at: item.read_at ?? new Date().toISOString(),
+                })),
                 meta: { ...old.meta, unread: result.count },
               }
             : old,

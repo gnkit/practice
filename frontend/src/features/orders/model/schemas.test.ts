@@ -70,9 +70,7 @@ describe('bulkSubmissionSchema', () => {
     expect(bulkSubmissionSchema.safeParse({ ...valid, until: localIsoDate(-1) }).success).toBe(
       false,
     )
-    expect(bulkSubmissionSchema.safeParse({ ...valid, until: localIsoDate(8) }).success).toBe(
-      false,
-    )
+    expect(bulkSubmissionSchema.safeParse({ ...valid, until: localIsoDate(8) }).success).toBe(false)
   })
 
   it('rejects an empty deadline', () => {
@@ -88,23 +86,21 @@ describe('submissionWindowSchema', () => {
   }
 
   it('accepts a deadline inside the window', () => {
-    expect(
-      submissionWindowSchema(options).safeParse({ until: localIsoDate(7) }).success,
-    ).toBe(true)
+    expect(submissionWindowSchema(options).safeParse({ until: localIsoDate(7) }).success).toBe(true)
   })
 
   it('rejects a past, too-far or shrinking deadline', () => {
     const shrinking = { ...options, current: localIsoDate(7) }
 
-    expect(
-      submissionWindowSchema(options).safeParse({ until: localIsoDate(-1) }).success,
-    ).toBe(false)
-    expect(
-      submissionWindowSchema(options).safeParse({ until: localIsoDate(8) }).success,
-    ).toBe(false)
-    expect(
-      submissionWindowSchema(shrinking).safeParse({ until: localIsoDate(5) }).success,
-    ).toBe(false)
+    expect(submissionWindowSchema(options).safeParse({ until: localIsoDate(-1) }).success).toBe(
+      false,
+    )
+    expect(submissionWindowSchema(options).safeParse({ until: localIsoDate(8) }).success).toBe(
+      false,
+    )
+    expect(submissionWindowSchema(shrinking).safeParse({ until: localIsoDate(5) }).success).toBe(
+      false,
+    )
   })
 })
 
@@ -112,12 +108,8 @@ describe('comment schemas', () => {
   it('limits school and student comments to 500 characters', () => {
     expect(schoolConfirmationSchema.safeParse({ comment: 'a'.repeat(500) }).success).toBe(true)
     expect(schoolConfirmationSchema.safeParse({ comment: 'a'.repeat(501) }).success).toBe(false)
-    expect(
-      weekCommentSchema.safeParse({ student_comment: 'a'.repeat(500) }).success,
-    ).toBe(true)
-    expect(
-      weekCommentSchema.safeParse({ student_comment: 'a'.repeat(501) }).success,
-    ).toBe(false)
+    expect(weekCommentSchema.safeParse({ student_comment: 'a'.repeat(500) }).success).toBe(true)
+    expect(weekCommentSchema.safeParse({ student_comment: 'a'.repeat(501) }).success).toBe(false)
   })
 
   it('requires a meaningful return comment and a deadline', () => {
@@ -171,9 +163,7 @@ describe('reviewer composition schemas', () => {
   it('requires a reason and confirmation after publication', () => {
     const schema = reviewerAddSchema(true)
 
-    expect(
-      schema.safeParse({ user_id: '2', reason: '', confirm: false }).success,
-    ).toBe(false)
+    expect(schema.safeParse({ user_id: '2', reason: '', confirm: false }).success).toBe(false)
     expect(
       schema.safeParse({
         user_id: '2',
@@ -205,12 +195,8 @@ describe('reviewer composition schemas', () => {
         confirm: true,
       }).success,
     ).toBe(false)
-    expect(
-      removeReviewerSchema(true).safeParse({ reason: '', confirm: true }).success,
-    ).toBe(false)
-    expect(
-      removeReviewerSchema(false).safeParse({ reason: '', confirm: false }).success,
-    ).toBe(true)
+    expect(removeReviewerSchema(true).safeParse({ reason: '', confirm: true }).success).toBe(false)
+    expect(removeReviewerSchema(false).safeParse({ reason: '', confirm: false }).success).toBe(true)
   })
 })
 
@@ -250,12 +236,8 @@ describe('grade schemas', () => {
   })
 
   it('requires a regrade grade and a five-character reason', () => {
-    expect(regradeSchema.safeParse({ grade: '90', reason: 'Апелляция' }).success).toBe(
-      true,
-    )
-    expect(regradeSchema.safeParse({ grade: '', reason: 'Апелляция' }).success).toBe(
-      false,
-    )
+    expect(regradeSchema.safeParse({ grade: '90', reason: 'Апелляция' }).success).toBe(true)
+    expect(regradeSchema.safeParse({ grade: '', reason: 'Апелляция' }).success).toBe(false)
     expect(regradeSchema.safeParse({ grade: '90', reason: 'ok' }).success).toBe(false)
   })
 })

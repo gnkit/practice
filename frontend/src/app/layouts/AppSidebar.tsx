@@ -65,11 +65,16 @@ export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarPro
       </nav>
 
       <div className="border-t px-4 py-3">
-        <NavLink to="/profile" onClick={onNavigate} className="block truncate text-sm font-medium hover:underline">
+        <NavLink
+          to="/profile"
+          onClick={onNavigate}
+          className="block truncate text-sm font-medium hover:underline"
+        >
           {user?.full_name ?? t('app.guest')}
         </NavLink>
         <p className="truncate text-xs text-muted-foreground">
-          {user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || t('app.noRole')}
+          {user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') ||
+            t('app.noRole')}
         </p>
 
         <div className="mt-3 flex items-center justify-between gap-2">

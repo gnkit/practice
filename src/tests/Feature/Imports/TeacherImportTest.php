@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Imports;
 
+use App\Enums\ImportBatchStatus;
+use App\Enums\UserStatus;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\ImportBatch;
@@ -84,7 +86,7 @@ class TeacherImportTest extends TestCase
 
         $this->assertSame('teacher', $teacher->getRoleNames()->first());
         $this->assertSame($this->department->id, $teacher->department_id);
-        $this->assertSame('pending', $teacher->status);
+        $this->assertSame(UserStatus::Pending, $teacher->status);
     }
 
     public function test_teachers_are_not_assigned_groups(): void
@@ -265,7 +267,7 @@ class TeacherImportTest extends TestCase
         $batch = ImportBatch::query()->findOrFail($batchId);
 
         // The commit keeps totals only: row-level IIN/name/email are cleared.
-        $this->assertSame('committed', $batch->status);
+        $this->assertSame(ImportBatchStatus::Committed, $batch->status);
         $this->assertNull($batch->rows);
         $this->assertSame(0, $batch->counts['created']);
         $this->assertSame(1, $batch->counts['errors']);

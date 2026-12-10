@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserStatus;
+use App\Exceptions\AuthFlowException;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\ResolveActiveRole;
 use App\Http\Requests\Auth\ActivateRequest;
@@ -16,7 +18,9 @@ use App\Http\Resources\AuthUserResource;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\AuditLogger;
-use App\Support\UserSessions;
+use App\Services\Auth\AccountActivationService;
+use App\Services\Auth\PasswordResetService;
+use App\Services\Auth\SetPasswordService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -38,9 +42,9 @@ class AuthController extends Controller
             // reason stays in the audit trail.
             $candidate = User::query()->where('iin', $iin)->first();
 
-            if ($candidate !== null && in_array($candidate->status, ['pending', 'blocked'], true)) {
+            if ($candidate !== null && in_array($candidate->status, [UserStatus::Pending, UserStatus::Blocked], true)) {
                 $audit->log($candidate, 'auth.login_blocked', $candidate, [], [
-                    'reason' => $candidate->status === 'pending'
+                    'reason' => $candidate->status === UserStatus::Pending
                         ? 'activation_required'
                         : 'account_blocked',
                 ]);
@@ -60,7 +64,7 @@ class AuthController extends Controller
         /** @var User $user */
         $user = Auth::guard('web')->user();
 
-        if ($user->status === 'pending') {
+        if ($user->status === UserStatus::Pending) {
             Auth::guard('web')->logout();
             $audit->log($user, 'auth.login_blocked', $user, [], [
                 'reason' => 'activation_required',
@@ -72,7 +76,7 @@ class AuthController extends Controller
             ], 422);
         }
 
-        if ($user->status === 'blocked') {
+        if ($user->status === UserStatus::Blocked) {
             Auth::guard('web')->logout();
             $audit->log($user, 'auth.login_blocked', $user, [], [
                 'reason' => 'account_blocked',
@@ -103,8 +107,11 @@ class AuthController extends Controller
         ]);
     }
 
-    public function activate(ActivateRequest $request, AuditLogger $audit): JsonResponse
-    {
+    public function activate(
+        ActivateRequest $request,
+        AccountActivationService $service,
+        AuditLogger $audit,
+    ): JsonResponse {
         $data = $request->validated();
 
         $attemptKey = $this->codeAttemptKey($data['iin'], UserInvitation::PURPOSE_ACTIVATION);
@@ -113,101 +120,24 @@ class AuthController extends Controller
             return $this->tooManyCodeAttempts($attemptKey);
         }
 
-        /** @var array{error?: string, user?: User, invitation?: UserInvitation} $result */
-        $result = DB::transaction(function () use ($data): array {
-            /** @var User|null $user */
-            $user = User::query()->where('iin', $data['iin'])->lockForUpdate()->first();
-
-            if ($user === null) {
-                return ['error' => 'user_not_found'];
+        try {
+            $result = $service->activate($data['iin'], $data['code'], $data['password']);
+        } catch (AuthFlowException $exception) {
+            if ($exception->errorCode === 'invalid_activation_code' && $attemptKey !== null) {
+                $this->hitCodeAttempt($attemptKey);
             }
 
-            if ($user->status === 'blocked') {
-                return ['error' => 'account_blocked', 'user' => $user];
-            }
-
-            if ($user->status !== 'pending') {
-                return ['error' => 'already_activated', 'user' => $user];
-            }
-
-            /** @var UserInvitation|null $invitation */
-            $invitation = UserInvitation::query()
-                ->where('user_id', $user->id)
-                ->where('purpose', UserInvitation::PURPOSE_ACTIVATION)
-                ->where('token_hash', hash('sha256', $data['code']))
-                ->whereNull('used_at')
-                ->where('expires_at', '>', now())
-                ->lockForUpdate()
-                ->first();
-
-            if ($invitation === null) {
-                return ['error' => 'invalid_activation_code', 'user' => $user];
-            }
-
-            $updated = UserInvitation::query()
-                ->whereKey($invitation->id)
-                ->whereNull('used_at')
-                ->update(['used_at' => now()]);
-
-            if ($updated !== 1) {
-                return ['error' => 'invalid_activation_code', 'user' => $user];
-            }
-
-            $user->forceFill([
-                'password' => Hash::make($data['password']),
-                'status' => 'active',
-                'must_change_password' => false,
-            ])->save();
-
-            return ['user' => $user, 'invitation' => $invitation];
-        });
-
-        $user = $result['user'] ?? null;
-
-        if ($user === null) {
-            $audit->record(null, 'auth.activation_failed', User::class, null, [], [
-                'iin' => $data['iin'],
-                'reason' => 'user_not_found',
-            ]);
-
-            return response()->json([
-                'message' => __('messages.auth.invalid_activation_code'),
-                'code' => 'invalid_activation_code',
-            ], 422);
-        }
-
-        if (($result['error'] ?? null) === 'account_blocked') {
-            $audit->log($user, 'auth.login_blocked', $user, [], ['reason' => 'account_blocked']);
-
-            return response()->json([
-                'message' => __('messages.auth.account_blocked'),
-                'code' => 'account_blocked',
-            ], 403);
-        }
-
-        if (($result['error'] ?? null) === 'already_activated') {
-            return response()->json([
-                'message' => __('messages.auth.already_activated'),
-                'code' => 'already_activated',
-            ], 422);
-        }
-
-        if (($result['error'] ?? null) === 'invalid_activation_code') {
-            $this->hitCodeAttempt($attemptKey);
-            $audit->log($user, 'auth.activation_failed', $user);
-
-            return response()->json([
-                'message' => __('messages.auth.invalid_activation_code'),
-                'code' => 'invalid_activation_code',
-            ], 422);
+            return $exception->render();
         }
 
         $this->clearCodeAttempt($attemptKey);
 
+        $user = $result['user'];
+
         Auth::guard('web')->login($user);
 
         $audit->log($user, 'auth.activated', $user, [], [
-            'invitation_id' => $result['invitation']->id ?? null,
+            'invitation_id' => $result['invitation_id'],
         ]);
 
         return response()->json([
@@ -217,8 +147,11 @@ class AuthController extends Controller
         ]);
     }
 
-    public function resetPassword(ResetPasswordRequest $request, AuditLogger $audit): JsonResponse
-    {
+    public function resetPassword(
+        ResetPasswordRequest $request,
+        PasswordResetService $service,
+        AuditLogger $audit,
+    ): JsonResponse {
         $data = $request->validated();
 
         $attemptKey = $this->codeAttemptKey($data['iin'], UserInvitation::PURPOSE_PASSWORD_RESET);
@@ -227,100 +160,22 @@ class AuthController extends Controller
             return $this->tooManyCodeAttempts($attemptKey);
         }
 
-        /** @var array{error?: string, user?: User, invitation?: UserInvitation} $result */
-        $result = DB::transaction(function () use ($data): array {
-            /** @var User|null $user */
-            $user = User::query()->where('iin', $data['iin'])->lockForUpdate()->first();
-
-            if ($user === null) {
-                return ['error' => 'user_not_found'];
+        try {
+            $result = $service->reset($data['iin'], $data['code'], $data['password']);
+        } catch (AuthFlowException $exception) {
+            if ($exception->errorCode === 'invalid_reset_code' && $attemptKey !== null) {
+                $this->hitCodeAttempt($attemptKey);
             }
 
-            if ($user->status === 'blocked') {
-                return ['error' => 'account_blocked', 'user' => $user];
-            }
-
-            if ($user->status !== 'active') {
-                return ['error' => 'not_activated', 'user' => $user];
-            }
-
-            /** @var UserInvitation|null $invitation */
-            $invitation = UserInvitation::query()
-                ->where('user_id', $user->id)
-                ->where('purpose', UserInvitation::PURPOSE_PASSWORD_RESET)
-                ->where('token_hash', hash('sha256', $data['code']))
-                ->whereNull('used_at')
-                ->where('expires_at', '>', now())
-                ->lockForUpdate()
-                ->first();
-
-            if ($invitation === null) {
-                return ['error' => 'invalid_reset_code', 'user' => $user];
-            }
-
-            $updated = UserInvitation::query()
-                ->whereKey($invitation->id)
-                ->whereNull('used_at')
-                ->update(['used_at' => now()]);
-
-            if ($updated !== 1) {
-                return ['error' => 'invalid_reset_code', 'user' => $user];
-            }
-
-            $user->forceFill([
-                'password' => Hash::make($data['password']),
-                'must_change_password' => false,
-            ])->save();
-
-            UserSessions::revoke($user);
-
-            return ['user' => $user, 'invitation' => $invitation];
-        });
-
-        $user = $result['user'] ?? null;
-
-        if ($user === null) {
-            $audit->record(null, 'auth.password_reset_failed', User::class, null, [], [
-                'iin' => $data['iin'],
-                'reason' => 'user_not_found',
-            ]);
-
-            return response()->json([
-                'message' => __('messages.auth.invalid_activation_code'),
-                'code' => 'invalid_reset_code',
-            ], 422);
-        }
-
-        if (($result['error'] ?? null) === 'account_blocked') {
-            $audit->log($user, 'auth.password_reset_failed', $user, [], ['reason' => 'account_blocked']);
-
-            return response()->json([
-                'message' => __('messages.auth.account_blocked'),
-                'code' => 'account_blocked',
-            ], 403);
-        }
-
-        if (($result['error'] ?? null) === 'not_activated') {
-            return response()->json([
-                'message' => __('messages.auth.invalid_activation_code'),
-                'code' => 'invalid_reset_code',
-            ], 422);
-        }
-
-        if (($result['error'] ?? null) === 'invalid_reset_code') {
-            $this->hitCodeAttempt($attemptKey);
-            $audit->log($user, 'auth.password_reset_failed', $user);
-
-            return response()->json([
-                'message' => __('messages.auth.invalid_activation_code'),
-                'code' => 'invalid_reset_code',
-            ], 422);
+            return $exception->render();
         }
 
         $this->clearCodeAttempt($attemptKey);
 
+        $user = $result['user'];
+
         $audit->log($user, 'auth.password_reset', $user, [], [
-            'invitation_id' => $result['invitation']->id ?? null,
+            'invitation_id' => $result['invitation_id'],
         ]);
 
         return response()->json([
@@ -328,72 +183,26 @@ class AuthController extends Controller
         ]);
     }
 
-    public function setPassword(SetPasswordRequest $request, AuditLogger $audit): JsonResponse
-    {
-        $data = $request->validated();
-
-        /** @var array{invitation?: UserInvitation, user?: User, error?: string} $result */
-        $result = DB::transaction(function () use ($data): array {
-            /** @var UserInvitation|null $invitation */
-            $invitation = UserInvitation::query()
-                ->where('token_hash', hash('sha256', (string) $data['token']))
-                ->where('purpose', UserInvitation::PURPOSE_ACTIVATION)
-                ->whereNull('used_at')
-                ->where('expires_at', '>', now())
-                ->lockForUpdate()
-                ->first();
-
-            if ($invitation === null || $invitation->user === null) {
-                return ['error' => 'invalid_invitation'];
-            }
-
-            $user = $invitation->user;
-
-            if ($user->status !== 'pending') {
-                return ['error' => 'already_activated', 'user' => $user];
-            }
-
-            $updated = UserInvitation::query()
-                ->whereKey($invitation->id)
-                ->whereNull('used_at')
-                ->update(['used_at' => now()]);
-
-            if ($updated !== 1) {
-                return ['error' => 'invalid_invitation'];
-            }
-
-            $user->forceFill([
-                'password' => Hash::make((string) $data['password']),
-                'status' => 'active',
-                'must_change_password' => false,
-            ])->save();
-
-            return ['invitation' => $invitation, 'user' => $user];
-        });
-
-        if (($result['error'] ?? null) === 'invalid_invitation'
-            || ! isset($result['user'])
-            || ! isset($result['invitation'])) {
-            return response()->json([
-                'message' => __('messages.auth.invalid_invitation'),
-                'code' => 'invalid_invitation',
-            ], 422);
-        }
-
-        if (($result['error'] ?? null) === 'already_activated') {
-            return response()->json([
-                'message' => __('messages.auth.already_activated'),
-                'code' => 'already_activated',
-            ], 422);
+    public function setPassword(
+        SetPasswordRequest $request,
+        SetPasswordService $service,
+        AuditLogger $audit,
+    ): JsonResponse {
+        try {
+            $result = $service->set(
+                (string) $request->validated('token'),
+                (string) $request->validated('password'),
+            );
+        } catch (AuthFlowException $exception) {
+            return $exception->render();
         }
 
         $user = $result['user'];
-        $invitation = $result['invitation'];
 
         Auth::guard('web')->login($user);
 
         $audit->log($user, 'auth.activated', $user, [], [
-            'invitation_id' => $invitation->id,
+            'invitation_id' => $result['invitation_id'],
             'channel' => 'email',
         ]);
 

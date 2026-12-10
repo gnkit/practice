@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\ImportBatchStatus;
 use App\Models\ImportBatch;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
@@ -35,7 +36,7 @@ final class PruneImportBatchesCommand extends Command
 
         $cutoff = now()->subDays($days);
         $query = ImportBatch::query()
-            ->where('status', '!=', 'committed')
+            ->where('status', '!=', ImportBatchStatus::Committed->value)
             ->where('created_at', '<', $cutoff);
 
         if ((bool) $this->option('dry-run')) {
@@ -58,7 +59,7 @@ final class PruneImportBatchesCommand extends Command
             // and its file are never removed.
             $stale = ImportBatch::query()
                 ->whereIn('id', $chunk->modelKeys())
-                ->where('status', '!=', 'committed')
+                ->where('status', '!=', ImportBatchStatus::Committed->value)
                 ->get(['id', 'file_path']);
 
             foreach ($stale as $batch) {

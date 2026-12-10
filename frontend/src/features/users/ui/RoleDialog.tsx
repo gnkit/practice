@@ -108,9 +108,8 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
               ? t('users.role.subtitle', {
                   name: user.full_name,
                   role:
-                    user.roles
-                      .map((role) => roleLabel(role, user.role_labels))
-                      .join(', ') || t('users.role.noRole'),
+                    user.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') ||
+                    t('users.role.noRole'),
                 })
               : ''}
           </DialogDescription>
@@ -161,9 +160,7 @@ export function RoleDialog({ user, onClose }: RoleDialogProps) {
               placeholder={t('users.role.reasonPlaceholder')}
               {...form.register('reason')}
             />
-            <p className="text-xs text-muted-foreground">
-              {t('users.role.reasonHint')}
-            </p>
+            <p className="text-xs text-muted-foreground">{t('users.role.reasonHint')}</p>
             <FieldError message={form.formState.errors.reason?.message} />
           </div>
 

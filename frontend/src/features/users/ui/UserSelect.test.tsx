@@ -72,9 +72,7 @@ describe('UserSelect', () => {
   })
 
   it('renders the label and searches the server with the role', async () => {
-    mocks.listUsers.mockResolvedValue(
-      result([user(7, 'Иван Иванов', '123456789012')]),
-    )
+    mocks.listUsers.mockResolvedValue(result([user(7, 'Иван Иванов', '123456789012')]))
 
     renderSelect()
 
@@ -115,9 +113,7 @@ describe('UserSelect', () => {
   })
 
   it('calls onChange and keeps the selected label', async () => {
-    mocks.listUsers.mockResolvedValue(
-      result([user(7, 'Иван Иванов', '123456789012')]),
-    )
+    mocks.listUsers.mockResolvedValue(result([user(7, 'Иван Иванов', '123456789012')]))
 
     const { onChange } = renderSelect()
 
@@ -136,9 +132,7 @@ describe('UserSelect', () => {
 
     renderSelect({ role: 'student' })
 
-    expect(
-      await screen.findByRole('option', { name: 'Иван Иванов' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'Иван Иванов' })).toBeInTheDocument()
     expect(mocks.listUsers).toHaveBeenCalledWith({
       perPage: 20,
       q: undefined,

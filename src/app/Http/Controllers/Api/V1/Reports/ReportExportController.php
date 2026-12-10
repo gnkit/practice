@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Reports;
 
+use App\Enums\ReportExportStatus;
 use App\Http\Requests\Reports\ReportExportRequest;
 use App\Http\Resources\ReportExportResource;
 use App\Jobs\GenerateReportExport;
@@ -31,6 +32,7 @@ class ReportExportController extends ReportController
         $export = ReportExport::query()->create([
             'user_id' => $user->id,
             'role' => $user->activeRole(),
+            'locale' => app()->getLocale(),
             'report' => $report,
             'filters' => $request->filters(),
             'status' => 'pending',
@@ -57,12 +59,19 @@ class ReportExportController extends ReportController
     ): StreamedResponse {
         $this->authorizeOwner($request, $export);
 
-        abort_unless($export->status === 'completed', Response::HTTP_CONFLICT);
+        abort_unless($export->status === ReportExportStatus::Completed, Response::HTTP_CONFLICT);
         abort_if($export->path === null, Response::HTTP_NOT_FOUND);
         abort_unless(Storage::disk('local')->exists($export->path), Response::HTTP_NOT_FOUND);
 
         /** @var User $user */
         $user = $request->user();
+
+        // Ownership alone is not enough: a role or permission may have been
+        // revoked after the export was generated.
+        abort_unless(
+            $user->can('reports.view') && $user->can('reports.export'),
+            Response::HTTP_FORBIDDEN,
+        );
 
         $audit->log($user, 'report.export_downloaded', $export);
 

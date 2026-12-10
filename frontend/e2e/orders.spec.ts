@@ -1,22 +1,26 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { pickDate } from './date-field'
 import { selectActiveTutor } from './demo-cast'
+import { pickRemoteOption } from './remote-select'
+import { storageStateFor } from './auth-state'
+import { flushCleanup, trackCleanup } from './cleanup'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
 
 const PERIOD_LABEL = '19.01.2026 — 01.02.2026'
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-}
+test.use({ storageState: storageStateFor('admin') })
+test.afterEach(async ({ page }) => {
+  await flushCleanup(page)
+})
 
 function suffix(): string {
-  return Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6).toUpperCase()
+  return Math.random()
+    .toString(36)
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 6)
+    .toUpperCase()
 }
 
 async function createInstitution(page: Page, name: string) {
@@ -24,8 +28,20 @@ async function createInstitution(page: Page, name: string) {
   await page.getByRole('button', { name: 'Добавить организацию' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Название', { exact: true }).fill(name)
+
+  // The list is ordered by name and paginated, so the created row is not
+  // guaranteed to be on page one on a reused dev database. The 201 response
+  // and the dialog closing are the deterministic success signals.
+  const created = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/institutions') && response.request().method() === 'POST',
+  )
   await dialog.getByRole('button', { name: 'Сохранить' }).click()
-  await expect(page.getByRole('cell', { name })).toBeVisible()
+  const response = await created
+  expect(response.status()).toBe(201)
+  const body = await response.json()
+  trackCleanup(`/api/v1/institutions/${body.data.id}`)
+  await expect(dialog).toHaveCount(0)
 }
 
 async function createOrder(page: Page, number: string) {
@@ -36,29 +52,42 @@ async function createOrder(page: Page, number: string) {
   await dialog.getByRole('button', { name: 'Добавить период' }).click()
   await pickDate(dialog, 'С', '2026-01-19')
   await pickDate(dialog, 'По', '2026-02-01')
+  const created = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/orders') && response.request().method() === 'POST',
+  )
   await dialog.getByRole('button', { name: 'Сохранить' }).click()
+  const response = await created
+  const body = await response.json()
+  trackCleanup(`/api/v1/orders/${body.data.id}`)
   await expect(page.getByRole('cell', { name: number })).toBeVisible()
 }
 
-async function openBulkAssignment(
-  page: Page,
-  data: { orderNumber: string; orgName: string },
-) {
+async function openBulkAssignment(page: Page, data: { orderNumber: string; orgName: string }) {
   await page.goto('/assignments')
   await page.getByRole('button', { name: 'Массовое назначение' }).click()
 
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: data.orderNumber })
+  await pickRemoteOption(dialog, 'Приказ', data.orderNumber)
   await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
-  await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: data.orgName })
+  await pickRemoteOption(dialog, 'Организация', data.orgName)
   await selectActiveTutor(dialog)
   await dialog.getByRole('checkbox').first().check()
 
   return dialog
 }
 
-async function createFromPreview(dialog: Locator) {
+async function createFromPreview(page: Page, dialog: Locator) {
+  const created = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/assignments/bulk') && response.request().method() === 'POST',
+  )
   await dialog.getByRole('button', { name: /^Создать \d+$/ }).click()
+  const body = await (await created).json()
+
+  for (const row of body.data.created) {
+    trackCleanup(`/api/v1/assignments/${row.assignment_id}`)
+  }
 }
 
 test.describe('orders and assignments', () => {
@@ -69,7 +98,7 @@ test.describe('orders and assignments', () => {
     const orgName = `E2E Организация ${tag}`
     const orderNumber = `E2E-S-${tag}`
 
-    await login(page)
+    await page.goto('/')
 
     await createInstitution(page, orgName)
     await createOrder(page, orderNumber)
@@ -79,12 +108,18 @@ test.describe('orders and assignments', () => {
 
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Одно назначение' })).toBeVisible()
-    await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
+    await pickRemoteOption(dialog, 'Приказ', orderNumber)
     await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
-    await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: orgName })
+    await pickRemoteOption(dialog, 'Организация', orgName)
     await selectActiveTutor(dialog)
     await dialog.getByRole('radio').first().check()
+    const createdAssignment = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/assignments') && response.request().method() === 'POST',
+    )
     await dialog.getByRole('button', { name: 'Создать назначение' }).click()
+    const assignmentBody = await (await createdAssignment).json()
+    trackCleanup(`/api/v1/assignments/${assignmentBody.data.id}`)
 
     await expect(page.getByText('Назначение создано вместе с дневником.')).toBeVisible()
 
@@ -93,9 +128,7 @@ test.describe('orders and assignments', () => {
     await expect(row).toContainText(orgName)
 
     await page.goto('/diaries')
-    await expect(
-      page.getByRole('row').filter({ hasText: orderNumber }).first(),
-    ).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: orderNumber }).first()).toBeVisible()
   })
 
   test('admin creates an order with a period and a bulk assignment', async ({ page }) => {
@@ -104,7 +137,7 @@ test.describe('orders and assignments', () => {
     const otherOrgName = `E2E Организация ${tag} Б`
     const orderNumber = `E2E-${tag}`
 
-    await login(page)
+    await page.goto('/')
 
     await createInstitution(page, orgName)
     await createInstitution(page, otherOrgName)
@@ -117,7 +150,7 @@ test.describe('orders and assignments', () => {
 
     await dialog.getByRole('button', { name: 'Проверить' }).click()
     await expect(dialog.getByText(/К созданию: 1/)).toBeVisible()
-    await createFromPreview(dialog)
+    await createFromPreview(page, dialog)
 
     await expect(page.getByText('Создано назначений: 1. Пропущено: 0.')).toBeVisible()
 
@@ -142,7 +175,7 @@ test.describe('orders and assignments', () => {
     await editedRow.getByRole('button', { name: 'Изменить' }).click()
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Изменить назначение' })).toBeVisible()
-    await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: otherOrgName })
+    await pickRemoteOption(dialog, 'Организация', otherOrgName)
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
 
     await expect(page.getByText('Назначение обновлено.')).toBeVisible()
@@ -161,14 +194,16 @@ test.describe('orders and assignments', () => {
     await expect(page.getByRole('cell', { name: orderNumber })).toHaveCount(0)
   })
 
-  test('overlapping practice in another institution is created with a warning', async ({ page }) => {
+  test('overlapping practice in another institution is created with a warning', async ({
+    page,
+  }) => {
     const tag = suffix()
     const firstOrder = `E2E-A-${tag}`
     const secondOrder = `E2E-B-${tag}`
     const firstOrg = `E2E Организация ${tag} A`
     const secondOrg = `E2E Организация ${tag} B`
 
-    await login(page)
+    await page.goto('/')
 
     await createInstitution(page, firstOrg)
     await createInstitution(page, secondOrg)
@@ -181,7 +216,7 @@ test.describe('orders and assignments', () => {
     })
     await dialog.getByRole('button', { name: 'Проверить' }).click()
     await expect(dialog.getByText(/К созданию: 1/)).toBeVisible()
-    await createFromPreview(dialog)
+    await createFromPreview(page, dialog)
     await expect(page.getByText('Создано назначений: 1. Пропущено: 0.')).toBeVisible()
 
     dialog = await openBulkAssignment(page, {
@@ -191,7 +226,16 @@ test.describe('orders and assignments', () => {
     await dialog.getByRole('button', { name: 'Проверить' }).click()
     await expect(dialog.getByText(/предупреждений: 1/)).toBeVisible()
 
+    const createdSecond = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/assignments/bulk') &&
+        response.request().method() === 'POST',
+    )
     await dialog.getByRole('button', { name: /^Создать \d+$/ }).click()
+    const secondBody = await (await createdSecond).json()
+    for (const row of secondBody.data.created) {
+      trackCleanup(`/api/v1/assignments/${row.assignment_id}`)
+    }
 
     await expect(page.getByText('Создано назначений: 1. Пропущено: 0.')).toBeVisible()
     await expect(page.getByRole('row').filter({ hasText: secondOrder })).toHaveCount(1)

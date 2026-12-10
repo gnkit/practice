@@ -89,9 +89,7 @@ describe('useDashboard', () => {
   })
 
   it('does not reuse another user card with the same role', async () => {
-    mocks.getDashboard
-      .mockResolvedValueOnce(studentData)
-      .mockResolvedValueOnce(otherStudentData)
+    mocks.getDashboard.mockResolvedValueOnce(studentData).mockResolvedValueOnce(otherStudentData)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
     const { result, rerender } = renderHook(

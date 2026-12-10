@@ -54,10 +54,7 @@ export function RolePicker({ options, value, onChange, disabled = false }: RoleP
   }
 
   const choosePosition = (position: string | null) => {
-    onChange([
-      ...(position === null ? [] : [position]),
-      ...selectedCombinable,
-    ])
+    onChange([...(position === null ? [] : [position]), ...selectedCombinable])
   }
 
   const toggleCombinable = (role: string) => {

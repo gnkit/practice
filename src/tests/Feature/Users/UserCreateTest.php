@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Users;
 
+use App\Enums\UserStatus;
 use App\Models\Department;
 use App\Models\Group;
 use App\Models\Institution;
@@ -141,7 +142,7 @@ class UserCreateTest extends TestCase
 
         $user = User::query()->where('iin', '990101300123')->firstOrFail();
 
-        $this->assertSame('pending', $user->status);
+        $this->assertSame(UserStatus::Pending, $user->status);
         $this->assertNull($user->password);
     }
 

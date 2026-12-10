@@ -80,9 +80,7 @@ describe('ActiveRoleSelect', () => {
 
     renderSelect()
 
-    await waitFor(() =>
-      expect(mocks.switchActiveRole.mock.calls[0]?.[0]).toBe('department_head'),
-    )
+    await waitFor(() => expect(mocks.switchActiveRole.mock.calls[0]?.[0]).toBe('department_head'))
   })
 
   it('drops an unassigned remembered role instead of calling the API', async () => {

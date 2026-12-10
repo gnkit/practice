@@ -13,6 +13,8 @@ return new class extends Migration
         Schema::create('report_exports', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->string('role', 50)->nullable();
+            $table->string('locale', 5)->nullable();
             $table->string('report', 40);
             $table->json('filters')->nullable();
             $table->string('status', 20)->default('pending');

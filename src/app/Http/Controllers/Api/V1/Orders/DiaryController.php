@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\DiaryIndexRequest;
 use App\Http\Requests\Orders\PublishDiaryRequest;
 use App\Http\Requests\Orders\UpdateDiaryRequest;
 use App\Http\Resources\DiaryResource;
@@ -47,7 +48,7 @@ class DiaryController extends Controller
         'assignment.student.faculty',
     ];
 
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(DiaryIndexRequest $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Diary::class);
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Assignments;
 
+use App\Enums\UserStatus;
+use App\Exceptions\AssignmentStateException;
 use App\Models\Assignment;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
@@ -18,7 +20,6 @@ use App\Support\DiaryActivity;
 use App\Support\TutorEligibility;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -360,12 +361,12 @@ final class AssignmentService
         }
     }
 
-    private function publishedAssignmentLocked(): HttpResponseException
+    private function publishedAssignmentLocked(): AssignmentStateException
     {
-        return new HttpResponseException(response()->json([
-            'message' => __('messages.assignments.published_locked'),
-            'code' => 'published_assignment_locked',
-        ], Response::HTTP_UNPROCESSABLE_ENTITY));
+        return new AssignmentStateException(
+            'published_assignment_locked',
+            __('messages.assignments.published_locked'),
+        );
     }
 
     public function delete(Assignment $assignment, User $actor): void
@@ -463,14 +464,15 @@ final class AssignmentService
             : $assignment->diary()->first();
 
         if ($diary !== null && DiaryActivity::hasActivity($diary)) {
-            throw new HttpResponseException(response()->json([
-                'message' => __('messages.assignments.assignment_locked'),
-                'code' => 'assignment_locked',
-            ], $status));
+            throw new AssignmentStateException(
+                'assignment_locked',
+                __('messages.assignments.assignment_locked'),
+                $status,
+            );
         }
     }
 
-    private function guardStudent(User $actor, mixed $studentId): void
+    private function guardStudent(User $actor, int|string $studentId): void
     {
         /** @var User|null $student */
         $student = User::query()->find($studentId);
@@ -479,7 +481,7 @@ final class AssignmentService
             throw new AuthorizationException(__('messages.assignments.out_of_scope'));
         }
 
-        if ($student === null || ! $student->hasRole('student') || $student->status !== 'active') {
+        if ($student === null || ! $student->hasRole('student') || $student->status !== UserStatus::Active) {
             throw ValidationException::withMessages([
                 'student_id' => __('messages.assignments.student_not_active'),
             ]);
@@ -571,7 +573,7 @@ final class AssignmentService
             ->get();
     }
 
-    private function guardTutor(mixed $tutorId): void
+    private function guardTutor(int|string $tutorId): void
     {
         /** @var User|null $tutor */
         $tutor = User::query()->find($tutorId);

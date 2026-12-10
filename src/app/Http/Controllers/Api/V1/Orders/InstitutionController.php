@@ -12,11 +12,11 @@ use App\Http\Resources\InstitutionResource;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Reference\InstitutionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 
 class InstitutionController extends Controller
 {
@@ -88,41 +88,17 @@ class InstitutionController extends Controller
         return new InstitutionResource($institution->refresh()->loadCount(['assignments', 'users']));
     }
 
-    public function destroy(Institution $institution, AuditLogger $audit): Response|JsonResponse
-    {
+    public function destroy(
+        Request $request,
+        Institution $institution,
+        InstitutionService $service,
+    ): Response {
         $this->authorize('delete', $institution);
 
-        $conflict = DB::transaction(function () use ($institution, $audit): ?string {
-            /** @var Institution $locked */
-            $locked = Institution::query()->whereKey($institution->getKey())->lockForUpdate()->firstOrFail();
+        /** @var User $user */
+        $user = $request->user();
 
-            if ($locked->assignments()->exists()) {
-                return 'in_use';
-            }
-
-            if (User::query()->where('institution_id', $locked->id)->exists()) {
-                return 'has_users';
-            }
-
-            $before = [
-                'name' => $locked->name,
-                'bin' => $locked->bin,
-            ];
-
-            $locked->delete();
-            $audit->log(request()->user(), 'institution.deleted', $locked, $before, []);
-
-            return null;
-        });
-
-        if ($conflict !== null) {
-            return response()->json([
-                'message' => $conflict === 'in_use'
-                    ? __('messages.reference.institution_in_use')
-                    : __('messages.reference.institution_has_users'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
+        $service->delete($institution, $user);
 
         return response()->noContent();
     }

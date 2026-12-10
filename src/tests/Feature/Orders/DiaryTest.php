@@ -779,8 +779,8 @@ class DiaryTest extends TestCase
 
         $this->actingAs($this->admin)
             ->getJson('/api/v1/diaries?filter[status]=unknown')
-            ->assertOk()
-            ->assertJsonCount(5, 'data');
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('filter.status');
     }
 
     private function emptyDiaryFor(User $student): Diary

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Users;
 
+use App\Enums\UserStatus;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesUsers;
@@ -94,7 +95,7 @@ class UserProfileTest extends TestCase
 
         $student->refresh();
 
-        $this->assertSame('active', $student->status);
+        $this->assertSame(UserStatus::Active, $student->status);
         $this->assertFalse((bool) $student->must_change_password);
         $this->assertSame('local', $student->auth_provider);
         $this->assertNull($student->external_id);
@@ -148,7 +149,7 @@ class UserProfileTest extends TestCase
         $student->refresh();
 
         $this->assertTrue($student->hasRole('student'));
-        $this->assertSame('active', $student->status);
+        $this->assertSame(UserStatus::Active, $student->status);
     }
 
     public function test_self_service_email_must_be_unique(): void

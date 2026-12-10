@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Rbac;
 
+use App\Enums\UserStatus;
 use App\Exceptions\RoleRuleException;
 use App\Models\User;
 
@@ -119,7 +120,7 @@ final class RoleCompatibility
         $roles = $user->getRoleNames()->all();
         sort($roles);
 
-        return $roles === ['external_reviewer'] && $user->status === 'active';
+        return $roles === ['external_reviewer'] && $user->status === UserStatus::Active;
     }
 
     /**

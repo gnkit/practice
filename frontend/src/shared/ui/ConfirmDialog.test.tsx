@@ -2,12 +2,14 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfirmDialog } from './ConfirmDialog'
 
-function renderDialog(overrides: {
-  isPending?: boolean
-  errorMessage?: string
-  onOpenChange?: (open: boolean) => void
-  onConfirm?: () => void
-} = {}) {
+function renderDialog(
+  overrides: {
+    isPending?: boolean
+    errorMessage?: string
+    onOpenChange?: (open: boolean) => void
+    onConfirm?: () => void
+  } = {},
+) {
   const onOpenChange = overrides.onOpenChange ?? vi.fn()
   const onConfirm = overrides.onConfirm ?? vi.fn()
 
@@ -54,9 +56,7 @@ describe('ConfirmDialog', () => {
   it('keeps the error inside the dialog', () => {
     renderDialog({ errorMessage: 'Нельзя удалить все недели дневника.' })
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Нельзя удалить все недели дневника.',
-    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Нельзя удалить все недели дневника.')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 

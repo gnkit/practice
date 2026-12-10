@@ -18,10 +18,7 @@ export const dashboardKeys = {
  * card instead of reusing the previous role's scoped data. The user id is in
  * the key too because logout/login can happen without a full page reload.
  */
-export function useDashboard(
-  userId: number | null | undefined,
-  role: string | null | undefined,
-) {
+export function useDashboard(userId: number | null | undefined, role: string | null | undefined) {
   const query = useQuery<DashboardData>({
     queryKey: dashboardKeys.card(userId ?? null, role ?? null),
     queryFn: getDashboard,

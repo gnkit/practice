@@ -407,9 +407,7 @@ describe('diary mutation cache invalidation', () => {
     })
 
     const outcome = await Promise.race([
-      result.current
-        .mutateAsync({ weekId: 10, comment: 'Текст' })
-        .then(() => 'resolved'),
+      result.current.mutateAsync({ weekId: 10, comment: 'Текст' }).then(() => 'resolved'),
       new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), 250)),
     ])
 

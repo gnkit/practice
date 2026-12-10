@@ -209,12 +209,7 @@ describe('DashboardPage', () => {
   })
 
   it('renders admin counters and only admin links', () => {
-    mocks.user = user('admin', [
-      'users.view',
-      'orders.view',
-      'reports.view',
-      'diaries.view',
-    ])
+    mocks.user = user('admin', ['users.view', 'orders.view', 'reports.view', 'diaries.view'])
     mocks.useDashboard.mockReturnValue(dashboardResult(adminData))
 
     renderPage()
@@ -296,17 +291,16 @@ describe('DashboardPage', () => {
     renderPage()
 
     expect(screen.getByText('Роль не выбрана')).toBeInTheDocument()
-    expect(screen.getByText('Выберите активную роль, чтобы увидеть карточку рабочего стола.'))
-      .toBeInTheDocument()
+    expect(
+      screen.getByText('Выберите активную роль, чтобы увидеть карточку рабочего стола.'),
+    ).toBeInTheDocument()
     expect(screen.queryByText('Моя практика')).not.toBeInTheDocument()
     expect(mocks.useDashboard).toHaveBeenCalledWith(1, null)
   })
 
   it('shows a skeleton, an error with retry, and an empty hint', () => {
     mocks.user = user('student', ['diaries.view'])
-    mocks.useDashboard.mockReturnValue(
-      dashboardResult(undefined, { isLoading: true }),
-    )
+    mocks.useDashboard.mockReturnValue(dashboardResult(undefined, { isLoading: true }))
 
     const { rerender } = renderPage()
 
@@ -359,9 +353,7 @@ describe('DashboardPage', () => {
   it('keeps the last successful card when a refresh fails', () => {
     mocks.user = user('student', ['diaries.view'])
     const refetch = vi.fn()
-    mocks.useDashboard.mockReturnValue(
-      dashboardResult(studentData, { refetch }),
-    )
+    mocks.useDashboard.mockReturnValue(dashboardResult(studentData, { refetch }))
 
     const { rerender } = renderPage()
 

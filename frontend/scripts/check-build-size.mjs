@@ -9,12 +9,7 @@ import { fileURLToPath } from 'node:url'
  * initial payload. The threshold matches Vite's 500 kB default.
  */
 const LIMIT_BYTES = 500_000
-const assetsDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'dist',
-  'assets',
-)
+const assetsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'assets')
 
 let files
 
@@ -37,9 +32,7 @@ if (sized.length === 0) {
 const oversized = sized.filter((file) => file.bytes > LIMIT_BYTES)
 
 if (oversized.length > 0) {
-  console.error(
-    `bundle check: ${oversized.length} chunk(s) exceed ${LIMIT_BYTES} bytes:`,
-  )
+  console.error(`bundle check: ${oversized.length} chunk(s) exceed ${LIMIT_BYTES} bytes:`)
 
   for (const file of oversized) {
     console.error(`  ${file.name} — ${file.bytes} bytes`)

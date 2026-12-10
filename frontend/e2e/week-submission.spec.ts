@@ -1,28 +1,28 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { storageStateFor } from './auth-state'
+import { flushCleanup, trackCleanup } from './cleanup'
 import { pickDate } from './date-field'
-import { selectActiveTutor } from './demo-cast'
+import { DEMO_EXTERNAL_IIN, selectActiveTutor } from './demo-cast'
+import { pickRemoteOption } from './remote-select'
 
 const adminIin = process.env.E2E_IIN
 const adminPassword = process.env.E2E_PASSWORD
 const studentIin = process.env.E2E_STUDENT_IIN
 const studentPassword = process.env.E2E_STUDENT_PASSWORD
 const baseURL = process.env.E2E_BASE_URL || 'http://localhost:8000'
+const reviewerPassword = 'ReviewerPractice2026!'
 
-// Stable demo accounts from DemoSeeder (ADR-052); the same DEMO_PASSWORD
-// is passed through E2E_PASSWORD.
-const DEMO_TUTOR_IIN = '990000000005'
-const DEMO_EXTERNAL_IIN = '990000000006'
-
-async function login(page: Page, iin: string, password: string) {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin)
-  await page.getByLabel('Пароль').fill(password)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-}
+test.use({ storageState: storageStateFor('admin') })
+test.afterEach(async ({ page }) => {
+  await flushCleanup(page)
+})
 
 function suffix(): string {
-  return Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6).toUpperCase()
+  return Math.random()
+    .toString(36)
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 6)
+    .toUpperCase()
 }
 
 function uniqueIin(): string {
@@ -59,15 +59,23 @@ test.describe('week submission', () => {
     const endsOn = isoDate(-8)
     const periodLabel = `${ruDate(startsOn)} — ${ruDate(endsOn)}`
 
-    await login(page, adminIin!, adminPassword!)
+    await page.goto('/')
 
     // Institution
     await page.goto('/institutions')
     await page.getByRole('button', { name: 'Добавить организацию' }).click()
     let dialog = page.getByRole('dialog')
     await dialog.getByLabel('Название', { exact: true }).fill(orgName)
+    const institutionCreated = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/institutions') && response.request().method() === 'POST',
+    )
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
-    await expect(page.getByRole('cell', { name: orgName })).toBeVisible()
+    const institutionResponse = await institutionCreated
+    expect(institutionResponse.status()).toBe(201)
+    const institutionBody = await institutionResponse.json()
+    trackCleanup(`/api/v1/institutions/${institutionBody.data.id}`)
+    await expect(dialog).toHaveCount(0)
 
     // Order with a period that already ended
     await page.goto('/orders')
@@ -77,7 +85,14 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: 'Добавить период' }).click()
     await pickDate(dialog, 'С', startsOn)
     await pickDate(dialog, 'По', endsOn)
+    const orderCreated = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/orders') && response.request().method() === 'POST',
+    )
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
+    const orderResponse = await orderCreated
+    const orderBody = await orderResponse.json()
+    trackCleanup(`/api/v1/orders/${orderBody.data.id}`)
     await expect(page.getByRole('cell', { name: orderNumber })).toBeVisible()
 
     // A second reviewer to manage later
@@ -93,17 +108,43 @@ test.describe('week submission', () => {
     await dialog.getByLabel('Фамилия').fill('E2E')
     await dialog.getByLabel('Имя').fill(`Предметник ${tag}`)
     await dialog.getByRole('button', { name: 'Создать' }).click()
-    dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
+
+    // The account is pending until the staff-issued code is used, and only an
+    // active external can be added as a reviewer (RoleCompatibility).
+    const invitationDialog = page.getByRole('dialog')
+    await expect(invitationDialog.getByRole('heading', { name: 'Код активации' })).toBeVisible()
+    await invitationDialog.getByRole('button', { name: 'Выдать код' }).click()
+    const activationCode = (await invitationDialog.getByText(/^\d{6}$/).innerText()).trim()
+    await invitationDialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
     await expect(page.getByText('Пользователь создан. Выдайте код активации.')).toBeVisible()
+
+    // The `browser` fixture inherits `test.use({ storageState })`, so the
+    // activation context must opt out explicitly: sharing the admin session
+    // would log the admin in as the new account.
+    const activationContext = await page
+      .context()
+      .browser()!
+      .newContext({
+        baseURL,
+        storageState: { cookies: [], origins: [] },
+      })
+    const activationPage = await activationContext.newPage()
+    await activationPage.goto('/activate')
+    await activationPage.getByLabel('ИИН').fill(reviewerIin)
+    await activationPage.getByLabel('Код активации').fill(activationCode)
+    await activationPage.getByLabel('Новый пароль').fill(reviewerPassword)
+    await activationPage.getByLabel('Повторите пароль').fill(reviewerPassword)
+    await activationPage.getByRole('button', { name: 'Активировать' }).click()
+    await expect(activationPage.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
+    await activationContext.close()
 
     // Bulk assignment for the known student
     await page.goto('/assignments')
     await page.getByRole('button', { name: 'Массовое назначение' }).click()
     dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Приказ', { exact: true }).selectOption({ label: orderNumber })
+    await pickRemoteOption(dialog, 'Приказ', orderNumber)
     await dialog.getByLabel('Период из приказа').selectOption({ label: periodLabel })
-    await dialog.getByLabel('Организация', { exact: true }).selectOption({ label: orgName })
+    await pickRemoteOption(dialog, 'Организация', orgName)
     await selectActiveTutor(dialog)
 
     const studentCheckbox = dialog
@@ -117,14 +158,27 @@ test.describe('week submission', () => {
     await dialog.getByRole('button', { name: 'Проверить' }).click()
     await expect(dialog.getByText(/К созданию: 1/)).toBeVisible()
 
+    const assignmentsCreated = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/assignments/bulk') &&
+        response.request().method() === 'POST',
+    )
     await dialog.getByRole('button', { name: /^Создать \d+$/ }).click()
+    const assignmentsBody = await (await assignmentsCreated).json()
+    for (const row of assignmentsBody.data.created) {
+      trackCleanup(`/api/v1/assignments/${row.assignment_id}`)
+    }
     await expect(page.getByText(/Создано назначений: 1/)).toBeVisible()
 
     // A separate browser context for the student, the admin stays logged in
-    const studentContext = await page.context().browser()!.newContext({ baseURL })
+    const studentContext = await page
+      .context()
+      .browser()!
+      .newContext({
+        baseURL,
+        storageState: storageStateFor('student'),
+      })
     const studentPage = await studentContext.newPage()
-
-    await login(studentPage, studentIin!, studentPassword!)
 
     await studentPage.goto('/diaries')
     const studentRow = studentPage.getByRole('row').filter({ hasText: orderNumber }).first()
@@ -132,7 +186,9 @@ test.describe('week submission', () => {
     await studentRow.getByRole('link', { name: 'Открыть' }).click()
 
     // The week is over and not opened yet: no upload controls
-    await expect(studentPage.getByText('Срок сдачи недели истёк. Обратитесь в учебную часть.')).toBeVisible()
+    await expect(
+      studentPage.getByText('Срок сдачи недели истёк. Обратитесь в учебную часть.'),
+    ).toBeVisible()
     await expect(studentPage.locator('input[type=file]')).toHaveCount(0)
 
     // Admin opens the submission window
@@ -143,21 +199,21 @@ test.describe('week submission', () => {
 
     await page.getByRole('button', { name: 'Открыть сдачу' }).first().click()
     await pickDate(page, 'Открыть сдачу до', isoDate(7))
-    await page
-      .getByRole('button', { name: 'Открыть сдачу' })
-      .last()
-      .click()
+    await page.getByRole('button', { name: 'Открыть сдачу' }).last().click()
     await expect(page.getByText('Сдача открыта.')).toBeVisible()
 
     // The student reloads and can now upload
     await studentPage.reload()
     await expect(studentPage.locator('input[type=file]').first()).toHaveCount(1)
 
-    await studentPage.locator('input[type=file]').first().setInputFiles({
-      name: 'report.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.4 E2E report'),
-    })
+    await studentPage
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'report.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.4 E2E report'),
+      })
     await expect(studentPage.getByText('Отчёт загружен.')).toBeVisible()
     await expect(studentPage.getByText('report.pdf')).toBeVisible()
 
@@ -175,9 +231,7 @@ test.describe('week submission', () => {
     await expect(page.getByText('Неделя возвращена на доработку.')).toBeVisible()
 
     await studentPage.reload()
-    await expect(
-      studentPage.getByText(/^Сдача открыта до \d{2}\.\d{2}\.\d{4}\.$/),
-    ).toBeVisible()
+    await expect(studentPage.getByText(/^Сдача открыта до \d{2}\.\d{2}\.\d{4}\.$/)).toBeVisible()
     await studentPage.getByRole('button', { name: 'Отправить неделю' }).first().click()
     await expect(studentPage.getByText('Неделя отправлена.')).toBeVisible()
 
@@ -212,9 +266,7 @@ test.describe('week submission', () => {
     const adminReviewerRow = page.getByRole('row').filter({ hasText: reviewerName }).first()
     await adminReviewerRow.getByRole('button', { name: 'Удалить' }).click()
 
-    const removeDialog = page
-      .getByRole('dialog')
-      .filter({ hasText: 'Удалить проверяющего?' })
+    const removeDialog = page.getByRole('dialog').filter({ hasText: 'Удалить проверяющего?' })
     await removeDialog.getByRole('button', { name: 'Удалить', exact: true }).click()
     await expect(page.getByText('Оценивающий удалён.')).toBeVisible()
 
@@ -233,9 +285,11 @@ test.describe('week submission', () => {
     const browser = page.context().browser()!
 
     // The tutor (assignment owner) sets their own grade.
-    const tutorContext = await browser.newContext({ baseURL })
+    const tutorContext = await browser.newContext({
+      baseURL,
+      storageState: storageStateFor('tutor'),
+    })
     const tutorPage = await tutorContext.newPage()
-    await login(tutorPage, DEMO_TUTOR_IIN, adminPassword!)
     await tutorPage.goto('/diaries')
 
     const tutorDiaryRow = tutorPage.getByRole('row').filter({ hasText: orderNumber }).first()
@@ -251,9 +305,11 @@ test.describe('week submission', () => {
     await expect(tutorPage.getByText('Оценка сохранена.')).toBeVisible()
 
     // The external reviewer grades the same diary.
-    const externalContext = await browser.newContext({ baseURL })
+    const externalContext = await browser.newContext({
+      baseURL,
+      storageState: storageStateFor('external'),
+    })
     const externalPage = await externalContext.newPage()
-    await login(externalPage, DEMO_EXTERNAL_IIN, adminPassword!)
     await externalPage.goto('/diaries')
 
     const externalDiaryRow = externalPage.getByRole('row').filter({ hasText: orderNumber }).first()

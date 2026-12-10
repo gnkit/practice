@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\UserStatus;
 use App\Support\Rbac\RoleCatalog;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -41,6 +42,7 @@ use Spatie\Permission\Traits\HasRoles;
 /**
  * @property-read string $full_name
  * @property int|null $course
+ * @property UserStatus $status
  */
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -200,6 +202,7 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'status' => UserStatus::class,
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',

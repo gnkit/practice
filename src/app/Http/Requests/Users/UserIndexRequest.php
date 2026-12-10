@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Users;
 
+use App\Enums\UserStatus;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,7 +25,7 @@ class UserIndexRequest extends FormRequest
             'page' => ['nullable', 'integer', 'min:1'],
             'filter' => ['nullable', 'array'],
             'filter.role' => ['nullable', 'string', Rule::exists('roles', 'name')],
-            'filter.status' => ['nullable', 'string', Rule::in(['pending', 'active', 'blocked'])],
+            'filter.status' => ['nullable', 'string', Rule::enum(UserStatus::class)],
             'filter.faculty_id' => ['nullable', 'integer', 'min:1'],
             'filter.department_id' => ['nullable', 'integer', 'min:1'],
             'filter.program_id' => ['nullable', 'integer', 'min:1'],

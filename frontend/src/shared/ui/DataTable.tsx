@@ -2,7 +2,14 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { EmptyState } from './EmptyState'
 
 export interface DataColumn<T> {
@@ -69,7 +76,9 @@ export function DataTable<T>({
   }
 
   if (rows.length === 0) {
-    return <EmptyState title={emptyTitle ?? t('common.emptyTitle')} description={emptyDescription} />
+    return (
+      <EmptyState title={emptyTitle ?? t('common.emptyTitle')} description={emptyDescription} />
+    )
   }
 
   return (

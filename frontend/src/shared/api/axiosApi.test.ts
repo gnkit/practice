@@ -46,15 +46,17 @@ describe('axiosApi auth error bridge', () => {
   const originalAdapter = axiosApi.defaults.adapter
   let handled: ApiError[] = []
 
-  const errorAdapter = (status: number): AxiosAdapter => async (config) => {
-    throw new AxiosError('Request failed', AxiosError.ERR_BAD_REQUEST, config, undefined, {
-      data: { message: 'Request failed' },
-      status,
-      statusText: 'Error',
-      headers: {},
-      config,
-    })
-  }
+  const errorAdapter =
+    (status: number): AxiosAdapter =>
+    async (config) => {
+      throw new AxiosError('Request failed', AxiosError.ERR_BAD_REQUEST, config, undefined, {
+        data: { message: 'Request failed' },
+        status,
+        statusText: 'Error',
+        headers: {},
+        config,
+      })
+    }
 
   beforeEach(() => {
     handled = []
@@ -78,9 +80,9 @@ describe('axiosApi auth error bridge', () => {
   it('keeps a 403 local when the request opts out', async () => {
     axiosApi.defaults.adapter = errorAdapter(403)
 
-    await expect(
-      axiosApi.get('/api/v1/test', { skipAuthRedirect: true }),
-    ).rejects.toBeInstanceOf(AxiosError)
+    await expect(axiosApi.get('/api/v1/test', { skipAuthRedirect: true })).rejects.toBeInstanceOf(
+      AxiosError,
+    )
 
     expect(handled).toHaveLength(0)
   })
@@ -88,9 +90,9 @@ describe('axiosApi auth error bridge', () => {
   it('still routes a 401 to the global handler when the request opts out', async () => {
     axiosApi.defaults.adapter = errorAdapter(401)
 
-    await expect(
-      axiosApi.get('/api/v1/test', { skipAuthRedirect: true }),
-    ).rejects.toBeInstanceOf(AxiosError)
+    await expect(axiosApi.get('/api/v1/test', { skipAuthRedirect: true })).rejects.toBeInstanceOf(
+      AxiosError,
+    )
 
     expect(handled).toHaveLength(1)
     expect(handled[0].status).toBe(401)

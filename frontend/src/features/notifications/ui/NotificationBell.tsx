@@ -169,9 +169,13 @@ export function NotificationBell() {
               </Button>
             </div>
           ) : notifications.isPending ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {t('common.loading')}
+            </p>
           ) : items.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t('notifications.empty')}</p>
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {t('notifications.empty')}
+            </p>
           ) : (
             <ul className="max-h-96 divide-y overflow-y-auto">
               {items.map((item) => {

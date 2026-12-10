@@ -67,17 +67,17 @@ export function SetPasswordPage() {
 
   if (token === '') {
     return (
-      <AuthCard title={t('auth.setPassword.title')} description={t('auth.setPassword.invalidDescription')}>
+      <AuthCard
+        title={t('auth.setPassword.title')}
+        description={t('auth.setPassword.invalidDescription')}
+      >
         <Alert variant="destructive">{t('auth.setPassword.noToken')}</Alert>
       </AuthCard>
     )
   }
 
   return (
-    <AuthCard
-      title={t('auth.setPassword.title')}
-      description={t('auth.setPassword.description')}
-    >
+    <AuthCard title={t('auth.setPassword.title')} description={t('auth.setPassword.description')}>
       <form className="space-y-4" noValidate onSubmit={submit}>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
 

@@ -100,11 +100,11 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
               </Alert>
             ) : (
               <>
-                <Alert variant="warning">
-                  {t('users.invitation.codeWarning')}
-                </Alert>
+                <Alert variant="warning">{t('users.invitation.codeWarning')}</Alert>
                 <div className="rounded-lg border bg-muted px-4 py-4 text-center">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.invitation.codeLabel')}</p>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                    {t('users.invitation.codeLabel')}
+                  </p>
                   <p className="font-mono text-2xl tracking-[0.3em]">{invitation.code}</p>
                 </div>
               </>
@@ -118,9 +118,7 @@ export function InvitationDialog({ user, onClose }: InvitationDialogProps) {
             </p>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {t('users.invitation.replaced')}
-          </p>
+          <p className="text-sm text-muted-foreground">{t('users.invitation.replaced')}</p>
         )}
 
         <DialogFooter>

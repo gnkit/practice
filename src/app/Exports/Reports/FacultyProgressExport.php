@@ -27,7 +27,7 @@ class FacultyProgressExport implements FromCollection, ShouldAutoSize, WithCusto
     public function collection(): Enumerable
     {
         return collect($this->rows)->map(fn (array $row): array => [
-            $row['faculty']['name'] ?? 'Не указан',
+            $row['faculty']['name'] ?? __('reports.unknown_faculty'),
             $row['students'],
             $row['diaries'],
             $row['weeks'],
@@ -49,24 +49,24 @@ class FacultyProgressExport implements FromCollection, ShouldAutoSize, WithCusto
     public function headings(): array
     {
         return [
-            'Факультет',
-            'Студентов',
-            'Дневников',
-            'Всего недель',
-            'Прошло недель',
-            'Сдано',
-            'Проверено',
-            'Просрочено',
-            'Без отчёта',
-            'Прогресс, %',
-            'Опубликовано итогов',
-            'Средний итог',
-            'Успешно опубликованных (> 70)',
+            __('reports.headings.faculty'),
+            __('reports.headings.students'),
+            __('reports.headings.diaries'),
+            __('reports.headings.weeks'),
+            __('reports.headings.past_weeks'),
+            __('reports.headings.submitted'),
+            __('reports.headings.checked'),
+            __('reports.headings.overdue'),
+            __('reports.headings.without_report'),
+            __('reports.headings.progress'),
+            __('reports.headings.published_finals'),
+            __('reports.headings.average_final'),
+            __('reports.headings.success'),
         ];
     }
 
     public function title(): string
     {
-        return 'Прогресс по факультетам';
+        return __('reports.titles.faculty_progress');
     }
 }

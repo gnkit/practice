@@ -11,19 +11,16 @@ const columns: DataColumn<Row>[] = [{ key: 'name', header: 'Название', r
 
 describe('DataTable', () => {
   it('renders rows', () => {
-    render(<DataTable columns={columns} rows={[{ id: 1, name: 'Экономика' }]} rowKey={(r) => r.id} />)
+    render(
+      <DataTable columns={columns} rows={[{ id: 1, name: 'Экономика' }]} rowKey={(r) => r.id} />,
+    )
 
     expect(screen.getByText('Экономика')).toBeInTheDocument()
   })
 
   it('shows the empty state without rows', () => {
     render(
-      <DataTable
-        columns={columns}
-        rows={[]}
-        rowKey={(r: Row) => r.id}
-        emptyTitle="Записей нет"
-      />,
+      <DataTable columns={columns} rows={[]} rowKey={(r: Row) => r.id} emptyTitle="Записей нет" />,
     )
 
     expect(screen.getByText('Записей нет')).toBeInTheDocument()

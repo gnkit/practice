@@ -18,7 +18,10 @@ export const loginSchema = z.object({
 export const activationSchema = z
   .object({
     iin: iinSchema,
-    code: z.string().trim().min(4, { error: () => i18n.t('auth.validation.enterCode') }),
+    code: z
+      .string()
+      .trim()
+      .min(4, { error: () => i18n.t('auth.validation.enterCode') }),
     password: newPasswordSchema,
     password_confirmation: z
       .string()

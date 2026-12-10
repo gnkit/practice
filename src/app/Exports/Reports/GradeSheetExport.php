@@ -39,7 +39,7 @@ class GradeSheetExport implements FromCollection, ShouldAutoSize, WithCustomValu
             $row['average'],
             $row['final_grade'],
             DiaryStatus::label($row['status']),
-            $row['published'] ? 'Да' : 'Нет',
+            $row['published'] ? __('reports.published_yes') : __('reports.published_no'),
         ]);
     }
 
@@ -49,23 +49,23 @@ class GradeSheetExport implements FromCollection, ShouldAutoSize, WithCustomValu
     public function headings(): array
     {
         return [
-            'Студент',
-            'ИИН',
-            'Группа',
-            'Факультет',
-            'Приказ',
-            'Организация',
-            'Период',
-            'Оценивающие',
-            'Средний балл',
-            'Итог',
-            'Статус',
-            'Опубликован',
+            __('reports.headings.student'),
+            __('reports.headings.iin'),
+            __('reports.headings.group'),
+            __('reports.headings.faculty'),
+            __('reports.headings.order'),
+            __('reports.headings.institution'),
+            __('reports.headings.period'),
+            __('reports.headings.reviewers'),
+            __('reports.headings.average'),
+            __('reports.headings.final_grade'),
+            __('reports.headings.status'),
+            __('reports.headings.published'),
         ];
     }
 
     public function title(): string
     {
-        return 'Ведомость';
+        return __('reports.titles.grade_sheet');
     }
 }

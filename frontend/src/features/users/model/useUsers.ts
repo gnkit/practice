@@ -105,8 +105,8 @@ export function statusLabels(t: Translate): Record<string, string> {
 }
 
 export function useUpdateUser() {
-  return useUserMutation<{ id: number; payload: UserProfilePayload }, AdminUser>(({ id, payload }) =>
-    updateUser(id, payload),
+  return useUserMutation<{ id: number; payload: UserProfilePayload }, AdminUser>(
+    ({ id, payload }) => updateUser(id, payload),
   )
 }
 

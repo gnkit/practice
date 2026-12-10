@@ -101,8 +101,12 @@ describe('RolesPage matrix guardrails', () => {
 
     renderMatrix([teacher])
 
-    expect(screen.getByRole('checkbox', { name: 'Преподаватель: Изменение дневников' })).toBeDisabled()
-    expect(screen.getByRole('checkbox', { name: 'Преподаватель: Просмотр дневников' })).toBeEnabled()
+    expect(
+      screen.getByRole('checkbox', { name: 'Преподаватель: Изменение дневников' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('checkbox', { name: 'Преподаватель: Просмотр дневников' }),
+    ).toBeEnabled()
   })
 
   it('keeps the student column active only for diaries.view', () => {
@@ -129,7 +133,9 @@ describe('RolesPage matrix guardrails', () => {
     renderMatrix([dean])
 
     expect(
-      screen.getByText('У некоторых ролей есть права, запрещённые текущими правилами. Снимите их, чтобы привести матрицу в соответствие.'),
+      screen.getByText(
+        'У некоторых ролей есть права, запрещённые текущими правилами. Снимите их, чтобы привести матрицу в соответствие.',
+      ),
     ).toBeInTheDocument()
 
     const legacy = screen.getByRole('checkbox', { name: 'Декан: Изменение дневников' })
@@ -187,10 +193,14 @@ describe('RolesPage matrix guardrails', () => {
     renderMatrix([roleFixture()])
 
     expect(
-      screen.queryByText('У некоторых ролей есть права, запрещённые текущими правилами. Снимите их, чтобы привести матрицу в соответствие.'),
+      screen.queryByText(
+        'У некоторых ролей есть права, запрещённые текущими правилами. Снимите их, чтобы привести матрицу в соответствие.',
+      ),
     ).not.toBeInTheDocument()
     expect(
-      screen.getByText('Серые права недоступны для этой роли. Права, отмеченные как устаревшие, можно только снять.'),
+      screen.getByText(
+        'Серые права недоступны для этой роли. Права, отмеченные как устаревшие, можно только снять.',
+      ),
     ).toBeInTheDocument()
   })
 })

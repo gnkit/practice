@@ -33,9 +33,7 @@ function isSelectable(diary: DiaryItem): boolean {
     return false
   }
 
-  return diary.weeks.some(
-    (week) => week.status === 'draft' && week.submission_state === 'closed',
-  )
+  return diary.weeks.some((week) => week.status === 'draft' && week.submission_state === 'closed')
 }
 
 function PageSelectAll({
@@ -115,10 +113,7 @@ export function DiariesPage() {
   }
 
   const selectableRows = useMemo(() => rows.filter(isSelectable), [rows])
-  const onPage = useMemo(
-    () => new Map(rows.map((row) => [row.id, row])),
-    [rows],
-  )
+  const onPage = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows])
 
   // A row can stop being selectable after a background refetch (window
   // opened, diary published, scope changed). Such on-page ids are excluded
@@ -230,9 +225,7 @@ export function DiariesPage() {
       render: (row) => (
         <div>
           <p className="font-medium">{row.assignment?.student.full_name ?? '—'}</p>
-          <p className="text-xs text-muted-foreground">
-            {row.assignment?.student.iin ?? ''}
-          </p>
+          <p className="text-xs text-muted-foreground">{row.assignment?.student.iin ?? ''}</p>
         </div>
       ),
     },
@@ -282,11 +275,7 @@ export function DiariesPage() {
           canExtendSubmission ? (
             <div className="flex flex-wrap items-center gap-2">
               {selectedDiaries.length > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSelected(new Map())}
-                >
+                <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
                   {t('orders.diaryList.clearSelection')}
                 </Button>
               ) : rows.length > 0 && selectableRows.length === 0 ? (

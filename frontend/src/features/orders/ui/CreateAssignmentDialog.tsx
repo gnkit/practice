@@ -47,10 +47,7 @@ const emptyValues: AssignmentValues = {
   ends_on: '',
 }
 
-export function CreateAssignmentDialog({
-  open,
-  onOpenChange,
-}: CreateAssignmentDialogProps) {
+export function CreateAssignmentDialog({ open, onOpenChange }: CreateAssignmentDialogProps) {
   const { t } = useTranslation()
   const fieldId = useId()
   const form = useForm<AssignmentValues>({
@@ -149,9 +146,7 @@ export function CreateAssignmentDialog({
                   const value = event.target.value
                   form.setValue('period_id', value, { shouldDirty: true })
 
-                  const period = availablePeriods.find(
-                    (item) => String(item.id) === value,
-                  )
+                  const period = availablePeriods.find((item) => String(item.id) === value)
 
                   if (period) {
                     form.setValue('starts_on', period.starts_on, {
@@ -163,7 +158,6 @@ export function CreateAssignmentDialog({
                       shouldValidate: true,
                     })
                   }
-
                 }}
               >
                 <option value="">

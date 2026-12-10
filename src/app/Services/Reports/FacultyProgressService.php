@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Reports;
 
+use App\Models\Faculty;
 use App\Models\User;
+use App\Support\LocalizedName;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
@@ -71,7 +73,7 @@ final class FacultyProgressService
             ->selectRaw('fa.student_id as student_id')
             ->selectRaw('diaries.final_grade as final_grade')
             ->selectRaw('coalesce(fgf.id, fuff.id, fudf.id, fdf.id, 0) as faculty_id')
-            ->selectRaw("coalesce(fgf.name_ru, fuff.name_ru, fudf.name_ru, fdf.name_ru, 'Не указан') as faculty_name")
+            ->selectRaw("coalesce(fgf.name_ru, fuff.name_ru, fudf.name_ru, fdf.name_ru, '') as faculty_name")
             ->selectRaw('(select count(*) from diary_weeks dw where dw.diary_id = diaries.id) as weeks')
             ->selectRaw("(select count(*) from diary_weeks dw where dw.diary_id = diaries.id and {$deadline}) as past_weeks", [$today])
             ->selectRaw("(select count(*) from diary_weeks dw where dw.diary_id = diaries.id and dw.status = 'submitted') as submitted", [])
@@ -124,6 +126,34 @@ final class FacultyProgressService
                 'success' => (int) $row->success,
             ];
         }
+
+        $facultyIds = array_values(array_filter(array_map(
+            static fn (array $row): ?int => $row['faculty']['id'] ?? null,
+            $rows,
+        )));
+
+        /** @var array<int, string> $localizedNames */
+        $localizedNames = Faculty::query()
+            ->whereIn('id', $facultyIds)
+            ->get()
+            ->mapWithKeys(static fn (Faculty $faculty): array => [
+                (int) $faculty->id => LocalizedName::resolve(
+                    $faculty->name_ru,
+                    $faculty->name_kk,
+                    $faculty->name_en,
+                ),
+            ])
+            ->all();
+
+        foreach ($rows as &$row) {
+            if ($row['faculty'] === null) {
+                continue;
+            }
+
+            $row['faculty']['name'] = $localizedNames[(int) $row['faculty']['id']]
+                ?? $row['faculty']['name'];
+        }
+        unset($row);
 
         return [
             'rows' => $rows,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Enums\NotificationOutboxStatus;
 use App\Models\NotificationOutbox;
 use App\Services\Notifications\NotificationOutboxSender;
 use Illuminate\Bus\Queueable;
@@ -35,7 +36,7 @@ final class SendNotificationOutboxJob implements ShouldQueue
     {
         NotificationOutbox::query()
             ->whereIn('id', $this->ids)
-            ->where('status', 'pending')
+            ->where('status', NotificationOutboxStatus::Pending->value)
             ->orderBy('id')
             ->get()
             ->each(static fn (NotificationOutbox $outbox) => $sender->attempt($outbox));

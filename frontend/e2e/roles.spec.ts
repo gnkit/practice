@@ -1,19 +1,17 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { storageStateFor } from './auth-state'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
+function randomSuffix(): string {
+  return Math.random()
+    .toString(36)
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 6)
 }
 
-function randomSuffix(): string {
-  return Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6)
-}
+test.use({ storageState: storageStateFor('admin') })
 
 test.describe('roles matrix', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
@@ -22,7 +20,7 @@ test.describe('roles matrix', () => {
     const suffix = randomSuffix()
     const roleName = `E2E ${suffix}`
 
-    await login(page)
+    await page.goto('/')
     await page.getByRole('link', { name: 'Роли и права' }).click()
     await expect(page.getByRole('heading', { name: 'Роли и права', level: 1 })).toBeVisible()
 
@@ -58,7 +56,7 @@ test.describe('roles matrix', () => {
   })
 
   test('system roles have no rename or delete actions', async ({ page }) => {
-    await login(page)
+    await page.goto('/')
     await page.goto('/roles')
 
     const adminHeader = page.getByRole('columnheader').filter({ hasText: 'Администратор' })

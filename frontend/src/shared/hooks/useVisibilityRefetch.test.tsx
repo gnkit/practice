@@ -1,9 +1,6 @@
 import { fireEvent, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  useVisibilityRefetch,
-  VISIBILITY_REFETCH_THROTTLE_MS,
-} from './useVisibilityRefetch'
+import { useVisibilityRefetch, VISIBILITY_REFETCH_THROTTLE_MS } from './useVisibilityRefetch'
 
 const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden')
 
@@ -36,9 +33,7 @@ describe('useVisibilityRefetch', () => {
 
     expect(refetch).toHaveBeenCalledTimes(1)
 
-    await new Promise((resolve) =>
-      setTimeout(resolve, VISIBILITY_REFETCH_THROTTLE_MS + 20),
-    )
+    await new Promise((resolve) => setTimeout(resolve, VISIBILITY_REFETCH_THROTTLE_MS + 20))
     window.dispatchEvent(new Event('focus'))
 
     expect(refetch).toHaveBeenCalledTimes(2)

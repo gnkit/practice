@@ -14,15 +14,15 @@ use App\Models\Assignment;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Orders\OrderService;
 use App\Support\DataScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
@@ -77,30 +77,12 @@ class OrderController extends Controller
         );
     }
 
-    public function store(StoreOrderRequest $request, AuditLogger $audit): JsonResponse
+    public function store(StoreOrderRequest $request, OrderService $service): JsonResponse
     {
-        $data = $request->validated();
-        $periods = $data['periods'] ?? [];
-        unset($data['periods']);
-
         /** @var User $user */
         $user = $request->user();
 
-        /** @var Order $order */
-        $order = DB::transaction(function () use ($data, $periods, $user, $audit): Order {
-            $order = Order::query()->create($data);
-
-            if ($periods !== []) {
-                $order->periods()->createMany($periods);
-            }
-
-            $audit->log($user, 'order.created', $order, [], [
-                'number' => $order->number,
-                'periods' => count($periods),
-            ]);
-
-            return $order;
-        });
+        $order = $service->create($request->validated(), $user);
 
         return $this->resource($order, $user)
             ->response()
@@ -120,85 +102,24 @@ class OrderController extends Controller
     public function update(
         UpdateOrderRequest $request,
         Order $order,
-        AuditLogger $audit,
+        OrderService $service,
     ): OrderResource {
-        $data = $request->validated();
-        $hasPeriods = array_key_exists('periods', $data);
-        $periods = $data['periods'] ?? [];
-        unset($data['periods']);
-
-        $before = [
-            'number' => $order->number,
-            'periods' => $order->periods()->count(),
-            'has_document' => $order->document_path !== null,
-        ];
-
         /** @var User $user */
         $user = $request->user();
 
-        DB::transaction(function () use ($order, $data, $hasPeriods, $periods, $user, $audit, $before): void {
-            if ($data !== []) {
-                $order->update($data);
-            }
-
-            if ($hasPeriods) {
-                $order->periods()->delete();
-
-                if ($periods !== []) {
-                    $order->periods()->createMany($periods);
-                }
-            }
-
-            $order->refresh();
-
-            $audit->log($user, 'order.updated', $order, $before, [
-                'number' => $order->number,
-                'periods' => $order->periods()->count(),
-                'has_document' => $order->document_path !== null,
-            ]);
-        });
+        $order = $service->update($order, $request->validated(), $user);
 
         return $this->resource($order, $user);
     }
 
-    public function destroy(Request $request, Order $order, AuditLogger $audit): Response|JsonResponse
+    public function destroy(Request $request, Order $order, OrderService $service): Response
     {
         $this->authorize('delete', $order);
 
-        /** @var string|null $documentPath */
-        $documentPath = null;
+        /** @var User $user */
+        $user = $request->user();
 
-        $inUse = DB::transaction(function () use ($request, $order, $audit, &$documentPath): bool {
-            /** @var Order $locked */
-            $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
-
-            if ($locked->assignments()->exists()) {
-                return true;
-            }
-
-            $documentPath = $locked->document_path;
-            $before = [
-                'number' => $locked->number,
-                'has_document' => $documentPath !== null,
-            ];
-
-            $locked->delete();
-            $audit->log($request->user(), 'order.deleted', $locked, $before, []);
-
-            return false;
-        });
-
-        if ($inUse) {
-            return response()->json([
-                'message' => __('messages.orders.in_use'),
-                'code' => 'reference_in_use',
-            ], Response::HTTP_CONFLICT);
-        }
-
-        // The file is removed only after the row deletion committed.
-        if ($documentPath !== null) {
-            Storage::disk('local')->delete($documentPath);
-        }
+        $service->delete($order, $user);
 
         return response()->noContent();
     }
@@ -206,45 +127,17 @@ class OrderController extends Controller
     public function uploadDocument(
         UploadOrderDocumentRequest $request,
         Order $order,
-        AuditLogger $audit,
-    ): OrderResource|JsonResponse {
+        OrderService $service,
+    ): OrderResource {
+        // The request validates `file` as required; the guard only narrows the
+        // type for the service call.
         $file = $request->file('file');
-
-        if ($file === null) {
-            return response()->json([
-                'message' => __('messages.common.file_missing'),
-                'code' => 'file_missing',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
+        abort_unless($file instanceof UploadedFile, Response::HTTP_UNPROCESSABLE_ENTITY);
 
         /** @var User $user */
         $user = $request->user();
 
-        /** @var Order $locked */
-        $locked = DB::transaction(function () use ($file, $order, $user, $audit): Order {
-            /** @var Order $current */
-            $current = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
-            $old = $current->document_path;
-
-            $path = $file->storeAs('orders/'.$current->id, $file->hashName(), 'local');
-
-            if ($path === false) {
-                throw ValidationException::withMessages([
-                    'file' => __('messages.common.file_save_failed'),
-                ]);
-            }
-
-            $current->update(['document_path' => $path]);
-            $audit->log($user, 'order.document_uploaded', $current);
-
-            if ($old !== null && $old !== $path) {
-                DB::afterCommit(static fn () => Storage::disk('local')->delete($old));
-            }
-
-            return $current;
-        });
-
-        return $this->resource($locked->refresh(), $user);
+        return $this->resource($service->uploadDocument($order, $file, $user), $user);
     }
 
     public function downloadDocument(

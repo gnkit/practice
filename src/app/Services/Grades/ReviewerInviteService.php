@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Grades;
 
 use App\Enums\DiaryReviewerKind;
+use App\Enums\UserStatus;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
@@ -92,7 +93,7 @@ final class ReviewerInviteService
                 'email' => $email,
             ]);
             $user->forceFill([
-                'status' => 'pending',
+                'status' => UserStatus::Pending,
                 'auth_provider' => 'local',
                 'must_change_password' => false,
             ])->save();

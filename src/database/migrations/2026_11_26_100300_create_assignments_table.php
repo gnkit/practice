@@ -18,6 +18,7 @@ return new class extends Migration
             $table->foreignId('tutor_id')->constrained('users')->restrictOnDelete();
             $table->timestamps();
 
+            $table->unique(['order_id', 'student_id']);
             $table->index(['order_id']);
             $table->index(['student_id']);
             $table->index(['tutor_id']);

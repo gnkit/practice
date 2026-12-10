@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Imports;
 
+use App\Enums\ImportBatchStatus;
+use App\Enums\UserStatus;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Group;
@@ -234,7 +236,7 @@ class StudentImportTest extends TestCase
 
         $batch = ImportBatch::query()->findOrFail($batchId);
 
-        $this->assertSame('failed', $batch->status);
+        $this->assertSame(ImportBatchStatus::Failed, $batch->status);
         $this->assertSame(500, $batch->counts['created']);
         $this->assertSame(500, User::query()->where('status', 'pending')->count());
 
@@ -269,7 +271,7 @@ class StudentImportTest extends TestCase
 
         $student = User::query()->where('iin', '990101300123')->firstOrFail();
 
-        $this->assertSame('pending', $student->status);
+        $this->assertSame(UserStatus::Pending, $student->status);
         $this->assertSame($this->group->id, $student->group_id);
         $this->assertSame('Иванов Иван Иванович', $student->full_name);
         $this->assertTrue($student->hasRole('student'));
@@ -696,6 +698,58 @@ class StudentImportTest extends TestCase
             ->assertJsonPath('data.rows', null);
     }
 
+    public function test_stale_processing_batch_can_be_committed_again(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->json('data.id');
+
+        ImportBatch::query()->whereKey($batchId)->update([
+            'status' => 'processing',
+            'updated_at' => now()->subMinutes(16),
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'committed');
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'import.commit_recovered',
+            'entity_id' => $batchId,
+        ]);
+    }
+
+    public function test_fresh_processing_batch_is_rejected(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->json('data.id');
+
+        ImportBatch::query()->whereKey($batchId)->update([
+            'status' => 'processing',
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'import_commit_failed');
+
+        $this->assertDatabaseHas('import_batches', [
+            'id' => $batchId,
+            'status' => 'processing',
+        ]);
+    }
+
     public function test_students_cannot_import(): void
     {
         $this->actingAs($this->userWithRole('student'))
@@ -914,7 +968,7 @@ class StudentImportTest extends TestCase
         $batch = ImportBatch::query()->findOrFail($batchId);
 
         // The commit keeps totals only: row-level IIN/name/email are cleared.
-        $this->assertSame('committed', $batch->status);
+        $this->assertSame(ImportBatchStatus::Committed, $batch->status);
         $this->assertNull($batch->rows);
         $this->assertSame(0, $batch->counts['created']);
         $this->assertSame(1, $batch->counts['errors']);
@@ -981,6 +1035,6 @@ class StudentImportTest extends TestCase
         $body = (string) $response->getContent();
         $this->assertStringNotContainsString('990101300131', $body);
         $this->assertStringNotContainsString('SQLSTATE', $body);
-        $this->assertSame('previewed', $batch->fresh()->status);
+        $this->assertSame(ImportBatchStatus::Previewed, $batch->fresh()->status);
     }
 }

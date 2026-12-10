@@ -470,13 +470,19 @@ export function UsersPage() {
             setBlockError(null)
           }
         }}
-        title={blockTarget?.status === 'blocked' ? t('users.list.unblockTitle') : t('users.list.blockTitle')}
+        title={
+          blockTarget?.status === 'blocked'
+            ? t('users.list.unblockTitle')
+            : t('users.list.blockTitle')
+        }
         description={
           blockTarget?.status === 'blocked'
             ? t('users.list.unblockDescription')
             : t('users.list.blockDescription')
         }
-        confirmLabel={blockTarget?.status === 'blocked' ? t('users.list.unblock') : t('users.list.block')}
+        confirmLabel={
+          blockTarget?.status === 'blocked' ? t('users.list.unblock') : t('users.list.block')
+        }
         isPending={blockMutation.isPending || unblockMutation.isPending}
         errorMessage={blockError ?? undefined}
         onConfirm={() => {

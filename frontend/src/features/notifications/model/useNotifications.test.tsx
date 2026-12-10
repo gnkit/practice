@@ -2,11 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  notificationKeys,
-  useNotifications,
-  useUnreadCount,
-} from './useNotifications'
+import { notificationKeys, useNotifications, useUnreadCount } from './useNotifications'
 
 const mocks = vi.hoisted(() => ({
   user: null as { id: number } | null,
@@ -54,9 +50,7 @@ describe('notification cache keys', () => {
       { unread: true, page: 2 },
     ])
     expect(notificationKeys.unreadCount(1)).toEqual(['notifications', 1, 'unread-count'])
-    expect(notificationKeys.unreadCount(2)).not.toEqual(
-      notificationKeys.unreadCount(1),
-    )
+    expect(notificationKeys.unreadCount(2)).not.toEqual(notificationKeys.unreadCount(1))
   })
 
   it('caches the unread count per user', async () => {

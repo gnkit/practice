@@ -57,7 +57,5 @@ export function formatIsoDateTime(value: string): string {
 
   const pad = (part: number) => String(part).padStart(2, '0')
 
-  return formatIsoDate(
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-  )
+  return formatIsoDate(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`)
 }

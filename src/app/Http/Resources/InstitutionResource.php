@@ -21,6 +21,10 @@ class InstitutionResource extends JsonResource
             'id' => $institution->id,
             'name' => $institution->name,
             'name_ru' => $institution->name,
+            // Institutions keep one name; the key stays present so the SPA
+            // contract is identical to the other reference resources.
+            'name_kk' => null,
+            'name_en' => null,
             'bin' => $institution->bin,
             'region' => $institution->region,
             'address' => $institution->address,

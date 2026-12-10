@@ -4,33 +4,21 @@ import { DateField } from './date-field'
 
 describe('DateField', () => {
   it('displays an ISO value as dd.mm.yyyy', () => {
-    render(
-      <DateField value="2026-02-08" onChange={vi.fn()} aria-label="Дата" />,
-    )
+    render(<DateField value="2026-02-08" onChange={vi.fn()} aria-label="Дата" />)
 
-    expect(screen.getByRole('button', { name: 'Дата' })).toHaveTextContent(
-      '08.02.2026',
-    )
+    expect(screen.getByRole('button', { name: 'Дата' })).toHaveTextContent('08.02.2026')
   })
 
   it('shows the placeholder for an empty value', () => {
     render(<DateField value="" onChange={vi.fn()} aria-label="Дата" />)
 
-    expect(screen.getByRole('button', { name: 'Дата' })).toHaveTextContent(
-      'дд.мм.гггг',
-    )
+    expect(screen.getByRole('button', { name: 'Дата' })).toHaveTextContent('дд.мм.гггг')
   })
 
   it('selects a day and returns ISO', () => {
     const onChange = vi.fn()
 
-    render(
-      <DateField
-        value="2026-02-05"
-        onChange={onChange}
-        aria-label="Дата"
-      />,
-    )
+    render(<DateField value="2026-02-05" onChange={onChange} aria-label="Дата" />)
 
     const trigger = screen.getByRole('button', { name: 'Дата' })
 
@@ -47,39 +35,49 @@ describe('DateField', () => {
   })
 
   it('moves DOM focus with arrow-key navigation', async () => {
-    render(
-      <DateField value="2026-02-05" onChange={vi.fn()} aria-label="Дата" />,
-    )
+    render(<DateField value="2026-02-05" onChange={vi.fn()} aria-label="Дата" />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Дата' }))
 
-    const current = document.querySelector<HTMLButtonElement>(
-      '[data-date="2026-02-05"]',
-    )!
+    const current = document.querySelector<HTMLButtonElement>('[data-date="2026-02-05"]')!
 
     current.focus()
     fireEvent.focus(current)
     fireEvent.keyDown(current, { key: 'ArrowRight' })
 
-    await waitFor(() =>
-      expect(document.activeElement).toHaveAttribute(
-        'data-date',
-        '2026-02-06',
-      ),
-    )
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-date', '2026-02-06'))
+  })
+
+  it('exposes the full date as the accessible name of a day', () => {
+    render(<DateField value="2026-02-05" onChange={vi.fn()} aria-label="Дата" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Дата' }))
+
+    const day = screen.getByRole('button', { name: /, 8 февраля 2026/ })
+
+    // The CSS hook and the accessible name describe the same day.
+    expect(day).toHaveAttribute('data-date', '2026-02-08')
+  })
+
+  it('keeps the accessible name when keyboard navigation moves focus', async () => {
+    render(<DateField value="2026-02-05" onChange={vi.fn()} aria-label="Дата" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Дата' }))
+
+    const current = screen.getByRole('button', { name: /, 5 февраля 2026/ })
+
+    current.focus()
+    fireEvent.focus(current)
+    fireEvent.keyDown(current, { key: 'ArrowRight' })
+
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-date', '2026-02-06'))
+    expect(document.activeElement).toHaveAccessibleName(/, 6 февраля 2026/)
   })
 
   it('clears an optional value', () => {
     const onChange = vi.fn()
 
-    render(
-      <DateField
-        value="2026-02-08"
-        onChange={onChange}
-        aria-label="Дата"
-        clearable
-      />,
-    )
+    render(<DateField value="2026-02-08" onChange={onChange} aria-label="Дата" clearable />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Очистить дату' }))
 
@@ -105,15 +103,7 @@ describe('DateField', () => {
   })
 
   it('supports disabled and invalid states', () => {
-    render(
-      <DateField
-        value="2026-02-08"
-        onChange={vi.fn()}
-        aria-label="Дата"
-        disabled
-        invalid
-      />,
-    )
+    render(<DateField value="2026-02-08" onChange={vi.fn()} aria-label="Дата" disabled invalid />)
 
     const trigger = screen.getByRole('button', { name: 'Дата' })
 

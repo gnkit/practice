@@ -205,15 +205,20 @@ export function OrdersPage() {
         row.periods.length === 0
           ? '—'
           : row.periods
-              .map((period) => `${formatIsoDate(period.starts_on)} — ${formatIsoDate(period.ends_on)}`)
+              .map(
+                (period) => `${formatIsoDate(period.starts_on)} — ${formatIsoDate(period.ends_on)}`,
+              )
               .join('; '),
     },
-    { key: 'assignments', header: t('orders.label.assignmentsCount'), render: (row) => row.assignments_count },
+    {
+      key: 'assignments',
+      header: t('orders.label.assignmentsCount'),
+      render: (row) => row.assignments_count,
+    },
     {
       key: 'document',
       header: t('orders.label.document'),
-      render: (row) =>
-        row.has_document ? t('orders.label.loaded') : t('orders.label.notLoaded'),
+      render: (row) => (row.has_document ? t('orders.label.loaded') : t('orders.label.notLoaded')),
     },
   ]
 
@@ -274,9 +279,7 @@ export function OrdersPage() {
       <PageHeader
         title={t('nav.orders')}
         description={t('orders.order.description')}
-        actions={
-          canManage ? <Button onClick={openCreate}>{t('orders.order.add')}</Button> : null
-        }
+        actions={canManage ? <Button onClick={openCreate}>{t('orders.order.add')}</Button> : null}
       />
 
       <input
@@ -336,10 +339,10 @@ export function OrdersPage() {
       >
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing ? t('orders.order.editTitle') : t('orders.order.createTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.order.dialogDescription')}
-            </DialogDescription>
+            <DialogTitle>
+              {editing ? t('orders.order.editTitle') : t('orders.order.createTitle')}
+            </DialogTitle>
+            <DialogDescription>{t('orders.order.dialogDescription')}</DialogDescription>
           </DialogHeader>
 
           <form className="space-y-4" noValidate onSubmit={onSubmit}>
@@ -358,16 +361,16 @@ export function OrdersPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setPeriods((current) => [...current, { starts_on: '', ends_on: '' }])}
+                  onClick={() =>
+                    setPeriods((current) => [...current, { starts_on: '', ends_on: '' }])
+                  }
                 >
                   {t('orders.order.addPeriod')}
                 </Button>
               </div>
 
               {periods.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {t('orders.order.noPeriodsHint')}
-                </p>
+                <p className="text-sm text-muted-foreground">{t('orders.order.noPeriodsHint')}</p>
               ) : null}
 
               {periods.map((period, index) => (

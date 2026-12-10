@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Imports;
 
+use App\Enums\ImportBatchStatus;
+use App\Enums\UserStatus;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Group;
@@ -224,7 +226,7 @@ final class UserImportService
             'type' => $type,
             'file_name' => $file->getClientOriginalName(),
             'file_path' => $path,
-            'status' => 'previewed',
+            'status' => ImportBatchStatus::Previewed,
             'preview_hash' => $this->hashRows($rows),
             'rows' => $rows,
             'counts' => $this->counts($rows),
@@ -236,7 +238,7 @@ final class UserImportService
     {
         $this->raiseResourceLimits();
 
-        if ($batch->status === 'committed') {
+        if ($batch->status === ImportBatchStatus::Committed) {
             return $batch;
         }
 
@@ -244,18 +246,26 @@ final class UserImportService
         $counts = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => 0];
 
         /** @var ImportBatch $batch */
-        $batch = DB::transaction(function () use ($batch): ImportBatch {
+        $batch = DB::transaction(function () use ($batch, $actor): ImportBatch {
             /** @var ImportBatch $locked */
             $locked = ImportBatch::query()
                 ->whereKey($batch->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($locked->status === 'processing') {
-                throw new RuntimeException(__('messages.imports.commit_in_progress'));
+            if ($locked->status === ImportBatchStatus::Processing) {
+                $staleBefore = now()->subMinutes((int) config('imports.processing_timeout_minutes'));
+
+                if ($locked->updated_at === null || $locked->updated_at->gt($staleBefore)) {
+                    throw new RuntimeException(__('messages.imports.commit_in_progress'));
+                }
+
+                // The previous worker died mid-commit; the already committed
+                // chunks are idempotent by IIN, so the retry can continue.
+                $this->audit->log($actor, 'import.commit_recovered', $locked);
             }
 
-            if ($locked->status === 'committed') {
+            if ($locked->status === ImportBatchStatus::Committed) {
                 return $locked;
             }
 
@@ -266,12 +276,12 @@ final class UserImportService
                 throw new RuntimeException(__('messages.imports.stale_preview'));
             }
 
-            $locked->forceFill(['status' => 'processing'])->save();
+            $locked->forceFill(['status' => ImportBatchStatus::Processing])->save();
 
             return $locked;
         });
 
-        if ($batch->status === 'committed') {
+        if ($batch->status === ImportBatchStatus::Committed) {
             return $batch;
         }
 
@@ -291,7 +301,7 @@ final class UserImportService
                     ->firstOrFail();
 
                 $locked->forceFill([
-                    'status' => 'committed',
+                    'status' => ImportBatchStatus::Committed,
                     'rows' => null,
                     'counts' => $counts,
                 ])->save();
@@ -305,7 +315,7 @@ final class UserImportService
             // failed with the counts reached so far. A retry re-applies by IIN
             // and does not duplicate the users created before the failure.
             ImportBatch::query()->whereKey($batch->getKey())->update([
-                'status' => 'failed',
+                'status' => ImportBatchStatus::Failed,
                 'counts' => $counts,
             ]);
 
@@ -446,7 +456,7 @@ final class UserImportService
             'course' => $data['course'] ?? null,
         ]);
         $user->forceFill([
-            'status' => 'pending',
+            'status' => UserStatus::Pending,
             'auth_provider' => 'local',
             'must_change_password' => false,
         ])->save();

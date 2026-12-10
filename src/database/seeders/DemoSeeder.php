@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Enums\UserStatus;
 use App\Models\Assignment;
 use App\Models\Department;
 use App\Models\Diary;
@@ -212,7 +213,7 @@ final class DemoSeeder extends Seeder
             'first_name' => $firstName,
             'email' => 'demo.'.$iin.'@example.test',
             'password' => $password,
-            'status' => 'active',
+            'status' => UserStatus::Active,
             'auth_provider' => 'local',
             'must_change_password' => false,
             ...$placement,

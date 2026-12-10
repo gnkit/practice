@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Enums\ReportExportStatus;
 use App\Exports\Reports\FacultyProgressExport;
 use App\Exports\Reports\GradeSheetExport;
 use App\Exports\Reports\PerformanceReportExport;
@@ -17,6 +18,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Excel as ExcelWriter;
@@ -47,13 +49,33 @@ final class GenerateReportExport implements ShouldQueue
             return;
         }
 
-        $export->forceFill(['status' => 'processing', 'error' => null])->save();
+        // Authorisation is checked again when the queued job actually runs:
+        // the role or the report permissions may have been revoked after the
+        // export was requested.
+        $user = User::query()->find($export->user_id);
+
+        if (! $user instanceof User
+            || $export->role === null
+            || ! $user->hasRole($export->role)) {
+            $this->markFailed($export, 'access_revoked');
+
+            return;
+        }
+
+        $user->setActiveRole($export->role);
+
+        if (! $user->can('reports.view') || ! $user->can('reports.export')) {
+            $this->markFailed($export, 'access_revoked');
+
+            return;
+        }
+
+        $previousLocale = App::getLocale();
+        App::setLocale($export->locale ?? (string) config('app.fallback_locale'));
+
+        $export->forceFill(['status' => ReportExportStatus::Processing, 'error' => null])->save();
 
         try {
-            /** @var User $user */
-            $user = User::query()->findOrFail($export->user_id);
-            $user->setActiveRole($export->role);
-
             /** @var array<string, mixed> $filters */
             $filters = $export->filters ?? [];
 
@@ -76,7 +98,7 @@ final class GenerateReportExport implements ShouldQueue
             Excel::store($sheet, $path, 'local', ExcelWriter::XLSX);
 
             $export->forceFill([
-                'status' => 'completed',
+                'status' => ReportExportStatus::Completed,
                 'path' => $path,
                 'rows' => count($rows),
                 'error' => null,
@@ -89,11 +111,15 @@ final class GenerateReportExport implements ShouldQueue
 
             // The owner sees a stable code; SQL/FS details stay in the log.
             $export->forceFill([
-                'status' => 'failed',
+                'status' => ReportExportStatus::Failed,
                 'error' => 'export_failed',
             ])->save();
 
             throw $exception;
+        } finally {
+            // The worker handles several jobs in one process; never leak the
+            // export locale into the next one.
+            App::setLocale($previousLocale);
         }
     }
 
@@ -101,8 +127,24 @@ final class GenerateReportExport implements ShouldQueue
     {
         $export = ReportExport::query()->find($this->exportId);
 
-        if ($export !== null && $export->path !== null) {
+        if ($export === null) {
+            return;
+        }
+
+        if ($export->path !== null) {
             Storage::disk('local')->delete($export->path);
         }
+
+        // A worker killed by its timeout or a restart never reaches the catch
+        // block in handle(); without this the SPA polls "processing" forever.
+        $this->markFailed($export, 'export_failed');
+    }
+
+    private function markFailed(ReportExport $export, string $error): void
+    {
+        $export->forceFill([
+            'status' => ReportExportStatus::Failed,
+            'error' => $error,
+        ])->save();
     }
 }

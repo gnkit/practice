@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\NotificationOutboxStatus;
 use App\Models\NotificationOutbox;
 use App\Services\Notifications\NotificationOutboxSender;
 use Illuminate\Console\Command;
@@ -22,15 +23,15 @@ final class RetryNotificationsCommand extends Command
 
         // Recover rows whose worker died after claiming them.
         $recovered = NotificationOutbox::query()
-            ->where('status', 'sending')
+            ->where('status', NotificationOutboxStatus::Sending->value)
             ->where('updated_at', '<', now()->subMinutes(15))
             ->update([
-                'status' => 'pending',
+                'status' => NotificationOutboxStatus::Pending->value,
                 'next_attempt_at' => null,
             ]);
 
         NotificationOutbox::query()
-            ->where('status', 'pending')
+            ->where('status', NotificationOutboxStatus::Pending->value)
             ->where(static function ($query): void {
                 $query->whereNull('next_attempt_at')
                     ->orWhere('next_attempt_at', '<=', now());

@@ -30,10 +30,7 @@ import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
-import type {
-  AssignmentItem,
-  BulkPreviewResult,
-} from '../api/ordersApi'
+import type { AssignmentItem, BulkPreviewResult } from '../api/ordersApi'
 import {
   loadInstitutionOptions,
   loadOrderOptions,
@@ -83,18 +80,15 @@ export function AssignmentsPage() {
   const [deleting, setDeleting] = useState<AssignmentItem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  const { rows, meta, isLoading, error, refetch } = useResourceList<AssignmentItem>(
-    'assignments',
-    {
-      page,
-      filter: {
-        order_id: orderFilter || undefined,
-        student_id: studentFilter || undefined,
-        institution_id: institutionFilter || undefined,
-        tutor_id: tutorFilter || undefined,
-      },
+  const { rows, meta, isLoading, error, refetch } = useResourceList<AssignmentItem>('assignments', {
+    page,
+    filter: {
+      order_id: orderFilter || undefined,
+      student_id: studentFilter || undefined,
+      institution_id: institutionFilter || undefined,
+      tutor_id: tutorFilter || undefined,
     },
-  )
+  })
 
   const resetFilters = () => {
     setOrderFilter('')
@@ -212,7 +206,7 @@ export function AssignmentsPage() {
     try {
       const result = await previewMutation.mutateAsync(bulkPayload())
       setPreview(result)
-      } catch (failure) {
+    } catch (failure) {
       setBulkError(toApiError(failure).message)
     }
   }
@@ -430,9 +424,7 @@ export function AssignmentsPage() {
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('orders.assignment.bulk')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.assignment.bulkDescription')}
-            </DialogDescription>
+            <DialogDescription>{t('orders.assignment.bulkDescription')}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
@@ -465,9 +457,7 @@ export function AssignmentsPage() {
                     const value = event.target.value
                     setPeriodId(value)
 
-                    const period = availablePeriods.find(
-                      (item) => String(item.id) === value,
-                    )
+                    const period = availablePeriods.find((item) => String(item.id) === value)
 
                     if (period) {
                       setStartsOn(period.starts_on)
@@ -580,9 +570,7 @@ export function AssignmentsPage() {
                     <tbody>
                       {preview.students.map((row, index) => (
                         <tr key={row.student?.id ?? row.student_id ?? index} className="border-t">
-                          <td className="py-1">
-                            {row.student?.full_name ?? `#${row.student_id}`}
-                          </td>
+                          <td className="py-1">{row.student?.full_name ?? `#${row.student_id}`}</td>
                           <td className="py-1">
                             {row.status === 'create'
                               ? t('orders.assignment.previewStatusCreate')
@@ -596,7 +584,6 @@ export function AssignmentsPage() {
                     </tbody>
                   </table>
                 </div>
-
               </div>
             ) : null}
 
@@ -644,9 +631,7 @@ export function AssignmentsPage() {
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('orders.assignment.editTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.assignment.editDescription')}
-            </DialogDescription>
+            <DialogDescription>{t('orders.assignment.editDescription')}</DialogDescription>
           </DialogHeader>
 
           <form className="space-y-4" noValidate onSubmit={editOnSubmit}>
@@ -710,9 +695,7 @@ export function AssignmentsPage() {
                   queryKey="teachers"
                   load={loadTeacherOptions}
                   initialLabel={
-                    editing?.tutor
-                      ? `${editing.tutor.full_name} · ${editing.tutor.iin}`
-                      : undefined
+                    editing?.tutor ? `${editing.tutor.full_name} · ${editing.tutor.iin}` : undefined
                   }
                   onChange={(value) => {
                     editForm.setValue('tutor_id', value, { shouldValidate: true })
@@ -720,7 +703,6 @@ export function AssignmentsPage() {
                 />
                 <FieldError message={editForm.formState.errors.tutor_id?.message} />
               </div>
-
             </div>
 
             <p className="text-sm text-muted-foreground">

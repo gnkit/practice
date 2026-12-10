@@ -61,11 +61,7 @@ function eligibleWeek(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
   }
 }
 
-function diary(
-  id: number,
-  fullName: string,
-  overrides: Partial<DiaryItem> = {},
-): DiaryItem {
+function diary(id: number, fullName: string, overrides: Partial<DiaryItem> = {}): DiaryItem {
   return {
     id,
     starts_on: '2026-01-05',
@@ -150,7 +146,17 @@ describe('DiariesPage bulk submission extension', () => {
     mocks.pending = false
     permissions = ['diaries.view', 'diaries.extend_submission']
     mocks.rows = [diary(1, 'Иван Студентов'), diary(2, 'Пётр Студентов')]
-    mocks.orders = [{ id: 1, number: 'DEMO-1', has_document: false, assignments_count: 1, can_delete: false, periods: [], created_at: null }]
+    mocks.orders = [
+      {
+        id: 1,
+        number: 'DEMO-1',
+        has_document: false,
+        assignments_count: 1,
+        can_delete: false,
+        periods: [],
+        created_at: null,
+      },
+    ]
   })
 
   it('shows selection, a hint and the counter to window-extension actors', () => {
@@ -163,13 +169,9 @@ describe('DiariesPage bulk submission extension', () => {
       screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
     ).toBeInTheDocument()
 
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
 
-    expect(
-      screen.getByRole('button', { name: 'Продлить просроченные (1)' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Продлить просроченные (1)' })).toBeInTheDocument()
   })
 
   it('hides selection from plain diary readers', () => {
@@ -177,9 +179,7 @@ describe('DiariesPage bulk submission extension', () => {
 
     renderPage()
 
-    expect(
-      screen.queryByRole('button', { name: /Продлить просроченные/ }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Продлить просроченные/ })).not.toBeInTheDocument()
     expect(
       screen.queryByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
     ).not.toBeInTheDocument()
@@ -191,12 +191,8 @@ describe('DiariesPage bulk submission extension', () => {
 
     renderPage()
 
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    )
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Пётр Студентов' }),
-    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Пётр Студентов' }))
     openBulkDialog()
 
     const dialog = screen.getByRole('dialog')
@@ -224,35 +220,29 @@ describe('DiariesPage bulk submission extension', () => {
   it('requires the confirmation checkbox before sending', async () => {
     renderPage()
 
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
     openBulkDialog()
 
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
-    expect(
-      await screen.findByText('Подтвердите продление сроков сдачи.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Подтвердите продление сроков сдачи.')).toBeInTheDocument()
     expect(mocks.bulk).not.toHaveBeenCalled()
   })
 
   it('keeps an out-of-scope 403 inside the dialog', async () => {
-    mocks.bulk.mockRejectedValue(new ApiError('Дневник недоступен для вашей роли.', 403, 'diary_not_available'))
+    mocks.bulk.mockRejectedValue(
+      new ApiError('Дневник недоступен для вашей роли.', 403, 'diary_not_available'),
+    )
 
     renderPage()
 
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
     openBulkDialog()
     fillDialog()
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
 
     await waitFor(() =>
-      expect(
-        screen.getByText('Дневник недоступен для вашей роли.'),
-      ).toBeInTheDocument(),
+      expect(screen.getByText('Дневник недоступен для вашей роли.')).toBeInTheDocument(),
     )
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
@@ -266,9 +256,7 @@ describe('DiariesPage bulk submission extension', () => {
 
     renderPage()
 
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
     openBulkDialog()
     fillDialog()
     fireEvent.click(screen.getByRole('button', { name: /^Продлить$/ }))
@@ -294,15 +282,9 @@ describe('DiariesPage bulk submission extension', () => {
 
     renderPage()
 
-    expect(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    ).toBeEnabled()
-    expect(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Пётр Студентов' }),
-    ).toBeDisabled()
-    expect(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Без черновиков' }),
-    ).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' })).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: 'Выбрать дневник: Пётр Студентов' })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Выбрать дневник: Без черновиков' })).toBeDisabled()
   })
 
   it('selects a previously extended week after its window expired again', () => {
@@ -321,16 +303,12 @@ describe('DiariesPage bulk submission extension', () => {
 
     renderPage()
 
-    expect(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    ).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' })).toBeEnabled()
   })
 
   it('caps the page selection at the server limit', async () => {
     mocks.bulk.mockResolvedValue({ opened: 10, weeks: [], skipped: [] })
-    mocks.rows = Array.from({ length: 101 }, (_, index) =>
-      diary(index + 1, `Студент ${index + 1}`),
-    )
+    mocks.rows = Array.from({ length: 101 }, (_, index) => diary(index + 1, `Студент ${index + 1}`))
 
     renderPage()
 
@@ -350,12 +328,8 @@ describe('DiariesPage bulk submission extension', () => {
 
     renderPage()
 
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    )
-    expect(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    ).toBeChecked()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
+    expect(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' })).toBeChecked()
 
     fireEvent.change(screen.getByLabelText('Приказ'), {
       target: { value: '1' },
@@ -369,9 +343,7 @@ describe('DiariesPage bulk submission extension', () => {
   it('disables Cancel while the group extension is pending', () => {
     const page = renderPage()
 
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
     openBulkDialog()
 
     mocks.pending = true
@@ -393,23 +365,15 @@ describe('DiariesPage bulk submission extension', () => {
     expect(
       screen.getByText('Нет дневников для продления: окна уже открыты или нет прав.'),
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole('checkbox', { name: 'Выбрать всех на странице' }),
-    ).toBeDisabled()
-    expect(
-      screen.getByRole('button', { name: /Продлить просроченные/ }),
-    ).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Выбрать всех на странице' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Продлить просроченные/ })).toBeDisabled()
   })
 
   it('drops a selected row that stops being extendable after a refetch', async () => {
     const page = renderPage()
 
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
-    )
-    expect(
-      screen.getByRole('button', { name: 'Продлить просроченные (1)' }),
-    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
+    expect(screen.getByRole('button', { name: 'Продлить просроченные (1)' })).toBeInTheDocument()
 
     mocks.rows = [diary(1, 'Иван Студентов', { can_extend_submission: false })]
 

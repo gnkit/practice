@@ -85,10 +85,7 @@ export function ProfilePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('users.profile.title')}
-        description={t('users.profile.description')}
-      />
+      <PageHeader title={t('users.profile.title')} description={t('users.profile.description')} />
 
       <Card>
         <CardHeader>
@@ -97,26 +94,40 @@ export function ProfilePage() {
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.fullName')}</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              {t('users.profile.fullName')}
+            </p>
             <p className="text-sm font-medium">{user?.full_name || '—'}</p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.iin')}</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              {t('users.profile.iin')}
+            </p>
             <p className="font-mono text-sm">{user?.iin ?? '—'}</p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.role')}</p>
-            <p className="text-sm">{user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || '—'}</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              {t('users.profile.role')}
+            </p>
+            <p className="text-sm">
+              {user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') || '—'}
+            </p>
             <p className="text-xs text-muted-foreground">
               {t('roles.active')}: {user?.active_role_label ?? '—'}
             </p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.profile.status')}</p>
-            <p className="text-sm">{user?.status ? (statusLabels(t)[user.status] ?? user.status) : '—'}</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              {t('users.profile.status')}
+            </p>
+            <p className="text-sm">
+              {user?.status ? (statusLabels(t)[user.status] ?? user.status) : '—'}
+            </p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('users.field.course')}</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              {t('users.field.course')}
+            </p>
             <p className="text-sm">{user?.course ?? '—'}</p>
           </div>
         </CardContent>
@@ -155,7 +166,9 @@ export function ProfilePage() {
             {passwordError ? <Alert variant="destructive">{passwordError}</Alert> : null}
 
             <div className="space-y-2">
-              <Label htmlFor="profile-current-password">{t('auth.changePassword.currentPassword')}</Label>
+              <Label htmlFor="profile-current-password">
+                {t('auth.changePassword.currentPassword')}
+              </Label>
               <Input
                 id="profile-current-password"
                 type="password"
@@ -173,12 +186,16 @@ export function ProfilePage() {
                 autoComplete="new-password"
                 {...passwordForm.register('password')}
               />
-              <p className="text-xs text-muted-foreground">{t('auth.changePassword.passwordHint')}</p>
+              <p className="text-xs text-muted-foreground">
+                {t('auth.changePassword.passwordHint')}
+              </p>
               <FieldError message={passwordForm.formState.errors.password?.message} />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-confirm-password">{t('auth.changePassword.confirmPassword')}</Label>
+              <Label htmlFor="profile-confirm-password">
+                {t('auth.changePassword.confirmPassword')}
+              </Label>
               <Input
                 id="profile-confirm-password"
                 type="password"

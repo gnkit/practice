@@ -1,21 +1,16 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { storageStateFor } from './auth-state'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
 
-async function login(page: Page): Promise<void> {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-}
+test.use({ storageState: storageStateFor('admin') })
 
 test.describe('in-app notifications', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 
   test('bell opens the notification list and can mark everything read', async ({ page }) => {
-    await login(page)
+    await page.goto('/')
 
     const bell = page.getByRole('button', { name: 'Уведомления' })
     await expect(bell).toBeVisible()

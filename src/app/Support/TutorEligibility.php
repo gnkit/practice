@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Enums\UserStatus;
 use App\Models\User;
 
 /**
@@ -23,7 +24,7 @@ final class TutorEligibility
             return self::NOT_TEACHER;
         }
 
-        if ($tutor->status !== 'active') {
+        if ($tutor->status !== UserStatus::Active) {
             return self::NOT_ACTIVE;
         }
 

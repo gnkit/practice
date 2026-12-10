@@ -1,23 +1,18 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { storageStateFor } from './auth-state'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
 
 const csv = ['ИИН;Фамилия;Имя', '990101309999;Тестов;Импорт', '123;Плохой;Иин'].join('\n')
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-}
+test.use({ storageState: storageStateFor('admin') })
 
 test.describe('imports', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 
   test('admin previews a student file without applying it', async ({ page }) => {
-    await login(page)
+    await page.goto('/')
     await page.getByRole('link', { name: 'Импорт' }).click()
 
     await expect(page.getByRole('heading', { name: 'Импорт', level: 1 })).toBeVisible()
@@ -40,7 +35,7 @@ test.describe('imports', () => {
   })
 
   test('temporary import table shows the error reason', async ({ page }) => {
-    await login(page)
+    await page.goto('/')
     await page.goto('/imports')
 
     await page.getByLabel('Файл').setInputFiles({

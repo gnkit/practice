@@ -160,9 +160,7 @@ describe('DiaryWeeksSection', () => {
     pickDay('Начало недели 1', '2026-09-20')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить даты' }))
 
-    expect(
-      screen.getByText('Дата окончания недели раньше даты начала.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Дата окончания недели раньше даты начала.')).toBeInTheDocument()
     expect(mocks.correct).not.toHaveBeenCalled()
   })
 
@@ -262,9 +260,7 @@ describe('DiaryWeeksSection', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() =>
-      expect(
-        screen.getByText('Нельзя удалить все недели дневника.'),
-      ).toBeInTheDocument(),
+      expect(screen.getByText('Нельзя удалить все недели дневника.')).toBeInTheDocument(),
     )
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
@@ -395,9 +391,7 @@ describe('DiaryWeeksSection', () => {
   it('renders the school confirmation column for every role', () => {
     renderSection()
 
-    expect(
-      screen.getByRole('columnheader', { name: 'Подтверждение школы' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Подтверждение школы' })).toBeInTheDocument()
   })
 
   it('opens the school form and sends the optional comment', async () => {
@@ -463,9 +457,7 @@ describe('DiaryWeeksSection', () => {
     renderSection(item)
 
     fireEvent.click(screen.getByRole('button', { name: 'Снять подтверждение' }))
-    fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
-    )
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => expect(mocks.removeSchool).toHaveBeenCalledWith(10))
   })

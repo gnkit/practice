@@ -170,9 +170,7 @@ describe('Diary reviewer composition UI', () => {
     const dialog = screen.getByRole('dialog')
 
     fireEvent.change(within(dialog).getByLabelText('Тьютор'), { target: { value: '3' } })
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Сменить руководителя' }),
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Сменить руководителя' }))
 
     await waitFor(() =>
       expect(mocks.updateAssignment).toHaveBeenCalledWith({
@@ -199,9 +197,7 @@ describe('Diary reviewer composition UI', () => {
     const dialog = screen.getByRole('dialog')
 
     fireEvent.change(within(dialog).getByLabelText('Тьютор'), { target: { value: '3' } })
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Сменить руководителя' }),
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Сменить руководителя' }))
 
     expect(mocks.updateAssignment).not.toHaveBeenCalled()
     expect(
@@ -211,12 +207,8 @@ describe('Diary reviewer composition UI', () => {
     fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
       target: { value: 'Смена руководителя по приказу' },
     })
-    fireEvent.click(
-      within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }),
-    )
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Сменить руководителя' }),
-    )
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Сменить руководителя' }))
 
     await waitFor(() =>
       expect(mocks.updateAssignment).toHaveBeenCalledWith({
@@ -285,9 +277,7 @@ describe('Diary reviewer composition UI', () => {
     fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
       target: { value: 'Ошибочно добавленный оценивающий' },
     })
-    fireEvent.click(
-      within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }),
-    )
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() =>
@@ -328,9 +318,7 @@ describe('Diary reviewer composition UI', () => {
     fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
       target: { value: 'Позднее добавление представителя школы' },
     })
-    fireEvent.click(
-      within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }),
-    )
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
 
     await waitFor(() =>
@@ -415,9 +403,7 @@ describe('Diary reviewer composition UI', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
-    expect(
-      await screen.findByText('Оценка — целое число от 0 до 100.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Оценка — целое число от 0 до 100.')).toBeInTheDocument()
     expect(mocks.updateGrade).not.toHaveBeenCalled()
   })
 
@@ -512,7 +498,9 @@ describe('Diary reviewer composition UI', () => {
     })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Найти' }))
 
-    expect(await within(dialog).findByText('Пользователь не найден. Заполните данные преподавателя.')).toBeInTheDocument()
+    expect(
+      await within(dialog).findByText('Пользователь не найден. Заполните данные преподавателя.'),
+    ).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Фамилия'), {
       target: { value: 'Иванов' },
@@ -596,9 +584,7 @@ describe('Diary reviewer composition UI', () => {
     fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
       target: { value: 'Позднее добавление' },
     })
-    fireEvent.click(
-      within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }),
-    )
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
 
     expect(await within(dialog).findByText('Причина отклонена сервером.')).toBeInTheDocument()

@@ -95,8 +95,9 @@ export function submissionWindowSchema(options: {
   max: string
   current: string | null
 }) {
-  return z.object({ until: z.string().min(1, error('orders.validation.submissionUntilRequired')) }).superRefine(
-    (values, ctx) => {
+  return z
+    .object({ until: z.string().min(1, error('orders.validation.submissionUntilRequired')) })
+    .superRefine((values, ctx) => {
       if (values.until === '') {
         return
       }
@@ -128,8 +129,7 @@ export function submissionWindowSchema(options: {
           message: i18n.t('orders.validation.submissionUntilShrink'),
         })
       }
-    },
-  )
+    })
 }
 
 export type SubmissionWindowValues = { until: string }
@@ -230,9 +230,7 @@ export function removeReviewerSchema(published: boolean) {
 export type RemoveReviewerValues = z.infer<ReturnType<typeof removeReviewerSchema>>
 
 export const inviteReviewerSchema = z.object({
-  iin: z
-    .string()
-    .regex(/^\d{12}$/, { error: () => i18n.t('users.validation.iinDigits') }),
+  iin: z.string().regex(/^\d{12}$/, { error: () => i18n.t('users.validation.iinDigits') }),
   last_name: z.string().max(255, error('orders.validation.maxLength')).optional(),
   first_name: z.string().max(255, error('orders.validation.maxLength')).optional(),
   middle_name: z.string().max(255, error('orders.validation.maxLength')).optional(),
@@ -244,21 +242,24 @@ export const inviteReviewerSchema = z.object({
 export type InviteReviewerValues = z.infer<typeof inviteReviewerSchema>
 
 export const gradeSchema = z.object({
-  grade: z.string().refine(
-    (value) =>
-      value === '' ||
-      (/^\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 100),
-    error('orders.validation.gradeRange'),
-  ),
+  grade: z
+    .string()
+    .refine(
+      (value) =>
+        value === '' || (/^\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 100),
+      error('orders.validation.gradeRange'),
+    ),
 })
 
 export type GradeValues = z.infer<typeof gradeSchema>
 
 export const regradeSchema = z.object({
-  grade: z.string().refine(
-    (value) => /^\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 100,
-    error('orders.validation.gradeRange'),
-  ),
+  grade: z
+    .string()
+    .refine(
+      (value) => /^\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 100,
+      error('orders.validation.gradeRange'),
+    ),
   reason: z
     .string()
     .max(500, error('orders.validation.commentMax'))

@@ -6,11 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { useUsers } from '@/features/users/model/useUsers'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
-import {
-  loadDepartmentOptions,
-  loadFacultyOptions,
-  loadGroupOptions,
-} from '../model/remoteOptions'
+import { loadDepartmentOptions, loadFacultyOptions, loadGroupOptions } from '../model/remoteOptions'
 
 interface StudentPickerProps {
   multiple: boolean
@@ -65,9 +61,7 @@ export function StudentPicker({
     }
 
     onChange(
-      selectedIds.includes(id)
-        ? selectedIds.filter((value) => value !== id)
-        : [...selectedIds, id],
+      selectedIds.includes(id) ? selectedIds.filter((value) => value !== id) : [...selectedIds, id],
     )
   }
 
@@ -176,9 +170,7 @@ export function StudentPicker({
           </p>
         ) : null}
 
-        {!isLoading && error ? (
-          <p className="text-sm text-destructive">{error.message}</p>
-        ) : null}
+        {!isLoading && error ? <p className="text-sm text-destructive">{error.message}</p> : null}
 
         {!isLoading && !error && rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('orders.studentPicker.empty')}</p>
@@ -204,7 +196,11 @@ export function StudentPicker({
 
       <div className="flex items-center justify-between gap-2 text-sm">
         <span className="text-muted-foreground">
-          {t('common.page', { current: meta?.current_page ?? page, last: lastPage, total: meta?.total ?? 0 })}
+          {t('common.page', {
+            current: meta?.current_page ?? page,
+            last: lastPage,
+            total: meta?.total ?? 0,
+          })}
         </span>
         <div className="flex gap-2">
           <Button

@@ -2,12 +2,7 @@ import { enUS, kk, ru } from 'date-fns/locale'
 import { format } from 'date-fns'
 import { useEffect, useRef, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  DayPicker,
-  type DayButtonProps,
-  type PropsBase,
-  type PropsSingle,
-} from 'react-day-picker'
+import { DayPicker, type DayButtonProps, type PropsBase, type PropsSingle } from 'react-day-picker'
 import 'react-day-picker/style.css'
 import { localDateToIso } from '@/lib/dates'
 import { cn } from '@/lib/utils'
@@ -27,14 +22,7 @@ function CalendarDayButton({ day, modifiers, ...props }: DayButtonProps) {
     }
   }, [modifiers.focused])
 
-  return (
-    <button
-      {...props}
-      ref={ref}
-      type="button"
-      data-date={localDateToIso(day.date)}
-    />
-  )
+  return <button {...props} ref={ref} type="button" data-date={localDateToIso(day.date)} />
 }
 
 export function Calendar({

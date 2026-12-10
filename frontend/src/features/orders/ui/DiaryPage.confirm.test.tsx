@@ -79,9 +79,7 @@ describe('WeekFiles confirm dialog', () => {
     expect(mocks.removeReport).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toHaveTextContent('Удалить отчёт?')
 
-    fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
-    )
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => expect(mocks.removeReport).toHaveBeenCalledWith(5))
   })
@@ -116,12 +114,8 @@ describe('WeekFiles confirm dialog', () => {
     render(<WeekFiles week={week()} isStudentOwner canManage />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Удалить отчёт' }))
-    fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
-    )
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
 
-    await waitFor(() =>
-      expect(screen.getByRole('dialog')).toHaveTextContent('Файл уже удалён.'),
-    )
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Файл уже удалён.'))
   })
 })

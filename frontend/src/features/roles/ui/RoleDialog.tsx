@@ -69,7 +69,9 @@ export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{role ? t('roles.dialog.renameTitle') : t('roles.dialog.createTitle')}</DialogTitle>
+          <DialogTitle>
+            {role ? t('roles.dialog.renameTitle') : t('roles.dialog.createTitle')}
+          </DialogTitle>
           <DialogDescription>
             {role ? t('roles.dialog.renameDescription') : t('roles.dialog.createDescription')}
           </DialogDescription>
@@ -80,7 +82,11 @@ export function RoleDialog({ open, role, onClose }: RoleDialogProps) {
 
           <div className="space-y-2">
             <Label htmlFor="role-name">{t('roles.dialog.name')}</Label>
-            <Input id="role-name" placeholder={t('roles.dialog.namePlaceholder')} {...form.register('name')} />
+            <Input
+              id="role-name"
+              placeholder={t('roles.dialog.namePlaceholder')}
+              {...form.register('name')}
+            />
             <FieldError message={form.formState.errors.name?.message} />
           </div>
 

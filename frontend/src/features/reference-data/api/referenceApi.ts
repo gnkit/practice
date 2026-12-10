@@ -1,12 +1,7 @@
 import { axiosApi } from '@/shared/api/axiosApi'
 
 export type ReferenceResource =
-  | 'faculties'
-  | 'departments'
-  | 'programs'
-  | 'program-groups'
-  | 'groups'
-  | 'institutions'
+  'faculties' | 'departments' | 'programs' | 'program-groups' | 'groups' | 'institutions'
 
 export interface PaginationMeta {
   current_page: number
@@ -73,9 +68,7 @@ export interface ReferenceListQuery {
   filter?: Record<string, number | string | null | undefined>
 }
 
-export function buildReferenceParams(
-  query: ReferenceListQuery,
-): Record<string, string | number> {
+export function buildReferenceParams(query: ReferenceListQuery): Record<string, string | number> {
   const params: Record<string, string | number> = {
     page: query.page ?? 1,
     per_page: query.perPage ?? 20,

@@ -148,7 +148,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('diaries/{diary}/reviewer-lookup', [DiaryReviewerController::class, 'lookup'])
             ->middleware('throttle:20,1,reviewer-lookup');
         Route::post('diaries/{diary}/reviewers/by-iin', [DiaryReviewerController::class, 'inviteByIin'])
-            ->middleware('throttle:10,1440,reviewer-invite-iin');
+            ->middleware('throttle:reviewer-invite-iin');
 
         Route::patch('diary-reviewers/{reviewer}', [DiaryReviewerController::class, 'update']);
         Route::delete('diary-reviewers/{reviewer}', [DiaryReviewerController::class, 'destroy']);

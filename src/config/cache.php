@@ -19,6 +19,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Rate limiter store
+    |--------------------------------------------------------------------------
+    |
+    | Laravel keeps throttle counters in the default cache. The database cache
+    | can deadlock on concurrent insert/update of one counter (`insert ignore`
+    | + increment under REPEATABLE READ), so the limiter uses its own store:
+    | the file store when the app cache is the default database (single-host
+    | Compose deployment), the array store in tests and Redis when configured.
+    |
+    */
+
+    'limiter' => env(
+        'CACHE_LIMITER_STORE',
+        env('CACHE_STORE', 'database') === 'database' ? 'file' : env('CACHE_STORE', 'array'),
+    ),
+
+    /*
+    |--------------------------------------------------------------------------
     | Cache Stores
     |--------------------------------------------------------------------------
     |

@@ -55,30 +55,30 @@ class PerformanceReportExport implements FromCollection, ShouldAutoSize, WithCus
     public function headings(): array
     {
         return [
-            'Студент',
-            'ИИН',
-            'Группа',
-            'Курс',
-            'Факультет',
-            'Кафедра',
-            'Программа',
-            'Приказ',
-            'Организация',
-            'Период',
-            'Всего недель',
-            'Прошло недель',
-            'Просрочено',
-            'Без отчёта',
-            'Оценивающие',
-            'Средний балл',
-            'Итог',
-            'Статус',
+            __('reports.headings.student'),
+            __('reports.headings.iin'),
+            __('reports.headings.group'),
+            __('reports.headings.course'),
+            __('reports.headings.faculty'),
+            __('reports.headings.department'),
+            __('reports.headings.program'),
+            __('reports.headings.order'),
+            __('reports.headings.institution'),
+            __('reports.headings.period'),
+            __('reports.headings.total_weeks'),
+            __('reports.headings.past_weeks'),
+            __('reports.headings.overdue'),
+            __('reports.headings.without_report'),
+            __('reports.headings.reviewers'),
+            __('reports.headings.average'),
+            __('reports.headings.final_grade'),
+            __('reports.headings.status'),
         ];
     }
 
     public function title(): string
     {
-        return 'Успеваемость';
+        return __('reports.titles.performance');
     }
 
     /**

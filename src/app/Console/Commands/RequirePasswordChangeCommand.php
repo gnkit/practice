@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\UserStatus;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Console\Command;
@@ -20,7 +21,7 @@ class RequirePasswordChangeCommand extends Command
     public function handle(AuditLogger $audit): int
     {
         $query = User::query()
-            ->where('status', 'active')
+            ->where('status', UserStatus::Active->value)
             ->whereNotNull('password');
 
         if ((bool) $this->option('except-admin')) {

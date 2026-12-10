@@ -126,9 +126,7 @@ describe('AssignmentsPage filters', () => {
       expect(lastQuery().page).toBe(1)
       expect(lastQuery().filter?.student_id).toBe('10')
     })
-    expect(screen.getByTestId('assignments-student-query-key')).toHaveTextContent(
-      'users-student',
-    )
+    expect(screen.getByTestId('assignments-student-query-key')).toHaveTextContent('users-student')
 
     goToNextPage()
     await waitFor(() => expect(lastQuery().page).toBe(2))
@@ -147,9 +145,7 @@ describe('AssignmentsPage filters', () => {
       expect(lastQuery().page).toBe(1)
       expect(lastQuery().filter?.tutor_id).toBe('10')
     })
-    expect(screen.getByTestId('assignments-tutor-query-key')).toHaveTextContent(
-      'users-teacher',
-    )
+    expect(screen.getByTestId('assignments-tutor-query-key')).toHaveTextContent('users-teacher')
   })
 
   it('clears all four filters and the page', async () => {

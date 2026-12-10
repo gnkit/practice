@@ -14,9 +14,9 @@ describe('createUserSchema', () => {
   })
 
   it('accepts a staff role combination', () => {
-    expect(createUserSchema.safeParse({ ...base, roles: ['teacher', 'department_head'] }).success).toBe(
-      true,
-    )
+    expect(
+      createUserSchema.safeParse({ ...base, roles: ['teacher', 'department_head'] }).success,
+    ).toBe(true)
   })
 
   it('requires a twelve digit IIN', () => {

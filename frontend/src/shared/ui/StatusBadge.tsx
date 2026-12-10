@@ -10,13 +10,7 @@ const TONES: Record<StatusTone, string> = {
   danger: 'border-red-200 bg-red-50 text-red-700',
 }
 
-export function StatusBadge({
-  label,
-  tone = 'neutral',
-}: {
-  label: string
-  tone?: StatusTone
-}) {
+export function StatusBadge({ label, tone = 'neutral' }: { label: string; tone?: StatusTone }) {
   return (
     <span
       className={cn(

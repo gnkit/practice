@@ -1,21 +1,16 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { storageStateFor } from './auth-state'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-}
+test.use({ storageState: storageStateFor('admin') })
 
 test.describe('language switching', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 
   test('ru → kk → ru changes in place and survives reload', async ({ page }) => {
-    await login(page)
+    await page.goto('/')
 
     // Russian is the default: navigation and <html lang> agree.
     await expect(page.getByRole('link', { name: 'Факультеты', exact: true })).toBeVisible()
@@ -52,7 +47,7 @@ test.describe('localized reference options', () => {
     const kkName = `E2E Факультет KK ${tag}`
     const enName = `E2E Faculty EN ${tag}`
 
-    await login(page)
+    await page.goto('/')
     await page.goto('/reference/faculties')
     await page.getByRole('button', { name: 'Добавить факультет' }).click()
 
@@ -122,7 +117,7 @@ test.describe('permission matrix localization', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 
   test('roles matrix labels follow the locale', async ({ page }) => {
-    await login(page)
+    await page.goto('/')
     await page.goto('/roles')
 
     await expect(page.getByRole('cell', { name: 'Справочники', exact: true })).toBeVisible()

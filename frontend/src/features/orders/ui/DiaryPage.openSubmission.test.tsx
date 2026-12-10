@@ -90,14 +90,10 @@ describe('SubmissionWindowForm', () => {
 
     render(<SubmissionWindowForm week={week()} onDone={vi.fn()} />)
 
-    expect(screen.getByLabelText('Открыть сдачу до')).toHaveTextContent(
-      formatIsoDate(until),
-    )
+    expect(screen.getByLabelText('Открыть сдачу до')).toHaveTextContent(formatIsoDate(until))
     fireEvent.click(screen.getByRole('button', { name: 'Открыть сдачу' }))
 
-    await waitFor(() =>
-      expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until }),
-    )
+    await waitFor(() => expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until }))
   })
 
   it('disables a past day before calling the API', () => {
@@ -115,9 +111,7 @@ describe('SubmissionWindowForm', () => {
   it('does not render a clear action for a required deadline', () => {
     render(<SubmissionWindowForm week={week()} onDone={vi.fn()} />)
 
-    expect(
-      screen.queryByRole('button', { name: 'Очистить дату' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Очистить дату' })).not.toBeInTheDocument()
   })
 
   it('extends an expired window', async () => {
@@ -136,14 +130,10 @@ describe('SubmissionWindowForm', () => {
       />,
     )
 
-    expect(screen.getByLabelText('Продлить сдачу до')).toHaveTextContent(
-      formatIsoDate(next),
-    )
+    expect(screen.getByLabelText('Продлить сдачу до')).toHaveTextContent(formatIsoDate(next))
     fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
 
-    await waitFor(() =>
-      expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until: next }),
-    )
+    await waitFor(() => expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until: next }))
   })
 
   it('extends an already open window', async () => {
@@ -162,9 +152,7 @@ describe('SubmissionWindowForm', () => {
       />,
     )
 
-    expect(screen.getByLabelText('Продлить сдачу до')).toHaveTextContent(
-      formatIsoDate(next),
-    )
+    expect(screen.getByLabelText('Продлить сдачу до')).toHaveTextContent(formatIsoDate(next))
 
     fireEvent.click(screen.getByLabelText('Продлить сдачу до'))
     navigateToMonth(beyond)
@@ -173,9 +161,7 @@ describe('SubmissionWindowForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Продлить сдачу' }))
 
-    await waitFor(() =>
-      expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until: next }),
-    )
+    await waitFor(() => expect(mocks.open).toHaveBeenCalledWith({ weekId: 5, until: next }))
   })
 
   it('rejects a deadline earlier than the current extension', async () => {

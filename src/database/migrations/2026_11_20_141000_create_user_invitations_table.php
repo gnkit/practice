@@ -13,12 +13,14 @@ return new class extends Migration
         Schema::create('user_invitations', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->string('purpose', 20)->default('activation');
             $table->string('token_hash');
             $table->timestamp('expires_at');
             $table->timestamp('used_at')->nullable();
             $table->timestamps();
 
             $table->index(['user_id', 'used_at']);
+            $table->index(['user_id', 'purpose', 'used_at']);
             $table->index('expires_at');
         });
     }

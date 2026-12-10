@@ -53,11 +53,7 @@ export default defineConfig({
             return 'date-vendor'
           }
 
-          if (
-            id.includes('/zod/') ||
-            id.includes('react-hook-form') ||
-            id.includes('@hookform')
-          ) {
+          if (id.includes('/zod/') || id.includes('react-hook-form') || id.includes('@hookform')) {
             return 'form-vendor'
           }
 

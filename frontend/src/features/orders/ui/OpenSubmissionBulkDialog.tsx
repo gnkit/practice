@@ -68,10 +68,7 @@ export function OpenSubmissionBulkDialog({
       if (result.skipped.length > 0) {
         const names = result.skipped
           .map((entry) => diaries.find((diary) => diary.id === entry.diary_id))
-          .map(
-            (diary) =>
-              diary?.assignment?.student.full_name ?? t('orders.diary.fallbackTitle'),
-          )
+          .map((diary) => diary?.assignment?.student.full_name ?? t('orders.diary.fallbackTitle'))
           .join(', ')
 
         toast.warning(t('orders.diaryList.bulkSkippedToast', { students: names }))
@@ -107,11 +104,7 @@ export function OpenSubmissionBulkDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={diaries.length === 0}
-        >
+        <Button variant="outline" size="sm" disabled={diaries.length === 0}>
           {triggerLabel}
         </Button>
       </DialogTrigger>
@@ -119,9 +112,7 @@ export function OpenSubmissionBulkDialog({
       <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('orders.diaryList.extendOverdueTitle')}</DialogTitle>
-          <DialogDescription>
-            {t('orders.diaryList.extendOverdueDescription')}
-          </DialogDescription>
+          <DialogDescription>{t('orders.diaryList.extendOverdueDescription')}</DialogDescription>
         </DialogHeader>
 
         <form className="space-y-4" noValidate onSubmit={onSubmit}>
@@ -134,8 +125,7 @@ export function OpenSubmissionBulkDialog({
             <ul className="max-h-40 overflow-y-auto rounded-md border p-3 text-sm">
               {diaries.map((diary) => (
                 <li key={diary.id}>
-                  {diary.assignment?.student.full_name ??
-                    t('orders.diary.fallbackTitle')}
+                  {diary.assignment?.student.full_name ?? t('orders.diary.fallbackTitle')}
                 </li>
               ))}
             </ul>
@@ -166,11 +156,7 @@ export function OpenSubmissionBulkDialog({
 
           <div className="space-y-1">
             <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
-                {...form.register('confirmed')}
-              />
+              <input type="checkbox" className="mt-1" {...form.register('confirmed')} />
               <span>{t('orders.diaryList.extendConfirm')}</span>
             </label>
             <FieldError message={form.formState.errors.confirmed?.message} />

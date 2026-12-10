@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Notifications;
 
+use App\Enums\NotificationOutboxStatus;
 use App\Models\NotificationOutbox;
 use App\Models\User;
 use App\Notifications\PracticeNotification;
@@ -25,9 +26,9 @@ final class NotificationOutboxSender
         // both see the same pending row. Only one of them may send it.
         $claimed = NotificationOutbox::query()
             ->whereKey($outbox->getKey())
-            ->where('status', 'pending')
+            ->where('status', NotificationOutboxStatus::Pending->value)
             ->update([
-                'status' => 'sending',
+                'status' => NotificationOutboxStatus::Sending,
                 'updated_at' => now(),
             ]);
 
@@ -43,7 +44,7 @@ final class NotificationOutboxSender
         $user = User::query()->find($outbox->notifiable_id);
 
         if ($user === null || $class === null || ! is_subclass_of($class, PracticeNotification::class)) {
-            $outbox->forceFill(['status' => 'failed'])->save();
+            $outbox->forceFill(['status' => NotificationOutboxStatus::Failed])->save();
 
             return;
         }
@@ -65,7 +66,7 @@ final class NotificationOutboxSender
             Notification::send([$user], $notification);
 
             $outbox->forceFill([
-                'status' => 'sent',
+                'status' => NotificationOutboxStatus::Sent,
                 'error' => null,
             ])->save();
         } catch (UniqueConstraintViolationException) {
@@ -95,7 +96,7 @@ final class NotificationOutboxSender
             ])->save();
         }
 
-        $outbox->forceFill(['status' => 'sent', 'error' => null])->save();
+        $outbox->forceFill(['status' => NotificationOutboxStatus::Sent, 'error' => null])->save();
     }
 
     private function scheduleRetry(NotificationOutbox $outbox, Throwable $exception): void
@@ -103,7 +104,7 @@ final class NotificationOutboxSender
         $attempts = $outbox->attempts + 1;
 
         $outbox->forceFill([
-            'status' => $attempts >= 3 ? 'failed' : 'pending',
+            'status' => $attempts >= 3 ? NotificationOutboxStatus::Failed : NotificationOutboxStatus::Pending,
             'attempts' => $attempts,
             'error' => mb_substr($exception->getMessage(), 0, 500),
             'next_attempt_at' => now()->addMinutes($attempts * 5),

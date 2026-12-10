@@ -268,6 +268,19 @@ class DiaryPeriodCorrectionTest extends TestCase
         ]);
 
         $this->correct($diary, $payload, $head)->assertOk();
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 1,
+            'starts_on' => '2026-01-06',
+            'ends_on' => '2026-01-12',
+        ]);
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 4,
+            'starts_on' => '2026-01-27',
+            'ends_on' => '2026-02-02',
+        ]);
     }
 
     public function test_department_staff_corrects_the_period_by_default_and_matrix_can_revoke_it(): void

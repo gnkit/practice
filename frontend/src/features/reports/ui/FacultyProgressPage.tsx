@@ -7,11 +7,7 @@ import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { reportExportUrl, type FacultyProgressRow } from '../api/reportsApi'
 import { numberOrDash } from '../model/labels'
-import {
-  useFacultyProgress,
-  useReportFilterState,
-  useReportFilters,
-} from '../model/useReports'
+import { useFacultyProgress, useReportFilterState, useReportFilters } from '../model/useReports'
 import { ReportExportButton } from './ReportExportButton'
 import { ReportFilterBar } from './ReportFilterBar'
 
@@ -58,9 +54,7 @@ export function FacultyProgressPage() {
       key: 'overdue',
       header: t('reports.faculty.overdue'),
       render: (row) => (
-        <span className={row.overdue > 0 ? 'font-medium text-destructive' : ''}>
-          {row.overdue}
-        </span>
+        <span className={row.overdue > 0 ? 'font-medium text-destructive' : ''}>{row.overdue}</span>
       ),
     },
     {

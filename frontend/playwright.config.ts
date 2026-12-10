@@ -27,6 +27,9 @@ if (process.env.CI && process.env.E2E_ALLOW_EMPTY !== '1') {
 
 export default defineConfig({
   testDir: './e2e',
+  // One UI login per demo role instead of one per test: the auth endpoints are
+  // capped at ten requests per minute per IP.
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   // E2E tests share one dev database: running them in parallel makes
   // bulk-assignment overlap checks interfere with each other.

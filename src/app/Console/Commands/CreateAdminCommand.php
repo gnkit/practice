@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\UserStatus;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
@@ -13,7 +14,7 @@ class CreateAdminCommand extends Command
 {
     protected $signature = 'practice:create-admin
         {iin : 12-digit IIN}
-        {--name=Администратор : Display name}
+        {--name= : Display name; localized default when omitted}
         {--password= : Optional password; generated when omitted}';
 
     protected $description = 'Create or update the administrator account and force a password change on first login';
@@ -29,19 +30,23 @@ class CreateAdminCommand extends Command
         }
 
         $password = (string) ($this->option('password') ?: Str::password(16));
+        $name = (string) ($this->option('name') ?: __('messages.common.administrator'));
 
         /** @var User $user */
-        $user = User::query()->updateOrCreate(
-            ['iin' => $iin],
-            [
-                'name' => (string) $this->option('name'),
-                'first_name' => (string) $this->option('name'),
-                'password' => Hash::make($password),
-                'status' => 'active',
-                'must_change_password' => true,
-                'auth_provider' => 'local',
-            ],
-        );
+        $user = User::query()->firstOrNew(['iin' => $iin]);
+        $user->fill([
+            'name' => $name,
+            'first_name' => $name,
+            'password' => Hash::make($password),
+        ]);
+        // `status`, `auth_provider` and `must_change_password` are system
+        // fields and intentionally not mass assignable; without forceFill the
+        // database default left the first administrator `pending`.
+        $user->forceFill([
+            'status' => UserStatus::Active,
+            'must_change_password' => true,
+            'auth_provider' => 'local',
+        ])->save();
 
         $user->syncRoles(['admin']);
 

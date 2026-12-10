@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\NotificationOutboxStatus;
 use App\Models\NotificationOutbox;
 use App\Notifications\SlaDigestNotification;
 use Illuminate\Console\Command;
@@ -65,12 +66,12 @@ final class PruneNotificationsCommand extends Command
         $outboxFailedDays = max(1, (int) $this->option('outbox-failed-days'));
 
         $outboxSent = NotificationOutbox::query()
-            ->where('status', 'sent')
+            ->where('status', NotificationOutboxStatus::Sent->value)
             ->where('updated_at', '<', $now->copy()->subDays($outboxSentDays))
             ->delete();
 
         $outboxFailed = NotificationOutbox::query()
-            ->where('status', 'failed')
+            ->where('status', NotificationOutboxStatus::Failed->value)
             ->where('updated_at', '<', $now->copy()->subDays($outboxFailedDays))
             ->delete();
 

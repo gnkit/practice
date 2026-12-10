@@ -622,11 +622,15 @@ class WeekSubmissionTest extends TestCase
 
         $week = $this->pastDiary($student)->weeks->first();
 
+        $until = CarbonImmutable::today()->addDays(7)->toDateString();
+
         $this->actingAs($head)
             ->postJson("/api/v1/diary-weeks/{$week->id}/open-submission", [
-                'until' => CarbonImmutable::today()->addDays(7)->toDateString(),
+                'until' => $until,
             ])
             ->assertOk();
+
+        $this->assertSame($until, $week->refresh()->submission_open_until?->toDateString());
     }
 
     public function test_a_submitted_or_checked_week_cannot_be_opened(): void

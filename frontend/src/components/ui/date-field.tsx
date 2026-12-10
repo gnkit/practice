@@ -3,11 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Matcher } from 'react-day-picker'
 import { Calendar } from '@/components/ui/calendar'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatIsoDate, isoToLocalDate, localDateToIso } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 
@@ -99,15 +95,8 @@ export function DateField({
             )}
           >
             <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
-            <span
-              className={cn(
-                'truncate',
-                value === '' && 'text-muted-foreground',
-              )}
-            >
-              {value === ''
-                ? (placeholder ?? t('common.datePlaceholder'))
-                : formatIsoDate(value)}
+            <span className={cn('truncate', value === '' && 'text-muted-foreground')}>
+              {value === '' ? (placeholder ?? t('common.datePlaceholder')) : formatIsoDate(value)}
             </span>
           </button>
         </PopoverTrigger>

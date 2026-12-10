@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
-import { useForm, type FieldValues, type Path, type Resolver } from 'react-hook-form'
+import { useForm, type FieldValues, type Path } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { z } from 'zod'
@@ -56,7 +56,7 @@ export interface ReferencePageProps<T extends NamedEntity> {
   createLabel: string
   columns: DataColumn<T>[]
   fields: ReferenceField[]
-  schema: z.ZodType<unknown, FieldValues>
+  schema: z.ZodType<FieldValues, FieldValues>
   emptyValues: FieldValues
   toValues: (row: T) => FieldValues
   canWrite: boolean
@@ -101,7 +101,8 @@ export function ReferencePage<T extends NamedEntity>({
     return () => clearTimeout(timer)
   }, [search])
 
-  const filter = parentFilter && parentValue !== '' ? { [parentFilter.key]: parentValue } : undefined
+  const filter =
+    parentFilter && parentValue !== '' ? { [parentFilter.key]: parentValue } : undefined
 
   const { rows, meta, isLoading, error, refetch } = useReferenceList<T>(resource, {
     page,
@@ -115,7 +116,7 @@ export function ReferencePage<T extends NamedEntity>({
 
   // Each page passes its own schema; the generic form values stay untyped
   // because the page owns the concrete shape.
-  const resolver = zodResolver(schema) as unknown as Resolver<FieldValues>
+  const resolver = zodResolver(schema)
 
   const form = useForm<FieldValues>({
     resolver,
@@ -210,9 +211,7 @@ export function ReferencePage<T extends NamedEntity>({
       <PageHeader
         title={title}
         description={description}
-        actions={
-          canWrite ? <Button onClick={openCreate}>{createLabel}</Button> : null
-        }
+        actions={canWrite ? <Button onClick={openCreate}>{createLabel}</Button> : null}
       />
 
       <div className="flex flex-wrap items-end gap-3">
@@ -263,15 +262,16 @@ export function ReferencePage<T extends NamedEntity>({
         emptyDescription={emptyDescription}
       />
 
-      <Dialog open={dialogOpen} onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}>
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
               {editing ? t('reference.page.editTitle', { name: editing.name }) : createLabel}
             </DialogTitle>
-            <DialogDescription>
-              {t('reference.page.formDescription')}
-            </DialogDescription>
+            <DialogDescription>{t('reference.page.formDescription')}</DialogDescription>
           </DialogHeader>
 
           <form className="space-y-4" noValidate onSubmit={onSubmit}>
@@ -279,7 +279,8 @@ export function ReferencePage<T extends NamedEntity>({
 
             {fields.map((field) => {
               const fieldError = form.formState.errors[field.name]
-              const message = typeof fieldError?.message === 'string' ? fieldError.message : undefined
+              const message =
+                typeof fieldError?.message === 'string' ? fieldError.message : undefined
 
               return (
                 <div key={field.name} className="space-y-2">
@@ -291,7 +292,9 @@ export function ReferencePage<T extends NamedEntity>({
                       aria-invalid={Boolean(fieldError)}
                       {...form.register(field.name)}
                     >
-                      {field.required ? null : <option value="">{t('reference.page.notSelected')}</option>}
+                      {field.required ? null : (
+                        <option value="">{t('reference.page.notSelected')}</option>
+                      )}
                       {(field.options ?? []).map((option) => (
                         <option key={option.value} value={option.value}>
                           {option.label}

@@ -51,10 +51,7 @@ const TEMPLATE = /(?<![\w.$])(?:i18n\.)?t\(\s*`([^`]*)`/g
 const KEY_LIKE = /'([a-z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)'/g
 
 /** Technical codes and storage keys, not translation keys. */
-const NON_KEYS = new Set<string>([
-  ...Object.values(PERMISSIONS),
-  'practice.active_role',
-])
+const NON_KEYS = new Set<string>([...Object.values(PERMISSIONS), 'practice.active_role'])
 /** `roles.${name}` is assembled in auth/model/roles.ts before `i18n.t(key)`. */
 const DYNAMIC_PREFIXES = ['roles.']
 
@@ -106,7 +103,9 @@ describe('i18n catalogs', () => {
   it('uses the same {{placeholders}} for every key in all locales', () => {
     const mismatched = keys.filter((key) => {
       const expected = placeholders(catalogs.ru[key] ?? '').join('|')
-      return LOCALES.some((locale) => placeholders(catalogs[locale][key] ?? '').join('|') !== expected)
+      return LOCALES.some(
+        (locale) => placeholders(catalogs[locale][key] ?? '').join('|') !== expected,
+      )
     })
 
     expect(mismatched).toEqual([])
@@ -119,13 +118,15 @@ describe('translation key usage', () => {
   })
 
   it('resolves every key-like literal used by helpers', () => {
-    expect(
-      [...keyLike].filter((key) => !allKeys.has(key) && !matchesTemplate(key)).sort(),
-    ).toEqual([])
+    expect([...keyLike].filter((key) => !allKeys.has(key) && !matchesTemplate(key)).sort()).toEqual(
+      [],
+    )
   })
 
   it('matches at least one key for every dynamic t() template', () => {
-    expect(templates.filter((template) => !keys.some((key) => templateToRegex(template).test(key)))).toEqual([])
+    expect(
+      templates.filter((template) => !keys.some((key) => templateToRegex(template).test(key))),
+    ).toEqual([])
   })
 
   it('has no orphan keys', () => {

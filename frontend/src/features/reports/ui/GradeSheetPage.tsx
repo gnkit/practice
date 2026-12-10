@@ -10,11 +10,7 @@ import { PageHeader } from '@/shared/ui/PageHeader'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
 import { reportExportUrl, type GradeSheetRow } from '../api/reportsApi'
 import { numberOrDash, reviewersText } from '../model/labels'
-import {
-  useGradeSheet,
-  useReportFilterState,
-  useReportFilters,
-} from '../model/useReports'
+import { useGradeSheet, useReportFilterState, useReportFilters } from '../model/useReports'
 import { ReportExportButton } from './ReportExportButton'
 import { ReportFilterBar } from './ReportFilterBar'
 
@@ -60,7 +56,8 @@ export function GradeSheetPage() {
     {
       key: 'period',
       header: t('orders.label.period'),
-      render: (row) => `${formatIsoDate(row.period.starts_on)} — ${formatIsoDate(row.period.ends_on)}`,
+      render: (row) =>
+        `${formatIsoDate(row.period.starts_on)} — ${formatIsoDate(row.period.ends_on)}`,
     },
     {
       key: 'reviewers',

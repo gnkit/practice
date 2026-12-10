@@ -18,7 +18,7 @@ return [
         'role_not_assigned' => 'This role is not assigned to the user.',
     ],
     'common' => [
-        'file_missing' => 'No file received.',
+        'administrator' => 'Administrator',
         'file_save_failed' => 'Failed to save the file.',
         'invalid_iin' => 'IIN must contain 12 digits.',
     ],
@@ -208,6 +208,14 @@ return [
             'program' => 'Educational programme',
             'program_group' => 'Programme group',
         ],
+    ],
+
+    'diary_status' => [
+        'draft' => 'Draft',
+        'in_progress' => 'In progress',
+        'submitted' => 'Submitted',
+        'checked' => 'Checked',
+        'graded' => 'Graded',
     ],
     'reports' => [
         'export_too_large' => 'The report is too large for instant export (more than :limit rows). Use the background export.',

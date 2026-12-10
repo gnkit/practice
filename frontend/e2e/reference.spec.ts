@@ -1,15 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { storageStateFor } from './auth-state'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-}
+test.use({ storageState: storageStateFor('admin') })
 
 async function deleteRow(page: Page, name: string) {
   const row = page.getByRole('row').filter({ hasText: name })
@@ -32,7 +27,7 @@ test.describe('reference data', () => {
     const name = `E2E Факультет ${stamp}`
     const renamed = `${name} (изм.)`
 
-    await login(page)
+    await page.goto('/')
     await page.goto('/reference/faculties')
 
     await page.getByRole('button', { name: 'Добавить факультет' }).click()
@@ -59,7 +54,7 @@ test.describe('reference data', () => {
     const faculty = `E2E Фак. ${stamp}`
     const department = `E2E Каф. ${stamp}`
 
-    await login(page)
+    await page.goto('/')
 
     await page.goto('/reference/faculties')
     await page.getByRole('button', { name: 'Добавить факультет' }).click()
@@ -92,17 +87,16 @@ test.describe('reference data', () => {
     await page.goto('/reference/faculties')
     await deleteRow(page, faculty)
   })
+})
+
+test.describe('reference data (read-only role)', () => {
+  test.use({ storageState: storageStateFor('dean') })
 
   test('non-writer role does not see write actions', async ({ page }) => {
     test.skip(
       !process.env.E2E_DEAN_IIN || !process.env.E2E_DEAN_PASSWORD,
       'E2E_DEAN_IIN and E2E_DEAN_PASSWORD must be set',
     )
-
-    await page.goto('/login')
-    await page.getByLabel('ИИН').fill(process.env.E2E_DEAN_IIN!)
-    await page.getByLabel('Пароль').fill(process.env.E2E_DEAN_PASSWORD!)
-    await page.getByRole('button', { name: 'Войти' }).click()
 
     await page.goto('/reference/faculties')
 

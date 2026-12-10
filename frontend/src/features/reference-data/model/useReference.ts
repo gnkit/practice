@@ -22,8 +22,7 @@ export function useReferenceList<T>(
   const result = useQuery<Paginated<T>>({
     queryKey: [...referenceKeys(resource), query],
     queryFn: () => listReference<T>(resource, query),
-    placeholderData:
-      options.keepPreviousData === false ? undefined : (previous) => previous,
+    placeholderData: options.keepPreviousData === false ? undefined : (previous) => previous,
     retry: false,
     enabled: options.enabled ?? true,
   })

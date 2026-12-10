@@ -45,14 +45,22 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
 
   const open = user !== null
 
-  const { rows: faculties } = useReferenceList<Faculty>('faculties', { perPage: 100 }, { enabled: open })
+  const { rows: faculties } = useReferenceList<Faculty>(
+    'faculties',
+    { perPage: 100 },
+    { enabled: open },
+  )
   const { rows: departments } = useReferenceList<Department>(
     'departments',
     { perPage: 100 },
     { enabled: open },
   )
   const { rows: groups } = useReferenceList<Group>('groups', { perPage: 100 }, { enabled: open })
-  const { rows: programs } = useReferenceList<Program>('programs', { perPage: 100 }, { enabled: open })
+  const { rows: programs } = useReferenceList<Program>(
+    'programs',
+    { perPage: 100 },
+    { enabled: open },
+  )
   const { rows: programGroups } = useReferenceList<ProgramGroup>(
     'program-groups',
     { perPage: 100 },
@@ -242,7 +250,6 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
               </Select>
               <FieldError message={institutionsError?.message} />
             </div>
-
           </div>
 
           <DialogFooter>

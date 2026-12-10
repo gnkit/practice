@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Enums\UserStatus;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -19,14 +20,14 @@ class EnsureAccountIsActive
         $user = $request->user();
 
         if ($user instanceof User) {
-            if ($user->status === 'pending') {
+            if ($user->status === UserStatus::Pending) {
                 return response()->json([
                     'message' => __('messages.auth.activation_required'),
                     'code' => 'activation_required',
                 ], Response::HTTP_FORBIDDEN);
             }
 
-            if ($user->status === 'blocked') {
+            if ($user->status === UserStatus::Blocked) {
                 return response()->json([
                     'message' => __('messages.auth.account_blocked'),
                     'code' => 'account_blocked',

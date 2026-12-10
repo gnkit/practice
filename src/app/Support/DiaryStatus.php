@@ -24,14 +24,28 @@ final class DiaryStatus
 
     public const GRADED = 'graded';
 
+    /**
+     * @return list<string>
+     */
+    public static function values(): array
+    {
+        return [
+            self::DRAFT,
+            self::IN_PROGRESS,
+            self::SUBMITTED,
+            self::CHECKED,
+            self::GRADED,
+        ];
+    }
+
     public static function label(string $status): string
     {
         return match ($status) {
-            self::DRAFT => 'Черновик',
-            self::IN_PROGRESS => 'В работе',
-            self::SUBMITTED => 'Сдан',
-            self::CHECKED => 'Проверен',
-            self::GRADED => 'Оценён',
+            self::DRAFT => __('messages.diary_status.draft'),
+            self::IN_PROGRESS => __('messages.diary_status.in_progress'),
+            self::SUBMITTED => __('messages.diary_status.submitted'),
+            self::CHECKED => __('messages.diary_status.checked'),
+            self::GRADED => __('messages.diary_status.graded'),
             default => $status,
         };
     }

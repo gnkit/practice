@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('file_name');
             $table->string('file_path')->nullable();
             $table->string('status')->default('previewed');
+            $table->string('preview_hash', 64)->nullable();
             $table->json('rows')->nullable();
             $table->json('counts')->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();

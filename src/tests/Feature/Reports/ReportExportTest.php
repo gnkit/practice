@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Reports;
 
+use App\Enums\ReportExportStatus;
 use App\Exports\Reports\FacultyProgressExport;
 use App\Exports\Reports\GradeSheetExport;
 use App\Exports\Reports\PerformanceReportExport;
@@ -17,6 +18,7 @@ use App\Services\Reports\PerformanceReportService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
@@ -198,13 +200,74 @@ class ReportExportTest extends TestCase
             // Expected: the job rethrows after storing the stable code.
         }
 
-        $this->assertSame('failed', $export->refresh()->status);
+        $this->assertSame(ReportExportStatus::Failed, $export->refresh()->status);
         $this->assertSame('export_failed', $export->error);
 
         $this->actingAs($this->admin)
             ->getJson("/api/v1/reports/exports/{$export->id}")
             ->assertOk()
             ->assertJsonPath('data.error', 'export_failed');
+    }
+
+    public function test_failed_hook_marks_the_export_failed(): void
+    {
+        $export = ReportExport::query()->create([
+            'user_id' => $this->admin->id,
+            'role' => 'admin',
+            'report' => 'performance',
+            'filters' => [],
+            'status' => 'processing',
+        ]);
+
+        (new GenerateReportExport($export->id))->failed(new \RuntimeException('worker died'));
+
+        $this->assertSame(ReportExportStatus::Failed, $export->refresh()->status);
+        $this->assertSame('export_failed', $export->error);
+    }
+
+    public function test_export_is_not_generated_after_the_role_is_revoked(): void
+    {
+        $export = ReportExport::query()->create([
+            'user_id' => $this->admin->id,
+            'role' => 'admin',
+            'report' => 'performance',
+            'filters' => [],
+            'status' => 'pending',
+        ]);
+
+        $this->admin->syncRoles(['teacher']);
+
+        GenerateReportExport::dispatchSync($export->id);
+
+        $this->assertSame(ReportExportStatus::Failed, $export->refresh()->status);
+        $this->assertSame('access_revoked', $export->error);
+        $this->assertNull($export->path);
+    }
+
+    public function test_download_requires_the_current_export_permission(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('report-exports/test.xlsx', 'xlsx');
+
+        $export = ReportExport::query()->create([
+            'user_id' => $this->admin->id,
+            'role' => 'admin',
+            'report' => 'performance',
+            'filters' => [],
+            'status' => 'completed',
+            'path' => 'report-exports/test.xlsx',
+        ]);
+
+        $this->admin->syncRoles(['teacher']);
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/reports/exports/{$export->id}")
+            ->assertOk()
+            ->assertJsonPath('data.download_url', null);
+
+        $this->actingAs($this->admin)
+            ->get("/api/v1/reports/exports/{$export->id}/download")
+            ->assertForbidden();
     }
 
     private function sheet(Export $export): Worksheet

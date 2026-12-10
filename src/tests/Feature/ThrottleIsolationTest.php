@@ -27,6 +27,10 @@ class ThrottleIsolationTest extends TestCase
 
     private Diary $diary;
 
+    private User $student;
+
+    private User $tutor;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -34,11 +38,11 @@ class ThrottleIsolationTest extends TestCase
         $this->seed(RoleSeeder::class);
 
         [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
-        $student = $this->reportStudent($faculty, $department, $group);
-        $tutor = $this->userWithRole('teacher');
+        $this->student = $this->reportStudent($faculty, $department, $group);
+        $this->tutor = $this->userWithRole('teacher');
 
         $this->admin = $this->userWithRole('admin');
-        $this->diary = $this->reportDiary($student, $tutor);
+        $this->diary = $this->reportDiary($this->student, $this->tutor);
     }
 
     public function test_reviewer_options_burst_does_not_spend_the_export_budget(): void
@@ -56,6 +60,32 @@ class ThrottleIsolationTest extends TestCase
         $this->actingAs($this->admin)
             ->getJson('/api/v1/reports/performance/export')
             ->assertOk();
+    }
+
+    public function test_reviewer_invite_budget_is_per_diary(): void
+    {
+        $second = $this->reportDiary($this->student, $this->tutor, '2026-02-01', '2026-02-14');
+
+        for ($request = 0; $request < 10; $request++) {
+            $this->actingAs($this->student)
+                ->postJson("/api/v1/diaries/{$this->diary->id}/reviewers/by-iin", [
+                    'iin' => $this->student->iin,
+                ])
+                ->assertStatus(422);
+        }
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$this->diary->id}/reviewers/by-iin", [
+                'iin' => $this->student->iin,
+            ])
+            ->assertStatus(429);
+
+        // A different diary starts with its own ten-per-day budget.
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$second->id}/reviewers/by-iin", [
+                'iin' => $this->student->iin,
+            ])
+            ->assertStatus(422);
     }
 
     public function test_user_search_burst_does_not_spend_the_export_budget(): void

@@ -17,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
@@ -51,12 +52,8 @@ class ImportController extends Controller
 
         $file = $request->file('file');
 
-        if ($file === null) {
-            return response()->json([
-                'message' => __('messages.common.file_missing'),
-                'code' => 'file_missing',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
+        // The FormRequest already requires a file; the guard narrows the type.
+        abort_unless($file instanceof UploadedFile, Response::HTTP_UNPROCESSABLE_ENTITY);
 
         try {
             $batch = $this->withImportLock(

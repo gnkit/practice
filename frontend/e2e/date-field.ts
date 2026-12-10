@@ -5,11 +5,7 @@ import type { Locator, Page } from '@playwright/test'
  * gone, so tests must not use `fill('YYYY-MM-DD')`. The scope is a page or a
  * dialog locator, so the helper works both on full pages and inside dialogs.
  */
-export async function pickDate(
-  scope: Page | Locator,
-  label: string,
-  iso: string,
-): Promise<void> {
+export async function pickDate(scope: Page | Locator, label: string, iso: string): Promise<void> {
   await scope.getByLabel(label, { exact: true }).click()
 
   const targetMonth = iso.slice(0, 7)

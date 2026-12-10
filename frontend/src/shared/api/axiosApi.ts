@@ -69,10 +69,7 @@ axiosApi.interceptors.response.use(
       // (093 bulk), but never out of the 401 session redirect.
       const isForbidden = status === 403
 
-      if (
-        !isAuthEndpoint &&
-        (status === 401 || (isForbidden && !error.config?.skipAuthRedirect))
-      ) {
+      if (!isAuthEndpoint && (status === 401 || (isForbidden && !error.config?.skipAuthRedirect))) {
         authErrorHandler(toApiError(error))
       }
     }

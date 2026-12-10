@@ -1,15 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { storageStateFor } from './auth-state'
 
 const iin = process.env.E2E_IIN
 const password = process.env.E2E_PASSWORD
-
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-}
 
 function uniqueIin(): string {
   const random = Math.floor(Math.random() * 9) + 1
@@ -18,13 +11,15 @@ function uniqueIin(): string {
   return `${random}${tail}`
 }
 
+test.use({ storageState: storageStateFor('admin') })
+
 test.describe('manual user creation', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 
   test('admin creates a user and gets an activation code', async ({ page }) => {
     const newIin = uniqueIin()
 
-    await login(page)
+    await page.goto('/')
     await page.goto('/users')
 
     await page.getByRole('button', { name: 'Добавить пользователя' }).click()

@@ -163,10 +163,10 @@ export function useDeleteResource(resource: OrdersResource) {
 }
 
 export function useCorrectDiaryPeriod() {
-  return useResourceMutation<
-    { id: number; payload: DiaryPeriodCorrectionPayload },
-    DiaryItem
-  >(({ id, payload }) => correctDiaryPeriod(id, payload), activityInvalidations)
+  return useResourceMutation<{ id: number; payload: DiaryPeriodCorrectionPayload }, DiaryItem>(
+    ({ id, payload }) => correctDiaryPeriod(id, payload),
+    activityInvalidations,
+  )
 }
 
 export function useConfirmSchoolWeek() {
@@ -184,8 +184,8 @@ export function useRemoveSchoolConfirmation() {
 }
 
 export function useUploadSchoolCharacteristicFile() {
-  return useResourceMutation<{ diaryId: number; file: File }, DiaryItem>(
-    ({ diaryId, file }) => uploadSchoolCharacteristicFile(diaryId, file),
+  return useResourceMutation<{ diaryId: number; file: File }, DiaryItem>(({ diaryId, file }) =>
+    uploadSchoolCharacteristicFile(diaryId, file),
   )
 }
 
@@ -298,20 +298,20 @@ export function useAddDiaryReviewer() {
       payload: { user_id: number; reason?: string; confirm?: boolean }
     },
     DiaryReviewerItem
-  >(({ diaryId, payload }) => addDiaryReviewer(diaryId, payload), [
-    ['remote-select'],
-    ...activityInvalidations,
-  ])
+  >(
+    ({ diaryId, payload }) => addDiaryReviewer(diaryId, payload),
+    [['remote-select'], ...activityInvalidations],
+  )
 }
 
 export function useDeleteDiaryReviewer() {
   return useResourceMutation<
     { reviewerId: number; payload?: { reason?: string; confirm?: boolean } },
     void
-  >(({ reviewerId, payload }) => deleteDiaryReviewer(reviewerId, payload), [
-    ['remote-select'],
-    ...activityInvalidations,
-  ])
+  >(
+    ({ reviewerId, payload }) => deleteDiaryReviewer(reviewerId, payload),
+    [['remote-select'], ...activityInvalidations],
+  )
 }
 
 export function useUpdateReviewerGrade() {
@@ -325,10 +325,7 @@ export function useRegradeReviewer() {
   return useResourceMutation<
     { reviewerId: number; payload: { grade: number; reason: string } },
     DiaryReviewerItem
-  >(
-    ({ reviewerId, payload }) => regradeReviewer(reviewerId, payload),
-    activityInvalidations,
-  )
+  >(({ reviewerId, payload }) => regradeReviewer(reviewerId, payload), activityInvalidations)
 }
 
 export function usePublishDiary() {

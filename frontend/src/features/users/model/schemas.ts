@@ -3,9 +3,7 @@ import i18n from '@/i18n'
 import { PERMISSIONS } from '@/lib/permissions'
 
 export const roleChangeSchema = z.object({
-  roles: z
-    .array(z.string())
-    .min(1, { error: () => i18n.t('users.validation.chooseRole') }),
+  roles: z.array(z.string()).min(1, { error: () => i18n.t('users.validation.chooseRole') }),
   reason: z
     .string()
     .trim()
@@ -80,12 +78,16 @@ export const createUserSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{12}$/, { error: () => i18n.t('users.validation.iinDigits') }),
-  last_name: z.string().trim().min(1, { error: () => i18n.t('users.validation.required') }),
-  first_name: z.string().trim().min(1, { error: () => i18n.t('users.validation.required') }),
+  last_name: z
+    .string()
+    .trim()
+    .min(1, { error: () => i18n.t('users.validation.required') }),
+  first_name: z
+    .string()
+    .trim()
+    .min(1, { error: () => i18n.t('users.validation.required') }),
   middle_name: z.string().trim().max(255).optional(),
-  roles: z
-    .array(z.string())
-    .min(1, { error: () => i18n.t('users.validation.chooseRole') }),
+  roles: z.array(z.string()).min(1, { error: () => i18n.t('users.validation.chooseRole') }),
   email: emailSchema.optional(),
   faculty_id: z.string().optional(),
   department_id: z.string().optional(),

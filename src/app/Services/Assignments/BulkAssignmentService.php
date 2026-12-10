@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Assignments;
 
+use App\Enums\UserStatus;
 use App\Models\Assignment;
 use App\Models\Diary;
 use App\Models\Order;
@@ -20,7 +21,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Creates assignments and their diaries for a whole group in one pass.
  * `preview()` answers what would happen; `create()` does it inside a
- * transaction, re-checks every student and refuses unconfirmed warnings.
+ * transaction and re-checks every student. Overlaps are created and reported
+ * as warnings (110); there is no confirmation flag.
  */
 final class BulkAssignmentService
 {
@@ -197,7 +199,7 @@ final class BulkAssignmentService
             return $this->row($studentId, null, 'skip', $weeks, 'not_a_student');
         }
 
-        if ($student->status !== 'active') {
+        if ($student->status !== UserStatus::Active) {
             return $this->row($studentId, null, 'skip', $weeks, 'inactive_student');
         }
 

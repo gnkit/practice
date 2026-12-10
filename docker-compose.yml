@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
-      test: ["CMD", "php", "artisan", "--version"]
+      test: ["CMD", "php", "artisan", "ops:check", "--only=db,storage", "--quiet"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -38,11 +38,13 @@ services:
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -f 'queue:work' >/dev/null"]
+      test: ["CMD", "php", "artisan", "ops:check", "--only=heartbeat", "--quiet"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 60s
+    environment:
+      OPS_HEARTBEAT_NAME: worker
 
   scheduler:
     build:
@@ -57,11 +59,13 @@ services:
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -f 'schedule:work' >/dev/null"]
+      test: ["CMD", "php", "artisan", "ops:check", "--only=heartbeat", "--quiet"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 90s
+    environment:
+      OPS_HEARTBEAT_NAME: scheduler
 
   nginx:
     build:
@@ -76,7 +80,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/up || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/api/v1/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -101,7 +105,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
       interval: 5s
       timeout: 5s
       retries: 20

@@ -106,7 +106,7 @@ final class GenerateReportExport implements ShouldQueue
         } catch (Throwable $exception) {
             Log::error('Report export failed', [
                 'export_id' => $export->id,
-                'error' => $exception->getMessage(),
+                'exception' => $exception::class,
             ]);
 
             // The owner sees a stable code; SQL/FS details stay in the log.

@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $after
  * @property string|null $ip
  * @property string|null $user_agent
+ * @property string|null $request_id
  * @property Carbon|null $created_at
  * @property-read User|null $user
  */
@@ -31,6 +32,7 @@ use Illuminate\Support\Carbon;
     'after',
     'ip',
     'user_agent',
+    'request_id',
 ])]
 class AuditLog extends Model
 {

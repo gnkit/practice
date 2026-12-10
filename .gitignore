@@ -58,6 +58,9 @@ Thumbs.db
 /docker/data/
 /docker/logs/
 
+# Backups must stay off the repository, but ignore an accidental local copy
+/backups/
+
 # Examples / PII (must never be committed)
 /docs/*.xls
 /docs/*.xlsx

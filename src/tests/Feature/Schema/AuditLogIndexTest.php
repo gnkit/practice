@@ -21,4 +21,15 @@ class AuditLogIndexTest extends TestCase
         $this->assertFalse($index['unique']);
         $this->assertSame('audit_logs_created_at_index', $index['name']);
     }
+
+    public function test_audit_logs_carry_an_indexed_request_id(): void
+    {
+        $this->assertTrue(Schema::hasColumn('audit_logs', 'request_id'));
+
+        $index = collect(Schema::getIndexes('audit_logs'))
+            ->first(static fn (array $index): bool => $index['columns'] === ['request_id']);
+
+        $this->assertNotNull($index, 'audit_logs.request_id has no index.');
+        $this->assertFalse($index['unique']);
+    }
 }

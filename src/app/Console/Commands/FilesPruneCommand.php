@@ -8,6 +8,7 @@ use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\ImportBatch;
 use App\Models\Order;
+use App\Models\ReportExport;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -46,9 +47,13 @@ final class FilesPruneCommand extends Command
             $referenced[(string) $path] = true;
         }
 
+        foreach (ReportExport::query()->whereNotNull('path')->pluck('path') as $path) {
+            $referenced[(string) $path] = true;
+        }
+
         $paths = [];
 
-        foreach (['orders', 'diaries', 'imports'] as $directory) {
+        foreach (['orders', 'diaries', 'imports', 'report-exports'] as $directory) {
             foreach (Storage::disk('local')->allFiles($directory) as $path) {
                 if (isset($referenced[$path])) {
                     continue;

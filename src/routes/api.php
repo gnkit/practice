@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
@@ -32,35 +33,14 @@ use App\Http\Controllers\Api\V1\SlaSummaryController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserInvitationController;
 use App\Services\Imports\UserImportService;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
-    Route::get('/health', function (): JsonResponse {
-        $checks = ['database' => true, 'queue_table' => true];
-
-        try {
-            DB::select('select 1');
-        } catch (Throwable) {
-            $checks['database'] = false;
-        }
-
-        try {
-            DB::table('jobs')->count();
-        } catch (Throwable) {
-            $checks['queue_table'] = false;
-        }
-
-        $healthy = $checks['database'] && $checks['queue_table'];
-
-        return response()->json([
-            'status' => $healthy ? 'ok' : 'error',
-            'service' => 'practice-api',
-            'checks' => $checks,
-            'time' => now()->toIso8601String(),
-        ], $healthy ? 200 : 503);
-    })->name('api.health');
+    // Public liveness/readiness probe. Critical checks drive the status code;
+    // a stale worker or scheduler only marks the service degraded.
+    Route::get('/health', HealthController::class)
+        ->middleware('throttle:60,1')
+        ->name('api.health');
 
     Route::prefix('auth')->group(function (): void {
         Route::post('/login', [AuthController::class, 'login'])

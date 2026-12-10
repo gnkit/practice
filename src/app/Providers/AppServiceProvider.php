@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Policies\ReportPolicy;
+use App\Services\Ops\Heartbeat;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -40,6 +43,12 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('viewReports', [ReportPolicy::class, 'view']);
         Gate::define('exportReports', [ReportPolicy::class, 'export']);
+
+        // Every queue worker (notifications, default, exports, imports) marks
+        // itself while it loops. The container healthcheck reads this mark.
+        Event::listen(Looping::class, static function (Looping $event): void {
+            app(Heartbeat::class)->worker((string) $event->queue);
+        });
 
         // Public auth endpoints: one IP budget shared by all four routes, plus
         // a per-IIN budget for the six-digit codes that survives IP changes.

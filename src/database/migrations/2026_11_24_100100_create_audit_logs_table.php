@@ -20,11 +20,13 @@ return new class extends Migration
             $table->json('after')->nullable();
             $table->string('ip', 45)->nullable();
             $table->string('user_agent', 255)->nullable();
+            $table->string('request_id', 64)->nullable();
             $table->timestamp('created_at')->useCurrent();
 
             $table->index(['entity_type', 'entity_id']);
             $table->index('action');
             $table->index('created_at');
+            $table->index('request_id');
         });
     }
 

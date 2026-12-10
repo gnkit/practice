@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\ResolveActiveRole;
@@ -20,6 +21,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+
+        // The request id must exist before the first log line and audit row,
+        // so it runs before locale resolution and route middleware.
+        $middleware->api(prepend: [AssignRequestId::class]);
 
         // Runs for every /api request before route middleware and controllers,
         // so validation and business messages use the requested locale.

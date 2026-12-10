@@ -1,11 +1,11 @@
 import type { ApiError } from '@/lib/api-error'
 
-export type AuthErrorTarget = 'login' | 'password' | 'forbidden' | 'activate' | 'blocked' | null
+export type AuthErrorTarget = 'login' | 'password' | 'forbidden' | 'blocked' | null
 
 /**
  * Maps an API error to the screen the app should show.
  * Auth endpoints are never routed through this helper: the login and
- * activation pages handle their own codes.
+ * set-password pages handle their own codes.
  */
 export function authErrorTarget(error: ApiError): AuthErrorTarget {
   if (error.status === 401) {
@@ -16,7 +16,7 @@ export function authErrorTarget(error: ApiError): AuthErrorTarget {
     case 'password_change_required':
       return 'password'
     case 'activation_required':
-      return 'activate'
+      return 'login'
     case 'account_blocked':
       return 'blocked'
     default:

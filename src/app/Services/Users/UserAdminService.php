@@ -9,6 +9,7 @@ use App\Exceptions\ApiConflictException;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Auth\AccountInvitationService;
+use App\Services\Auth\InitialPasswordService;
 use App\Support\Rbac\RoleCompatibility;
 use App\Support\UserSessions;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,7 @@ final class UserAdminService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly AccountInvitationService $invitations,
+        private readonly InitialPasswordService $initialPassword,
         private readonly RoleCompatibility $compatibility,
     ) {}
 
@@ -61,10 +63,10 @@ final class UserAdminService
             /** @var User $user */
             $user = User::query()->create($data);
             $user->forceFill([
-                'status' => UserStatus::Pending,
+                'status' => UserStatus::Active,
                 'auth_provider' => 'local',
-                'must_change_password' => false,
             ])->save();
+            $this->initialPassword->apply($user);
             $user->syncRoles($roles);
 
             $this->audit->log($actor, 'user.created', $user, [], [
@@ -151,6 +153,21 @@ final class UserAdminService
                 ['status' => 'blocked'],
                 ['status' => $status],
             );
+        });
+    }
+
+    /**
+     * Staff reset: return the account to the shared initial password, force a
+     * change, drop every session and revoke outstanding links.
+     */
+    public function resetPassword(User $user, User $actor): void
+    {
+        DB::transaction(function () use ($user, $actor): void {
+            $this->initialPassword->apply($user);
+            UserSessions::revoke($user);
+            $this->invitations->revokeAll($user, $actor, 'password_reset');
+
+            $this->audit->log($actor, 'auth.password_reset_by_staff', $user);
         });
     }
 }

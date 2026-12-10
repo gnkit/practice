@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field-error'
@@ -73,25 +73,7 @@ export function LoginPage() {
   })
 
   return (
-    <AuthCard
-      title={t('auth.login.title')}
-      description={t('auth.login.description')}
-      footer={
-        <span className="space-y-2">
-          <span className="block">
-            {t('auth.login.footerQuestion')}{' '}
-            <Link className="font-medium text-foreground underline" to="/activate">
-              {t('auth.login.activateLink')}
-            </Link>
-          </span>
-          <span className="block">
-            <Link className="font-medium text-foreground underline" to="/password/reset">
-              {t('auth.login.resetLink')}
-            </Link>
-          </span>
-        </span>
-      }
-    >
+    <AuthCard title={t('auth.login.title')} description={t('auth.login.description')}>
       <form className="space-y-4" noValidate onSubmit={onSubmit}>
         {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 

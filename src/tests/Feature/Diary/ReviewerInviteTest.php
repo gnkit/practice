@@ -131,6 +131,27 @@ class ReviewerInviteTest extends TestCase
         $this->assertSame(UserStatus::Active, $external->refresh()->status);
     }
 
+    public function test_student_cannot_create_a_reviewer_while_mail_is_disabled(): void
+    {
+        config(['auth.mail_invites_enabled' => false]);
+
+        $diary = $this->diaryFor($this->student);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => '880303300123',
+                'role' => 'external_reviewer',
+                'email' => 'external@example.com',
+                'last_name' => 'Сидоров',
+                'first_name' => 'Пётр',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'mail_unavailable');
+
+        $this->assertDatabaseMissing('users', ['iin' => '880303300123']);
+        Mail::assertNothingSent();
+    }
+
     public function test_student_cannot_invite_themselves(): void
     {
         $diary = $this->diaryFor($this->student);

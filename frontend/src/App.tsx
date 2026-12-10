@@ -5,8 +5,6 @@ import { ForbiddenPage, NotFoundPage } from '@/app/pages/StatusPages'
 import { AuthErrorBridge } from '@/features/auth/components/AuthErrorBridge'
 import { PermissionRoute, ProtectedRoute, RequireAuth } from '@/features/auth/components/AuthGate'
 import { PERMISSIONS } from '@/lib/permissions'
-import { ActivatePage } from '@/features/auth/ui/ActivatePage'
-import { ResetPasswordPage } from '@/features/auth/ui/ResetPasswordPage'
 import { ChangePasswordPage } from '@/features/auth/ui/ChangePasswordPage'
 import { LoginPage } from '@/features/auth/ui/LoginPage'
 import { SetPasswordPage } from '@/features/auth/ui/SetPasswordPage'
@@ -110,8 +108,6 @@ export default function App() {
       <AuthErrorBridge />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/activate" element={<ActivatePage />} />
-        <Route path="/password/reset" element={<ResetPasswordPage />} />
         <Route path="/set-password" element={<SetPasswordPage />} />
 
         <Route element={<RequireAuth />}>

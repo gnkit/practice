@@ -24,6 +24,7 @@ import { canManageUsers } from '../model/schemas'
 import {
   statusLabels,
   useBlockUser,
+  useResetUserPassword,
   useRoleOptions,
   useUnblockUser,
   useUsers,
@@ -84,6 +85,8 @@ export function UsersPage() {
   const [inviteTarget, setInviteTarget] = useState<AdminUser | null>(null)
   const [blockTarget, setBlockTarget] = useState<AdminUser | null>(null)
   const [blockError, setBlockError] = useState<string | null>(null)
+  const [resetTarget, setResetTarget] = useState<AdminUser | null>(null)
+  const [resetError, setResetError] = useState<string | null>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -136,6 +139,7 @@ export function UsersPage() {
   const roleLabelByName = new Map(roleOptions.map((option) => [option.value, option.label]))
   const blockMutation = useBlockUser()
   const unblockMutation = useUnblockUser()
+  const resetMutation = useResetUserPassword()
 
   const columns: DataColumn<AdminUser>[] = [
     {
@@ -184,7 +188,17 @@ export function UsersPage() {
             {t('users.list.roleAction')}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setInviteTarget(row)}>
-            {t('users.list.codeAction')}
+            {t('users.list.inviteAction')}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setResetError(null)
+              setResetTarget(row)
+            }}
+          >
+            {t('users.list.resetAction')}
           </Button>
           {row.status === 'blocked' ? (
             <Button
@@ -235,6 +249,22 @@ export function UsersPage() {
       void queryClient.invalidateQueries({ queryKey: ['users'] })
     } catch (blockFailure) {
       setBlockError(toApiError(blockFailure).message)
+    }
+  }
+
+  const confirmReset = async () => {
+    if (!resetTarget) {
+      return
+    }
+
+    setResetError(null)
+
+    try {
+      await resetMutation.mutateAsync(resetTarget.id)
+      toast.success(t('users.list.resetToast'))
+      setResetTarget(null)
+    } catch (resetFailure) {
+      setResetError(toApiError(resetFailure).message)
     }
   }
 
@@ -487,6 +517,24 @@ export function UsersPage() {
         errorMessage={blockError ?? undefined}
         onConfirm={() => {
           void confirmBlock()
+        }}
+      />
+
+      <ConfirmDialog
+        open={resetTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setResetTarget(null)
+            setResetError(null)
+          }
+        }}
+        title={t('users.list.resetTitle')}
+        description={t('users.list.resetDescription', { name: resetTarget?.full_name ?? '' })}
+        confirmLabel={t('users.list.resetAction')}
+        isPending={resetMutation.isPending}
+        errorMessage={resetError ?? undefined}
+        onConfirm={() => {
+          void confirmReset()
         }}
       />
     </div>

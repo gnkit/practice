@@ -53,6 +53,16 @@ export function SetPasswordPage() {
         password,
         password_confirmation: confirmation,
       })
+
+      if (user === null) {
+        queryClient.clear()
+        toast.success(t('auth.setPassword.passwordChanged'))
+        window.history.replaceState(null, '', '/login')
+        navigate('/login', { replace: true })
+
+        return
+      }
+
       queryClient.clear()
       queryClient.setQueryData(authKeys.me, user)
       toast.success(t('auth.setPassword.success'))

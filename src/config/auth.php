@@ -133,16 +133,38 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | One-time code throttling
+    | Initial password and invitations
     |--------------------------------------------------------------------------
     |
-    | Per-account budget for the six-digit activation and password-reset
-    | codes. The window is intentionally longer than the per-IP throttle.
+    | Staff-created accounts share one initial password and must change it on
+    | first login. Codes are gone; an email link is an optional extra channel
+    | behind MAIL_INVITES_ENABLED. The production boot guard rejects an empty,
+    | short or placeholder value.
     |
     */
 
-    'code_attempts' => (int) env('AUTH_CODE_ATTEMPTS', 5),
+    'initial_password' => env(
+        'INITIAL_PASSWORD',
+        env('APP_ENV') === 'production' ? null : 'Practice2026',
+    ),
 
-    'code_decay_seconds' => (int) env('AUTH_CODE_DECAY_SECONDS', 900),
+    'mail_invites_enabled' => filter_var(
+        env('MAIL_INVITES_ENABLED', env('APP_ENV') !== 'production'),
+        FILTER_VALIDATE_BOOL,
+    ),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Per-account login throttling
+    |--------------------------------------------------------------------------
+    |
+    | Login is limited per IIN as well as per IP: five attempts a minute and
+    | twenty an hour. The key is a hash, so the cache never stores a raw IIN.
+    |
+    */
+
+    'account_attempts_per_minute' => (int) env('AUTH_ACCOUNT_PER_MINUTE', 5),
+
+    'account_attempts_per_hour' => (int) env('AUTH_ACCOUNT_PER_HOUR', 20),
 
 ];

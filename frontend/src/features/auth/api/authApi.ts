@@ -14,6 +14,8 @@ export interface AuthUser {
   status: UserStatus
   auth_provider: string
   must_change_password: boolean
+  last_login_at?: string | null
+  password_changed_at?: string | null
   course: number | null
   roles: string[]
   role_labels: Record<string, string>
@@ -29,13 +31,6 @@ interface UserEnvelope {
 export interface LoginPayload {
   iin: string
   password: string
-}
-
-export interface ActivatePayload {
-  iin: string
-  code: string
-  password: string
-  password_confirmation: string
 }
 
 export interface ChangePasswordPayload {
@@ -62,33 +57,26 @@ export async function login(payload: LoginPayload): Promise<AuthUser> {
   return readUser(data)
 }
 
-export async function activate(payload: ActivatePayload): Promise<AuthUser> {
-  await initCsrf()
-  const { data } = await axiosApi.post<UserEnvelope>('/api/v1/auth/activate', payload)
-
-  return readUser(data)
-}
-
 export async function fetchMe(): Promise<AuthUser> {
   const { data } = await axiosApi.get<UserEnvelope>('/api/v1/auth/me')
 
   return readUser(data)
 }
 
-export async function resetPassword(payload: ActivatePayload): Promise<void> {
-  await initCsrf()
-  await axiosApi.post('/api/v1/auth/password/reset', payload)
-}
-
 export async function setPasswordByToken(payload: {
   token: string
   password: string
   password_confirmation: string
-}): Promise<AuthUser> {
+}): Promise<AuthUser | null> {
   await initCsrf()
-  const { data } = await axiosApi.post<UserEnvelope>('/api/v1/auth/set-password', payload)
+  const { data } = await axiosApi.post<{ data?: { user?: AuthUser } }>(
+    '/api/v1/auth/set-password',
+    payload,
+  )
 
-  return readUser(data)
+  // Activation logs the user in and returns the user; a reset link only
+  // changes the password and sends the user back to /login.
+  return data.data?.user ?? null
 }
 
 export async function switchActiveRole(role: string): Promise<AuthUser> {
@@ -99,9 +87,11 @@ export async function switchActiveRole(role: string): Promise<AuthUser> {
 }
 
 export async function changePassword(payload: ChangePasswordPayload): Promise<void> {
+  await initCsrf()
   await axiosApi.post('/api/v1/auth/password', payload)
 }
 
 export async function logout(): Promise<void> {
+  await initCsrf()
   await axiosApi.post('/api/v1/auth/logout')
 }

@@ -25,7 +25,6 @@ class UserInvitationController extends Controller
             $request->user(),
             (int) ($request->validated('days') ?? 14),
             'invitation.issued',
-            $request->validated('delivery') === 'code',
         ));
     }
 
@@ -39,7 +38,6 @@ class UserInvitationController extends Controller
             $request->user(),
             (int) ($request->validated('days') ?? 14),
             'invitation.resent',
-            $request->validated('delivery') === 'code',
         ));
     }
 
@@ -61,7 +59,7 @@ class UserInvitationController extends Controller
     }
 
     /**
-     * @param  array{invitation: UserInvitation, code: string|null, delivery: string}  $issued
+     * @param  array{invitation: UserInvitation, delivery: string}  $issued
      */
     private function issued(array $issued): JsonResponse
     {
@@ -70,7 +68,6 @@ class UserInvitationController extends Controller
         return response()->json([
             'data' => [
                 'id' => $invitation->id,
-                'code' => $issued['code'],
                 'delivery' => $issued['delivery'],
                 'expires_at' => $invitation->expires_at?->toIso8601String(),
             ],

@@ -44,11 +44,7 @@ Route::prefix('v1')->group(function (): void {
 
     Route::prefix('auth')->group(function (): void {
         Route::post('/login', [AuthController::class, 'login'])
-            ->middleware('throttle:auth-ip');
-        Route::post('/activate', [AuthController::class, 'activate'])
-            ->middleware(['throttle:auth-ip', 'throttle:auth-code']);
-        Route::post('/password/reset', [AuthController::class, 'resetPassword'])
-            ->middleware(['throttle:auth-ip', 'throttle:auth-code']);
+            ->middleware(['throttle:auth-ip', 'throttle:auth-account']);
         Route::post('/set-password', [AuthController::class, 'setPassword'])
             ->middleware('throttle:auth-ip');
 
@@ -91,10 +87,13 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('users', [UserController::class, 'index'])
             ->middleware('throttle:120,1,users-search');
+        Route::get('users/export', [UserController::class, 'export'])
+            ->middleware('throttle:10,1,users-export');
         Route::post('users', [UserController::class, 'store']);
         Route::get('users/{user}', [UserController::class, 'show']);
         Route::patch('users/{user}', [UserController::class, 'update']);
         Route::put('users/{user}/roles', [UserController::class, 'updateRoles']);
+        Route::post('users/{user}/password-reset', [UserController::class, 'resetPassword']);
         Route::post('users/{user}/block', [UserController::class, 'block']);
         Route::post('users/{user}/unblock', [UserController::class, 'unblock']);
 

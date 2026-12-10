@@ -28,8 +28,13 @@ return new class extends Migration
             $table->string('auth_provider')->default('local')->index();
             $table->string('external_id')->nullable()->index();
             $table->boolean('must_change_password')->default(false);
+            $table->timestamp('password_changed_at')->nullable();
+            $table->timestamp('last_login_at')->nullable();
             $table->unsignedTinyInteger('course')->nullable();
             $table->timestamps();
+
+            $table->index('password_changed_at');
+            $table->index('last_login_at');
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {

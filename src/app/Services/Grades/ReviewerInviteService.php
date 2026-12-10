@@ -6,6 +6,7 @@ namespace App\Services\Grades;
 
 use App\Enums\DiaryReviewerKind;
 use App\Enums\UserStatus;
+use App\Exceptions\MailUnavailableException;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
@@ -61,6 +62,12 @@ final class ReviewerInviteService
 
         if ($validator->fails()) {
             throw new ValidationException($validator);
+        }
+
+        // A student must never learn the shared initial password, so creating
+        // a new reviewer is impossible while email invitations are disabled.
+        if (! (bool) config('auth.mail_invites_enabled')) {
+            throw new MailUnavailableException;
         }
 
         /** @var string $email */

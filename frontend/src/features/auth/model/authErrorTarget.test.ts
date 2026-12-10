@@ -15,8 +15,8 @@ describe('authErrorTarget', () => {
     expect(authErrorTarget(error(403, 'password_change_required'))).toBe('password')
   })
 
-  it('sends pending accounts to activation', () => {
-    expect(authErrorTarget(error(403, 'activation_required'))).toBe('activate')
+  it('sends a legacy pending account back to login', () => {
+    expect(authErrorTarget(error(403, 'activation_required'))).toBe('login')
   })
 
   it('sends blocked accounts to login', () => {

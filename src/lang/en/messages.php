@@ -6,14 +6,12 @@ return [
     'auth' => [
         'activation_required' => 'Account is not activated. Enter the one-time code.',
         'account_blocked' => 'Account is blocked.',
-        'too_many_attempts' => 'Too many attempts. Try again later.',
         'password_change_required' => 'You must change your password.',
         'invalid_credentials' => 'Invalid IIN or password.',
-        'invalid_activation_code' => 'The code is invalid or has expired.',
         'invalid_invitation' => 'The link is invalid or has expired.',
-        'already_activated' => 'The account is already activated.',
         'invalid_current_password' => 'The current password is incorrect.',
         'password_changed' => 'Password changed.',
+        'mail_unavailable' => 'Email delivery is disabled. Use the initial password.',
         'logout' => 'Logged out.',
         'role_not_assigned' => 'This role is not assigned to the user.',
     ],
@@ -95,6 +93,7 @@ return [
         'already_blocked' => 'The user is already blocked.',
         'not_blocked' => 'The user is not blocked.',
         'invitation_used' => 'The code has already been used.',
+        'password_reset' => 'The password was reset to the initial one. The user must change it on login.',
     ],
     'reference' => [
         'faculty_in_use' => 'Cannot delete the faculty: delete or move its departments first.',

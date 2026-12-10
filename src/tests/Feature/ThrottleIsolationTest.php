@@ -128,7 +128,7 @@ class ThrottleIsolationTest extends TestCase
         for ($request = 0; $request < 10; $request++) {
             $this->withHeader('X-Forwarded-For', '10.0.0.'.$request)
                 ->postJson('/api/v1/auth/login', [
-                    'iin' => '999999999999',
+                    'iin' => '99999999999'.$request,
                     'password' => 'wrong-password',
                 ])
                 ->assertStatus(422);
@@ -138,7 +138,7 @@ class ThrottleIsolationTest extends TestCase
         // fresh limiter key and bypass the per-IP budget.
         $this->withHeader('X-Forwarded-For', '10.0.0.250')
             ->postJson('/api/v1/auth/login', [
-                'iin' => '999999999999',
+                'iin' => '999999999998',
                 'password' => 'wrong-password',
             ])
             ->assertStatus(429);
@@ -199,6 +199,7 @@ class ThrottleIsolationTest extends TestCase
             10,
             (int) explode(',', (string) config('auth.throttle'))[0],
         );
-        $this->assertSame(5, (int) config('auth.code_attempts'));
+        $this->assertSame(5, (int) config('auth.account_attempts_per_minute'));
+        $this->assertSame(20, (int) config('auth.account_attempts_per_hour'));
     }
 }

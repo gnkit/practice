@@ -14,6 +14,8 @@ export interface AdminUser {
   email: string | null
   status: UserStatus
   must_change_password: boolean
+  last_login_at?: string | null
+  password_changed_at?: string | null
   course: number | null
   created_at: string | null
   roles: string[]
@@ -45,8 +47,7 @@ export interface UsersQuery {
 
 export interface IssuedInvitation {
   id: number
-  code: string | null
-  delivery: 'email' | 'staff_code'
+  delivery: 'email'
   expires_at: string | null
 }
 
@@ -99,25 +100,21 @@ export async function unblockUser(id: number): Promise<AdminUser> {
   return data.data
 }
 
-export async function issueInvitation(
-  id: number,
-  delivery?: 'email' | 'code',
-): Promise<IssuedInvitation> {
+export async function resetUserPassword(id: number): Promise<void> {
+  await axiosApi.post(`/api/v1/users/${id}/password-reset`)
+}
+
+export async function issueInvitation(id: number): Promise<IssuedInvitation> {
   const { data } = await axiosApi.post<{ data: IssuedInvitation }>(
     `/api/v1/users/${id}/invitations`,
-    delivery ? { delivery } : {},
   )
 
   return data.data
 }
 
-export async function resendInvitation(
-  id: number,
-  delivery?: 'email' | 'code',
-): Promise<IssuedInvitation> {
+export async function resendInvitation(id: number): Promise<IssuedInvitation> {
   const { data } = await axiosApi.post<{ data: IssuedInvitation }>(
     `/api/v1/users/${id}/invitations/resend`,
-    delivery ? { delivery } : {},
   )
 
   return data.data

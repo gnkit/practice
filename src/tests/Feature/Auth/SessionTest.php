@@ -95,31 +95,6 @@ class SessionTest extends TestCase
         $this->assertNotSame($before, session()->getId());
     }
 
-    public function test_activation_regenerates_the_session_id(): void
-    {
-        $user = User::factory()->pending()->create();
-        $user->assignRole('student');
-
-        UserInvitation::query()->create([
-            'user_id' => $user->id,
-            'purpose' => UserInvitation::PURPOSE_ACTIVATION,
-            'token_hash' => hash('sha256', '123456'),
-            'expires_at' => now()->addDay(),
-        ]);
-
-        $this->get('/sanctum/csrf-cookie');
-        $before = session()->getId();
-
-        $this->postJson('/api/v1/auth/activate', [
-            'iin' => $user->iin,
-            'code' => '123456',
-            'password' => 'Autumn-Practice-2026',
-            'password_confirmation' => 'Autumn-Practice-2026',
-        ])->assertOk();
-
-        $this->assertNotSame($before, session()->getId());
-    }
-
     public function test_set_password_regenerates_the_session_id(): void
     {
         $user = User::factory()->pending()->create();

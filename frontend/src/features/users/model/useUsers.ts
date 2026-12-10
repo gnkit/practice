@@ -8,6 +8,7 @@ import {
   createUser,
   issueInvitation,
   listUsers,
+  resetUserPassword,
   unblockUser,
   updateOwnProfile,
   updateUser,
@@ -72,10 +73,12 @@ export function useUnblockUser() {
   return useUserMutation<number, AdminUser>(unblockUser)
 }
 
+export function useResetUserPassword() {
+  return useUserMutation<number, void>(resetUserPassword)
+}
+
 export function useIssueInvitation() {
-  return useUserMutation<{ id: number; delivery?: 'email' | 'code' }, IssuedInvitation>(
-    ({ id, delivery }) => issueInvitation(id, delivery),
-  )
+  return useUserMutation<{ id: number }, IssuedInvitation>(({ id }) => issueInvitation(id))
 }
 
 export function useRoleOptions() {

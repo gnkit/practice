@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -20,5 +21,17 @@ final class UserSessions
     {
         DB::table('sessions')->where('user_id', $user->id)->delete();
         $user->tokens()->delete();
+    }
+
+    /**
+     * Revoke every other session but keep the one that is changing the
+     * password alive; the current browser must not be logged out mid-flow.
+     */
+    public static function revokeExcept(User $user, ?string $sessionId): void
+    {
+        DB::table('sessions')
+            ->where('user_id', $user->id)
+            ->when($sessionId !== null, static fn (Builder $query): Builder => $query->where('id', '!=', $sessionId))
+            ->delete();
     }
 }

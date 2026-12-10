@@ -44,4 +44,9 @@ class UserPolicy
     {
         return $user->can('users.manage');
     }
+
+    public function resetPassword(User $user, User $target): bool
+    {
+        return $user->can('users.manage') && $user->id !== $target->id;
+    }
 }

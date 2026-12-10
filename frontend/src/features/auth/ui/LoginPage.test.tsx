@@ -80,12 +80,10 @@ describe('LoginPage', () => {
     })
   })
 
-  it('links to the activation screen', () => {
+  it('does not render removed activation and reset links', () => {
     renderLoginPage()
 
-    expect(screen.getByRole('link', { name: 'Активировать аккаунт' })).toHaveAttribute(
-      'href',
-      '/activate',
-    )
+    expect(screen.queryByRole('link', { name: 'Активировать аккаунт' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Сбросить пароль по коду' })).not.toBeInTheDocument()
   })
 })

@@ -43,6 +43,8 @@ class UserResource extends JsonResource
             'status' => $user->status,
             'auth_provider' => $user->auth_provider,
             'must_change_password' => (bool) $user->must_change_password,
+            'last_login_at' => $user->last_login_at?->toIso8601String(),
+            'password_changed_at' => $user->password_changed_at?->toIso8601String(),
             'course' => $user->course,
             'program_id' => $user->program_id,
             'program_group_id' => $user->program_group_id,

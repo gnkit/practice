@@ -10,7 +10,6 @@ const adminPassword = process.env.E2E_PASSWORD
 const studentIin = process.env.E2E_STUDENT_IIN
 const studentPassword = process.env.E2E_STUDENT_PASSWORD
 const baseURL = process.env.E2E_BASE_URL || 'http://localhost:8000'
-const reviewerPassword = 'ReviewerPractice2026!'
 
 test.use({ storageState: storageStateFor('admin') })
 test.afterEach(async ({ page }) => {
@@ -109,34 +108,14 @@ test.describe('week submission', () => {
     await dialog.getByLabel('Имя').fill(`Предметник ${tag}`)
     await dialog.getByRole('button', { name: 'Создать' }).click()
 
-    // The account is pending until the staff-issued code is used, and only an
-    // active external can be added as a reviewer (RoleCompatibility).
+    // Staff-created accounts are active with the shared initial password; the
+    // invite dialog only offers an optional email link.
     const invitationDialog = page.getByRole('dialog')
-    await expect(invitationDialog.getByRole('heading', { name: 'Код активации' })).toBeVisible()
-    await invitationDialog.getByRole('button', { name: 'Выдать код' }).click()
-    const activationCode = (await invitationDialog.getByText(/^\d{6}$/).innerText()).trim()
+    await expect(
+      invitationDialog.getByText('Пользователь входит с начальным паролем'),
+    ).toBeVisible()
     await invitationDialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
-    await expect(page.getByText('Пользователь создан. Выдайте код активации.')).toBeVisible()
-
-    // The `browser` fixture inherits `test.use({ storageState })`, so the
-    // activation context must opt out explicitly: sharing the admin session
-    // would log the admin in as the new account.
-    const activationContext = await page
-      .context()
-      .browser()!
-      .newContext({
-        baseURL,
-        storageState: { cookies: [], origins: [] },
-      })
-    const activationPage = await activationContext.newPage()
-    await activationPage.goto('/activate')
-    await activationPage.getByLabel('ИИН').fill(reviewerIin)
-    await activationPage.getByLabel('Код активации').fill(activationCode)
-    await activationPage.getByLabel('Новый пароль').fill(reviewerPassword)
-    await activationPage.getByLabel('Повторите пароль').fill(reviewerPassword)
-    await activationPage.getByRole('button', { name: 'Активировать' }).click()
-    await expect(activationPage.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
-    await activationContext.close()
+    await expect(page.getByText('Пользователь создан. Передайте начальный пароль.')).toBeVisible()
 
     // Bulk assignment for the known student
     await page.goto('/assignments')

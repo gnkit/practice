@@ -22,7 +22,6 @@ class IssueInvitationRequest extends FormRequest
     {
         return [
             'days' => ['nullable', 'integer', 'min:1', 'max:90'],
-            'delivery' => ['nullable', 'string', 'in:email,code'],
         ];
     }
 }

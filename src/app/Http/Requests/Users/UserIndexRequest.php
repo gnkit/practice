@@ -26,6 +26,7 @@ class UserIndexRequest extends FormRequest
             'filter' => ['nullable', 'array'],
             'filter.role' => ['nullable', 'string', Rule::exists('roles', 'name')],
             'filter.status' => ['nullable', 'string', Rule::enum(UserStatus::class)],
+            'filter.activation' => ['nullable', 'string', 'in:pending'],
             'filter.faculty_id' => ['nullable', 'integer', 'min:1'],
             'filter.department_id' => ['nullable', 'integer', 'min:1'],
             'filter.program_id' => ['nullable', 'integer', 'min:1'],

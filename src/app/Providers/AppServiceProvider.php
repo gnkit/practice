@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
@@ -39,6 +40,25 @@ class AppServiceProvider extends ServiceProvider
             if (! (bool) config('session.secure')) {
                 throw new RuntimeException('SESSION_SECURE_COOKIE must be true in production.');
             }
+
+            $initialPassword = (string) config('auth.initial_password');
+
+            if ($initialPassword === ''
+                || mb_strlen($initialPassword) < 12
+                || $initialPassword === 'Practice2026') {
+                throw new RuntimeException(
+                    'INITIAL_PASSWORD must be set to at least 12 characters and must not be the local placeholder.',
+                );
+            }
+
+            if ((bool) config('auth.mail_invites_enabled')
+                && ((string) config('mail.default') === 'log'
+                    || (string) config('mail.mailers.smtp.host') === 'mailpit')) {
+                Log::warning('MAIL_INVITES_ENABLED is on but the mail transport is local-only.', [
+                    'mailer' => config('mail.default'),
+                    'host' => config('mail.mailers.smtp.host'),
+                ]);
+            }
         }
 
         Gate::define('viewReports', [ReportPolicy::class, 'view']);
@@ -50,18 +70,21 @@ class AppServiceProvider extends ServiceProvider
             app(Heartbeat::class)->worker((string) $event->queue);
         });
 
-        // Public auth endpoints: one IP budget shared by all four routes, plus
-        // a per-IIN budget for the six-digit codes that survives IP changes.
+        // Public auth endpoints: one IP budget shared by login and set-password.
         RateLimiter::for('auth-ip', static fn (Request $request): Limit => Limit::perMinute(
             (int) explode(',', (string) config('auth.throttle'))[0],
         )->by('auth-ip:'.$request->ip()));
 
-        // The controller owns the strict per-account window (5 per 15 min);
-        // this middleware only caps a rapid burst and lets the sixth request
-        // reach the controller's localized 429 payload.
-        RateLimiter::for('auth-code', static fn (Request $request): Limit => Limit::perMinute(
-            max(1, (int) config('auth.code_attempts') * 2),
-        )->by('auth-code:'.sha1((string) $request->input('iin'))));
+        // Per-IIN budget: five attempts a minute and twenty an hour. The key
+        // is a hash, so the cache never stores a raw IIN.
+        RateLimiter::for('auth-account', static function (Request $request): array {
+            $key = 'auth-account:'.sha1((string) $request->input('iin'));
+
+            return [
+                Limit::perMinute(max(1, (int) config('auth.account_attempts_per_minute')))->by($key),
+                Limit::perHour(max(1, (int) config('auth.account_attempts_per_hour')))->by($key),
+            ];
+        });
 
         // Ten invitations per student per diary, not per student: a student
         // with one practice can look up at most ten IINs a day, while a fresh

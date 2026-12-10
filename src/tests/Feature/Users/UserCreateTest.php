@@ -13,6 +13,7 @@ use App\Models\ProgramGroup;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -43,7 +44,7 @@ class UserCreateTest extends TestCase
         ], $overrides);
     }
 
-    public function test_admin_creates_a_pending_student(): void
+    public function test_admin_creates_an_active_student_with_the_initial_password(): void
     {
         $group = Group::factory()->create();
 
@@ -54,14 +55,16 @@ class UserCreateTest extends TestCase
             ]))
             ->assertCreated()
             ->assertJsonPath('data.iin', '990101300123')
-            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.status', 'active')
+            ->assertJsonPath('data.must_change_password', true)
             ->assertJsonPath('data.roles.0', 'student')
             ->assertJsonPath('data.group.id', $group->id);
 
         $user = User::query()->where('iin', '990101300123')->firstOrFail();
 
         $this->assertSame('Иванов Иван Иванович', $user->name);
-        $this->assertNull($user->password);
+        $this->assertNotNull($user->password);
+        $this->assertNull($user->password_changed_at);
         $this->assertTrue($user->hasRole('student'));
         $this->assertDatabaseHas('audit_logs', ['action' => 'user.created', 'entity_id' => $user->id]);
     }
@@ -134,16 +137,23 @@ class UserCreateTest extends TestCase
     {
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/users', $this->payload([
-                'status' => 'active',
+                'status' => 'blocked',
                 'password' => 'hacked-password',
                 'must_change_password' => false,
+                'password_changed_at' => now(),
             ]))
             ->assertCreated();
 
         $user = User::query()->where('iin', '990101300123')->firstOrFail();
 
-        $this->assertSame(UserStatus::Pending, $user->status);
-        $this->assertNull($user->password);
+        $this->assertSame(UserStatus::Active, $user->status);
+        $this->assertTrue((bool) $user->must_change_password);
+        $this->assertNull($user->password_changed_at);
+        $this->assertTrue(Hash::check(
+            (string) config('auth.initial_password'),
+            (string) $user->password,
+        ));
+        $this->assertFalse(Hash::check('hacked-password', (string) $user->password));
     }
 
     public function test_iin_must_be_unique(): void
@@ -271,29 +281,22 @@ class UserCreateTest extends TestCase
         }
     }
 
-    public function test_created_user_can_be_activated_with_an_issued_code(): void
+    public function test_created_user_can_log_in_with_the_initial_password(): void
     {
         $admin = $this->userWithRole('admin');
         $group = Group::factory()->create();
 
-        $userId = $this->actingAs($admin)
+        $this->actingAs($admin)
             ->postJson('/api/v1/users', $this->payload(['group_id' => $group->id]))
-            ->assertCreated()
-            ->json('data.id');
+            ->assertCreated();
 
-        $code = $this->actingAs($admin)
-            ->postJson("/api/v1/users/{$userId}/invitations")
-            ->assertCreated()
-            ->json('data.code');
-
-        $this->postJson('/api/v1/auth/activate', [
+        $this->postJson('/api/v1/auth/login', [
             'iin' => '990101300123',
-            'code' => $code,
-            'password' => 'brand-new-password',
-            'password_confirmation' => 'brand-new-password',
+            'password' => (string) config('auth.initial_password'),
         ])
-            ->assertOk()
-            ->assertJsonPath('data.user.status', 'active');
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'password_change_required')
+            ->assertJsonPath('user.status', 'active');
     }
 
     public function test_program_is_not_required_for_students(): void

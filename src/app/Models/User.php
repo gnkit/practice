@@ -17,12 +17,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Contracts\Permission as PermissionContract;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
+/**
+ * @property-read string $full_name
+ * @property int|null $course
+ * @property UserStatus $status
+ * @property Carbon|null $last_login_at
+ * @property Carbon|null $password_changed_at
+ */
 #[Fillable([
     'name',
     'email',
@@ -39,11 +47,6 @@ use Spatie\Permission\Traits\HasRoles;
     'institution_id',
     'course',
 ])]
-/**
- * @property-read string $full_name
- * @property int|null $course
- * @property UserStatus $status
- */
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -205,6 +208,8 @@ class User extends Authenticatable
             'status' => UserStatus::class,
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'last_login_at' => 'datetime',
+            'password_changed_at' => 'datetime',
             'must_change_password' => 'boolean',
         ];
     }

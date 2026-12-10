@@ -16,7 +16,7 @@ test.use({ storageState: storageStateFor('admin') })
 test.describe('manual user creation', () => {
   test.skip(!iin || !password, 'E2E_IIN and E2E_PASSWORD must be set')
 
-  test('admin creates a user and gets an activation code', async ({ page }) => {
+  test('admin creates a user and sees the initial-password notice', async ({ page }) => {
     const newIin = uniqueIin()
 
     await page.goto('/')
@@ -35,12 +35,12 @@ test.describe('manual user creation', () => {
     await dialog.getByLabel('Имя').fill('Новый')
     await dialog.getByRole('button', { name: 'Создать' }).click()
 
-    // The activation dialog opens right after creation.
+    // Staff-created accounts are active; the dialog explains the shared
+    // initial password and offers an optional email link.
     dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('heading', { name: 'Код активации' })).toBeVisible()
-
-    await dialog.getByRole('button', { name: 'Выдать код' }).click()
-    await expect(dialog.getByText(/^\d{6}$/)).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: 'Приглашение' })).toBeVisible()
+    await expect(dialog.getByText('Пользователь входит с начальным паролем')).toBeVisible()
+    await expect(dialog.getByText(/^\d{6}$/)).toHaveCount(0)
 
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
   })

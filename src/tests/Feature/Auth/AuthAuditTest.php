@@ -79,15 +79,17 @@ class AuthAuditTest extends TestCase
         $user = User::factory()->pending()->create();
         $user->syncRoles(['student']);
 
+        $token = str_repeat('c', 64);
+
         UserInvitation::query()->create([
             'user_id' => $user->id,
-            'token_hash' => hash('sha256', '654321'),
+            'purpose' => UserInvitation::PURPOSE_ACTIVATION,
+            'token_hash' => hash('sha256', $token),
             'expires_at' => now()->addDays(14),
         ]);
 
-        $this->postJson('/api/v1/auth/activate', [
-            'iin' => $user->iin,
-            'code' => '654321',
+        $this->postJson('/api/v1/auth/set-password', [
+            'token' => $token,
             'password' => 'Sunrise-2026-Practice',
             'password_confirmation' => 'Sunrise-2026-Practice',
         ])->assertOk();

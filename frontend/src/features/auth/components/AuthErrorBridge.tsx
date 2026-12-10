@@ -34,13 +34,6 @@ export function AuthErrorBridge() {
           navigate('/forbidden', { replace: true })
           break
 
-        case 'activate':
-          toast.info(t('auth.errors.notActivated'))
-          queryClient.clear()
-          queryClient.setQueryData(authKeys.me, null)
-          navigate('/login', { replace: true })
-          break
-
         case 'blocked':
           toast.error(t('auth.errors.blocked'))
           queryClient.clear()

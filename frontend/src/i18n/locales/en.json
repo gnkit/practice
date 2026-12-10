@@ -201,26 +201,10 @@
   "auth": {
     "login": {
       "title": "Sign in",
-      "description": "Enter the IIN and password issued when your account was activated.",
-      "footerQuestion": "Received an activation code?",
-      "activateLink": "Activate account",
+      "description": "Enter the IIN and password. Staff issue the initial password when the account is created.",
       "iin": "IIN",
       "password": "Password",
-      "submit": "Sign in",
-      "resetLink": "Reset password with a code"
-    },
-    "activate": {
-      "title": "Account activation",
-      "description": "Enter your IIN, the one-time code from the message, and choose a permanent password.",
-      "alreadyActivated": "Already activated?",
-      "loginLink": "Sign in",
-      "iin": "IIN",
-      "code": "Activation code",
-      "password": "New password",
-      "passwordHint": "At least 10 characters.",
-      "confirmPassword": "Repeat password",
-      "submit": "Activate",
-      "success": "Account activated. Welcome!"
+      "submit": "Sign in"
     },
     "setPassword": {
       "title": "Set password",
@@ -232,7 +216,8 @@
       "submit": "Set password",
       "tooShort": "Password: at least 10 characters.",
       "mismatch": "Passwords do not match.",
-      "success": "Password set."
+      "success": "Password set.",
+      "passwordChanged": "Password changed. Sign in with the new password."
     },
     "changePassword": {
       "title": "Change password",
@@ -250,27 +235,19 @@
       "iinDigits": "IIN must be 12 digits",
       "passwordMin": "Password must be at least 10 characters",
       "enterPassword": "Enter password",
-      "enterCode": "Enter the code from the message",
       "repeatPassword": "Repeat password",
       "passwordsMismatch": "Passwords do not match",
       "enterCurrentPassword": "Enter current password"
     },
     "errors": {
-      "notActivated": "Account is not activated.",
       "blocked": "Account is blocked.",
       "unexpectedResponse": "The server returned an unexpected response."
-    },
-    "reset": {
-      "title": "Reset password",
-      "description": "Enter the IIN and the one-time code issued by staff.",
-      "success": "Password changed. Sign in with the new password.",
-      "submit": "Reset password"
     }
   },
   "users": {
     "list": {
       "title": "Users",
-      "description": "Roles, statuses and activation codes.",
+      "description": "Roles, statuses and invitations.",
       "add": "Add user",
       "searchLabel": "Search",
       "searchPlaceholder": "Name, IIN or email",
@@ -282,7 +259,6 @@
       "groupUnit": "Group {{code}}",
       "edit": "Edit",
       "roleAction": "Role",
-      "codeAction": "Code",
       "unblock": "Unblock",
       "block": "Block",
       "unblockTitle": "Unblock?",
@@ -292,12 +268,17 @@
       "unblockedToast": "User unblocked.",
       "blockedToast": "User blocked, sessions ended.",
       "emptyTitle": "No users",
-      "emptyDescription": "Change the filters or add users via import."
+      "emptyDescription": "Change the filters or add users via import.",
+      "inviteAction": "Invitation",
+      "resetAction": "Reset password",
+      "resetTitle": "Reset the password to the initial one?",
+      "resetDescription": "Sessions and invitations of {{name}} will be revoked; the user must change the password on login.",
+      "resetToast": "Password reset to the initial one."
     },
     "create": {
       "title": "New user",
-      "description": "The account is created without a password. The password is set on activation with a one-time code.",
-      "toast": "User created. Issue an activation code.",
+      "description": "The account is created active with the initial password; it must be changed on first login.",
+      "toast": "User created. Give them the initial password.",
       "groupHint": "You can leave it empty and assign a group later."
     },
     "edit": {
@@ -347,21 +328,16 @@
       "additional": "Additional roles"
     },
     "invitation": {
-      "title": "Activation code",
-      "description": "For {{name}}. The code is shown once.",
+      "title": "Invitation",
+      "description": "For {{name}}.",
       "emailSent": "Link sent by email.",
-      "codeCreated": "Code created. Give it to the user in person.",
-      "copied": "Code copied.",
-      "copyFailed": "The browser did not allow copying.",
       "linkSent": "The password setup link was sent to {{email}}.",
       "userEmail": "the user's email",
-      "codeWarning": "Give the code in person or via WhatsApp/Telegram. A student must not see another user's code.",
-      "codeLabel": "Code",
       "validUntil": "Valid until {{date}}",
       "replaced": "A new invitation cancels the previous inactive one.",
-      "copyCode": "Copy code",
       "sendLink": "Send link",
-      "issueCode": "Issue code"
+      "initialPasswordNote": "The user signs in with the initial password and must change it on first login.",
+      "noEmail": "The user has no email. Give them the initial password in person — there is no address for a link."
     },
     "status": {
       "pending": "Invited / not activated",

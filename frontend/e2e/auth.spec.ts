@@ -20,21 +20,17 @@ test('login form validates the IIN', async ({ page }) => {
   await expect(page.getByText('ИИН состоит из 12 цифр')).toBeVisible()
 })
 
-test('activation screen is reachable from login', async ({ page }) => {
+test('removed activation and code reset screens are not linked', async ({ page }) => {
   await page.goto('/login')
 
-  await page.getByRole('link', { name: 'Активировать аккаунт' }).click()
-
-  await expect(page).toHaveURL(/\/activate$/)
-  await expect(page.getByRole('heading', { name: 'Активация аккаунта' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Активировать аккаунт' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Сбросить пароль по коду' })).toHaveCount(0)
 })
 
-test('password reset screen is reachable from login', async ({ page }) => {
-  await page.goto('/login')
+test('set-password without a token explains the invalid link', async ({ page }) => {
+  await page.goto('/set-password')
 
-  await page.getByRole('link', { name: 'Сбросить пароль по коду' }).click()
-
-  await expect(page).toHaveURL(/\/password\/reset$/)
+  await expect(page.getByText('В ссылке нет токена.')).toBeVisible()
 })
 
 test('user can log in and log out', async ({ page }) => {

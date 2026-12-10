@@ -6,8 +6,8 @@
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {
-        "php": "^8.3",
-        "laravel/framework": "^13.17",
+        "php": "^8.5",
+        "laravel/framework": "^13.44.1",
         "laravel/sanctum": "^4.5",
         "laravel/tinker": "^3.0",
         "maatwebsite/excel": "^4.0",

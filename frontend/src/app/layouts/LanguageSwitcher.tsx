@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import i18n, { SUPPORTED_LOCALES, type Locale } from '@/i18n'
+import i18n, { ensureLocale, SUPPORTED_LOCALES, type Locale } from '@/i18n'
 
 const LANGUAGE_NAMES: Record<Locale, string> = {
   ru: 'Русский',
@@ -16,7 +16,10 @@ export function LanguageSwitcher() {
       aria-label={t('common.language')}
       className="rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground"
       value={instance.resolvedLanguage ?? instance.language}
-      onChange={(event) => void i18n.changeLanguage(event.target.value)}
+      onChange={(event) => {
+        const locale = event.target.value as Locale
+        void ensureLocale(locale).then(() => i18n.changeLanguage(locale))
+      }}
     >
       {SUPPORTED_LOCALES.map((locale) => (
         <option key={locale} value={locale}>

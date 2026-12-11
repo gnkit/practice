@@ -18,6 +18,7 @@ export const axiosApi = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '',
   withCredentials: true,
   withXSRFToken: true,
+  timeout: 30_000,
   headers: {
     'X-Requested-With': 'XMLHttpRequest',
     Accept: 'application/json',
@@ -28,6 +29,8 @@ declare module 'axios' {
   export interface AxiosRequestConfig {
     /** Keep a 403 on this request local instead of redirecting to /forbidden. */
     skipAuthRedirect?: boolean
+    /** Internal: the 419 interceptor retries a request only once. */
+    _csrfRetried?: boolean
   }
 }
 
@@ -57,20 +60,45 @@ export function setAuthErrorHandler(handler: AuthErrorHandler | null) {
 
 axiosApi.interceptors.response.use(
   (response) => response,
-  (error: unknown) => {
-    if (authErrorHandler && axios.isAxiosError(error)) {
+  async (error: unknown) => {
+    if (axios.isAxiosError(error)) {
       const url = error.config?.url ?? ''
-      const isAuthEndpoint = url.includes('/auth/')
-      const status = error.response?.status
 
-      // 401 → login, 403 → /forbidden (or a more specific screen, decided by
-      // the handler). Auth endpoints handle their own codes on the page; a
-      // request may opt out of the 403 redirect to show a policy error inline
-      // (093 bulk), but never out of the 401 session redirect.
-      const isForbidden = status === 403
+      // CSRF cookie expired: refresh it once and replay the same request. A
+      // second 419 is returned to the caller, so a broken cookie cannot loop.
+      if (
+        error.response?.status === 419 &&
+        !error.config?._csrfRetried &&
+        !url.includes('/sanctum/csrf-cookie') &&
+        error.config
+      ) {
+        error.config._csrfRetried = true
 
-      if (!isAuthEndpoint && (status === 401 || (isForbidden && !error.config?.skipAuthRedirect))) {
-        authErrorHandler(toApiError(error))
+        try {
+          await initCsrf()
+
+          return await axiosApi.request(error.config)
+        } catch {
+          return Promise.reject(error)
+        }
+      }
+
+      if (authErrorHandler) {
+        const isAuthEndpoint = url.includes('/auth/')
+        const status = error.response?.status
+
+        // 401 → login, 403 → /forbidden (or a more specific screen, decided by
+        // the handler). Auth endpoints handle their own codes on the page; a
+        // request may opt out of the 403 redirect to show a policy error inline
+        // (093 bulk), but never out of the 401 session redirect.
+        const isForbidden = status === 403
+
+        if (
+          !isAuthEndpoint &&
+          (status === 401 || (isForbidden && !error.config?.skipAuthRedirect))
+        ) {
+          authErrorHandler(toApiError(error))
+        }
       }
     }
 

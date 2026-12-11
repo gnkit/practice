@@ -53,7 +53,9 @@ export async function commitImport(id: number): Promise<ImportBatch> {
 }
 
 export async function fetchImport(id: number): Promise<ImportBatch> {
-  const { data } = await axiosApi.get<{ data: ImportBatch }>(`/api/v1/imports/${id}`)
+  const { data } = await axiosApi.get<{ data: ImportBatch }>(`/api/v1/imports/${id}`, {
+    skipAuthRedirect: true,
+  })
 
   return data.data
 }

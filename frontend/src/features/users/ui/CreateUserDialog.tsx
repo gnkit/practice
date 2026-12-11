@@ -20,15 +20,7 @@ import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
 import { applyFieldErrors } from '@/lib/form-errors'
-import type {
-  Department,
-  Faculty,
-  Group,
-  Institution,
-  Program,
-  ProgramGroup,
-} from '@/features/reference-data/api/referenceApi'
-import { useReferenceList } from '@/features/reference-data/model/useReference'
+import { ReferenceSelect } from '@/features/reference-data/ui/ReferenceSelect'
 import type { AdminUser } from '../api/usersApi'
 import { buildCreateUserPayload, createUserSchema, type CreateUserValues } from '../model/schemas'
 import { useCreateUser, useRoleOptions } from '../model/useUsers'
@@ -62,39 +54,18 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
   const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
 
-  const { rows: faculties } = useReferenceList<Faculty>(
-    'faculties',
-    { perPage: 100 },
-    { enabled: open },
-  )
-  const { rows: departments } = useReferenceList<Department>(
-    'departments',
-    { perPage: 100 },
-    { enabled: open },
-  )
-  const { rows: groups } = useReferenceList<Group>('groups', { perPage: 100 }, { enabled: open })
-  const { rows: programs } = useReferenceList<Program>(
-    'programs',
-    { perPage: 100 },
-    { enabled: open },
-  )
-  const { rows: programGroups } = useReferenceList<ProgramGroup>(
-    'program-groups',
-    { perPage: 100 },
-    { enabled: open },
-  )
-  const { rows: institutions, error: institutionsError } = useReferenceList<Institution>(
-    'institutions',
-    { perPage: 100 },
-    { enabled: open },
-  )
-
   const form = useForm<CreateUserValues>({
     resolver: zodResolver(createUserSchema),
     defaultValues: emptyValues,
   })
 
   const roles = useWatch({ control: form.control, name: 'roles' })
+  const facultyId = useWatch({ control: form.control, name: 'faculty_id' }) ?? ''
+  const departmentId = useWatch({ control: form.control, name: 'department_id' }) ?? ''
+  const programId = useWatch({ control: form.control, name: 'program_id' }) ?? ''
+  const programGroupId = useWatch({ control: form.control, name: 'program_group_id' }) ?? ''
+  const groupId = useWatch({ control: form.control, name: 'group_id' }) ?? ''
+  const institutionId = useWatch({ control: form.control, name: 'institution_id' }) ?? ''
   const isStudent = roles.includes('student')
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -187,66 +158,69 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
               <FieldError message={form.formState.errors.email?.message} />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="create-faculty">{t('users.field.faculty')}</Label>
-              <Select id="create-faculty" {...form.register('faculty_id')}>
-                <option value="">{t('users.field.notSelected')}</option>
-                {faculties.map((faculty) => (
-                  <option key={faculty.id} value={faculty.id}>
-                    {faculty.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <ReferenceSelect
+              id="create-faculty"
+              label={t('users.field.faculty')}
+              resource="faculties"
+              value={facultyId}
+              onChange={(value) => form.setValue('faculty_id', value, { shouldValidate: true })}
+              placeholder={t('users.field.notSelected')}
+              enabled={open}
+            />
+
+            <ReferenceSelect
+              id="create-department"
+              label={t('users.field.department')}
+              resource="departments"
+              value={departmentId}
+              onChange={(value) => form.setValue('department_id', value, { shouldValidate: true })}
+              placeholder={t('users.field.notSelectedF')}
+              filter={{ faculty_id: facultyId || undefined }}
+              enabled={open}
+            />
+
+            <ReferenceSelect
+              id="create-program"
+              label={t('users.field.program')}
+              resource="programs"
+              value={programId}
+              onChange={(value) => form.setValue('program_id', value, { shouldValidate: true })}
+              placeholder={t('users.field.notSelectedF')}
+              filter={{ department_id: departmentId || undefined }}
+              enabled={open}
+              withCode
+            />
 
             <div className="space-y-2">
-              <Label htmlFor="create-department">{t('users.field.department')}</Label>
-              <Select id="create-department" {...form.register('department_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {departments.map((department) => (
-                  <option key={department.id} value={department.id}>
-                    {department.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="create-program">{t('users.field.program')}</Label>
-              <Select id="create-program" {...form.register('program_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {programs.map((program) => (
-                  <option key={program.id} value={program.id}>
-                    {program.code} · {program.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="create-program-group">{t('users.field.programGroup')}</Label>
-              <Select id="create-program-group" {...form.register('program_group_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {programGroups.map((programGroup) => (
-                  <option key={programGroup.id} value={programGroup.id}>
-                    {programGroup.code} · {programGroup.name}
-                  </option>
-                ))}
-              </Select>
+              <ReferenceSelect
+                id="create-program-group"
+                label={t('users.field.programGroup')}
+                resource="program-groups"
+                value={programGroupId}
+                onChange={(value) =>
+                  form.setValue('program_group_id', value, { shouldValidate: true })
+                }
+                placeholder={t('users.field.notSelectedF')}
+                filter={{ department_id: departmentId || undefined }}
+                enabled={open}
+                withCode
+              />
               <FieldError message={form.formState.errors.program_group_id?.message} />
             </div>
 
             {isStudent ? (
               <div className="space-y-2">
-                <Label htmlFor="create-group">{t('users.field.group')}</Label>
-                <Select id="create-group" {...form.register('group_id')}>
-                  <option value="">{t('users.field.notSelectedF')}</option>
-                  {groups.map((group) => (
-                    <option key={group.id} value={group.id}>
-                      {group.code}
-                    </option>
-                  ))}
-                </Select>
+                <ReferenceSelect
+                  id="create-group"
+                  label={t('users.field.group')}
+                  resource="groups"
+                  value={groupId}
+                  onChange={(value) => form.setValue('group_id', value, { shouldValidate: true })}
+                  placeholder={t('users.field.notSelectedF')}
+                  filter={{ program_id: programId || undefined }}
+                  enabled={open}
+                  withCode
+                />
                 <p className="text-xs text-muted-foreground">{t('users.create.groupHint')}</p>
               </div>
             ) : null}
@@ -265,16 +239,18 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="create-institution">{t('users.field.institution')}</Label>
-              <Select id="create-institution" {...form.register('institution_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {institutions.map((institution) => (
-                  <option key={institution.id} value={institution.id}>
-                    {institution.name}
-                  </option>
-                ))}
-              </Select>
-              <FieldError message={institutionsError?.message} />
+              <ReferenceSelect
+                id="create-institution"
+                label={t('users.field.institution')}
+                resource="institutions"
+                value={institutionId}
+                onChange={(value) =>
+                  form.setValue('institution_id', value, { shouldValidate: true })
+                }
+                placeholder={t('users.field.notSelectedF')}
+                enabled={open}
+              />
+              <FieldError message={form.formState.errors.institution_id?.message} />
             </div>
           </div>
 

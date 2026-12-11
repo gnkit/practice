@@ -37,13 +37,16 @@ export async function listNotifications({
 }: ListNotificationsParams = {}): Promise<NotificationList> {
   const { data } = await axiosApi.get<NotificationList>('/api/v1/notifications', {
     params: { filter: unread ? 'unread' : 'all', page, per_page: perPage },
+    skipAuthRedirect: true,
   })
 
   return data
 }
 
 export async function fetchUnreadCount(): Promise<UnreadCount> {
-  const { data } = await axiosApi.get<{ data: UnreadCount }>('/api/v1/notifications/unread-count')
+  const { data } = await axiosApi.get<{ data: UnreadCount }>('/api/v1/notifications/unread-count', {
+    skipAuthRedirect: true,
+  })
 
   return data.data
 }

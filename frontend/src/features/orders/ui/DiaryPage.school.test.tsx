@@ -343,7 +343,11 @@ describe('SchoolCharacteristicSection', () => {
     const selected = new File(['scan'], 'scan.pdf', { type: 'application/pdf' })
     fireEvent.change(input, { target: { files: [selected] } })
 
-    await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith({ diaryId: 7, file: selected }))
+    await waitFor(() =>
+      expect(mocks.upload).toHaveBeenCalledWith(
+        expect.objectContaining({ diaryId: 7, file: selected }),
+      ),
+    )
   })
 
   it('offers download, replace and delete when a scan exists', async () => {

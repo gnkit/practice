@@ -17,6 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { toApiError } from '@/lib/api-error'
+import { IMPORT_FILE_RULES, validateFile } from '@/lib/file-validation'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import {
   actionLabels,
@@ -97,6 +98,13 @@ export function ImportsPage() {
   const handlePreview = async () => {
     if (!file) {
       setError(t('imports.chooseFile'))
+      return
+    }
+
+    const validation = validateFile(file, IMPORT_FILE_RULES)
+
+    if (validation !== null) {
+      setError(validation)
       return
     }
 

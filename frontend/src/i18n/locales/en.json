@@ -124,7 +124,13 @@
     "home": "Go home",
     "network": "No connection to the server. Check your connection.",
     "requestFailed": "Failed to complete the request.",
-    "sessionExpired": "Session expired. Refresh the page and sign in again."
+    "sessionExpired": "Session expired. Refresh the page and sign in again.",
+    "uploadTooLarge": "The file is too large to upload.",
+    "fileTooLarge": "The file is larger than {{max}} MB.",
+    "fileType": "Invalid file type. Allowed: {{types}}.",
+    "boundaryTitle": "Something went wrong",
+    "boundaryDescription": "The page could not be rendered. Reload it — your data is safe.",
+    "reload": "Reload"
   },
   "dashboard": {
     "hello": "Hello, {{name}}",
@@ -286,7 +292,8 @@
       "subtitle": "{{name}} · {{iin}}",
       "noName": "No name",
       "noIin": "no IIN",
-      "savedToast": "Profile saved."
+      "savedToast": "Profile saved.",
+      "initialPasswordNotice": "The user has not changed the initial password yet. Reset it from the users list."
     },
     "profile": {
       "title": "Profile",

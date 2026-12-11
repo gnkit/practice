@@ -23,6 +23,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
 import { toApiError } from '@/lib/api-error'
 import { addDaysIso, formatIsoDate, localIsoDate } from '@/lib/dates'
+import { CHARACTERISTIC_FILE_RULES, REPORT_FILE_RULES, validateFile } from '@/lib/file-validation'
 import { applyFieldErrors } from '@/lib/form-errors'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
@@ -1512,18 +1513,33 @@ export function WeekFiles({
   const remove = useDeleteWeekReport()
   const submit = useSubmitWeek()
   const commentMutation = useUpdateWeekComment()
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null)
 
   const hasReport = week.report !== null
 
   const handleUpload = async (file: File) => {
+    const validation = validateFile(file, REPORT_FILE_RULES)
+
+    if (validation !== null) {
+      setError(validation)
+      if (fileInput.current) {
+        fileInput.current.value = ''
+      }
+
+      return
+    }
+
     setError(null)
+    setUploadPercent(0)
 
     try {
-      await upload.mutateAsync({ weekId: week.id, file })
+      await upload.mutateAsync({ weekId: week.id, file, onProgress: setUploadPercent })
       toast.success(hasReport ? t('orders.diary.reportReplaced') : t('orders.diary.reportUploaded'))
     } catch (failure) {
       setError(toApiError(failure).message)
     } finally {
+      setUploadPercent(null)
+
       if (fileInput.current) {
         fileInput.current.value = ''
       }
@@ -1638,6 +1654,7 @@ export function WeekFiles({
             >
               {upload.isPending ? <Spinner /> : null}
               {hasReport ? t('orders.diary.replaceReport') : t('orders.diary.uploadReport')}
+              {uploadPercent !== null ? ` ${uploadPercent}%` : null}
             </Button>
 
             {hasReport ? (
@@ -2013,16 +2030,29 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
   const fileInput = useRef<HTMLInputElement | null>(null)
   const upload = useUploadSchoolCharacteristicFile()
   const remove = useDeleteSchoolCharacteristicFile()
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null)
 
   const canManage = diary.can_manage_school_characteristic
   const file = diary.school_characteristic_file
   const hasFile = file !== null
 
   const handleUpload = async (selected: File) => {
+    const validation = validateFile(selected, CHARACTERISTIC_FILE_RULES)
+
+    if (validation !== null) {
+      setError(validation)
+      if (fileInput.current) {
+        fileInput.current.value = ''
+      }
+
+      return
+    }
+
     setError(null)
+    setUploadPercent(0)
 
     try {
-      await upload.mutateAsync({ diaryId: diary.id, file: selected })
+      await upload.mutateAsync({ diaryId: diary.id, file: selected, onProgress: setUploadPercent })
       toast.success(
         hasFile
           ? t('orders.diary.characteristicReplaced')
@@ -2031,6 +2061,8 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
     } catch (failure) {
       setError(toApiError(failure).message)
     } finally {
+      setUploadPercent(null)
+
       if (fileInput.current) {
         fileInput.current.value = ''
       }
@@ -2101,6 +2133,7 @@ export function SchoolCharacteristicSection({ diary }: { diary: DiaryItem }) {
               {hasFile
                 ? t('orders.diary.replaceCharacteristic')
                 : t('orders.diary.uploadCharacteristic')}
+              {uploadPercent !== null ? ` ${uploadPercent}%` : null}
             </Button>
 
             {hasFile ? (

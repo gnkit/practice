@@ -23,6 +23,7 @@ import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
 import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
+import { ORDER_DOCUMENT_FILE_RULES, validateFile } from '@/lib/file-validation'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
@@ -64,6 +65,7 @@ export function OrdersPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [uploadTarget, setUploadTarget] = useState<OrderItem | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
@@ -178,16 +180,31 @@ export function OrdersPage() {
       return
     }
 
+    const validation = validateFile(file, ORDER_DOCUMENT_FILE_RULES)
+
+    if (validation !== null) {
+      toast.error(validation)
+      setUploadTarget(null)
+
+      if (fileInput.current) {
+        fileInput.current.value = ''
+      }
+
+      return
+    }
+
     setUploading(true)
+    setUploadPercent(0)
 
     try {
-      await uploadOrderDocument(uploadTarget.id, file)
+      await uploadOrderDocument(uploadTarget.id, file, setUploadPercent)
       await queryClient.invalidateQueries({ queryKey: ordersKeys.all })
       toast.success(t('orders.order.documentUploadedToast'))
     } catch (failure) {
       toast.error(toApiError(failure).message)
     } finally {
       setUploading(false)
+      setUploadPercent(null)
       setUploadTarget(null)
 
       if (fileInput.current) {
@@ -310,6 +327,7 @@ export function OrdersPage() {
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner />
           {t('orders.order.uploading')}
+          {uploadPercent !== null ? ` ${uploadPercent}%` : null}
         </p>
       ) : null}
 

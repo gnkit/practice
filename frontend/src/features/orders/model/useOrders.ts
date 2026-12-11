@@ -184,9 +184,10 @@ export function useRemoveSchoolConfirmation() {
 }
 
 export function useUploadSchoolCharacteristicFile() {
-  return useResourceMutation<{ diaryId: number; file: File }, DiaryItem>(({ diaryId, file }) =>
-    uploadSchoolCharacteristicFile(diaryId, file),
-  )
+  return useResourceMutation<
+    { diaryId: number; file: File; onProgress?: (percent: number) => void },
+    DiaryItem
+  >(({ diaryId, file, onProgress }) => uploadSchoolCharacteristicFile(diaryId, file, onProgress))
 }
 
 export function useDeleteSchoolCharacteristicFile() {
@@ -229,8 +230,11 @@ export function useBulkCreate() {
 }
 
 export function useUploadWeekReport() {
-  return useResourceMutation<{ weekId: number; file: File }, DiaryWeekItem>(
-    ({ weekId, file }) => uploadWeekReport(weekId, file),
+  return useResourceMutation<
+    { weekId: number; file: File; onProgress?: (percent: number) => void },
+    DiaryWeekItem
+  >(
+    ({ weekId, file, onProgress }) => uploadWeekReport(weekId, file, onProgress),
     dashboardInvalidations,
   )
 }

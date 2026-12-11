@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -20,15 +20,7 @@ import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
 import { applyFieldErrors } from '@/lib/form-errors'
-import type {
-  Department,
-  Faculty,
-  Group,
-  Institution,
-  Program,
-  ProgramGroup,
-} from '@/features/reference-data/api/referenceApi'
-import { useReferenceList } from '@/features/reference-data/model/useReference'
+import { ReferenceSelect } from '@/features/reference-data/ui/ReferenceSelect'
 import type { AdminUser, UserProfilePayload } from '../api/usersApi'
 import { buildProfilePayload, userProfileSchema, type UserProfileValues } from '../model/schemas'
 import { useUpdateUser } from '../model/useUsers'
@@ -44,33 +36,6 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
   const [formError, setFormError] = useState<string | null>(null)
 
   const open = user !== null
-
-  const { rows: faculties } = useReferenceList<Faculty>(
-    'faculties',
-    { perPage: 100 },
-    { enabled: open },
-  )
-  const { rows: departments } = useReferenceList<Department>(
-    'departments',
-    { perPage: 100 },
-    { enabled: open },
-  )
-  const { rows: groups } = useReferenceList<Group>('groups', { perPage: 100 }, { enabled: open })
-  const { rows: programs } = useReferenceList<Program>(
-    'programs',
-    { perPage: 100 },
-    { enabled: open },
-  )
-  const { rows: programGroups } = useReferenceList<ProgramGroup>(
-    'program-groups',
-    { perPage: 100 },
-    { enabled: open },
-  )
-  const { rows: institutions, error: institutionsError } = useReferenceList<Institution>(
-    'institutions',
-    { perPage: 100 },
-    { enabled: open },
-  )
 
   const form = useForm<UserProfileValues>({
     resolver: zodResolver(userProfileSchema),
@@ -88,6 +53,13 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
       course: user?.course ? String(user.course) : '',
     },
   })
+
+  const facultyId = useWatch({ control: form.control, name: 'faculty_id' }) ?? ''
+  const departmentId = useWatch({ control: form.control, name: 'department_id' }) ?? ''
+  const programId = useWatch({ control: form.control, name: 'program_id' }) ?? ''
+  const programGroupId = useWatch({ control: form.control, name: 'program_group_id' }) ?? ''
+  const groupId = useWatch({ control: form.control, name: 'group_id' }) ?? ''
+  const institutionId = useWatch({ control: form.control, name: 'institution_id' }) ?? ''
 
   const onSubmit = form.handleSubmit(async (values) => {
     if (!user) {
@@ -136,6 +108,10 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
+        {user && (user.must_change_password || user.password_changed_at === null) ? (
+          <Alert>{t('users.edit.initialPasswordNotice')}</Alert>
+        ) : null}
+
         <form className="space-y-4" noValidate onSubmit={onSubmit}>
           {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
@@ -165,64 +141,86 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-faculty">{t('users.field.faculty')}</Label>
-              <Select id="profile-faculty" {...form.register('faculty_id')}>
-                <option value="">{t('users.field.notSelected')}</option>
-                {faculties.map((faculty) => (
-                  <option key={faculty.id} value={faculty.id}>
-                    {faculty.name}
-                  </option>
-                ))}
-              </Select>
+              <ReferenceSelect
+                id="profile-faculty"
+                label={t('users.field.faculty')}
+                resource="faculties"
+                value={facultyId}
+                onChange={(value) => form.setValue('faculty_id', value, { shouldValidate: true })}
+                placeholder={t('users.field.notSelected')}
+                enabled={open}
+                initialLabel={user?.faculty?.name}
+              />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-department">{t('users.field.department')}</Label>
-              <Select id="profile-department" {...form.register('department_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {departments.map((department) => (
-                  <option key={department.id} value={department.id}>
-                    {department.name}
-                  </option>
-                ))}
-              </Select>
+              <ReferenceSelect
+                id="profile-department"
+                label={t('users.field.department')}
+                resource="departments"
+                value={departmentId}
+                onChange={(value) =>
+                  form.setValue('department_id', value, { shouldValidate: true })
+                }
+                placeholder={t('users.field.notSelectedF')}
+                filter={{ faculty_id: facultyId || undefined }}
+                enabled={open}
+                initialLabel={user?.department?.name}
+              />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-program">{t('users.field.program')}</Label>
-              <Select id="profile-program" {...form.register('program_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {programs.map((program) => (
-                  <option key={program.id} value={program.id}>
-                    {program.code} · {program.name}
-                  </option>
-                ))}
-              </Select>
+              <ReferenceSelect
+                id="profile-program"
+                label={t('users.field.program')}
+                resource="programs"
+                value={programId}
+                onChange={(value) => form.setValue('program_id', value, { shouldValidate: true })}
+                placeholder={t('users.field.notSelectedF')}
+                filter={{ department_id: departmentId || undefined }}
+                enabled={open}
+                withCode
+                initialLabel={
+                  user?.program ? `${user.program.code} · ${user.program.name}` : undefined
+                }
+              />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-program-group">{t('users.field.programGroup')}</Label>
-              <Select id="profile-program-group" {...form.register('program_group_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {programGroups.map((programGroup) => (
-                  <option key={programGroup.id} value={programGroup.id}>
-                    {programGroup.code} · {programGroup.name}
-                  </option>
-                ))}
-              </Select>
+              <ReferenceSelect
+                id="profile-program-group"
+                label={t('users.field.programGroup')}
+                resource="program-groups"
+                value={programGroupId}
+                onChange={(value) =>
+                  form.setValue('program_group_id', value, { shouldValidate: true })
+                }
+                placeholder={t('users.field.notSelectedF')}
+                filter={{ department_id: departmentId || undefined }}
+                enabled={open}
+                withCode
+                initialLabel={
+                  user?.program_group
+                    ? `${user.program_group.code} · ${user.program_group.name}`
+                    : undefined
+                }
+              />
               <FieldError message={form.formState.errors.program_group_id?.message} />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-group">{t('users.field.group')}</Label>
-              <Select id="profile-group" {...form.register('group_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {groups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.code}
-                  </option>
-                ))}
-              </Select>
+              <ReferenceSelect
+                id="profile-group"
+                label={t('users.field.group')}
+                resource="groups"
+                value={groupId}
+                onChange={(value) => form.setValue('group_id', value, { shouldValidate: true })}
+                placeholder={t('users.field.notSelectedF')}
+                filter={{ program_id: programId || undefined }}
+                enabled={open}
+                withCode
+                initialLabel={user?.group?.code}
+              />
             </div>
 
             <div className="space-y-2">
@@ -239,16 +237,19 @@ export function EditUserDialog({ user, onClose }: EditUserDialogProps) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-institution">{t('users.field.institution')}</Label>
-              <Select id="profile-institution" {...form.register('institution_id')}>
-                <option value="">{t('users.field.notSelectedF')}</option>
-                {institutions.map((institution) => (
-                  <option key={institution.id} value={institution.id}>
-                    {institution.name}
-                  </option>
-                ))}
-              </Select>
-              <FieldError message={institutionsError?.message} />
+              <ReferenceSelect
+                id="profile-institution"
+                label={t('users.field.institution')}
+                resource="institutions"
+                value={institutionId}
+                onChange={(value) =>
+                  form.setValue('institution_id', value, { shouldValidate: true })
+                }
+                placeholder={t('users.field.notSelectedF')}
+                enabled={open}
+                initialLabel={user?.institution?.name}
+              />
+              <FieldError message={form.formState.errors.institution_id?.message} />
             </div>
           </div>
 

@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import App from './App'
-import { invalidateOnLocaleChange } from './i18n'
+import { AppErrorBoundary } from './app/ErrorBoundary'
+import { i18nReady, invalidateOnLocaleChange } from './i18n'
 import { toApiError } from './lib/api-error'
 import './index.css'
 
@@ -25,13 +26,17 @@ const queryClient = new QueryClient({
 
 invalidateOnLocaleChange(queryClient)
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-        <Toaster position="top-right" richColors />
-      </BrowserRouter>
-    </QueryClientProvider>
-  </StrictMode>,
-)
+void i18nReady.then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AppErrorBoundary>
+            <App />
+          </AppErrorBoundary>
+          <Toaster position="top-right" richColors />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+})

@@ -331,6 +331,7 @@ export async function removeSchoolConfirmation(weekId: number): Promise<DiaryWee
 export async function uploadSchoolCharacteristicFile(
   diaryId: number,
   file: File,
+  onProgress?: (percent: number) => void,
 ): Promise<DiaryItem> {
   const form = new FormData()
   form.append('file', file)
@@ -338,6 +339,13 @@ export async function uploadSchoolCharacteristicFile(
   const { data } = await axiosApi.post<{ data: DiaryItem }>(
     `/api/v1/diaries/${diaryId}/school-characteristic/file`,
     form,
+    {
+      onUploadProgress: (event) => {
+        if (onProgress && event.total) {
+          onProgress(Math.round((event.loaded / event.total) * 100))
+        }
+      },
+    },
   )
 
   return data.data
@@ -351,13 +359,24 @@ export async function deleteSchoolCharacteristicFile(diaryId: number): Promise<D
   return data.data
 }
 
-export async function uploadWeekReport(weekId: number, file: File): Promise<DiaryWeekItem> {
+export async function uploadWeekReport(
+  weekId: number,
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<DiaryWeekItem> {
   const form = new FormData()
   form.append('file', file)
 
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/report`,
     form,
+    {
+      onUploadProgress: (event) => {
+        if (onProgress && event.total) {
+          onProgress(Math.round((event.loaded / event.total) * 100))
+        }
+      },
+    },
   )
 
   return data.data
@@ -551,13 +570,24 @@ export async function updateWeekComment(weekId: number, comment: string): Promis
   return data.data
 }
 
-export async function uploadOrderDocument(orderId: number, file: File): Promise<OrderItem> {
+export async function uploadOrderDocument(
+  orderId: number,
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<OrderItem> {
   const form = new FormData()
   form.append('file', file)
 
   const { data } = await axiosApi.post<{ data: OrderItem }>(
     `/api/v1/orders/${orderId}/document`,
     form,
+    {
+      onUploadProgress: (event) => {
+        if (onProgress && event.total) {
+          onProgress(Math.round((event.loaded / event.total) * 100))
+        }
+      },
+    },
   )
 
   return data.data

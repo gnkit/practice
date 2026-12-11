@@ -97,4 +97,43 @@ describe('axiosApi auth error bridge', () => {
     expect(handled).toHaveLength(1)
     expect(handled[0].status).toBe(401)
   })
+
+  it('retries a 419 once after refreshing the CSRF cookie', async () => {
+    let attempts = 0
+    let csrfCalls = 0
+
+    axiosApi.defaults.adapter = async (config) => {
+      if (String(config.url).includes('/sanctum/csrf-cookie')) {
+        csrfCalls++
+
+        return { data: {}, status: 204, statusText: 'No Content', headers: {}, config }
+      }
+
+      attempts++
+
+      if (attempts === 1) {
+        throw new AxiosError('CSRF token mismatch', AxiosError.ERR_BAD_REQUEST, config, undefined, {
+          data: { message: 'CSRF token mismatch' },
+          status: 419,
+          statusText: 'Page Expired',
+          headers: {},
+          config,
+        })
+      }
+
+      return { data: { ok: true }, status: 200, statusText: 'OK', headers: {}, config }
+    }
+
+    const response = await axiosApi.get('/api/v1/test')
+
+    expect(csrfCalls).toBe(1)
+    expect(attempts).toBe(2)
+    expect(response.data).toEqual({ ok: true })
+  })
+})
+
+describe('axiosApi timeout', () => {
+  it('uses a 30 second request timeout', () => {
+    expect(axiosApi.defaults.timeout).toBe(30_000)
+  })
 })

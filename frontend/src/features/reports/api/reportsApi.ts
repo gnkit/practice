@@ -177,7 +177,10 @@ export async function createReportExport(
 }
 
 export async function fetchReportExport(id: number): Promise<ReportExportStatus> {
-  const { data } = await axiosApi.get<{ data: ReportExportStatus }>(`/api/v1/reports/exports/${id}`)
+  const { data } = await axiosApi.get<{ data: ReportExportStatus }>(
+    `/api/v1/reports/exports/${id}`,
+    { skipAuthRedirect: true },
+  )
 
   return data.data
 }

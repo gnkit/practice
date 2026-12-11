@@ -13,6 +13,7 @@ export class ApiError extends Error {
   readonly code?: string
   readonly errors?: Record<string, string[]>
   readonly body?: ApiErrorBody
+  readonly retryAfter?: number
 
   constructor(
     message: string,
@@ -20,6 +21,7 @@ export class ApiError extends Error {
     code?: string,
     errors?: Record<string, string[]>,
     body?: ApiErrorBody,
+    retryAfter?: number,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -27,6 +29,7 @@ export class ApiError extends Error {
     this.code = code
     this.errors = errors
     this.body = body
+    this.retryAfter = retryAfter
   }
 }
 
@@ -42,15 +45,26 @@ export function toApiError(error: unknown): ApiError {
   if (axios.isAxiosError<ApiErrorBody>(error)) {
     const status = error.response?.status ?? 0
     const body = error.response?.data
+    const retryAfterHeader = error.response?.headers?.['retry-after']
+    const retryAfter = retryAfterHeader === undefined ? undefined : Number(retryAfterHeader)
     const message =
       body?.message ??
       (status === 0
         ? networkMessage()
-        : status === 419
-          ? sessionExpiredMessage()
-          : defaultMessage())
+        : status === 413
+          ? i18n.t('errors.uploadTooLarge')
+          : status === 419
+            ? sessionExpiredMessage()
+            : defaultMessage())
 
-    return new ApiError(message, status, body?.code, body?.errors, body)
+    return new ApiError(
+      message,
+      status,
+      body?.code,
+      body?.errors,
+      body,
+      Number.isFinite(retryAfter) ? retryAfter : undefined,
+    )
   }
 
   if (error instanceof Error) {

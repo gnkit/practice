@@ -38,11 +38,17 @@ App:
 - SPA: http://localhost:8000
 - API health: http://localhost:8000/api/v1/health
 - Mailpit: http://localhost:8025
-- phpMyAdmin (tools profile): http://localhost:8081
+- phpMyAdmin (dev profile): http://localhost:8081
+- MySQL for DB tools (`docker-compose.dev.yml` overlay only): `127.0.0.1:3306`,
+  user `practice`, password from `.env` (`MYSQL_PASSWORD`)
 
 ```bash
-docker compose --profile tools up -d phpmyadmin
+docker compose --profile dev up -d phpmyadmin
 ```
+
+Production notes: set a non-placeholder `INITIAL_PASSWORD` (at least 12
+characters), keep `MAIL_INVITES_ENABLED=false` until SMTP exists, and take a
+`scripts/backup.sh` dump before `migrate --force`. Health: `/api/v1/health`.
 
 ## Quality gates
 
@@ -62,7 +68,7 @@ npm run e2e
 
 ## Local-only docs
 
-- `docs/` — ТЗ, ERD, OpenAPI, примеры. **Не в Git.**
+- `docs/` — ТЗ, ERD, примеры. **Не в Git.**
 - `.ai/` — контекст для ИИ и разработчиков. **Не в Git.**
 - `AGENTS.md` — краткие правила проекта. **В Git.**
 

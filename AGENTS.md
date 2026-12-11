@@ -46,9 +46,9 @@ Local-only context (not in Git):
 3. No MoonShine, no Livewire, no Inertia. The UI is a separate React SPA.
 4. All authorization is server-side. UI hiding is never enough.
 5. One active role per user at a time. Staff may hold 1+ roles; the active role is chosen per session and drives permissions and scope. Role changes are admin-only, with reason and audit.
-6. Never add default passwords (`123`, `123456`, IIN-derived) or show activation codes on screen.
-7. Activation codes and invitations are unique, hashed, expiring and delivered to the teacher/staff, never to the student.
-8. External reviewers (roles 6/7) see only their assigned students and only grade. They cannot check/return weeks.
+6. Never add per-user default passwords (`123`, `123456`, IIN-derived) or show activation codes on screen. The shared `INITIAL_PASSWORD` comes from env, requires a forced first change and is never passed to a student.
+7. Invitations and email links are unique, hashed, expiring and delivered to the teacher/staff, never to the student. There are no activation codes; email links are optional behind `MAIL_INVITES_ENABLED`.
+8. External reviewers (`external_reviewer`) see only their assigned students and only grade. They cannot check/return weeks.
 9. Files are private: no direct public URLs; downloads go through a policy-checked controller.
 10. Backend: `declare(strict_types=1)`, FormRequest validation, Services/Actions, API Resources, Policies, PHPStan 8, Pint.
 11. Frontend: TypeScript strict, feature modules (`api/model/ui`), shadcn/ui, TanStack Query/Table, RHF+Zod.

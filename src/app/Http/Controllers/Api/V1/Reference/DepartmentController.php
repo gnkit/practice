@@ -13,6 +13,7 @@ use App\Models\Department;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\ReferenceDeletion;
+use App\Support\SearchTerm;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -27,8 +28,9 @@ class DepartmentController extends Controller
         $query = Department::query()->with('faculty');
 
         $search = $request->string('q')->toString();
-        if ($search !== '') {
-            $query->whereAny(['name_ru', 'name_kk', 'name_en'], 'like', "%{$search}%");
+        $pattern = SearchTerm::pattern($search);
+        if ($pattern !== null) {
+            $query->whereAny(['name_ru', 'name_kk', 'name_en'], 'like', $pattern);
         }
 
         $facultyId = $request->integer('filter.faculty_id');

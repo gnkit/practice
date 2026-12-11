@@ -33,7 +33,7 @@ export function UserSelect({
     async (search: string): Promise<RemoteOption[]> => {
       const result = await listUsers({
         perPage: 20,
-        q: search || undefined,
+        q: search.trim().length >= 2 ? search.trim() : undefined,
         role,
       })
 

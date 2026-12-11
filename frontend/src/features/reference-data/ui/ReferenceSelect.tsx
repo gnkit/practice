@@ -45,7 +45,7 @@ export function ReferenceSelect({
     async (search: string): Promise<RemoteOption[]> => {
       const result = await listReference<CodeNamedEntity>(resource, {
         perPage: 20,
-        q: search || undefined,
+        q: search.trim().length >= 2 ? search.trim() : undefined,
         filter,
       })
 

@@ -17,4 +17,13 @@ return [
      * worker; the job re-checks before writing the xlsx.
      */
     'export_max_rows' => (int) env('REPORT_EXPORT_MAX_ROWS', 50000),
+
+    /*
+     * Retention is colocated with report settings: exports are the largest
+     * disposable artifact; used invitations share the same prune window.
+     */
+    'retention' => [
+        'exports_days' => (int) env('REPORT_RETENTION_DAYS', 7),
+        'invitations_days' => (int) env('INVITATION_RETENTION_DAYS', 30),
+    ],
 ];

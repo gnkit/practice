@@ -34,7 +34,7 @@ export function StudentPicker({
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setQuery(search.trim())
+      setQuery(search.trim().length >= 2 ? search.trim() : '')
       setPage(1)
     }, 300)
 

@@ -152,6 +152,26 @@ class ReviewerInviteTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_students_do_not_receive_reviewer_iin(): void
+    {
+        $diary = $this->diaryFor($this->student);
+
+        $studentResponse = $this->actingAs($this->student)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk();
+
+        $studentResponse->assertJsonPath('data.reviewers.0.user.full_name', $this->tutor->full_name);
+        $this->assertArrayNotHasKey(
+            'iin',
+            $studentResponse->json('data.reviewers.0.user') ?? [],
+        );
+
+        $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.reviewers.0.user.iin', $this->tutor->iin);
+    }
+
     public function test_student_cannot_invite_themselves(): void
     {
         $diary = $this->diaryFor($this->student);

@@ -16,7 +16,7 @@ import {
 export async function loadOrderOptions(search: string): Promise<RemoteOption[]> {
   const result = await listResource<OrderItem>('orders', {
     perPage: 50,
-    q: search || undefined,
+    q: search.trim().length >= 2 ? search.trim() : undefined,
   })
 
   return result.data.map((order) => ({ id: order.id, label: order.number }))
@@ -25,7 +25,7 @@ export async function loadOrderOptions(search: string): Promise<RemoteOption[]> 
 export async function loadInstitutionOptions(search: string): Promise<RemoteOption[]> {
   const result = await listResource<InstitutionItem>('institutions', {
     perPage: 50,
-    q: search || undefined,
+    q: search.trim().length >= 2 ? search.trim() : undefined,
   })
 
   return result.data.map((institution) => ({ id: institution.id, label: institution.name }))
@@ -35,7 +35,7 @@ export async function loadStudentOptions(search: string): Promise<RemoteOption[]
   const result = await listUsers({
     page: 1,
     perPage: 50,
-    q: search || undefined,
+    q: search.trim().length >= 2 ? search.trim() : undefined,
     role: 'student',
     status: 'active',
   })
@@ -50,7 +50,7 @@ export async function loadTeacherOptions(search: string): Promise<RemoteOption[]
   const result = await listUsers({
     page: 1,
     perPage: 50,
-    q: search || undefined,
+    q: search.trim().length >= 2 ? search.trim() : undefined,
     role: 'teacher',
   })
 
@@ -79,7 +79,7 @@ export async function loadGroupOptions(
 ): Promise<RemoteOption[]> {
   const result = await listReference<Group>('groups', {
     perPage: 50,
-    q: search || undefined,
+    q: search.trim().length >= 2 ? search.trim() : undefined,
     filter: {
       faculty_id: facultyId || undefined,
       department_id: departmentId || undefined,
@@ -92,7 +92,7 @@ export async function loadGroupOptions(
 export async function loadFacultyOptions(search: string): Promise<RemoteOption[]> {
   const result = await listReference<Faculty>('faculties', {
     perPage: 50,
-    q: search || undefined,
+    q: search.trim().length >= 2 ? search.trim() : undefined,
   })
 
   return result.data.map((faculty) => ({
@@ -107,7 +107,7 @@ export async function loadDepartmentOptions(
 ): Promise<RemoteOption[]> {
   const result = await listReference<Department>('departments', {
     perPage: 50,
-    q: search || undefined,
+    q: search.trim().length >= 2 ? search.trim() : undefined,
     filter: { faculty_id: facultyId || undefined },
   })
 

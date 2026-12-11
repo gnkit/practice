@@ -21,7 +21,7 @@ class ReferenceIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'q' => ['nullable', 'string', 'max:255'],
+            'q' => ['nullable', 'string', 'min:2', 'max:255'],
             'sort' => ['nullable', 'string', 'max:64', 'regex:/^-?[a-z_]+$/'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],

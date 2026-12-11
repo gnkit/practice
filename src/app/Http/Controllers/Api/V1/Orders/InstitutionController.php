@@ -13,6 +13,7 @@ use App\Models\Institution;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Reference\InstitutionService;
+use App\Support\SearchTerm;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -29,8 +30,9 @@ class InstitutionController extends Controller
         $query = Institution::query();
 
         $search = $request->string('q')->toString();
-        if ($search !== '') {
-            $query->whereAny(['name', 'bin', 'region'], 'like', "%{$search}%");
+        $pattern = SearchTerm::pattern($search);
+        if ($pattern !== null) {
+            $query->whereAny(['name', 'bin', 'region'], 'like', $pattern);
         }
 
         $institutions = $query

@@ -13,6 +13,7 @@ use App\Models\Program;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\ReferenceDeletion;
+use App\Support\SearchTerm;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -27,8 +28,9 @@ class ProgramController extends Controller
         $query = Program::query()->with(['department', 'programGroup']);
 
         $search = $request->string('q')->toString();
-        if ($search !== '') {
-            $query->whereAny(['name_ru', 'name_kk', 'name_en', 'code'], 'like', "%{$search}%");
+        $pattern = SearchTerm::pattern($search);
+        if ($pattern !== null) {
+            $query->whereAny(['name_ru', 'name_kk', 'name_en', 'code'], 'like', $pattern);
         }
 
         $departmentId = $request->integer('filter.department_id');

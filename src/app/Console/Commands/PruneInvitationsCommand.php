@@ -74,10 +74,10 @@ final class PruneInvitationsCommand extends Command
         }
 
         if ($option === null) {
-            $days = (int) config('retention.invitations_days');
+            $days = (int) config('reports.retention.invitations_days');
 
             if ($days < 1) {
-                $this->error('retention.invitations_days must be a positive integer.');
+                $this->error('reports.retention.invitations_days must be a positive integer.');
 
                 return null;
             }

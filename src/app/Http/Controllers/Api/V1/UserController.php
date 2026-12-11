@@ -15,6 +15,7 @@ use App\Services\AuditLogger;
 use App\Services\Users\UserAdminService;
 use App\Services\Users\UserRoleService;
 use App\Support\DataScope;
+use App\Support\SearchTerm;
 use App\Support\UserPlacement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -142,11 +143,12 @@ class UserController extends Controller
         DataScope::applyToUsers($query, $viewer);
 
         $search = $request->string('q')->toString();
-        if ($search !== '') {
+        $pattern = SearchTerm::pattern($search);
+        if ($pattern !== null) {
             $query->whereAny(
                 ['last_name', 'first_name', 'middle_name', 'iin', 'email'],
                 'like',
-                "%{$search}%",
+                $pattern,
             );
         }
 

@@ -27,7 +27,7 @@ class ReviewerOptionsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'q' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'q' => ['sometimes', 'nullable', 'string', 'min:2', 'max:255'],
         ];
     }
 }

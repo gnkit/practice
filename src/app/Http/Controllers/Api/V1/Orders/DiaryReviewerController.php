@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\Grades\DiaryReviewerService;
 use App\Services\Grades\ReviewerInviteService;
 use App\Support\Rbac\RoleCompatibility;
+use App\Support\SearchTerm;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -55,15 +56,16 @@ class DiaryReviewerController extends Controller
         Diary $diary,
     ): AnonymousResourceCollection {
         $search = $request->string('q')->trim()->toString();
+        $pattern = SearchTerm::pattern($search);
 
         $users = User::query()
             ->role('external_reviewer')
             ->where('status', 'active')
             ->whereNotIn('id', $diary->reviewers()->select('user_id'))
-            ->when($search !== '', fn ($query) => $query->whereAny(
+            ->when($pattern !== null, fn ($query) => $query->whereAny(
                 ['last_name', 'first_name', 'middle_name', 'iin'],
                 'like',
-                "%{$search}%",
+                $pattern,
             ))
             ->orderBy('last_name')
             ->orderBy('first_name')

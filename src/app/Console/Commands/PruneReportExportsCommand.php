@@ -97,10 +97,10 @@ final class PruneReportExportsCommand extends Command
         }
 
         if ($option === null) {
-            $days = (int) config('retention.report_exports_days');
+            $days = (int) config('reports.retention.exports_days');
 
             if ($days < 1) {
-                $this->error('retention.report_exports_days must be a positive integer.');
+                $this->error('reports.retention.exports_days must be a positive integer.');
 
                 return null;
             }

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Orders\OrderService;
 use App\Support\DataScope;
+use App\Support\SearchTerm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,8 +44,9 @@ class OrderController extends Controller
         DataScope::applyToOrders($query, $user);
 
         $search = $request->string('q')->toString();
-        if ($search !== '') {
-            $query->where('number', 'like', "%{$search}%");
+        $pattern = SearchTerm::pattern($search);
+        if ($pattern !== null) {
+            $query->where('number', 'like', $pattern);
         }
 
         $orders = $query

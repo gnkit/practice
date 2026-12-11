@@ -13,6 +13,7 @@ use App\Models\Faculty;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\ReferenceDeletion;
+use App\Support\SearchTerm;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -27,8 +28,9 @@ class FacultyController extends Controller
         $query = Faculty::query();
 
         $search = $request->string('q')->toString();
-        if ($search !== '') {
-            $query->whereAny(['name_ru', 'name_kk', 'name_en'], 'like', "%{$search}%");
+        $pattern = SearchTerm::pattern($search);
+        if ($pattern !== null) {
+            $query->whereAny(['name_ru', 'name_kk', 'name_en'], 'like', $pattern);
         }
 
         $sort = $request->string('sort')->toString();

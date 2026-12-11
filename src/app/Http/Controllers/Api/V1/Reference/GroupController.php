@@ -13,6 +13,7 @@ use App\Models\Group;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\ReferenceDeletion;
+use App\Support\SearchTerm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -28,8 +29,9 @@ class GroupController extends Controller
         $query = Group::query()->with('program');
 
         $search = $request->string('q')->toString();
-        if ($search !== '') {
-            $query->whereAny(['name_ru', 'name_kk', 'name_en', 'code'], 'like', "%{$search}%");
+        $pattern = SearchTerm::pattern($search);
+        if ($pattern !== null) {
+            $query->whereAny(['name_ru', 'name_kk', 'name_en', 'code'], 'like', $pattern);
         }
 
         $programId = $request->integer('filter.program_id');

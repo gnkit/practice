@@ -94,7 +94,7 @@ export function ReferencePage<T extends NamedEntity>({
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setQuery(search)
+      setQuery(search.trim().length >= 2 ? search.trim() : '')
       setPage(1)
     }, 300)
 

@@ -17,6 +17,8 @@ services:
     container_name: practice_nginx
   mysql:
     container_name: practice_mysql
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
   mailpit:
     container_name: practice_mailpit
   phpmyadmin:

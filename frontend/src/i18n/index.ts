@@ -31,7 +31,7 @@ export async function ensureLocale(locale: Locale): Promise<void> {
 const changeLanguage = i18n.changeLanguage.bind(i18n)
 i18n.changeLanguage = (async (
   lng?: string | undefined,
-  callback?: (error: Error | null, t: (key: string) => string) => void,
+  callback?: ((error: Error | null, t: (key: string) => string) => void) | undefined,
 ) => {
   if (typeof lng === 'string') {
     await ensureLocale(resolveLocale(lng))

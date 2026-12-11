@@ -15,11 +15,11 @@ export interface ConfirmDialogProps {
   onOpenChange: (open: boolean) => void
   title: string
   description: string
-  confirmLabel?: string
-  isPending?: boolean
-  errorMessage?: string
+  confirmLabel?: string | undefined
+  isPending?: boolean | undefined
+  errorMessage?: string | undefined
   onConfirm: () => void
-  children?: ReactNode
+  children?: ReactNode | undefined
 }
 
 export function ConfirmDialog({

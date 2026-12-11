@@ -25,7 +25,7 @@ export const userKeys = {
   all: ['users'] as const,
 }
 
-export function useUsers(query: UsersQuery, options: { enabled?: boolean } = {}) {
+export function useUsers(query: UsersQuery, options: { enabled?: boolean | undefined } = {}) {
   const result = useQuery({
     queryKey: [...userKeys.all, query],
     queryFn: () => listUsers(query),
@@ -60,7 +60,7 @@ function useUserMutation<TArgs, TResult>(mutationFn: (args: TArgs) => Promise<TR
 
 export function useChangeUserRoles() {
   return useUserMutation<
-    { id: number; roles: string[]; reason: string; confirm?: boolean },
+    { id: number; roles: string[]; reason: string; confirm?: boolean | undefined },
     AdminUser
   >(({ id, roles, reason, confirm }) => changeUserRoles(id, { roles, reason, confirm }))
 }

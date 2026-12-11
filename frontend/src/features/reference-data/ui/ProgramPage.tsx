@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next'
+import type { Program } from '../api/referenceApi'
 import { useUser } from '@/features/auth/model/useUser'
 import type { DataColumn } from '@/shared/ui/DataTable'
-import type { Department, Program, ProgramGroup } from '../api/referenceApi'
 import { canManageReference } from '../model/roles'
 import { programSchema, programsLevels } from '../model/schemas'
-import { useReferenceList } from '../model/useReference'
 import { ReferencePage } from './ReferencePage'
 
 export function ProgramPage() {
@@ -12,18 +11,6 @@ export function ProgramPage() {
   const { t } = useTranslation()
   const canWrite = canManageReference(user?.permissions ?? [])
   const levels = programsLevels()
-
-  const { rows: departments } = useReferenceList<Department>('departments', { perPage: 100 })
-  const departmentOptions = departments.map((department) => ({
-    value: String(department.id),
-    label: department.name,
-  }))
-
-  const { rows: programGroups } = useReferenceList<ProgramGroup>('program-groups', { perPage: 100 })
-  const programGroupOptions = programGroups.map((programGroup) => ({
-    value: String(programGroup.id),
-    label: `${programGroup.code} · ${programGroup.name}`,
-  }))
 
   const columns: DataColumn<Program>[] = [
     { key: 'code', header: t('reference.field.code'), render: (row) => row.code },
@@ -58,15 +45,17 @@ export function ProgramPage() {
         {
           name: 'department_id',
           label: t('reference.field.department'),
-          type: 'select',
-          options: departmentOptions,
+          type: 'remote',
+          resource: 'departments',
           required: true,
         },
         {
           name: 'program_group_id',
           label: t('reference.field.programGroup'),
-          type: 'select',
-          options: programGroupOptions,
+          type: 'remote',
+          resource: 'program-groups',
+          dependsOn: ['department_id'],
+          withCode: true,
         },
         {
           name: 'code',
@@ -108,7 +97,8 @@ export function ProgramPage() {
       parentFilter={{
         key: 'department_id',
         label: t('reference.field.department'),
-        options: departmentOptions,
+        options: [],
+        resource: 'departments',
       }}
       emptyDescription={t('reference.program.emptyDescription')}
     />

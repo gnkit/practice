@@ -2,26 +2,26 @@ import axios from 'axios'
 import i18n from '@/i18n'
 
 export interface ApiErrorBody {
-  message?: string
-  code?: string
-  errors?: Record<string, string[]>
+  message?: string | undefined
+  code?: string | undefined
+  errors?: Record<string, string[]> | undefined
   [key: string]: unknown
 }
 
 export class ApiError extends Error {
   readonly status: number
-  readonly code?: string
-  readonly errors?: Record<string, string[]>
-  readonly body?: ApiErrorBody
-  readonly retryAfter?: number
+  readonly code?: string | undefined
+  readonly errors?: Record<string, string[]> | undefined
+  readonly body?: ApiErrorBody | undefined
+  readonly retryAfter?: number | undefined
 
   constructor(
     message: string,
     status: number,
-    code?: string,
-    errors?: Record<string, string[]>,
-    body?: ApiErrorBody,
-    retryAfter?: number,
+    code?: string | undefined,
+    errors?: Record<string, string[]> | undefined,
+    body?: ApiErrorBody | undefined,
+    retryAfter?: number | undefined,
   ) {
     super(message)
     this.name = 'ApiError'

@@ -10,7 +10,7 @@ const variants: Record<AlertVariant, string> = {
 }
 
 export interface AlertProps extends HTMLAttributes<HTMLDivElement> {
-  variant?: AlertVariant
+  variant?: AlertVariant | undefined
 }
 
 export function Alert({ className, variant = 'default', ...props }: AlertProps) {

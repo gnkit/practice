@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 
 export interface EmptyStateProps {
   title: string
-  description?: string
-  action?: ReactNode
+  description?: string | undefined
+  action?: ReactNode | undefined
 }
 
 export function EmptyState({ title, description, action }: EmptyStateProps) {

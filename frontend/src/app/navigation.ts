@@ -22,7 +22,7 @@ export interface NavItem {
   to: string
   label: string
   icon: LucideIcon
-  end?: boolean
+  end?: boolean | undefined
 }
 
 export interface NavGroup {

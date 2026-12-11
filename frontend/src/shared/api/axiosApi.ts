@@ -28,9 +28,9 @@ export const axiosApi = axios.create({
 declare module 'axios' {
   export interface AxiosRequestConfig {
     /** Keep a 403 on this request local instead of redirecting to /forbidden. */
-    skipAuthRedirect?: boolean
+    skipAuthRedirect?: boolean | undefined | undefined
     /** Internal: the 419 interceptor retries a request only once. */
-    _csrfRetried?: boolean
+    _csrfRetried?: boolean | undefined
   }
 }
 

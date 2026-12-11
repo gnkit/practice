@@ -3,9 +3,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 export interface ErrorStateProps {
-  title?: string
-  message?: string
-  onRetry?: () => void
+  title?: string | undefined
+  message?: string | undefined
+  onRetry?: (() => void) | undefined
 }
 
 export function ErrorState({ title, message, onRetry }: ErrorStateProps) {

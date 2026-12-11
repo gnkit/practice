@@ -25,9 +25,9 @@ export interface UnreadCount {
 }
 
 export interface ListNotificationsParams {
-  unread?: boolean
-  page?: number
-  perPage?: number
+  unread?: boolean | undefined
+  page?: number | undefined
+  perPage?: number | undefined
 }
 
 export async function listNotifications({

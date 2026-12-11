@@ -1242,8 +1242,8 @@ export function ReviewerRow({
 }: {
   reviewer: DiaryReviewerItem
   canManage: boolean
-  canChangeTutor?: boolean
-  onChangeTutor?: () => void
+  canChangeTutor?: boolean | undefined
+  onChangeTutor?: (() => void) | undefined
   allWeeksChecked: boolean
   isPublished: boolean
 }) {
@@ -1918,7 +1918,7 @@ export function SchoolConfirmationCell({
   onRemove,
 }: {
   week: DiaryWeekItem
-  busy?: boolean
+  busy?: boolean | undefined
   onOpen: () => void
   onRemove: () => void
 }) {
@@ -2211,7 +2211,7 @@ export function SubmissionWindowCell({
   onClose,
 }: {
   week: DiaryWeekItem
-  busy?: boolean
+  busy?: boolean | undefined
   onOpen: () => void
   onClose: () => void
 }) {

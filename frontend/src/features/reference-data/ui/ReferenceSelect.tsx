@@ -7,7 +7,7 @@ import {
 } from '@/features/reference-data/api/referenceApi'
 
 interface CodeNamedEntity extends NamedEntity {
-  code?: string | null
+  code?: string | null | undefined
 }
 
 export interface ReferenceSelectProps {
@@ -17,10 +17,10 @@ export interface ReferenceSelectProps {
   value: string
   onChange: (value: string) => void
   placeholder: string
-  filter?: Record<string, number | string | null | undefined>
-  enabled?: boolean
-  initialLabel?: string
-  withCode?: boolean
+  filter?: Record<string, number | string | null | undefined> | undefined
+  enabled?: boolean | undefined | undefined
+  initialLabel?: string | undefined
+  withCode?: boolean | undefined
 }
 
 /**

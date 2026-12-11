@@ -36,9 +36,9 @@ export const notificationKeys = {
 }
 
 export interface UseNotificationsParams {
-  unread?: boolean
-  page?: number
-  enabled?: boolean
+  unread?: boolean | undefined
+  page?: number | undefined
+  enabled?: boolean | undefined | undefined
 }
 
 export function useNotifications({

@@ -16,7 +16,7 @@ export interface DataColumn<T> {
   key: string
   header: ReactNode
   render: (row: T) => ReactNode
-  className?: string
+  className?: string | undefined
 }
 
 export interface DataTableMeta {
@@ -30,13 +30,13 @@ export interface DataTableProps<T> {
   columns: DataColumn<T>[]
   rows: T[]
   rowKey: (row: T) => string | number
-  isLoading?: boolean
-  error?: string | null
-  meta?: DataTableMeta
-  onPageChange?: (page: number) => void
-  onRetry?: () => void
-  emptyTitle?: string
-  emptyDescription?: string
+  isLoading?: boolean | undefined
+  error?: string | null | undefined
+  meta?: DataTableMeta | undefined
+  onPageChange?: ((page: number) => void) | undefined
+  onRetry?: (() => void) | undefined
+  emptyTitle?: string | undefined
+  emptyDescription?: string | undefined
 }
 
 export function DataTable<T>({

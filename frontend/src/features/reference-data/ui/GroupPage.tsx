@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next'
+import type { Group } from '../api/referenceApi'
 import { useUser } from '@/features/auth/model/useUser'
 import type { DataColumn } from '@/shared/ui/DataTable'
-import type { Group, Program } from '../api/referenceApi'
 import { canManageReference } from '../model/roles'
 import { courseOptions, groupLanguages, groupSchema } from '../model/schemas'
-import { useReferenceList } from '../model/useReference'
 import { ReferencePage } from './ReferencePage'
 
 export function GroupPage() {
@@ -12,12 +11,6 @@ export function GroupPage() {
   const { t } = useTranslation()
   const canWrite = canManageReference(user?.permissions ?? [])
   const languages = groupLanguages()
-
-  const { rows: programs } = useReferenceList<Program>('programs', { perPage: 100 })
-  const programOptions = programs.map((program) => ({
-    value: String(program.id),
-    label: `${program.code} · ${program.name}`,
-  }))
 
   const columns: DataColumn<Group>[] = [
     { key: 'code', header: t('reference.field.code'), render: (row) => row.code },
@@ -47,8 +40,9 @@ export function GroupPage() {
         {
           name: 'program_id',
           label: t('reference.field.program'),
-          type: 'select',
-          options: programOptions,
+          type: 'remote',
+          resource: 'programs',
+          withCode: true,
           required: true,
         },
         {
@@ -98,7 +92,8 @@ export function GroupPage() {
       parentFilter={{
         key: 'program_id',
         label: t('reference.field.program'),
-        options: programOptions,
+        options: [],
+        resource: 'programs',
       }}
       emptyDescription={t('reference.group.emptyDescription')}
     />

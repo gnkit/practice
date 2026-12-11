@@ -10,7 +10,6 @@ services:
   php:
     build:
       context: ./docker/php
-    container_name: practice_php
     volumes:
       - ./src:/var/www
     depends_on:
@@ -28,7 +27,6 @@ services:
   queue:
     build:
       context: ./docker/php
-    container_name: practice_queue
     user: "www-data"
     command: php artisan queue:work --queue=notifications,default --tries=3 --timeout=120 --max-time=3600 --max-jobs=500 --memory=192
     volumes:
@@ -51,7 +49,6 @@ services:
   queue-exports:
     build:
       context: ./docker/php
-    container_name: practice_queue_exports
     user: "www-data"
     command: php -d memory_limit=512M artisan queue:work --queue=exports --tries=2 --timeout=600 --max-time=7200 --max-jobs=20 --memory=384
     volumes:
@@ -74,7 +71,6 @@ services:
   queue-imports:
     build:
       context: ./docker/php
-    container_name: practice_queue_imports
     user: "www-data"
     command: php -d memory_limit=1G artisan queue:work --queue=imports --tries=1 --timeout=600 --max-time=7200 --max-jobs=10 --memory=800
     volumes:
@@ -97,7 +93,6 @@ services:
   scheduler:
     build:
       context: ./docker/php
-    container_name: practice_scheduler
     user: "www-data"
     command: php artisan schedule:work
     volumes:
@@ -120,7 +115,6 @@ services:
     build:
       context: .
       dockerfile: docker/web/Dockerfile
-    container_name: practice_nginx
     ports:
       - "${APP_PORT:-8000}:80"
     depends_on:
@@ -136,8 +130,7 @@ services:
       start_period: 30s
 
   mysql:
-    image: mysql:8.4
-    container_name: practice_mysql
+    image: mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
     command: >
       --character-set-server=utf8mb4
       --collation-server=utf8mb4_unicode_ci
@@ -159,8 +152,7 @@ services:
       start_period: 20s
 
   phpmyadmin:
-    image: phpmyadmin:5
-    container_name: practice_phpmyadmin
+    image: phpmyadmin:5@sha256:fdc649bd0f1aeef696807e6fe26fb727ccb82aea8505cf2740719b0132ab4fcd
     profiles: ["dev"]
     environment:
       PMA_HOST: mysql
@@ -175,8 +167,7 @@ services:
     logging: *default-logging
 
   mailpit:
-    image: axllent/mailpit
-    container_name: practice_mailpit
+    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     profiles: ["dev"]
     ports:
       - "127.0.0.1:8025:8025"
@@ -185,8 +176,7 @@ services:
     logging: *default-logging
 
   redis:
-    image: redis:8-alpine
-    container_name: practice_redis
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     profiles: ["redis"]
     command: ["redis-server", "--appendonly", "yes"]
     volumes:

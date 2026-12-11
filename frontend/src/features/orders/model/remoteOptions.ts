@@ -74,8 +74,8 @@ export async function loadReviewerOptions(
 
 export async function loadGroupOptions(
   search: string,
-  facultyId?: string,
-  departmentId?: string,
+  facultyId?: string | undefined,
+  departmentId?: string | undefined,
 ): Promise<RemoteOption[]> {
   const result = await listReference<Group>('groups', {
     perPage: 50,
@@ -103,7 +103,7 @@ export async function loadFacultyOptions(search: string): Promise<RemoteOption[]
 
 export async function loadDepartmentOptions(
   search: string,
-  facultyId?: string,
+  facultyId?: string | undefined,
 ): Promise<RemoteOption[]> {
   const result = await listReference<Department>('departments', {
     perPage: 50,

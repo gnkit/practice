@@ -67,7 +67,7 @@ const activityInvalidations: string[][] = [['dashboard'], ['notifications']]
 export function useResourceList<T>(
   resource: ListResource,
   query: OrdersQuery = {},
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean | undefined } = {},
 ) {
   const result = useQuery({
     queryKey: [...ordersKeys.all, resource, query],
@@ -170,7 +170,7 @@ export function useCorrectDiaryPeriod() {
 }
 
 export function useConfirmSchoolWeek() {
-  return useResourceMutation<{ weekId: number; comment?: string }, DiaryWeekItem>(
+  return useResourceMutation<{ weekId: number; comment?: string | undefined }, DiaryWeekItem>(
     ({ weekId, comment }) => confirmSchoolWeek(weekId, comment),
     activityInvalidations,
   )
@@ -185,7 +185,7 @@ export function useRemoveSchoolConfirmation() {
 
 export function useUploadSchoolCharacteristicFile() {
   return useResourceMutation<
-    { diaryId: number; file: File; onProgress?: (percent: number) => void },
+    { diaryId: number; file: File; onProgress?: ((percent: number) => void) | undefined },
     DiaryItem
   >(({ diaryId, file, onProgress }) => uploadSchoolCharacteristicFile(diaryId, file, onProgress))
 }
@@ -231,7 +231,7 @@ export function useBulkCreate() {
 
 export function useUploadWeekReport() {
   return useResourceMutation<
-    { weekId: number; file: File; onProgress?: (percent: number) => void },
+    { weekId: number; file: File; onProgress?: ((percent: number) => void) | undefined },
     DiaryWeekItem
   >(
     ({ weekId, file, onProgress }) => uploadWeekReport(weekId, file, onProgress),
@@ -282,7 +282,7 @@ export function useCloseWeekSubmission() {
 }
 
 export function useCheckWeek() {
-  return useResourceMutation<{ weekId: number; comment?: string }, DiaryWeekItem>(
+  return useResourceMutation<{ weekId: number; comment?: string | undefined }, DiaryWeekItem>(
     ({ weekId, comment }) => checkWeek(weekId, comment),
     activityInvalidations,
   )
@@ -299,7 +299,7 @@ export function useAddDiaryReviewer() {
   return useResourceMutation<
     {
       diaryId: number
-      payload: { user_id: number; reason?: string; confirm?: boolean }
+      payload: { user_id: number; reason?: string | undefined; confirm?: boolean | undefined }
     },
     DiaryReviewerItem
   >(
@@ -310,7 +310,10 @@ export function useAddDiaryReviewer() {
 
 export function useDeleteDiaryReviewer() {
   return useResourceMutation<
-    { reviewerId: number; payload?: { reason?: string; confirm?: boolean } },
+    {
+      reviewerId: number
+      payload?: { reason?: string | undefined; confirm?: boolean | undefined }
+    },
     void
   >(
     ({ reviewerId, payload }) => deleteDiaryReviewer(reviewerId, payload),
@@ -357,11 +360,11 @@ export function useInviteReviewerByIin() {
       diaryId: number
       payload: {
         iin: string
-        role?: 'external_reviewer'
-        email?: string
-        last_name?: string
-        first_name?: string
-        middle_name?: string
+        role?: 'external_reviewer' | undefined
+        email?: string | undefined
+        last_name?: string | undefined
+        first_name?: string | undefined
+        middle_name?: string | undefined
       }
     },
     { reviewer: DiaryReviewerItem; delivery: string | null }

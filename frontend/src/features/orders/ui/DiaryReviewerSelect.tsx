@@ -9,8 +9,8 @@ export interface DiaryReviewerSelectProps {
   value: string
   onChange: (value: string) => void
   placeholder: string
-  disabled?: boolean
-  initialLabel?: string
+  disabled?: boolean | undefined
+  initialLabel?: string | undefined
 }
 
 /**

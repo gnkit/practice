@@ -19,7 +19,7 @@ describe('axiosApi Accept-Language', () => {
   })
 
   afterEach(() => {
-    axiosApi.defaults.adapter = originalAdapter
+    axiosApi.defaults.adapter = originalAdapter!
   })
 
   it('sends the current locale on every request', async () => {
@@ -65,7 +65,7 @@ describe('axiosApi auth error bridge', () => {
 
   afterEach(() => {
     setAuthErrorHandler(null)
-    axiosApi.defaults.adapter = originalAdapter
+    axiosApi.defaults.adapter = originalAdapter!
   })
 
   it('routes a 403 to the global handler by default', async () => {
@@ -74,7 +74,7 @@ describe('axiosApi auth error bridge', () => {
     await expect(axiosApi.get('/api/v1/test')).rejects.toBeInstanceOf(AxiosError)
 
     expect(handled).toHaveLength(1)
-    expect(handled[0].status).toBe(403)
+    expect(handled[0]!.status).toBe(403)
   })
 
   it('keeps a 403 local when the request opts out', async () => {
@@ -95,7 +95,7 @@ describe('axiosApi auth error bridge', () => {
     )
 
     expect(handled).toHaveLength(1)
-    expect(handled[0].status).toBe(401)
+    expect(handled[0]!.status).toBe(401)
   })
 
   it('retries a 419 once after refreshing the CSRF cookie', async () => {

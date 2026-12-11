@@ -47,7 +47,7 @@ function useReport<T>(path: ReportPath, filters: ReportFilters, page: number) {
 }
 
 export interface ReportFilterStateOptions {
-  resetMinOverdueOnStatus?: boolean
+  resetMinOverdueOnStatus?: boolean | undefined
 }
 
 export function applyReportFilterChange(

@@ -9,9 +9,9 @@ import {
 import { NOTIFICATIONS_POLL_MS, notificationsPollInterval } from '../model/useNotifications'
 
 interface CapturedCall {
-  method?: string
-  url?: string
-  params?: Record<string, unknown>
+  method?: string | undefined
+  url?: string | undefined
+  params?: Record<string, unknown> | undefined
 }
 
 describe('notifications API', () => {
@@ -28,13 +28,13 @@ describe('notifications API', () => {
   })
 
   afterEach(() => {
-    axiosApi.defaults.adapter = originalAdapter
+    axiosApi.defaults.adapter = originalAdapter!
   })
 
   it('lists own notifications with the unread filter and pagination', async () => {
     await listNotifications({ unread: true, page: 2, perPage: 10 })
 
-    expect(calls[0]).toMatchObject({
+    expect(calls[0]!).toMatchObject({
       method: 'get',
       url: '/api/v1/notifications',
       params: { filter: 'unread', page: 2, per_page: 10 },
@@ -44,19 +44,19 @@ describe('notifications API', () => {
   it('defaults to all notifications on page one', async () => {
     await listNotifications()
 
-    expect(calls[0].params).toEqual({ filter: 'all', page: 1, per_page: 20 })
+    expect(calls[0]!.params).toEqual({ filter: 'all', page: 1, per_page: 20 })
   })
 
   it('reads the unread count', async () => {
     await fetchUnreadCount()
 
-    expect(calls[0]).toMatchObject({ method: 'get', url: '/api/v1/notifications/unread-count' })
+    expect(calls[0]!).toMatchObject({ method: 'get', url: '/api/v1/notifications/unread-count' })
   })
 
   it('marks one notification as read with an escaped id', async () => {
     await markNotificationRead('uuid-1')
 
-    expect(calls[0]).toMatchObject({
+    expect(calls[0]!).toMatchObject({
       method: 'post',
       url: '/api/v1/notifications/uuid-1/read',
     })
@@ -65,7 +65,7 @@ describe('notifications API', () => {
   it('marks all notifications as read', async () => {
     await markAllNotificationsRead()
 
-    expect(calls[0]).toMatchObject({ method: 'post', url: '/api/v1/notifications/read-all' })
+    expect(calls[0]!).toMatchObject({ method: 'post', url: '/api/v1/notifications/read-all' })
   })
 
   it('pauses polling while the tab is hidden', () => {

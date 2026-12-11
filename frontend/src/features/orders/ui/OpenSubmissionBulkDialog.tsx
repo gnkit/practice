@@ -35,7 +35,7 @@ export function OpenSubmissionBulkDialog({
   onDone,
 }: {
   diaries: DiaryItem[]
-  onDone?: () => void
+  onDone?: (() => void) | undefined
 }) {
   const { t } = useTranslation()
   const mutation = useBulkOpenSubmission()

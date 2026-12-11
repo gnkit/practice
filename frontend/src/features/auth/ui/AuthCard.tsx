@@ -11,9 +11,9 @@ import {
 
 export interface AuthCardProps {
   title: string
-  description?: ReactNode
+  description?: ReactNode | undefined
   children: ReactNode
-  footer?: ReactNode
+  footer?: ReactNode | undefined
 }
 
 export function AuthCard({ title, description, children, footer }: AuthCardProps) {

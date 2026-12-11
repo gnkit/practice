@@ -10,9 +10,9 @@ export interface UserSelectProps {
   value: string
   onChange: (value: string) => void
   placeholder: string
-  role?: UserSelectRole
-  disabled?: boolean
-  initialLabel?: string
+  role?: UserSelectRole | undefined
+  disabled?: boolean | undefined
+  initialLabel?: string | undefined
 }
 
 /**

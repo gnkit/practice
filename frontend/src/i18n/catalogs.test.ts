@@ -68,15 +68,15 @@ function placeholders(value: string): string[] {
 }
 
 const used = new Set(
-  files.flatMap(([, source]) => [...source.matchAll(LITERAL)].map((match) => match[1])),
+  files.flatMap(([, source]) => [...source.matchAll(LITERAL)].map((match) => match[1]!)),
 )
 const keyLike = new Set(
   files
-    .flatMap(([, source]) => [...source.matchAll(KEY_LIKE)].map((match) => match[1]))
+    .flatMap(([, source]) => [...source.matchAll(KEY_LIKE)].map((match) => match[1]!))
     .filter((key) => !NON_KEYS.has(key)),
 )
 const templates = files
-  .flatMap(([, source]) => [...source.matchAll(TEMPLATE)].map((match) => match[1]))
+  .flatMap(([, source]) => [...source.matchAll(TEMPLATE)].map((match) => match[1]!))
   .filter((template) => template.includes('${'))
 
 const matchesTemplate = (key: string): boolean =>
@@ -93,7 +93,7 @@ describe('i18n catalogs', () => {
       }
       for (const key of Object.keys(catalog)) {
         if (!allKeys.has(key)) problems.push(`${locale}: extra ${key}`)
-        if (catalog[key].trim() === '') problems.push(`${locale}: empty ${key}`)
+        if (catalog[key]!.trim() === '') problems.push(`${locale}: empty ${key}`)
       }
     }
 
@@ -102,7 +102,7 @@ describe('i18n catalogs', () => {
 
   it('uses the same {{placeholders}} for every key in all locales', () => {
     const mismatched = keys.filter((key) => {
-      const expected = placeholders(catalogs.ru[key] ?? '').join('|')
+      const expected = placeholders(catalogs.ru[key]! ?? '').join('|')
       return LOCALES.some(
         (locale) => placeholders(catalogs[locale][key] ?? '').join('|') !== expected,
       )

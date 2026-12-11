@@ -263,7 +263,7 @@ describe('Diary reviewer composition UI', () => {
       screen.getByText('Итог будет пересчитан после оценки новых оценивающих: 1.'),
     ).toBeInTheDocument()
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Удалить' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Удалить' })[0]!)
 
     const dialog = screen.getByRole('dialog')
 

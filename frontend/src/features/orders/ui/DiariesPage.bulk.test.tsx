@@ -319,7 +319,7 @@ describe('DiariesPage bulk submission extension', () => {
 
     await waitFor(() => expect(mocks.bulk).toHaveBeenCalled())
 
-    const payload = mocks.bulk.mock.calls[0][0] as { diary_ids: number[] }
+    const payload = mocks.bulk.mock.calls[0]![0] as { diary_ids: number[] }
     expect(payload.diary_ids).toHaveLength(100)
   })
 

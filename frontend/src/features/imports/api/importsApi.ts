@@ -10,7 +10,7 @@ export interface ImportRow {
   iin: string
   full_name: string
   action: ImportRowAction
-  reason?: string | null
+  reason?: string | null | undefined
   errors: string[]
 }
 

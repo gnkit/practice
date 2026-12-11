@@ -14,34 +14,34 @@ export interface AdminUser {
   email: string | null
   status: UserStatus
   must_change_password: boolean
-  last_login_at?: string | null
-  password_changed_at?: string | null
+  last_login_at?: string | null | undefined
+  password_changed_at?: string | null | undefined
   course: number | null
   created_at: string | null
   roles: string[]
-  role_labels?: Record<string, string>
-  group?: { id: number; name: string; code: string } | null
-  program?: { id: number; code: string; name: string } | null
-  program_group?: { id: number; code: string; name: string } | null
-  institution?: { id: number; name: string } | null
-  department?: { id: number; name: string } | null
-  faculty?: { id: number; name: string } | null
+  role_labels?: Record<string, string> | undefined
+  group?: { id: number; name: string; code: string } | null | undefined
+  program?: { id: number; code: string; name: string } | null | undefined
+  program_group?: { id: number; code: string; name: string } | null | undefined
+  institution?: { id: number; name: string } | null | undefined
+  department?: { id: number; name: string } | null | undefined
+  faculty?: { id: number; name: string } | null | undefined
 }
 
 export interface UsersQuery {
-  page?: number
-  perPage?: number
-  q?: string
-  sort?: string
-  role?: string
-  status?: string
+  page?: number | undefined
+  perPage?: number | undefined
+  q?: string | undefined
+  sort?: string | undefined
+  role?: string | undefined
+  status?: string | undefined
   filter?: {
-    group_id?: number | string
-    faculty_id?: number | string
-    department_id?: number | string
-    program_id?: number | string
-    program_group_id?: number | string
-    course?: number | string
+    group_id?: number | string | undefined
+    faculty_id?: number | string | undefined
+    department_id?: number | string | undefined
+    program_id?: number | string | undefined
+    program_group_id?: number | string | undefined
+    course?: number | string | undefined
   }
 }
 
@@ -81,7 +81,7 @@ export async function listUsers(query: UsersQuery): Promise<Paginated<AdminUser>
 
 export async function changeUserRoles(
   id: number,
-  payload: { roles: string[]; reason: string; confirm?: boolean },
+  payload: { roles: string[]; reason: string; confirm?: boolean | undefined },
 ): Promise<AdminUser> {
   const { data } = await axiosApi.put<{ data: AdminUser }>(`/api/v1/users/${id}/roles`, payload)
 
@@ -123,17 +123,17 @@ export async function resendInvitation(id: number): Promise<IssuedInvitation> {
 export type { Paginated, PaginationMeta }
 
 export interface UserProfilePayload {
-  last_name?: string | null
-  first_name?: string | null
-  middle_name?: string | null
-  email?: string | null
-  faculty_id?: number | null
-  department_id?: number | null
-  program_id?: number | null
-  program_group_id?: number | null
-  group_id?: number | null
-  institution_id?: number | null
-  course?: number | null
+  last_name?: string | null | undefined
+  first_name?: string | null | undefined
+  middle_name?: string | null | undefined
+  email?: string | null | undefined
+  faculty_id?: number | null | undefined
+  department_id?: number | null | undefined
+  program_id?: number | null | undefined
+  program_group_id?: number | null | undefined
+  group_id?: number | null | undefined
+  institution_id?: number | null | undefined
+  course?: number | null | undefined
 }
 
 export async function updateUser(id: number, payload: UserProfilePayload): Promise<AdminUser> {

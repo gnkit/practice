@@ -8,21 +8,21 @@ import { formatIsoDate, isoToLocalDate, localDateToIso } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 
 export interface DateFieldProps {
-  id?: string
-  name?: string
+  id?: string | undefined
+  name?: string | undefined
   value: string
   onChange: (value: string) => void
-  onBlur?: () => void
+  onBlur?: (() => void) | undefined
   'aria-label'?: string
   'aria-describedby'?: string
   'aria-required'?: boolean
-  placeholder?: string
-  disabled?: boolean
-  min?: string
-  max?: string
-  clearable?: boolean
-  invalid?: boolean
-  className?: string
+  placeholder?: string | undefined
+  disabled?: boolean | undefined
+  min?: string | undefined
+  max?: string | undefined
+  clearable?: boolean | undefined
+  invalid?: boolean | undefined
+  className?: string | undefined
 }
 
 /**

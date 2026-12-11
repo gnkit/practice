@@ -41,10 +41,10 @@ export interface AssignmentPerson {
 
 export interface AssignmentItem {
   id: number
-  order?: { id: number; number: string } | null
-  student?: AssignmentPerson | null
-  institution?: { id: number; name: string } | null
-  tutor?: AssignmentPerson | null
+  order?: { id: number; number: string } | null | undefined
+  student?: AssignmentPerson | null | undefined
+  institution?: { id: number; name: string } | null | undefined
+  tutor?: AssignmentPerson | null | undefined
   starts_on: string | null
   ends_on: string | null
   is_locked: boolean
@@ -81,10 +81,10 @@ export interface DiaryWeekItem {
   is_open_for_submission: boolean
   submission_state: 'not_started' | 'open' | 'closed'
   submission_open_until: string | null
-  submission_until_max?: string | null
+  submission_until_max?: string | null | undefined
   can_review: boolean
   can_return: boolean
-  return_until_max?: string | null
+  return_until_max?: string | null | undefined
   can_open_submission: boolean
   can_close_submission: boolean
   school_confirmations: SchoolConfirmationItem[]
@@ -101,7 +101,7 @@ export interface DiaryReviewerItem {
   grade: number | null
   can_grade: boolean
   can_regrade: boolean
-  user?: AssignmentPerson | null
+  user?: AssignmentPerson | null | undefined
 }
 
 export interface PendingReviewerItem {
@@ -159,8 +159,8 @@ export interface DiaryItem {
 
 export interface ReviewerLookup {
   found: boolean
-  can_add?: boolean
-  already_reviewer?: boolean
+  can_add?: boolean | undefined
+  already_reviewer?: boolean | undefined
   user?: {
     id: number
     full_name: string
@@ -198,10 +198,10 @@ export interface BulkCreateResult {
 }
 
 export interface OrdersQuery {
-  page?: number
-  perPage?: number
-  q?: string
-  filter?: Record<string, number | string | undefined>
+  page?: number | undefined
+  perPage?: number | undefined
+  q?: string | undefined
+  filter?: Record<string, number | string | undefined> | undefined
 }
 
 export function buildOrdersParams(query: OrdersQuery): Record<string, string | number> {
@@ -295,8 +295,8 @@ export interface DiaryPeriodCorrectionWeek {
 
 export interface DiaryPeriodCorrectionPayload {
   weeks: DiaryPeriodCorrectionWeek[]
-  add_weeks?: Array<{ starts_on: string; ends_on: string }>
-  delete_week_ids?: number[]
+  add_weeks?: Array<{ starts_on: string; ends_on: string }> | undefined
+  delete_week_ids?: number[] | undefined
 }
 
 export async function correctDiaryPeriod(
@@ -311,7 +311,10 @@ export async function correctDiaryPeriod(
   return data.data
 }
 
-export async function confirmSchoolWeek(weekId: number, comment?: string): Promise<DiaryWeekItem> {
+export async function confirmSchoolWeek(
+  weekId: number,
+  comment?: string | undefined | undefined,
+): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.put<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/school-confirmation`,
     { comment: comment && comment !== '' ? comment : null },
@@ -331,7 +334,7 @@ export async function removeSchoolConfirmation(weekId: number): Promise<DiaryWee
 export async function uploadSchoolCharacteristicFile(
   diaryId: number,
   file: File,
-  onProgress?: (percent: number) => void,
+  onProgress?: ((percent: number) => void) | undefined,
 ): Promise<DiaryItem> {
   const form = new FormData()
   form.append('file', file)
@@ -362,7 +365,7 @@ export async function deleteSchoolCharacteristicFile(diaryId: number): Promise<D
 export async function uploadWeekReport(
   weekId: number,
   file: File,
-  onProgress?: (percent: number) => void,
+  onProgress?: ((percent: number) => void) | undefined,
 ): Promise<DiaryWeekItem> {
   const form = new FormData()
   form.append('file', file)
@@ -383,8 +386,8 @@ export async function uploadWeekReport(
 }
 
 export interface ReviewerCompositionPayload {
-  reason?: string
-  confirm?: boolean
+  reason?: string | undefined
+  confirm?: boolean | undefined | undefined
 }
 
 export async function addDiaryReviewer(
@@ -401,7 +404,7 @@ export async function addDiaryReviewer(
 
 export async function listReviewerOptions(
   diaryId: number,
-  q?: string,
+  q?: string | undefined,
 ): Promise<ReviewerOptionItem[]> {
   const { data } = await axiosApi.get<{ data: ReviewerOptionItem[] }>(
     `/api/v1/diaries/${diaryId}/reviewer-options`,
@@ -424,16 +427,16 @@ export async function inviteReviewerByIin(
   diaryId: number,
   payload: {
     iin: string
-    role?: 'external_reviewer'
-    email?: string
-    last_name?: string
-    first_name?: string
-    middle_name?: string
+    role?: 'external_reviewer' | undefined
+    email?: string | undefined
+    last_name?: string | undefined
+    first_name?: string | undefined
+    middle_name?: string | undefined
   },
 ): Promise<{ reviewer: DiaryReviewerItem; delivery: string | null }> {
   const { data } = await axiosApi.post<{
     data: DiaryReviewerItem
-    meta?: { delivery?: string | null }
+    meta?: { delivery?: string | null } | undefined
   }>(`/api/v1/diaries/${diaryId}/reviewers/by-iin`, payload)
 
   return { reviewer: data.data, delivery: data.meta?.delivery ?? null }
@@ -441,7 +444,7 @@ export async function inviteReviewerByIin(
 
 export async function deleteDiaryReviewer(
   reviewerId: number,
-  payload?: ReviewerCompositionPayload,
+  payload?: ReviewerCompositionPayload | undefined,
 ): Promise<void> {
   await axiosApi.delete(`/api/v1/diary-reviewers/${reviewerId}`, {
     data: payload,
@@ -478,7 +481,10 @@ export async function publishDiary(diaryId: number): Promise<DiaryItem> {
   return data.data
 }
 
-export async function checkWeek(weekId: number, comment?: string): Promise<DiaryWeekItem> {
+export async function checkWeek(
+  weekId: number,
+  comment?: string | undefined | undefined,
+): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.post<{ data: DiaryWeekItem }>(
     `/api/v1/diary-weeks/${weekId}/check`,
     { reviewer_comment: comment && comment !== '' ? comment : null },
@@ -573,7 +579,7 @@ export async function updateWeekComment(weekId: number, comment: string): Promis
 export async function uploadOrderDocument(
   orderId: number,
   file: File,
-  onProgress?: (percent: number) => void,
+  onProgress?: ((percent: number) => void) | undefined,
 ): Promise<OrderItem> {
   const form = new FormData()
   form.append('file', file)

@@ -1,0 +1,25 @@
+# Dev-only stable container names for local tooling and docs.
+# Use: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+name: practice
+
+services:
+  php:
+    container_name: practice_php
+  queue:
+    container_name: practice_queue
+  queue-exports:
+    container_name: practice_queue_exports
+  queue-imports:
+    container_name: practice_queue_imports
+  scheduler:
+    container_name: practice_scheduler
+  nginx:
+    container_name: practice_nginx
+  mysql:
+    container_name: practice_mysql
+  mailpit:
+    container_name: practice_mailpit
+  phpmyadmin:
+    container_name: practice_phpmyadmin
+  redis:
+    container_name: practice_redis

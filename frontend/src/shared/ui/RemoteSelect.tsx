@@ -19,8 +19,8 @@ export interface RemoteSelectProps {
   load: (search: string) => Promise<RemoteOption[]>
   queryKey: string
   placeholder: string
-  disabled?: boolean
-  initialLabel?: string
+  disabled?: boolean | undefined
+  initialLabel?: string | undefined
 }
 
 /**

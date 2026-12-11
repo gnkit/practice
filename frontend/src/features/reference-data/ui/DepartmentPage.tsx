@@ -1,22 +1,15 @@
 import { useTranslation } from 'react-i18next'
+import type { Department } from '../api/referenceApi'
 import { useUser } from '@/features/auth/model/useUser'
 import type { DataColumn } from '@/shared/ui/DataTable'
-import type { Department, Faculty } from '../api/referenceApi'
 import { canManageReference } from '../model/roles'
 import { departmentSchema } from '../model/schemas'
-import { useReferenceList } from '../model/useReference'
 import { ReferencePage } from './ReferencePage'
 
 export function DepartmentPage() {
   const { user } = useUser()
   const { t } = useTranslation()
   const canWrite = canManageReference(user?.permissions ?? [])
-
-  const { rows: faculties } = useReferenceList<Faculty>('faculties', { perPage: 100 })
-  const facultyOptions = faculties.map((faculty) => ({
-    value: String(faculty.id),
-    label: faculty.name,
-  }))
 
   const columns: DataColumn<Department>[] = [
     { key: 'name_ru', header: t('reference.name.ru'), render: (row) => row.name_ru },
@@ -40,8 +33,8 @@ export function DepartmentPage() {
         {
           name: 'faculty_id',
           label: t('reference.field.faculty'),
-          type: 'select',
-          options: facultyOptions,
+          type: 'remote',
+          resource: 'faculties',
           required: true,
         },
         { name: 'name_ru', label: t('reference.name.ru'), required: true },
@@ -60,7 +53,8 @@ export function DepartmentPage() {
       parentFilter={{
         key: 'faculty_id',
         label: t('reference.field.faculty'),
-        options: facultyOptions,
+        options: [],
+        resource: 'faculties',
       }}
       emptyDescription={t('reference.department.emptyDescription')}
     />

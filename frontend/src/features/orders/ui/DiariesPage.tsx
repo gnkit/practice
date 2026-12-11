@@ -47,7 +47,7 @@ function PageSelectAll({
   indeterminate: boolean
   onChange: () => void
   label: string
-  disabled?: boolean
+  disabled?: boolean | undefined
 }) {
   const ref = useRef<HTMLInputElement | null>(null)
 

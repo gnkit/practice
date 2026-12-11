@@ -1,6 +1,12 @@
 import { cn } from '@/lib/utils'
 
-export function FieldError({ message, className }: { message?: string; className?: string }) {
+export function FieldError({
+  message,
+  className,
+}: {
+  message?: string | undefined
+  className?: string
+}) {
   if (!message) {
     return null
   }

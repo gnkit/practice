@@ -51,10 +51,43 @@ export function NotificationBell() {
       return
     }
 
+    const focusables = (): HTMLElement[] =>
+      Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      )
+
+    // Move focus into the panel and keep Tab inside it until it closes.
+    const focusTimer = window.setTimeout(() => focusables()[0]?.focus(), 0)
+
     const handleKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         setOpen(false)
         bellRef.current?.querySelector('button')?.focus()
+
+        return
+      }
+
+      if (event.key !== 'Tab') {
+        return
+      }
+
+      const elements = focusables()
+
+      if (elements.length === 0) {
+        return
+      }
+
+      const first = elements[0]!
+      const last = elements[elements.length - 1]!
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
       }
     }
 
@@ -74,6 +107,7 @@ export function NotificationBell() {
     document.addEventListener('mousedown', handlePointer)
 
     return () => {
+      window.clearTimeout(focusTimer)
       document.removeEventListener('keydown', handleKey)
       document.removeEventListener('mousedown', handlePointer)
     }

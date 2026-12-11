@@ -6,7 +6,7 @@ export interface RolePickerProps {
   options: RoleChoice[]
   value: string[]
   onChange: (roles: string[]) => void
-  disabled?: boolean
+  disabled?: boolean | undefined
 }
 
 const STUDENT = 'student'

@@ -12,7 +12,7 @@ interface StudentPickerProps {
   multiple: boolean
   selectedIds: number[]
   onChange: (ids: number[]) => void
-  disabled?: boolean
+  disabled?: boolean | undefined
 }
 
 const PER_PAGE = 20

@@ -22,29 +22,29 @@ export interface NamedEntity {
   name_kk: string | null
   name_en: string | null
   created_at: string | null
-  updated_at?: string | null
+  updated_at?: string | null | undefined
 }
 
 export type Faculty = NamedEntity
 
 export type Department = NamedEntity & {
   faculty_id: number
-  faculty?: { id: number; name: string }
+  faculty?: { id: number; name: string } | undefined
 }
 
 export type ProgramGroup = NamedEntity & {
   code: string
   department_id: number | null
-  department?: { id: number; name: string } | null
+  department?: { id: number; name: string } | null | undefined
 }
 
 export type Program = NamedEntity & {
   code: string
   level: 'bachelor' | 'master' | 'phd' | null
   department_id: number
-  department?: { id: number; name: string }
+  department?: { id: number; name: string } | undefined
   program_group_id: number | null
-  program_group?: { id: number; code: string; name: string } | null
+  program_group?: { id: number; code: string; name: string } | null | undefined
 }
 
 export type Group = NamedEntity & {
@@ -52,7 +52,7 @@ export type Group = NamedEntity & {
   course: number
   language: string
   program_id: number
-  program?: { id: number; code: string; name: string }
+  program?: { id: number; code: string; name: string } | undefined
 }
 
 export type Institution = {
@@ -61,11 +61,11 @@ export type Institution = {
 }
 
 export interface ReferenceListQuery {
-  page?: number
-  perPage?: number
-  q?: string
-  sort?: string
-  filter?: Record<string, number | string | null | undefined>
+  page?: number | undefined
+  perPage?: number | undefined
+  q?: string | undefined
+  sort?: string | undefined
+  filter?: Record<string, number | string | null | undefined> | undefined
 }
 
 export function buildReferenceParams(query: ReferenceListQuery): Record<string, string | number> {

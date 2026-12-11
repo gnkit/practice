@@ -82,8 +82,8 @@ function MetricTile({
   icon: LucideIcon
   label: string
   value: ReactNode
-  hint?: string
-  tone?: MetricTone
+  hint?: string | undefined
+  tone?: MetricTone | undefined
 }) {
   return (
     <div className={`rounded-xl border p-4 shadow-sm ${toneClasses[tone]}`}>

@@ -65,7 +65,7 @@ function week(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
     can_remove_school_confirmation: false,
     report: null,
     ...overrides,
-  }
+  } as DiaryWeekItem
 }
 
 function diary(): DiaryItem {
@@ -216,8 +216,8 @@ describe('DiaryWeeksSection', () => {
 
   it('warns about the data of a filled week before deletion', () => {
     const item = diary()
-    item.weeks[1] = {
-      ...item.weeks[1],
+    item.weeks[1]! = {
+      ...item.weeks[1]!,
       status: 'submitted',
       student_comment: 'Комментарий студента',
       reviewer_comment: 'Комментарий проверяющего',
@@ -298,12 +298,12 @@ describe('DiaryWeeksSection', () => {
 
   it('opens only one inline submission form at a time', () => {
     const item = diary()
-    item.weeks[0] = { ...item.weeks[0], can_open_submission: true }
-    item.weeks[1] = { ...item.weeks[1], can_open_submission: true }
+    item.weeks[0]! = { ...item.weeks[0]!, can_open_submission: true }
+    item.weeks[1]! = { ...item.weeks[1]!, can_open_submission: true }
 
     renderSection(item)
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Открыть сдачу' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Открыть сдачу' })[0]!)
     expect(screen.getByLabelText('Открыть сдачу до')).toHaveAttribute('id', 'open-until-10')
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Открыть сдачу' }).at(-1)!)
@@ -312,8 +312,8 @@ describe('DiaryWeeksSection', () => {
 
   it('closes a submission window through the mutation', async () => {
     const item = diary()
-    item.weeks[1] = {
-      ...item.weeks[1],
+    item.weeks[1]! = {
+      ...item.weeks[1]!,
       is_open_for_submission: true,
       submission_open_until: '2026-09-20',
       can_close_submission: true,
@@ -328,8 +328,8 @@ describe('DiaryWeeksSection', () => {
 
   it('limits the return comment to 500 characters', () => {
     const item = diary()
-    item.weeks[0] = {
-      ...item.weeks[0],
+    item.weeks[0]! = {
+      ...item.weeks[0]!,
       status: 'submitted',
       can_return: true,
     }
@@ -342,8 +342,8 @@ describe('DiaryWeeksSection', () => {
 
   it('requires a meaningful return comment before sending', async () => {
     const item = diary()
-    item.weeks[0] = {
-      ...item.weeks[0],
+    item.weeks[0]! = {
+      ...item.weeks[0]!,
       status: 'submitted',
       can_return: true,
     }
@@ -370,8 +370,8 @@ describe('DiaryWeeksSection', () => {
       }),
     )
     const item = diary()
-    item.weeks[0] = {
-      ...item.weeks[0],
+    item.weeks[0]! = {
+      ...item.weeks[0]!,
       status: 'submitted',
       can_return: true,
     }
@@ -396,7 +396,7 @@ describe('DiaryWeeksSection', () => {
 
   it('opens the school form and sends the optional comment', async () => {
     const item = diary()
-    item.weeks[0] = { ...item.weeks[0], can_confirm_school: true }
+    item.weeks[0]! = { ...item.weeks[0]!, can_confirm_school: true }
 
     renderSection(item)
 
@@ -421,8 +421,8 @@ describe('DiaryWeeksSection', () => {
 
   it('keeps only one inline editor open across window and school', () => {
     const item = diary()
-    item.weeks[0] = {
-      ...item.weeks[0],
+    item.weeks[0]! = {
+      ...item.weeks[0]!,
       can_open_submission: true,
       can_confirm_school: true,
     }
@@ -440,8 +440,8 @@ describe('DiaryWeeksSection', () => {
 
   it('removes an own school confirmation after confirmation', async () => {
     const item = diary()
-    item.weeks[0] = {
-      ...item.weeks[0],
+    item.weeks[0]! = {
+      ...item.weeks[0]!,
       school_confirmed: true,
       school_confirmations: [
         {

@@ -6,7 +6,7 @@ import { FullPageSpinner } from '@/shared/ui/full-page-spinner'
 import { useUser } from '../model/useUser'
 
 interface AuthGateProps {
-  redirectOnPasswordChange?: boolean
+  redirectOnPasswordChange?: boolean | undefined
 }
 
 function AuthGate({ redirectOnPasswordChange = true }: AuthGateProps) {

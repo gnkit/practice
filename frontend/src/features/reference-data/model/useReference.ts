@@ -17,19 +17,23 @@ export function referenceKeys(resource: ReferenceResource) {
 export function useReferenceList<T>(
   resource: ReferenceResource,
   query: ReferenceListQuery,
-  options: { enabled?: boolean; keepPreviousData?: boolean } = {},
+  options: {
+    enabled?: boolean | undefined | undefined
+    keepPreviousData?: boolean | undefined
+  } = {},
 ) {
-  const result = useQuery<Paginated<T>>({
+  const result = useQuery({
     queryKey: [...referenceKeys(resource), query],
     queryFn: () => listReference<T>(resource, query),
-    placeholderData: options.keepPreviousData === false ? undefined : (previous) => previous,
     retry: false,
     enabled: options.enabled ?? true,
   })
 
+  const data = result.data as Paginated<T> | undefined
+
   return {
-    rows: result.data?.data ?? [],
-    meta: result.data?.meta,
+    rows: data?.data ?? [],
+    meta: data?.meta,
     isLoading: result.isPending,
     error: result.error ? toApiError(result.error) : null,
     refetch: result.refetch,

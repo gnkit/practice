@@ -11,7 +11,7 @@ export interface AppSidebarProps {
   groups: NavGroup[]
   user: AuthUser | null
   onLogout: () => void
-  onNavigate?: () => void
+  onNavigate?: (() => void) | undefined
 }
 
 export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarProps) {
@@ -42,8 +42,8 @@ export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarPro
                   <li key={item.to}>
                     <NavLink
                       to={item.to}
-                      end={item.end}
-                      onClick={onNavigate}
+                      {...(item.end !== undefined ? { end: item.end } : {})}
+                      {...(onNavigate !== undefined ? { onClick: onNavigate } : {})}
                       className={({ isActive }) =>
                         cn(
                           'flex items-center gap-2 rounded-md px-2 py-2 text-sm transition-colors',

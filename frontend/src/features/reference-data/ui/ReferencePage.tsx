@@ -25,6 +25,7 @@ import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import type { NamedEntity, ReferenceResource } from '../api/referenceApi'
+import { ReferenceSelect } from './ReferenceSelect'
 import {
   useCreateReference,
   useDeleteReference,
@@ -35,17 +36,21 @@ import {
 export interface ReferenceField {
   name: string
   label: string
-  type?: 'text' | 'number' | 'select'
-  options?: { value: string; label: string }[]
-  placeholder?: string
-  hint?: string
-  required?: boolean
+  type?: 'text' | 'number' | 'select' | 'remote' | undefined
+  options?: { value: string; label: string }[] | undefined
+  resource?: ReferenceResource | undefined
+  dependsOn?: string[] | undefined
+  withCode?: boolean | undefined
+  placeholder?: string | undefined
+  hint?: string | undefined
+  required?: boolean | undefined
 }
 
 export interface ParentFilter {
   key: string
   label: string
   options: { value: string; label: string }[]
+  resource?: ReferenceResource | undefined
 }
 
 export interface ReferencePageProps<T extends NamedEntity> {
@@ -60,8 +65,8 @@ export interface ReferencePageProps<T extends NamedEntity> {
   emptyValues: FieldValues
   toValues: (row: T) => FieldValues
   canWrite: boolean
-  canDelete?: (row: T) => boolean
-  parentFilter?: ParentFilter
+  canDelete?: ((row: T) => boolean) | undefined
+  parentFilter?: ParentFilter | undefined
   emptyDescription: string
 }
 
@@ -226,24 +231,39 @@ export function ReferencePage<T extends NamedEntity>({
         </div>
 
         {parentFilter ? (
-          <div className="w-full max-w-sm space-y-2">
-            <Label htmlFor="reference-parent">{parentFilter.label}</Label>
-            <Select
+          parentFilter.resource ? (
+            <ReferenceSelect
               id="reference-parent"
+              label={parentFilter.label}
+              resource={parentFilter.resource}
               value={parentValue}
-              onChange={(event) => {
-                setParentValue(event.target.value)
+              onChange={(value) => {
+                setParentValue(value)
                 setPage(1)
               }}
-            >
-              <option value="">{t('common.all')}</option>
-              {parentFilter.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          </div>
+              placeholder={t('common.all')}
+              withCode
+            />
+          ) : (
+            <div className="w-full max-w-sm space-y-2">
+              <Label htmlFor="reference-parent">{parentFilter.label}</Label>
+              <Select
+                id="reference-parent"
+                value={parentValue}
+                onChange={(event) => {
+                  setParentValue(event.target.value)
+                  setPage(1)
+                }}
+              >
+                <option value="">{t('common.all')}</option>
+                {parentFilter.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )
         ) : null}
       </div>
 
@@ -286,7 +306,30 @@ export function ReferencePage<T extends NamedEntity>({
                 <div key={field.name} className="space-y-2">
                   <Label htmlFor={`reference-${field.name}`}>{field.label}</Label>
 
-                  {field.type === 'select' ? (
+                  {field.type === 'remote' && field.resource ? (
+                    <ReferenceSelect
+                      id={`reference-${field.name}`}
+                      label={field.label}
+                      resource={field.resource}
+                      value={String(form.watch(field.name) ?? '')}
+                      onChange={(value) =>
+                        form.setValue(field.name as Path<FieldValues>, value, {
+                          shouldValidate: true,
+                        })
+                      }
+                      placeholder={
+                        field.required ? t('reference.page.notSelected') : t('common.all')
+                      }
+                      filter={Object.fromEntries(
+                        (field.dependsOn ?? []).map((key) => [
+                          key,
+                          // eslint-disable-next-line react-hooks/incompatible-library
+                          String(form.watch(key) ?? '') || undefined,
+                        ]),
+                      )}
+                      withCode={field.withCode}
+                    />
+                  ) : field.type === 'select' ? (
                     <Select
                       id={`reference-${field.name}`}
                       aria-invalid={Boolean(fieldError)}

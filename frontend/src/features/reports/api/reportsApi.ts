@@ -15,7 +15,7 @@ export type ReportFilterKey =
   | 'status'
   | 'min_overdue'
 
-export type ReportFilters = Partial<Record<ReportFilterKey, string>>
+export type ReportFilters = Partial<Record<ReportFilterKey, string | undefined>>
 
 export interface ReportReviewer {
   id: number
@@ -120,7 +120,7 @@ export interface ReportFilterOptions {
 
 export function buildReportParams(
   filters: ReportFilters,
-  page?: number,
+  page?: number | undefined,
 ): Record<string, string | number> {
   const params: Record<string, string | number> = {}
 

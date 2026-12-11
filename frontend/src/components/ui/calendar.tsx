@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { enUS, kk, ru } from 'date-fns/locale'
 import { format } from 'date-fns'
 import { useEffect, useRef, type CSSProperties } from 'react'
@@ -50,22 +51,24 @@ export function Calendar({
   return (
     <div data-calendar-month={localDateToIso(visibleMonth).slice(0, 7)}>
       <DayPicker
-        mode="single"
-        locale={locale}
-        selected={selected}
-        onSelect={onSelect}
-        disabled={disabled}
-        month={month}
-        onMonthChange={onMonthChange}
-        defaultMonth={defaultMonth}
-        className={cn('rdp-root p-2 text-sm', className)}
-        style={style}
-        components={{ DayButton: CalendarDayButton }}
-        labels={{
-          labelPrevious: () => t('common.previousMonth'),
-          labelNext: () => t('common.nextMonth'),
-          labelDayButton: (date) => format(date, 'PPPP', { locale }),
-        }}
+        {...({
+          mode: 'single',
+          locale,
+          selected,
+          onSelect,
+          disabled,
+          month,
+          onMonthChange,
+          defaultMonth,
+          className: cn('rdp-root p-2 text-sm', className),
+          style,
+          components: { DayButton: CalendarDayButton },
+          labels: {
+            labelPrevious: () => t('common.previousMonth'),
+            labelNext: () => t('common.nextMonth'),
+            labelDayButton: (date: Date) => format(date, 'PPPP', { locale }),
+          },
+        } as ComponentProps<typeof DayPicker>)}
       />
     </div>
   )

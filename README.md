@@ -2,6 +2,8 @@
 
 Университетская система сопровождения практик: приказы, назначения, дневники, недели, проверка, оценки и отчёты.
 
+Подробные инструкции по запуску на dev и в проде: [RUNBOOK.md](RUNBOOK.md).
+
 ## Stack
 
 - Laravel 13 API (`src/`)
@@ -17,12 +19,15 @@
 ```bash
 cp .env.example .env
 cp src/.env.example src/.env
-docker compose build
-docker compose up -d
+# заполните DEMO_PASSWORD в src/.env
+
+docker compose -f docker-compose.yml -f docker-compose.dev.yml build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile dev up -d
 
 docker compose exec php composer install
 docker compose exec php php artisan key:generate
 docker compose exec php php artisan migrate --seed
+docker compose exec php php artisan db:seed --class=DemoSeeder
 ```
 
 Frontend (local dev):
@@ -43,7 +48,7 @@ App:
   user `practice`, password from `.env` (`MYSQL_PASSWORD`)
 
 ```bash
-docker compose --profile dev up -d phpmyadmin
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile dev up -d phpmyadmin
 ```
 
 Production notes: set a non-placeholder `INITIAL_PASSWORD` (at least 12

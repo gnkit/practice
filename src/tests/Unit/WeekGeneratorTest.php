@@ -82,4 +82,12 @@ class WeekGeneratorTest extends TestCase
     {
         $this->assertSame(0, $this->generator->count('2026-02-01', '2026-01-01'));
     }
+
+    public function test_next_monday_follows_the_legacy_rhythm(): void
+    {
+        $this->assertSame('2026-09-28', $this->generator->nextMondayStart('2026-09-25')->toDateString());
+        $this->assertSame('2026-09-28', $this->generator->nextMondayStart('2026-09-27')->toDateString());
+        $this->assertSame('2026-10-05', $this->generator->nextMondayStart('2026-09-28')->toDateString());
+        $this->assertSame('2026-09-28', $this->generator->nextMondayStart('2026-09-24')->toDateString());
+    }
 }

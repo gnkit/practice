@@ -189,7 +189,7 @@ describe('DiaryWeeksSection', () => {
             { id: 10, starts_on: '2026-09-08', ends_on: '2026-09-14' },
             { id: 11, starts_on: '2026-09-15', ends_on: '2026-09-21' },
           ],
-          add_weeks: [{ starts_on: '2026-09-22', ends_on: '2026-09-28' }],
+          add_weeks: [{ starts_on: '2026-09-28', ends_on: '2026-10-04' }],
         },
       }),
     )

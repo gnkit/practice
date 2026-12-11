@@ -326,7 +326,7 @@ final class DiaryService
 
     private function appendWeeks(Diary $diary, DiaryWeek $last, string $endsOn): void
     {
-        $appendFrom = $last->ends_on->addDay()->toDateString();
+        $appendFrom = $this->generator->nextMondayStart($last->ends_on->toDateString())->toDateString();
         $count = $this->generator->count($appendFrom, $endsOn);
 
         for ($offset = 1; $offset <= $count; $offset++) {

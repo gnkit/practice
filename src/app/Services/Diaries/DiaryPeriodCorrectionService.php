@@ -271,8 +271,12 @@ final class DiaryPeriodCorrectionService
         foreach (array_values($addRows) as $row) {
             $start = CarbonImmutable::parse($row['starts_on'])->startOfDay();
             $end = CarbonImmutable::parse($row['ends_on'])->startOfDay();
+            $expectedStart = $this->nextMondayStart($previousEnd);
 
-            if ($end->lt($start) || ! $start->equalTo($previousEnd->addDay())) {
+            // Legacy rhythm: an added week is a full Monday–Sunday week; a
+            // weekend gap after a clipped Friday is expected, not an error.
+            if (! $start->equalTo($expectedStart)
+                || ! $end->equalTo($start->addDays(6))) {
                 throw ValidationException::withMessages([
                     'add_weeks' => __('messages.diaries.correction_dates_invalid'),
                 ]);
@@ -283,6 +287,13 @@ final class DiaryPeriodCorrectionService
         }
 
         return $result;
+    }
+
+    private function nextMondayStart(CarbonImmutable $date): CarbonImmutable
+    {
+        $dayOfWeek = (int) $date->dayOfWeekIso;
+
+        return $date->addDays($dayOfWeek === 1 ? 7 : 8 - $dayOfWeek)->startOfDay();
     }
 
     /**
@@ -336,7 +347,9 @@ final class DiaryPeriodCorrectionService
                 ]);
             }
 
-            if ($previousEnd !== null && ! $start->equalTo($previousEnd->addDay())) {
+            if ($previousEnd !== null
+                && ! $start->equalTo($previousEnd->addDay())
+                && ! $start->equalTo($this->nextMondayStart($previousEnd))) {
                 throw ValidationException::withMessages([
                     'weeks' => __('messages.diaries.correction_dates_invalid'),
                 ]);

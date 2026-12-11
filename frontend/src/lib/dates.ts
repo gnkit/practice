@@ -20,6 +20,24 @@ export function addDaysIso(value: string, days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
+/**
+ * First Monday strictly after the given date: Friday + 3, Sunday + 1,
+ * Monday + 7. Added practice weeks follow the legacy Monday–Sunday rhythm.
+ */
+export function nextMondayIso(value: string): string {
+  const [year, month, day] = value.split('-').map(Number)
+
+  if (!year || !month || !day) {
+    return value
+  }
+
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
+  // Sunday 0 → 1, Monday 1 → 7, Tuesday 2 → 6, …, Saturday 6 → 2.
+  const delta = weekday === 1 ? 7 : (8 - weekday) % 7 || 7
+
+  return addDaysIso(value, delta)
+}
+
 export function isoToLocalDate(value: string): Date | null {
   const [year, month, day] = value.split('-').map(Number)
 

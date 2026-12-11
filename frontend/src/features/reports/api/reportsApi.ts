@@ -1,4 +1,5 @@
 import type { Paginated } from '@/features/reference-data/api/referenceApi'
+import { currentLocale } from '@/i18n'
 import { axiosApi } from '@/shared/api/axiosApi'
 
 export type ReportPath = 'performance' | 'grade-sheet' | 'faculty-progress'
@@ -191,6 +192,11 @@ export function reportExportUrl(path: ReportPath, filters: ReportFilters): strin
   for (const [key, value] of Object.entries(buildReportParams(filters))) {
     params.set(key, String(value))
   }
+
+  // The sync xlsx is a plain browser navigation, so the axios Accept-Language
+  // interceptor never runs. Send the SPA locale explicitly; the backend gives
+  // ?locale= priority over Accept-Language.
+  params.set('locale', currentLocale())
 
   const query = params.toString()
   const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')

@@ -136,6 +136,34 @@ class ReportExportTest extends TestCase
         $this->assertSame('Успешно опубликованных (> 70)', $progressSheet->getCell('M1')->getValue());
     }
 
+    public function test_sync_export_follows_query_locale_over_accept_language(): void
+    {
+        $response = $this->actingAs($this->admin)
+            ->withHeader('Accept-Language', 'en-US')
+            ->get('/api/v1/reports/performance/export?locale=ru&min_overdue=0')
+            ->assertOk();
+
+        $sheet = IOFactory::load($response->getFile()->getPathname())->getActiveSheet();
+
+        $this->assertSame('Студент', $sheet->getCell('A1')->getValue());
+        $this->assertSame('Просрочено', $sheet->getCell('M1')->getValue());
+    }
+
+    public function test_queued_export_keeps_the_request_locale(): void
+    {
+        Queue::fake();
+
+        $this->actingAs($this->admin)
+            ->withHeader('Accept-Language', 'en-US')
+            ->postJson('/api/v1/reports/performance/exports?locale=ru')
+            ->assertStatus(202);
+
+        $this->assertDatabaseHas('report_exports', [
+            'user_id' => $this->admin->id,
+            'locale' => 'ru',
+        ]);
+    }
+
     public function test_formula_like_values_are_written_as_text(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Инженерия');

@@ -22,7 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
 import { toApiError } from '@/lib/api-error'
-import { addDaysIso, formatIsoDate, localIsoDate } from '@/lib/dates'
+import { addDaysIso, formatIsoDate, localIsoDate, nextMondayIso } from '@/lib/dates'
 import { CHARACTERISTIC_FILE_RULES, REPORT_FILE_RULES, validateFile } from '@/lib/file-validation'
 import { applyFieldErrors } from '@/lib/form-errors'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
@@ -239,8 +239,37 @@ export function DiaryWeeksSection({
         return t('orders.validation.weekDatesOrder')
       }
 
-      if (previousEnd !== null && row.starts_on !== addDaysIso(previousEnd, 1)) {
+      if (
+        previousEnd !== null &&
+        row.starts_on !== addDaysIso(previousEnd, 1) &&
+        row.starts_on !== nextMondayIso(previousEnd)
+      ) {
         return t('orders.validation.weekDatesGap')
+      }
+
+      previousEnd = row.ends_on
+    }
+
+    return null
+  }
+
+  const validateAddedRows = (
+    existing: Array<{ starts_on: string; ends_on: string }>,
+    added: Array<{ starts_on: string; ends_on: string }>,
+  ): string | null => {
+    let previousEnd = existing[existing.length - 1]?.ends_on ?? null
+
+    for (const row of added) {
+      if (previousEnd === null) {
+        return t('orders.validation.weekDatesRequired')
+      }
+
+      if (row.starts_on !== nextMondayIso(previousEnd)) {
+        return t('orders.validation.weekDatesGap')
+      }
+
+      if (row.ends_on !== addDaysIso(row.starts_on, 6)) {
+        return t('orders.validation.weekDatesOrder')
       }
 
       previousEnd = row.ends_on
@@ -299,9 +328,10 @@ export function DiaryWeeksSection({
       return
     }
 
-    const startsOn = addDaysIso(lastWeek.ends_on, 1)
+    const startsOn = nextMondayIso(lastWeek.ends_on)
     const addWeeks = [{ starts_on: startsOn, ends_on: addDaysIso(startsOn, 6) }]
-    const validationError = validateRows([...payloadWeeks(), ...addWeeks])
+    const existingRows = payloadWeeks()
+    const validationError = validateRows(existingRows) ?? validateAddedRows(existingRows, addWeeks)
 
     if (validationError !== null) {
       setError(validationError)

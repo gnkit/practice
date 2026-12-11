@@ -455,6 +455,72 @@ class DiaryPeriodCorrectionTest extends TestCase
         $this->assertDatabaseMissing('audit_logs', ['action' => 'diary.period_corrected']);
     }
 
+    public function test_added_week_after_a_friday_uses_the_next_full_monday_to_sunday(): void
+    {
+        $diary = $this->diaryFor('2026-01-05', '2026-01-09');
+        $weeks = $diary->weeks()->orderBy('number')->get();
+        $payload = $weeks->map(static fn ($week): array => [
+            'id' => $week->id,
+            'starts_on' => $week->starts_on->toDateString(),
+            'ends_on' => $week->ends_on->toDateString(),
+        ])->all();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $payload,
+                'add_weeks' => [
+                    ['starts_on' => '2026-01-12', 'ends_on' => '2026-01-18'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.ends_on', '2026-01-18');
+
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 2,
+            'starts_on' => '2026-01-12',
+            'ends_on' => '2026-01-18',
+        ]);
+
+        $diary->refresh()->load('weeks');
+        $payload = $diary->weeks->map(static fn ($week): array => [
+            'id' => $week->id,
+            'starts_on' => $week->starts_on->toDateString(),
+            'ends_on' => $week->ends_on->toDateString(),
+        ])->all();
+
+        // Re-saving the table with the weekend gap and adding one more week.
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $payload,
+                'add_weeks' => [
+                    ['starts_on' => '2026-01-19', 'ends_on' => '2026-01-25'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.ends_on', '2026-01-25');
+    }
+
+    public function test_added_week_must_be_exactly_seven_days(): void
+    {
+        $diary = $this->diaryFor('2026-01-05', '2026-01-09');
+        $weeks = $diary->weeks()->orderBy('number')->get();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/period-correction", [
+                'weeks' => $weeks->map(static fn ($week): array => [
+                    'id' => $week->id,
+                    'starts_on' => $week->starts_on->toDateString(),
+                    'ends_on' => $week->ends_on->toDateString(),
+                ])->all(),
+                'add_weeks' => [
+                    ['starts_on' => '2026-01-12', 'ends_on' => '2026-01-16'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('add_weeks');
+    }
+
     public function test_correction_can_add_weeks_to_the_end(): void
     {
         $diary = $this->diaryFor();

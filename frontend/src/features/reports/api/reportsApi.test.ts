@@ -32,6 +32,7 @@ describe('reportExportUrl', () => {
     expect(url).toContain('/api/v1/reports/grade-sheet/export?')
     expect(url).toContain('order_id=5')
     expect(url).toContain('status=checked')
+    expect(url).toContain('locale=ru')
     expect(url).not.toContain('group_id')
   })
 })

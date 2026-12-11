@@ -53,4 +53,16 @@ final class WeekGenerator
     {
         return self::boundsFor($startsOn, $endsOn, $number);
     }
+
+    /**
+     * The first Monday strictly after the given date. Friday + 3, Sunday + 1,
+     * Monday + 7; used by the legacy added-week rhythm (Mon–Sun).
+     */
+    public function nextMondayStart(string $value): CarbonImmutable
+    {
+        $date = CarbonImmutable::parse($value)->startOfDay();
+        $dayOfWeek = (int) $date->dayOfWeekIso;
+
+        return $date->addDays($dayOfWeek === 1 ? 7 : 8 - $dayOfWeek);
+    }
 }

@@ -29,6 +29,7 @@ services:
     build:
       context: ./docker/php
     container_name: practice_queue
+    user: "www-data"
     command: php artisan queue:work --queue=notifications,default --tries=3 --timeout=120 --max-time=3600 --max-jobs=500 --memory=192
     volumes:
       - ./src:/var/www
@@ -51,6 +52,7 @@ services:
     build:
       context: ./docker/php
     container_name: practice_queue_exports
+    user: "www-data"
     command: php -d memory_limit=512M artisan queue:work --queue=exports --tries=2 --timeout=600 --max-time=7200 --max-jobs=20 --memory=384
     volumes:
       - ./src:/var/www
@@ -73,6 +75,7 @@ services:
     build:
       context: ./docker/php
     container_name: practice_queue_imports
+    user: "www-data"
     command: php -d memory_limit=1G artisan queue:work --queue=imports --tries=1 --timeout=600 --max-time=7200 --max-jobs=10 --memory=800
     volumes:
       - ./src:/var/www
@@ -95,6 +98,7 @@ services:
     build:
       context: ./docker/php
     container_name: practice_scheduler
+    user: "www-data"
     command: php artisan schedule:work
     volumes:
       - ./src:/var/www

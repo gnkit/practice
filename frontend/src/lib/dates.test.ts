@@ -5,6 +5,7 @@ import {
   formatIsoDateTime,
   isoToLocalDate,
   localDateToIso,
+  nextMondayIso,
 } from './dates'
 
 describe('formatIsoDate', () => {
@@ -76,5 +77,27 @@ describe('formatIsoDateTime', () => {
 
   it('returns malformed input unchanged', () => {
     expect(formatIsoDateTime('not-a-date')).toBe('not-a-date')
+  })
+})
+
+describe('nextMondayIso', () => {
+  it('moves Friday to the following Monday', () => {
+    expect(nextMondayIso('2026-09-25')).toBe('2026-09-28')
+  })
+
+  it('moves Sunday to the next day', () => {
+    expect(nextMondayIso('2026-09-27')).toBe('2026-09-28')
+  })
+
+  it('moves Monday a full week forward', () => {
+    expect(nextMondayIso('2026-09-28')).toBe('2026-10-05')
+  })
+
+  it('moves Thursday to the following Monday', () => {
+    expect(nextMondayIso('2026-09-24')).toBe('2026-09-28')
+  })
+
+  it('returns malformed input unchanged', () => {
+    expect(nextMondayIso('2026-09')).toBe('2026-09')
   })
 })

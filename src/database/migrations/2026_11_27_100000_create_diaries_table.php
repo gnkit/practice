@@ -18,6 +18,8 @@ return new class extends Migration
             $table->decimal('final_grade', 5, 2)->nullable();
             $table->string('school_characteristic_path')->nullable();
             $table->timestamps();
+
+            $table->index(['starts_on', 'ends_on']);
         });
     }
 

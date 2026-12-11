@@ -118,28 +118,34 @@ final class OrderService
 
     public function uploadDocument(Order $order, UploadedFile $file, User $actor): Order
     {
-        $locked = DB::transaction(function () use ($order, $file, $actor): Order {
-            /** @var Order $current */
-            $current = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
-            $old = $current->document_path;
+        $path = $file->storeAs('orders/'.$order->id, $file->hashName(), 'local');
 
-            $path = $file->storeAs('orders/'.$current->id, $file->hashName(), 'local');
+        if ($path === false) {
+            throw ValidationException::withMessages([
+                'file' => __('messages.common.file_save_failed'),
+            ]);
+        }
 
-            if ($path === false) {
-                throw ValidationException::withMessages([
-                    'file' => __('messages.common.file_save_failed'),
-                ]);
-            }
+        try {
+            $locked = DB::transaction(function () use ($order, $path, $actor): Order {
+                /** @var Order $current */
+                $current = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+                $old = $current->document_path;
 
-            $current->update(['document_path' => $path]);
-            $this->audit->log($actor, 'order.document_uploaded', $current);
+                $current->update(['document_path' => $path]);
+                $this->audit->log($actor, 'order.document_uploaded', $current);
 
-            if ($old !== null && $old !== $path) {
-                DB::afterCommit(static fn () => Storage::disk('local')->delete($old));
-            }
+                if ($old !== null && $old !== $path) {
+                    DB::afterCommit(static fn () => Storage::disk('local')->delete($old));
+                }
 
-            return $current;
-        });
+                return $current;
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($path);
+
+            throw $exception;
+        }
 
         return $locked->refresh();
     }

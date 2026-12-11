@@ -19,6 +19,7 @@ return new class extends Migration
             $table->string('preview_hash', 64)->nullable();
             $table->json('rows')->nullable();
             $table->json('counts')->nullable();
+            $table->string('error', 500)->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 

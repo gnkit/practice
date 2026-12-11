@@ -16,9 +16,14 @@ class FacultyProgressController extends ReportController
     public function index(FacultyProgressRequest $request, FacultyProgressService $service): JsonResponse
     {
         $user = $this->reporter($request, 'viewReports');
-        $result = $service->build($user, $request->filters());
+        $result = $service->build(
+            $user,
+            $request->filters(),
+            max(1, $request->integer('page', 1)),
+            $this->perPage($request),
+        );
 
-        return $this->page($request, $result['rows']);
+        return $this->page($request, $result['rows'], $result['total']);
     }
 
     public function export(
@@ -28,7 +33,7 @@ class FacultyProgressController extends ReportController
     ): BinaryFileResponse {
         $user = $this->reporter($request, 'exportReports');
         $filters = $request->filters();
-        $result = $service->build($user, $filters);
+        $result = $service->build($user, $filters, null, null);
 
         return $this->download(
             $request,

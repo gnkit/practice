@@ -21,13 +21,18 @@ export interface ImportCounts {
   errors: number
 }
 
+export type ImportStatus = 'queued' | 'processing' | 'previewed' | 'committed' | 'failed'
+
 export interface ImportBatch {
   id: number
   type: ImportType
   file_name: string
-  status: 'previewed' | 'committed' | 'failed'
+  status: ImportStatus
   counts: ImportCounts | null
   rows: ImportRow[] | null
+  rows_total: number
+  rows_truncated: boolean
+  error: string | null
   created_at: string | null
   created_by: string | null
 }
@@ -43,6 +48,12 @@ export async function previewImport(type: ImportType, file: File): Promise<Impor
 
 export async function commitImport(id: number): Promise<ImportBatch> {
   const { data } = await axiosApi.post<{ data: ImportBatch }>(`/api/v1/imports/${id}/commit`)
+
+  return data.data
+}
+
+export async function fetchImport(id: number): Promise<ImportBatch> {
+  const { data } = await axiosApi.get<{ data: ImportBatch }>(`/api/v1/imports/${id}`)
 
   return data.data
 }

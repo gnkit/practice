@@ -865,7 +865,11 @@
     },
     "status": {
       "committed": "applied",
-      "preview": "preview"
+      "preview": "preview",
+      "queued": "queued",
+      "processing": "processing",
+      "failed": "failed",
+      "queuedHint": "The import runs in the background — the result will appear here."
     },
     "counts": "Create: {{created}} · Update: {{updated}} · Errors: {{errors}}",
     "table": {
@@ -881,7 +885,9 @@
     "rowsNotStored": "After applying, only the totals are stored: per-row IIN and names are not kept.",
     "chooseFile": "Choose a file.",
     "previewToast": "File checked. Review the report before applying.",
-    "committedToast": "Import applied."
+    "committedToast": "Import applied.",
+    "failed": "The file could not be processed.",
+    "rowsTruncated": "Showing the first 500 of {{total}} rows."
   },
   "notifications": {
     "title": "Notifications",

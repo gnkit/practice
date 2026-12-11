@@ -21,8 +21,12 @@ final class FacultyProgressService
      * @param  array<string, mixed>  $filters
      * @return array{rows: list<array<string, mixed>>, total: int}
      */
-    public function build(User $viewer, array $filters): array
-    {
+    public function build(
+        User $viewer,
+        array $filters,
+        ?int $page = null,
+        ?int $perPage = null,
+    ): array {
         $today = CarbonImmutable::today()->toDateString();
         $deadline = 'greatest('
             .'date_add(dw.ends_on, interval 1 day),'
@@ -82,7 +86,13 @@ final class FacultyProgressService
             ->selectRaw("(select count(*) from diary_weeks dw where dw.diary_id = diaries.id and dw.status = 'draft' and dw.report_path is null and {$deadline}) as without_report", [$today]);
 
         $aggregates = DB::query()
-            ->fromSub($query, 'd')
+            ->fromSub($query, 'd');
+
+        $total = (int) (clone $aggregates)
+            ->distinct()
+            ->count('d.faculty_id');
+
+        $rowsQuery = $aggregates
             ->selectRaw('d.faculty_id')
             ->selectRaw('max(d.faculty_name) as faculty_name')
             ->selectRaw('count(distinct d.student_id) as students')
@@ -97,8 +107,13 @@ final class FacultyProgressService
             ->selectRaw('sum(case when d.final_grade > 70 then 1 else 0 end) as success')
             ->selectRaw('avg(case when d.final_grade is not null then d.final_grade end) as average')
             ->groupBy('d.faculty_id')
-            ->orderBy('faculty_name')
-            ->get();
+            ->orderBy('faculty_name');
+
+        if ($perPage !== null && $perPage > 0) {
+            $rowsQuery->forPage(max(1, $page ?? 1), $perPage);
+        }
+
+        $aggregates = $rowsQuery->get();
 
         $rows = [];
 
@@ -157,7 +172,7 @@ final class FacultyProgressService
 
         return [
             'rows' => $rows,
-            'total' => count($rows),
+            'total' => $total,
         ];
     }
 }

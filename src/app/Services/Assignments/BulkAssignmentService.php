@@ -14,6 +14,7 @@ use App\Services\Diaries\DiaryService;
 use App\Services\Diaries\WeekGenerator;
 use App\Support\DataScope;
 use App\Support\TutorEligibility;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -59,6 +60,8 @@ final class BulkAssignmentService
         $warnings = [];
 
         DB::transaction(function () use ($data, $actor, &$created, &$skipped, &$warnings): void {
+            /** @var list<array{actor: User|null, action: string, entity: Model, before?: array<string, mixed>, after?: array<string, mixed>}> $events */
+            $events = [];
             // Serialise concurrent creates for the same order.
             Order::query()->whereKey($data['order_id'])->lockForUpdate()->first();
 
@@ -94,19 +97,36 @@ final class BulkAssignmentService
                     'tutor_id' => $data['tutor_id'],
                 ]);
 
-                $this->audit->log($actor, 'assignment.created', $assignment, [], [
-                    'order_id' => $assignment->order_id,
-                    'student_id' => $assignment->student_id,
-                    'institution_id' => $assignment->institution_id,
-                    'tutor_id' => $assignment->tutor_id,
-                ]);
+                $events[] = [
+                    'actor' => $actor,
+                    'action' => 'assignment.created',
+                    'entity' => $assignment,
+                    'after' => [
+                        'order_id' => $assignment->order_id,
+                        'student_id' => $assignment->student_id,
+                        'institution_id' => $assignment->institution_id,
+                        'tutor_id' => $assignment->tutor_id,
+                    ],
+                ];
 
                 $diary = $this->diaries->createForAssignment(
                     $assignment,
                     (string) $data['starts_on'],
                     (string) $data['ends_on'],
                     $actor,
+                    false,
                 );
+
+                $events[] = [
+                    'actor' => $actor,
+                    'action' => 'diary.created',
+                    'entity' => $diary,
+                    'after' => [
+                        'assignment_id' => $assignment->id,
+                        'starts_on' => $data['starts_on'],
+                        'ends_on' => $data['ends_on'],
+                    ],
+                ];
 
                 $created[] = [
                     'assignment_id' => $assignment->id,
@@ -114,6 +134,8 @@ final class BulkAssignmentService
                     'student' => $student,
                 ];
             }
+
+            $this->audit->logMany($events);
         });
 
         return [

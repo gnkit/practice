@@ -176,9 +176,7 @@ return [
     ],
     'imports' => [
         'missing_columns' => 'The file is missing required columns: :columns.',
-        'commit_failed' => 'The import could not be applied. Check the data and try again.',
         'commit_in_progress' => 'The import is already being applied. Wait for it to finish.',
-        'import_in_progress' => 'Another import is already running. Wait for it to finish.',
         'iin_duplicate' => 'IIN is duplicated in the file (line :line).',
         'field_required' => ':field is required.',
         'email_invalid' => 'Invalid email.',
@@ -217,6 +215,7 @@ return [
         'graded' => 'Graded',
     ],
     'reports' => [
+        'export_rows_too_large' => 'The report has more than :limit rows. Narrow the filters or export in parts.',
         'export_too_large' => 'The report is too large for instant export (more than :limit rows). Use the background export.',
     ],
 ];

@@ -100,7 +100,9 @@ class ThrottleIsolationTest extends TestCase
             ->getJson('/api/v1/users')
             ->assertStatus(429);
 
-        $this->actingAs($this->admin)
+        // The global api budget is per user; a different admin still proves the
+        // export route has its own budget.
+        $this->actingAs($this->userWithRole('admin'))
             ->getJson('/api/v1/reports/performance/export')
             ->assertOk();
     }
@@ -201,5 +203,35 @@ class ThrottleIsolationTest extends TestCase
         );
         $this->assertSame(5, (int) config('auth.account_attempts_per_minute'));
         $this->assertSame(20, (int) config('auth.account_attempts_per_hour'));
+    }
+
+    public function test_global_api_budget_is_per_user(): void
+    {
+        for ($request = 0; $request < 120; $request++) {
+            $this->actingAs($this->admin)
+                ->getJson('/api/v1/notifications/unread-count')
+                ->assertOk();
+        }
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/notifications/unread-count')
+            ->assertStatus(429);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/notifications/unread-count')
+            ->assertOk();
+    }
+
+    public function test_bulk_assignment_budget_is_ten_per_minute(): void
+    {
+        for ($request = 0; $request < 10; $request++) {
+            $this->actingAs($this->admin)
+                ->postJson('/api/v1/assignments/bulk/preview', [])
+                ->assertStatus(422);
+        }
+
+        $this->actingAs($this->admin)
+            ->postJson('/api/v1/assignments/bulk/preview', [])
+            ->assertStatus(429);
     }
 }

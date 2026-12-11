@@ -21,7 +21,6 @@ use App\Support\TutorEligibility;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -158,16 +157,27 @@ final class AssignmentService
             $reason,
             $confirm,
         ): void {
-            // Assignment updates can change the diary owner chain and reviewer
-            // composition. Follow the same diary-first order as every other
-            // diary write, then lock the assignment row itself.
+            // Lock order follows the domain order: orders → assignments →
+            // diaries → weeks → reviewers. Both the current and the target
+            // order are locked in id order so two moves cannot deadlock.
+            $targetOrderId = array_key_exists('order_id', $data)
+                ? (int) $data['order_id']
+                : (int) $assignment->order_id;
+            $orderIds = array_values(array_unique(array_filter([
+                (int) $assignment->order_id,
+                $targetOrderId,
+            ])));
+            sort($orderIds);
+
+            Order::query()->whereKey($orderIds)->orderBy('id')->lockForUpdate()->get();
+
+            /** @var Assignment $locked */
+            $locked = Assignment::query()->whereKey($assignment->getKey())->lockForUpdate()->firstOrFail();
+
             /** @var Diary|null $diary */
             $diary = $diaryId === null
                 ? null
                 : Diary::query()->whereKey($diaryId)->lockForUpdate()->firstOrFail();
-
-            /** @var Assignment $locked */
-            $locked = Assignment::query()->whereKey($assignment->getKey())->lockForUpdate()->firstOrFail();
 
             if ($diary !== null) {
                 $locked->setRelation('diary', $diary);
@@ -185,13 +195,10 @@ final class AssignmentService
                 $this->guardTutor($newTutorId);
             }
 
-            // Serialise order moves with create() and other updates: the
-            // duplicate guard must run after the target order row is locked,
+            // The duplicate guard runs after the target order row is locked,
             // otherwise two concurrent PATCHes can both move a student's
             // assignments into the same order.
             if (array_key_exists('order_id', $data)) {
-                $targetOrderId = (int) $data['order_id'];
-                Order::query()->whereKey($targetOrderId)->lockForUpdate()->firstOrFail();
                 $this->guardDuplicate(
                     $targetOrderId,
                     (int) $locked->student_id,
@@ -376,18 +383,18 @@ final class AssignmentService
 
         $diaryId = $assignment->diary()->value('id');
 
-        /** @var list<string> $filePaths */
-        $filePaths = DB::transaction(function () use ($assignment, $diaryId, $actor): array {
-            // Deletion removes the diary with all its rows. Lock it first so a
+        DB::transaction(function () use ($assignment, $diaryId, $actor): void {
+            /** @var Assignment $locked */
+            $locked = Assignment::query()->whereKey($assignment->getKey())->lockForUpdate()->firstOrFail();
+
+            // Deletion removes the diary with all its rows. Lock the diary
+            // after the assignment (orders → assignments → diaries) so a
             // concurrent publish/grade cannot commit between the guards and
             // the delete.
             /** @var Diary|null $diary */
             $diary = $diaryId === null
                 ? null
                 : Diary::query()->whereKey($diaryId)->lockForUpdate()->firstOrFail();
-
-            /** @var Assignment $locked */
-            $locked = Assignment::query()->whereKey($assignment->getKey())->lockForUpdate()->firstOrFail();
 
             if ($diary !== null) {
                 $locked->setRelation('diary', $diary);
@@ -406,44 +413,19 @@ final class AssignmentService
                 'tutor_id' => $locked->tutor_id,
             ]);
 
-            $filePaths = [];
-
             if ($diary !== null) {
-                $diary->loadMissing('weeks');
-
-                foreach ($diary->weeks as $week) {
-                    if ($week->report_path !== null) {
-                        $filePaths[] = $week->report_path;
-                    }
-                }
-
-                if ($diary->school_characteristic_path !== null) {
-                    $filePaths[] = $diary->school_characteristic_path;
-                }
-
                 $this->audit->log($actor, 'diary.deleted', $diary, [
                     'assignment_id' => $diary->assignment_id,
                     'starts_on' => $diary->starts_on->toDateString(),
                     'ends_on' => $diary->ends_on->toDateString(),
                 ]);
 
-                // Bypass the model deleting event: private files are removed
-                // only after the transaction commits.
-                Diary::query()->whereKey($diary->getKey())->delete();
+                // The observer removes private files after the commit.
+                $diary->delete();
             }
 
             $locked->delete();
-
-            return array_values(array_unique($filePaths));
         });
-
-        if ($filePaths !== []) {
-            DB::afterCommit(static function () use ($filePaths): void {
-                foreach ($filePaths as $path) {
-                    Storage::disk('local')->delete($path);
-                }
-            });
-        }
     }
 
     private function guardManageScope(Assignment $assignment, User $actor): void

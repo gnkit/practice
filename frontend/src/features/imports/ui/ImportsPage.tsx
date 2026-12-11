@@ -20,9 +20,11 @@ import { toApiError } from '@/lib/api-error'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import {
   actionLabels,
+  fetchImport,
   importTypeLabels,
   type ImportBatch,
   type ImportRowAction,
+  type ImportStatus,
   type ImportType,
 } from '../api/importsApi'
 import { useCommitImport, usePreviewImport } from '../model/useImports'
@@ -48,6 +50,50 @@ export function ImportsPage() {
   const preview = usePreviewImport()
   const commit = useCommitImport()
 
+  const statusLabel = (status: ImportStatus): string => {
+    switch (status) {
+      case 'queued':
+        return t('imports.status.queued')
+      case 'processing':
+        return t('imports.status.processing')
+      case 'committed':
+        return t('imports.status.committed')
+      case 'failed':
+        return t('imports.status.failed')
+      default:
+        return t('imports.status.preview')
+    }
+  }
+
+  const poll = async (initial: ImportBatch) => {
+    let current = initial
+    const started = Date.now()
+
+    while (
+      (current.status === 'queued' || current.status === 'processing') &&
+      Date.now() - started < 60_000
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 2_000))
+
+      try {
+        current = await fetchImport(current.id)
+        setBatch(current)
+      } catch (pollError) {
+        setError(toApiError(pollError).message)
+
+        return
+      }
+    }
+
+    if (current.status === 'previewed') {
+      toast.success(t('imports.previewToast'))
+    } else if (current.status === 'committed') {
+      toast.success(t('imports.committedToast'))
+    } else if (current.status === 'failed') {
+      setError(current.error ?? t('imports.failed'))
+    }
+  }
+
   const handlePreview = async () => {
     if (!file) {
       setError(t('imports.chooseFile'))
@@ -59,7 +105,14 @@ export function ImportsPage() {
     try {
       const result = await preview.mutateAsync({ type, file })
       setBatch(result)
-      toast.success(t('imports.previewToast'))
+
+      if (result.status === 'queued' || result.status === 'processing') {
+        void poll(result)
+      } else if (result.status === 'previewed') {
+        toast.success(t('imports.previewToast'))
+      } else if (result.status === 'failed') {
+        setError(result.error ?? t('imports.failed'))
+      }
     } catch (previewError) {
       setBatch(null)
       setError(toApiError(previewError).message)
@@ -76,7 +129,12 @@ export function ImportsPage() {
     try {
       const result = await commit.mutateAsync(batch.id)
       setBatch(result)
-      toast.success(t('imports.committedToast'))
+
+      if (result.status === 'queued' || result.status === 'processing') {
+        void poll(result)
+      } else if (result.status === 'committed') {
+        toast.success(t('imports.committedToast'))
+      }
     } catch (commitError) {
       setError(toApiError(commitError).message)
     }
@@ -138,24 +196,25 @@ export function ImportsPage() {
         </CardContent>
       </Card>
 
-      {batch && counts ? (
+      {batch ? (
         <Card>
           <CardHeader>
             <CardTitle>
-              {batch.file_name} ·{' '}
-              {batch.status === 'committed'
-                ? t('imports.status.committed')
-                : t('imports.status.preview')}
+              {batch.file_name} · {statusLabel(batch.status)}
             </CardTitle>
             <CardDescription>
-              {t('imports.counts', {
-                created: counts.created,
-                updated: counts.updated,
-                errors: counts.errors,
-              })}
+              {counts
+                ? t('imports.counts', {
+                    created: counts.created,
+                    updated: counts.updated,
+                    errors: counts.errors,
+                  })
+                : t('imports.status.queuedHint')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {batch.error ? <Alert variant="destructive">{batch.error}</Alert> : null}
+
             {rows.length > 0 ? (
               <div className="max-h-96 overflow-auto rounded-lg border">
                 <Table>
@@ -186,12 +245,16 @@ export function ImportsPage() {
                 </Table>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">{t('imports.rowsNotStored')}</p>
+              <p className="text-sm text-muted-foreground">
+                {batch.rows_truncated
+                  ? t('imports.rowsTruncated', { total: batch.rows_total })
+                  : t('imports.rowsNotStored')}
+              </p>
             )}
 
             <div className="flex flex-wrap items-center gap-3">
               <Button
-                disabled={commit.isPending || batch.status === 'committed'}
+                disabled={commit.isPending || batch.status !== 'previewed'}
                 onClick={() => void handleCommit()}
               >
                 {commit.isPending ? <Spinner /> : null}

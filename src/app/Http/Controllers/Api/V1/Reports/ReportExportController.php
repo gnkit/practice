@@ -11,6 +11,9 @@ use App\Jobs\GenerateReportExport;
 use App\Models\ReportExport;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Reports\FacultyProgressService;
+use App\Services\Reports\GradeSheetService;
+use App\Services\Reports\PerformanceReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -22,11 +25,32 @@ class ReportExportController extends ReportController
     /** @var list<string> */
     private const TYPES = ['performance', 'grade-sheet', 'faculty-progress'];
 
-    public function store(ReportExportRequest $request, string $report): JsonResponse
-    {
+    public function store(
+        ReportExportRequest $request,
+        string $report,
+        PerformanceReportService $performance,
+        GradeSheetService $gradeSheets,
+        FacultyProgressService $facultyProgress,
+    ): JsonResponse {
         $user = $this->reporter($request, 'exportReports');
 
         abort_unless(in_array($report, self::TYPES, true), Response::HTTP_NOT_FOUND);
+
+        $filters = $request->filters();
+        $maxRows = max(1, (int) config('reports.export_max_rows', 50000));
+
+        $total = match ($report) {
+            'performance' => $performance->build($user, $filters, 1, 1)['total'],
+            'grade-sheet' => $gradeSheets->build($user, $filters, 1, 1)['total'],
+            'faculty-progress' => $facultyProgress->build($user, $filters)['total'],
+        };
+
+        if ($total > $maxRows) {
+            return response()->json([
+                'message' => __('messages.reports.export_rows_too_large', ['limit' => $maxRows]),
+                'code' => 'export_too_large',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
 
         /** @var ReportExport $export */
         $export = ReportExport::query()->create([
@@ -34,7 +58,7 @@ class ReportExportController extends ReportController
             'role' => $user->activeRole(),
             'locale' => app()->getLocale(),
             'report' => $report,
-            'filters' => $request->filters(),
+            'filters' => $filters,
             'status' => 'pending',
         ]);
 

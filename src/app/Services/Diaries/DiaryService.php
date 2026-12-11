@@ -43,10 +43,11 @@ final class DiaryService
         string $startsOn,
         string $endsOn,
         User $actor,
+        bool $audit = true,
     ): Diary {
         $this->assertPeriod($startsOn, $endsOn);
 
-        return DB::transaction(function () use ($assignment, $startsOn, $endsOn, $actor): Diary {
+        return DB::transaction(function () use ($assignment, $startsOn, $endsOn, $actor, $audit): Diary {
             if ($assignment->diary()->exists()) {
                 throw ValidationException::withMessages([
                     'assignment_id' => __('messages.diaries.duplicate'),
@@ -66,11 +67,13 @@ final class DiaryService
                 'user_id' => $assignment->tutor_id,
             ]);
 
-            $this->audit->log($actor, 'diary.created', $diary, [], [
-                'assignment_id' => $assignment->id,
-                'starts_on' => $startsOn,
-                'ends_on' => $endsOn,
-            ]);
+            if ($audit) {
+                $this->audit->log($actor, 'diary.created', $diary, [], [
+                    'assignment_id' => $assignment->id,
+                    'starts_on' => $startsOn,
+                    'ends_on' => $endsOn,
+                ]);
+            }
 
             return $diary->load(self::RELATIONS);
         });
@@ -153,15 +156,23 @@ final class DiaryService
     {
         $count = $this->generator->count($startsOn, $endsOn);
 
+        /** @var list<array<string, mixed>> $rows */
+        $rows = [];
+
         for ($number = 1; $number <= $count; $number++) {
             [$weekStart, $weekEnd] = $this->generator->bounds($startsOn, $endsOn, $number);
 
-            $diary->weeks()->create([
+            $rows[] = [
+                'diary_id' => $diary->id,
                 'number' => $number,
                 'starts_on' => $weekStart->toDateString(),
                 'ends_on' => $weekEnd->toDateString(),
                 'status' => DiaryWeekStatus::Draft->value,
-            ]);
+            ];
+        }
+
+        if ($rows !== []) {
+            $diary->weeks()->insert($rows);
         }
     }
 
@@ -183,6 +194,9 @@ final class DiaryService
 
         /** @var Collection<int, DiaryWeek> $existing */
         $existing = $weeks->keyBy('number');
+
+        /** @var list<array<string, mixed>> $newRows */
+        $newRows = [];
 
         /** @var Collection<int, DiaryWeek> $trailing */
         $trailing = $existing->filter(
@@ -215,12 +229,17 @@ final class DiaryService
                 continue;
             }
 
-            $diary->weeks()->create([
+            $newRows[] = [
+                'diary_id' => $diary->id,
                 'number' => $number,
                 'starts_on' => $weekStart->toDateString(),
                 'ends_on' => $weekEnd->toDateString(),
                 'status' => DiaryWeekStatus::Draft->value,
-            ]);
+            ];
+        }
+
+        if ($newRows !== []) {
+            $diary->weeks()->insert($newRows);
         }
     }
 

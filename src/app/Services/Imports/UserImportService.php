@@ -14,10 +14,10 @@ use App\Models\Program;
 use App\Models\ProgramGroup;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Auth\InitialPasswordService;
 use App\Support\AcademicCode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -76,46 +76,71 @@ final class UserImportService
     public function __construct(
         private readonly SpreadsheetReader $reader,
         private readonly AuditLogger $audit,
+        private readonly InitialPasswordService $initialPassword,
     ) {}
 
-    public function preview(string $type, UploadedFile $file, User $actor): ImportBatch
+    /**
+     * Parses a queued batch and stores the preview rows. The job owns the
+     * queue/HTTP boundary; a parse failure marks the batch failed and removes
+     * the uploaded file, so no PII is left behind.
+     */
+    public function previewBatch(ImportBatch $batch, User $actor): ImportBatch
     {
         $this->raiseResourceLimits();
 
-        $path = $file->store('imports', 'local');
+        $path = (string) $batch->file_path;
 
-        if ($path === false) {
-            throw new RuntimeException(__('messages.common.file_save_failed'));
+        if ($path === '' || ! Storage::disk('local')->exists($path)) {
+            $this->markFailed($batch, __('messages.imports.read_failed'));
+
+            throw new RuntimeException(__('messages.imports.read_failed'));
         }
 
-        $absolute = Storage::disk('local')->path($path);
+        $batch->forceFill([
+            'status' => ImportBatchStatus::Processing,
+            'error' => null,
+        ])->save();
 
         try {
-            return $this->buildPreview($type, $file, $actor, $path, $absolute);
+            $rows = $this->prepareRows($batch->type, $path);
+            $encoded = json_encode($rows, JSON_UNESCAPED_UNICODE);
+
+            if ($encoded === false || strlen($encoded) > (int) config('imports.max_payload_bytes')) {
+                throw new RuntimeException(__('messages.imports.rows_too_large'));
+            }
         } catch (\Throwable $exception) {
-            // A failed parse must not leave a 64 MB file with PII on disk: no
-            // batch row exists yet, so imports:prune cannot see it either.
-            Storage::disk('local')->delete($path);
+            $this->markFailed($batch, $exception->getMessage(), true);
 
             throw $exception;
         }
+
+        $batch->forceFill([
+            'status' => ImportBatchStatus::Previewed,
+            'preview_hash' => $this->hashRows($rows),
+            'rows' => $rows,
+            'counts' => $this->counts($rows),
+            'error' => null,
+        ])->save();
+
+        $this->audit->log($actor, 'import.previewed', $batch, [], [
+            'type' => $batch->type,
+            'rows' => count($rows),
+        ]);
+
+        return $batch->refresh();
     }
 
-    private function buildPreview(
-        string $type,
-        UploadedFile $file,
-        User $actor,
-        string $path,
-        string $absolute,
-    ): ImportBatch {
-        $sheet = $this->reader->read($absolute);
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function prepareRows(string $type, string $path): array
+    {
+        $sheet = $this->reader->read(Storage::disk('local')->path($path));
 
         $headerToField = $this->mapHeaders($type, $sheet['headers']);
         $missing = array_diff(self::REQUIRED, array_values($headerToField));
 
         if ($missing !== []) {
-            Storage::disk('local')->delete($path);
-
             throw new RuntimeException(
                 __('messages.imports.missing_columns', [
                     'columns' => implode(', ', $this->humanHeaders($missing)),
@@ -196,42 +221,23 @@ final class UserImportService
             );
         }
 
-        $batch = $this->persistPreview($type, $file, $actor, $path, $rows);
-
-        $this->audit->log($actor, 'import.previewed', $batch, [], [
-            'type' => $type,
-            'rows' => count($rows),
-        ]);
-
-        return $batch;
+        return $rows;
     }
 
-    /**
-     * @param  list<array<string, mixed>>  $rows
-     */
-    private function persistPreview(
-        string $type,
-        UploadedFile $file,
-        User $actor,
-        string $path,
-        array $rows,
-    ): ImportBatch {
-        $encoded = json_encode($rows, JSON_UNESCAPED_UNICODE);
+    private function markFailed(ImportBatch $batch, string $message, bool $deleteFile = false): void
+    {
+        $payload = [
+            'status' => ImportBatchStatus::Failed,
+            'error' => mb_substr($message, 0, 500),
+            'rows' => null,
+        ];
 
-        if ($encoded === false || strlen($encoded) > (int) config('imports.max_payload_bytes')) {
-            throw new RuntimeException(__('messages.imports.rows_too_large'));
+        if ($deleteFile && $batch->file_path !== null) {
+            Storage::disk('local')->delete($batch->file_path);
+            $payload['file_path'] = null;
         }
 
-        return ImportBatch::query()->create([
-            'type' => $type,
-            'file_name' => $file->getClientOriginalName(),
-            'file_path' => $path,
-            'status' => ImportBatchStatus::Previewed,
-            'preview_hash' => $this->hashRows($rows),
-            'rows' => $rows,
-            'counts' => $this->counts($rows),
-            'created_by' => $actor->id,
-        ]);
+        $batch->forceFill($payload)->save();
     }
 
     public function commit(ImportBatch $batch, User $actor): ImportBatch
@@ -276,7 +282,10 @@ final class UserImportService
                 throw new RuntimeException(__('messages.imports.stale_preview'));
             }
 
-            $locked->forceFill(['status' => ImportBatchStatus::Processing])->save();
+            $locked->forceFill([
+                'status' => ImportBatchStatus::Processing,
+                'error' => null,
+            ])->save();
 
             return $locked;
         });
@@ -456,10 +465,10 @@ final class UserImportService
             'course' => $data['course'] ?? null,
         ]);
         $user->forceFill([
-            'status' => UserStatus::Pending,
+            'status' => UserStatus::Active,
             'auth_provider' => 'local',
-            'must_change_password' => false,
         ])->save();
+        $this->initialPassword->apply($user);
 
         $user->syncRoles([$role]);
 

@@ -35,6 +35,7 @@ return new class extends Migration
 
             $table->index('password_changed_at');
             $table->index('last_login_at');
+            $table->index(['last_name', 'first_name']);
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {

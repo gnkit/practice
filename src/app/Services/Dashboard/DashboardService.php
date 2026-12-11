@@ -11,7 +11,6 @@ use App\Models\DiaryWeek;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Diaries\SubmissionWindow;
-use App\Services\Sla\SlaService;
 use App\Support\DataScope;
 use App\Support\Rbac\RoleCatalog;
 use App\Support\SchoolRepresentative;
@@ -33,8 +32,6 @@ use Illuminate\Support\Facades\Cache;
 final class DashboardService
 {
     private const CACHE_SECONDS = 60;
-
-    public function __construct(private readonly SlaService $sla) {}
 
     /**
      * @return array{
@@ -399,33 +396,21 @@ final class DashboardService
      */
     private function slaOverdue(Builder $base): int
     {
-        $horizon = CarbonImmutable::today()->addDays(8);
-        $candidate = $this->sla->candidateWeeks($horizon);
+        $today = CarbonImmutable::today()->toDateString();
 
-        /** @var Collection<int, Diary> $diaries */
-        $diaries = (clone $base)
-            ->with([
-                'assignment.student',
-                'assignment.tutor',
-                'reviewers.user',
-                'weeks' => $candidate,
-                'weeks.schoolConfirmations',
-            ])
-            ->whereNull('final_grade')
-            ->whereHas('weeks', $candidate)
-            ->get();
+        $query = (clone $base)
+            ->whereNull('diaries.final_grade')
+            ->join('diary_weeks', 'diary_weeks.diary_id', '=', 'diaries.id')
+            ->where('diary_weeks.status', DiaryWeekStatus::Draft->value)
+            ->whereRaw(
+                'greatest('
+                .'date_add(diary_weeks.ends_on, interval 1 day),'
+                .'coalesce(diary_weeks.submission_open_until, diary_weeks.ends_on)'
+                .') < ?',
+                [$today],
+            );
 
-        /** @var Collection<int, DiaryWeek> $weeks */
-        $weeks = new Collection;
-
-        foreach ($diaries as $diary) {
-            foreach ($diary->weeks as $week) {
-                $week->setRelation('diary', $diary);
-                $weeks->push($week);
-            }
-        }
-
-        return $this->sla->summary($weeks)['student']['overdue'];
+        return (int) $query->distinct()->count('diary_weeks.id');
     }
 
     /**

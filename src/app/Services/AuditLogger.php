@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -58,6 +59,51 @@ final class AuditLogger
             'user_agent' => Str::limit((string) $request?->userAgent(), 255, ''),
             'request_id' => is_string($requestId) ? $requestId : null,
         ]);
+    }
+
+    /**
+     * Batched variant for a loop that would otherwise issue one INSERT per
+     * row (bulk assignment). The payload masking and request metadata are the
+     * same as log().
+     *
+     * @param  list<array{actor: User|null, action: string, entity: Model, before?: array<string, mixed>, after?: array<string, mixed>}>  $events
+     */
+    public function logMany(array $events): void
+    {
+        if ($events === []) {
+            return;
+        }
+
+        $request = request();
+        $requestId = $request?->attributes->get('request_id') ?? Context::get('request_id');
+        $now = now();
+        $rows = [];
+
+        foreach ($events as $event) {
+            $before = $event['before'] ?? [];
+            $after = $event['after'] ?? [];
+
+            $rows[] = [
+                'user_id' => $event['actor']?->id,
+                'action' => $event['action'],
+                'entity_type' => $event['entity']::class,
+                'entity_id' => $event['entity']->getKey(),
+                'before' => $before === [] ? null : json_encode(
+                    $this->maskIin($before),
+                    JSON_UNESCAPED_UNICODE,
+                ),
+                'after' => $after === [] ? null : json_encode(
+                    $this->maskIin($after),
+                    JSON_UNESCAPED_UNICODE,
+                ),
+                'ip' => $request?->ip(),
+                'user_agent' => Str::limit((string) $request?->userAgent(), 255, ''),
+                'request_id' => is_string($requestId) ? $requestId : null,
+                'created_at' => $now,
+            ];
+        }
+
+        DB::table('audit_logs')->insert($rows);
     }
 
     /**

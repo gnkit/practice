@@ -28,6 +28,9 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['diary_id', 'number']);
+            $table->index(['diary_id', 'status']);
+            $table->index(['status', 'ends_on']);
+            $table->index(['status', 'submission_open_until']);
         });
     }
 

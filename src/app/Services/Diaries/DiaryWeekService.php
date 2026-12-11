@@ -52,18 +52,16 @@ final class DiaryWeekService
 
     public function uploadReport(DiaryWeek $week, UploadedFile $file, User $actor): DiaryWeek
     {
-        /** @var string|null $path */
-        $path = null;
+        // Filesystem I/O runs before the row lock: never hold a week lock
+        // while writing a file.
+        $path = $this->store($week, $file);
 
         try {
-            $oldPath = DB::transaction(function () use ($week, $file, $actor, &$path): ?string {
+            $oldPath = DB::transaction(function () use ($week, $actor, $path): ?string {
                 $locked = $this->lockWeek($week);
                 $this->assertOpenDraft($locked);
                 $this->gate->forUser($actor)->authorize('uploadReport', $locked);
                 $old = $locked->report_path;
-
-                // Keep the old file until the new one is stored and the row is updated.
-                $path = $this->store($locked, $file);
 
                 $locked->update(['report_path' => $path]);
 
@@ -78,9 +76,7 @@ final class DiaryWeekService
                 return $old;
             });
         } catch (\Throwable $exception) {
-            if ($path !== null) {
-                Storage::disk('local')->delete($path);
-            }
+            Storage::disk('local')->delete($path);
 
             throw $exception;
         }

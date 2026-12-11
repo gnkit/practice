@@ -19,12 +19,13 @@ use Illuminate\Support\Carbon;
  * @property string|null $preview_hash
  * @property list<array<string, mixed>>|null $rows
  * @property array<string, int>|null $counts
+ * @property string|null $error
  * @property int|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User|null $creator
  */
-#[Fillable(['type', 'file_name', 'file_path', 'status', 'preview_hash', 'rows', 'counts', 'created_by'])]
+#[Fillable(['type', 'file_name', 'file_path', 'status', 'preview_hash', 'rows', 'counts', 'error', 'created_by'])]
 class ImportBatch extends Model
 {
     /** @return BelongsTo<User, $this> */

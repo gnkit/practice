@@ -46,6 +46,38 @@ class ReportExportTest extends TestCase
         $this->admin = $this->userWithRole('admin');
     }
 
+    public function test_queued_export_rejects_a_report_above_the_row_cap(): void
+    {
+        [$faculty, $department, , $group] = $this->academicUnit('Инженерия');
+
+        foreach (['Первый', 'Второй'] as $lastName) {
+            $student = $this->reportStudent($faculty, $department, $group, $lastName);
+            $this->reportWeek($this->reportDiary($student, $this->userWithRole('teacher')), 1, 'draft');
+        }
+
+        config(['reports.export_max_rows' => 1]);
+
+        $this->actingAs($this->admin)
+            ->postJson('/api/v1/reports/performance/exports')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'export_too_large');
+    }
+
+    public function test_queued_export_creation_is_limited_to_five_per_hour(): void
+    {
+        Queue::fake();
+
+        for ($request = 0; $request < 5; $request++) {
+            $this->actingAs($this->admin)
+                ->postJson('/api/v1/reports/performance/exports')
+                ->assertStatus(202);
+        }
+
+        $this->actingAs($this->admin)
+            ->postJson('/api/v1/reports/performance/exports')
+            ->assertStatus(429);
+    }
+
     public function test_export_requires_both_view_and_export_permissions(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Инженерия');

@@ -4,22 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Exceptions\ImportInProgressException;
+use App\Enums\ImportBatchStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Imports\PreviewImportRequest;
 use App\Http\Resources\ImportBatchResource;
+use App\Jobs\ProcessImportJob;
 use App\Models\ImportBatch;
 use App\Models\User;
-use App\Services\Imports\UserImportService;
-use Closure;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Cache;
-use RuntimeException;
 
 class ImportController extends Controller
 {
@@ -45,8 +41,7 @@ class ImportController extends Controller
     public function store(
         PreviewImportRequest $request,
         string $type,
-        UserImportService $service,
-    ): JsonResponse|ImportBatchResource {
+    ): JsonResponse {
         $actor = $request->user();
         abort_unless($actor instanceof User, Response::HTTP_FORBIDDEN);
 
@@ -55,86 +50,102 @@ class ImportController extends Controller
         // The FormRequest already requires a file; the guard narrows the type.
         abort_unless($file instanceof UploadedFile, Response::HTTP_UNPROCESSABLE_ENTITY);
 
-        try {
-            $batch = $this->withImportLock(
-                static fn (): ImportBatch => $service->preview($type, $file, $actor),
-            );
-        } catch (ImportInProgressException $exception) {
+        $path = $file->store('imports', 'local');
+
+        if ($path === false) {
             return response()->json([
-                'message' => $exception->getMessage(),
-                'code' => 'import_in_progress',
-            ], Response::HTTP_CONFLICT);
-        } catch (RuntimeException $exception) {
+                'message' => __('messages.common.file_save_failed'),
+                'code' => 'import_failed',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->create([
+            'type' => $type,
+            'file_name' => $file->getClientOriginalName(),
+            'file_path' => $path,
+            'status' => ImportBatchStatus::Queued,
+            'created_by' => $actor->id,
+        ]);
+
+        ProcessImportJob::dispatch($batch->id, $actor->id, 'preview');
+
+        $batch->refresh();
+
+        if ($batch->status === ImportBatchStatus::Failed) {
             return response()->json([
-                'message' => $exception->getMessage(),
+                'message' => $batch->error,
                 'code' => 'import_failed',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         return (new ImportBatchResource($batch->load('creator')))
+            ->withRows()
             ->response()
-            ->setStatusCode(Response::HTTP_CREATED);
+            ->setStatusCode(
+                $batch->status === ImportBatchStatus::Previewed
+                    ? Response::HTTP_CREATED
+                    : Response::HTTP_ACCEPTED,
+            );
     }
 
     public function show(Request $request, ImportBatch $batch): ImportBatchResource
     {
         $this->authorize('view', $batch);
 
-        return new ImportBatchResource($batch->load('creator'));
+        return (new ImportBatchResource($batch->load('creator')))->withRows();
     }
 
     public function commit(
         Request $request,
         ImportBatch $batch,
-        UserImportService $service,
     ): ImportBatchResource|JsonResponse {
         $this->authorize('commit', $batch);
 
         $actor = $request->user();
         abort_unless($actor instanceof User, Response::HTTP_FORBIDDEN);
 
+        if ($batch->status === ImportBatchStatus::Committed) {
+            return new ImportBatchResource($batch->load('creator'));
+        }
+
+        if ($batch->status === ImportBatchStatus::Processing) {
+            $staleBefore = now()->subMinutes((int) config('imports.processing_timeout_minutes'));
+
+            if ($batch->updated_at === null || $batch->updated_at->gt($staleBefore)) {
+                return response()->json([
+                    'message' => __('messages.imports.commit_in_progress'),
+                    'code' => 'import_commit_failed',
+                ], Response::HTTP_CONFLICT);
+            }
+        }
+
         try {
-            $batch = $this->withImportLock(
-                static fn (): ImportBatch => $service->commit($batch, $actor),
+            ProcessImportJob::dispatch($batch->id, $actor->id, 'commit');
+        } catch (\Throwable $exception) {
+            $batch->refresh();
+
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'code' => 'import_commit_failed',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        $batch->refresh();
+
+        if ($batch->status === ImportBatchStatus::Failed) {
+            return response()->json([
+                'message' => $batch->error,
+                'code' => 'import_commit_failed',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        return (new ImportBatchResource($batch->load('creator')))
+            ->response()
+            ->setStatusCode(
+                $batch->status === ImportBatchStatus::Committed
+                    ? Response::HTTP_OK
+                    : Response::HTTP_ACCEPTED,
             );
-        } catch (ImportInProgressException $exception) {
-            return response()->json([
-                'message' => $exception->getMessage(),
-                'code' => 'import_in_progress',
-            ], Response::HTTP_CONFLICT);
-        } catch (QueryException) {
-            return response()->json([
-                'message' => __('messages.imports.commit_failed'),
-                'code' => 'import_commit_failed',
-            ], Response::HTTP_CONFLICT);
-        } catch (RuntimeException $exception) {
-            return response()->json([
-                'message' => $exception->getMessage(),
-                'code' => 'import_commit_failed',
-            ], Response::HTTP_CONFLICT);
-        }
-
-        return new ImportBatchResource($batch->load('creator'));
-    }
-
-    /**
-     * @template T
-     *
-     * @param  Closure(): T  $callback
-     * @return T
-     */
-    private function withImportLock(Closure $callback): mixed
-    {
-        $lock = Cache::lock('imports:process', max(60, (int) config('imports.lock_ttl')));
-
-        if (! $lock->get()) {
-            throw new ImportInProgressException(__('messages.imports.import_in_progress'));
-        }
-
-        try {
-            return $callback();
-        } finally {
-            $lock->release();
-        }
     }
 }

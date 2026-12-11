@@ -8,6 +8,7 @@ use App\Models\Diary;
 use App\Models\User;
 use App\Support\DiaryStatus;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Builds the "Успеваемость / отстающие" rows. The same data feeds the screen
@@ -35,16 +36,35 @@ final class PerformanceReportService
         $defaultMinOverdue = $status === '' ? 1 : 0;
         $minOverdue = max(0, (int) ($filters['min_overdue'] ?? $defaultMinOverdue));
         $today = CarbonImmutable::today()->toDateString();
-        $overdueSql = ReportQuery::overdueWeeksSql();
+
+        // One derived table feeds both the WHERE and ORDER BY: MySQL does not
+        // evaluate a correlated overdue subquery twice per row.
+        $overdue = DB::table('diary_weeks')
+            ->select('diary_id')
+            ->selectRaw('count(*) as overdue')
+            ->where('status', 'draft')
+            ->whereRaw(
+                'greatest('
+                .'date_add(diary_weeks.ends_on, interval 1 day),'
+                .'coalesce(diary_weeks.submission_open_until, diary_weeks.ends_on)'
+                .') < ?',
+                [$today],
+            )
+            ->groupBy('diary_id');
+
+        $query
+            ->leftJoinSub($overdue, 'overdue_weeks', 'overdue_weeks.diary_id', '=', 'diaries.id')
+            ->select('diaries.*')
+            ->selectRaw('coalesce(overdue_weeks.overdue, 0) as overdue_count');
 
         if ($minOverdue > 0) {
-            $query->whereRaw("{$overdueSql} >= ?", [$today, $minOverdue]);
+            $query->whereRaw('coalesce(overdue_weeks.overdue, 0) >= ?', [$minOverdue]);
         }
 
         $total = (clone $query)->count();
 
         $diaries = $query
-            ->orderByRaw("{$overdueSql} DESC", [$today])
+            ->orderByDesc('overdue_count')
             ->orderByDesc('diaries.id')
             ->forPage(max(1, $page), max(1, $perPage))
             ->get();

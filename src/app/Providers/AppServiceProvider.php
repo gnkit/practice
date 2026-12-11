@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Diary;
+use App\Observers\DiaryObserver;
 use App\Policies\ReportPolicy;
 use App\Services\Ops\Heartbeat;
 use App\Services\Ops\PhpConfigGuard;
@@ -75,6 +77,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('viewReports', [ReportPolicy::class, 'view']);
         Gate::define('exportReports', [ReportPolicy::class, 'export']);
 
+        Diary::observe(DiaryObserver::class);
+
         // Every queue worker (notifications, default, exports, imports) marks
         // itself while it loops. The container healthcheck reads this mark.
         Event::listen(Looping::class, static function (Looping $event): void {
@@ -96,6 +100,19 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perHour(max(1, (int) config('auth.account_attempts_per_hour')))->by($key),
             ];
         });
+
+        // One budget for every authenticated data route. The key is the user,
+        // so a shared office IP cannot exhaust another user's budget.
+        RateLimiter::for('api', static fn (Request $request): Limit => Limit::perMinute(120)
+            ->by('api:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // Bulk assignment is expensive: ten requests a minute per user.
+        RateLimiter::for('bulk', static fn (Request $request): Limit => Limit::perMinute(10)
+            ->by('bulk:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // Full exports are a 512M job; allow five creations an hour.
+        RateLimiter::for('report-export-create', static fn (Request $request): Limit => Limit::perHour(5)
+            ->by('report-export-create:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
         // Ten invitations per student per diary, not per student: a student
         // with one practice can look up at most ten IINs a day, while a fresh

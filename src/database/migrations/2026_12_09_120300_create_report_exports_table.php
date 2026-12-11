@@ -25,6 +25,7 @@ return new class extends Migration
 
             $table->index(['user_id', 'status']);
             $table->index('created_at');
+            $table->index(['status', 'created_at']);
         });
     }
 

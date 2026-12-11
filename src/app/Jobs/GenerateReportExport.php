@@ -88,15 +88,40 @@ final class GenerateReportExport implements ShouldBeUnique, ShouldQueue
             $filters = $export->filters ?? [];
 
             $report = (string) $export->report;
+            $maxRows = max(1, (int) config('reports.export_max_rows', 50000));
 
             if ($report === 'performance') {
-                $rows = $performance->build($user, $filters, 1, 1000000)['rows'];
+                $result = $performance->build($user, $filters, 1, $maxRows + 1);
+                $rows = $result['rows'];
+
+                if ($result['total'] > $maxRows || count($rows) > $maxRows) {
+                    $this->markFailed($export, 'export_too_large');
+
+                    return;
+                }
+
                 $sheet = new PerformanceReportExport($rows);
             } elseif ($report === 'grade-sheet') {
-                $rows = $gradeSheets->build($user, $filters, 1, 1000000)['rows'];
+                $result = $gradeSheets->build($user, $filters, 1, $maxRows + 1);
+                $rows = $result['rows'];
+
+                if ($result['total'] > $maxRows || count($rows) > $maxRows) {
+                    $this->markFailed($export, 'export_too_large');
+
+                    return;
+                }
+
                 $sheet = new GradeSheetExport($rows);
             } elseif ($report === 'faculty-progress') {
-                $rows = $facultyProgress->build($user, $filters)['rows'];
+                $result = $facultyProgress->build($user, $filters);
+                $rows = $result['rows'];
+
+                if (count($rows) > $maxRows) {
+                    $this->markFailed($export, 'export_too_large');
+
+                    return;
+                }
+
                 $sheet = new FacultyProgressExport($rows);
             } else {
                 throw new \RuntimeException('Unknown report export type.');

@@ -86,7 +86,8 @@ class TeacherImportTest extends TestCase
 
         $this->assertSame('teacher', $teacher->getRoleNames()->first());
         $this->assertSame($this->department->id, $teacher->department_id);
-        $this->assertSame(UserStatus::Pending, $teacher->status);
+        $this->assertSame(UserStatus::Active, $teacher->status);
+        $this->assertTrue((bool) $teacher->must_change_password);
     }
 
     public function test_teachers_are_not_assigned_groups(): void

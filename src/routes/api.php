@@ -70,7 +70,7 @@ Route::prefix('v1')->group(function (): void {
         });
     });
 
-    Route::middleware(['auth:sanctum', 'active.role', 'account.active', 'password.changed'])->group(function (): void {
+    Route::middleware(['auth:sanctum', 'active.role', 'account.active', 'password.changed', 'throttle:api'])->group(function (): void {
         Route::get('dashboard', [DashboardController::class, 'index'])
             ->middleware('throttle:60,1,dashboard');
 
@@ -107,8 +107,10 @@ Route::prefix('v1')->group(function (): void {
             ->parameters(['orders' => 'order']);
         Route::post('orders/{order}/document', [OrderController::class, 'uploadDocument']);
         Route::get('orders/{order}/document', [OrderController::class, 'downloadDocument']);
-        Route::post('assignments/bulk/preview', [AssignmentBulkController::class, 'preview']);
-        Route::post('assignments/bulk', [AssignmentBulkController::class, 'store']);
+        Route::post('assignments/bulk/preview', [AssignmentBulkController::class, 'preview'])
+            ->middleware('throttle:bulk');
+        Route::post('assignments/bulk', [AssignmentBulkController::class, 'store'])
+            ->middleware('throttle:bulk');
         Route::apiResource('assignments', AssignmentController::class)
             ->parameters(['assignments' => 'assignment']);
 
@@ -162,7 +164,7 @@ Route::prefix('v1')->group(function (): void {
                 ->middleware('throttle:10,1,report-export');
             Route::post('{report}/exports', [ReportExportController::class, 'store'])
                 ->whereIn('report', ['performance', 'grade-sheet', 'faculty-progress'])
-                ->middleware('throttle:10,1,report-export');
+                ->middleware('throttle:report-export-create');
             Route::get('exports/{export}', [ReportExportController::class, 'show'])
                 ->whereNumber('export');
             Route::get('exports/{export}/download', [ReportExportController::class, 'downloadFile'])

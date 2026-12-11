@@ -6,6 +6,7 @@ namespace Tests\Feature\Imports;
 
 use App\Enums\ImportBatchStatus;
 use App\Enums\UserStatus;
+use App\Jobs\ProcessImportJob;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Group;
@@ -16,6 +17,7 @@ use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsSpreadsheets;
 use Tests\Concerns\CreatesUsers;
@@ -137,7 +139,10 @@ class StudentImportTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('code', 'import_failed');
 
-        $this->assertDatabaseCount('import_batches', 0);
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->latest('id')->firstOrFail();
+
+        $this->assertSame(ImportBatchStatus::Failed, $batch->status);
         $this->assertSame([], Storage::disk('local')->allFiles('imports'));
     }
 
@@ -152,11 +157,14 @@ class StudentImportTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('code', 'import_failed');
 
-        $this->assertDatabaseCount('import_batches', 0);
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->latest('id')->firstOrFail();
+
+        $this->assertSame(ImportBatchStatus::Failed, $batch->status);
         $this->assertSame([], Storage::disk('local')->allFiles('imports'));
     }
 
-    public function test_a_second_import_waiting_for_the_lock_is_rejected(): void
+    public function test_a_second_import_waiting_for_the_lock_is_queued(): void
     {
         $lock = Cache::lock('imports:process', 600);
         $this->assertTrue($lock->get());
@@ -166,13 +174,16 @@ class StudentImportTest extends TestCase
                 ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
                     'Accept' => 'application/json',
                 ])
-                ->assertStatus(409)
-                ->assertJsonPath('code', 'import_in_progress');
+                ->assertStatus(202)
+                ->assertJsonPath('data.status', 'queued');
         } finally {
             $lock->release();
         }
 
-        $this->assertDatabaseCount('import_batches', 0);
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->latest('id')->firstOrFail();
+
+        $this->assertSame(ImportBatchStatus::Queued, $batch->status);
     }
 
     public function test_oversized_unpacked_archive_is_rejected_before_parsing(): void
@@ -186,7 +197,10 @@ class StudentImportTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('code', 'import_failed');
 
-        $this->assertDatabaseCount('import_batches', 0);
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->latest('id')->firstOrFail();
+
+        $this->assertSame(ImportBatchStatus::Failed, $batch->status);
     }
 
     public function test_too_many_rows_are_rejected_before_materialising(): void
@@ -200,7 +214,10 @@ class StudentImportTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('code', 'import_failed');
 
-        $this->assertDatabaseCount('import_batches', 0);
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->latest('id')->firstOrFail();
+
+        $this->assertSame(ImportBatchStatus::Failed, $batch->status);
     }
 
     public function test_failed_chunk_marks_the_batch_failed_and_retry_does_not_duplicate(): void
@@ -238,7 +255,7 @@ class StudentImportTest extends TestCase
 
         $this->assertSame(ImportBatchStatus::Failed, $batch->status);
         $this->assertSame(500, $batch->counts['created']);
-        $this->assertSame(500, User::query()->where('status', 'pending')->count());
+        $this->assertSame(501, User::query()->where('status', 'active')->count());
 
         $fail = false;
 
@@ -247,7 +264,7 @@ class StudentImportTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'committed');
 
-        $this->assertSame(501, User::query()->where('status', 'pending')->count());
+        $this->assertSame(502, User::query()->where('status', 'active')->count());
         $this->assertSame(1, User::query()->where('iin', '990101300001')->count());
     }
 
@@ -271,11 +288,12 @@ class StudentImportTest extends TestCase
 
         $student = User::query()->where('iin', '990101300123')->firstOrFail();
 
-        $this->assertSame(UserStatus::Pending, $student->status);
+        $this->assertSame(UserStatus::Active, $student->status);
+        $this->assertTrue((bool) $student->must_change_password);
         $this->assertSame($this->group->id, $student->group_id);
         $this->assertSame('Иванов Иван Иванович', $student->full_name);
         $this->assertTrue($student->hasRole('student'));
-        $this->assertNull($student->password);
+        $this->assertNotNull($student->password);
     }
 
     public function test_commit_removes_the_preview_file(): void
@@ -1036,5 +1054,60 @@ class StudentImportTest extends TestCase
         $this->assertStringNotContainsString('990101300131', $body);
         $this->assertStringNotContainsString('SQLSTATE', $body);
         $this->assertSame(ImportBatchStatus::Previewed, $batch->fresh()->status);
+    }
+
+    public function test_import_is_queued_and_returns_202_when_the_queue_is_async(): void
+    {
+        Queue::fake();
+
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->assertStatus(202)
+            ->assertJsonPath('data.status', 'queued');
+
+        Queue::assertPushed(ProcessImportJob::class);
+    }
+
+    public function test_show_caps_rows_and_the_index_returns_totals_only(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $rows = [];
+
+        for ($line = 1; $line <= 600; $line++) {
+            $rows[] = [
+                'line' => $line,
+                'iin' => (string) (990000000000 + $line),
+                'full_name' => 'Студент '.$line,
+                'action' => 'create',
+                'errors' => [],
+            ];
+        }
+
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->create([
+            'type' => 'students',
+            'file_name' => 'large.xlsx',
+            'status' => ImportBatchStatus::Previewed,
+            'rows' => $rows,
+            'counts' => ['created' => 600, 'updated' => 0, 'skipped' => 0, 'errors' => 0],
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/imports/{$batch->id}")
+            ->assertOk()
+            ->assertJsonPath('data.rows_total', 600)
+            ->assertJsonPath('data.rows_truncated', true)
+            ->assertJsonCount(500, 'data.rows');
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/imports')
+            ->assertOk()
+            ->assertJsonPath('data.0.rows', null);
     }
 }

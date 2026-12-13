@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Orders;
 
+use App\Enums\OrderType;
 use App\Http\Requests\Orders\Concerns\ValidatesOrderPeriods;
 use App\Models\Order;
 use Illuminate\Foundation\Http\FormRequest;
@@ -19,7 +20,7 @@ class UpdateOrderRequest extends FormRequest
 
         return $order instanceof Order
             && $this->user() !== null
-            && $this->user()->can('orders.manage');
+            && $this->user()->can('update', $order);
     }
 
     /** @return array<string, mixed> */
@@ -27,9 +28,23 @@ class UpdateOrderRequest extends FormRequest
     {
         $order = $this->route('order');
         $ignore = $order instanceof Order ? (int) $order->getKey() : 0;
+        $type = (string) $this->input('type', $order instanceof Order ? $order->type->value : OrderType::Direction->value);
 
         return array_merge([
-            'number' => ['sometimes', 'required', 'string', 'max:64', Rule::unique('orders', 'number')->ignore($ignore)],
+            'type' => ['sometimes', Rule::enum(OrderType::class)],
+            'practice_type_id' => ['nullable', 'integer', Rule::exists('practice_types', 'id')],
+            'number' => ['sometimes', 'nullable', 'string', 'max:64', Rule::unique('orders', 'number')->ignore($ignore)],
+            'registered_at' => ['sometimes', 'nullable', 'date'],
+            'faculty_id' => ['sometimes', 'nullable', 'integer', Rule::exists('faculties', 'id')],
+            'department_id' => ['sometimes', 'nullable', 'integer', Rule::exists('departments', 'id')],
+            'academic_year' => ['sometimes', 'nullable', 'string', 'regex:/^\d{4}-\d{4}$/'],
+            'semester' => ['sometimes', 'nullable', 'integer', Rule::in([1, 2])],
+            'locale' => ['sometimes', Rule::in(['kk', 'ru'])],
+            'title' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'preamble' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'basis' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'signatory_label' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'controller_label' => ['sometimes', 'nullable', 'string', 'max:255'],
         ], $this->periodsRules());
     }
 }

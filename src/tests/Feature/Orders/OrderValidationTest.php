@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Orders;
+
+use App\Enums\OrderStatus;
+use App\Models\Institution;
+use App\Models\Order;
+use App\Models\OrderGroup;
+use App\Models\OrderGroupStudent;
+use App\Models\OrderSection;
+use App\Models\User;
+use App\Services\Orders\OrderValidationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class OrderValidationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_it_reports_missing_contract_and_busy_student_as_warnings(): void
+    {
+        $order = Order::factory()->create();
+        $section = OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'starts_on' => '2026-03-01',
+            'ends_on' => '2026-03-15',
+        ]);
+        $group = OrderGroup::factory()->create(['order_section_id' => $section->id]);
+        $student = User::factory()->create();
+        $institution = Institution::factory()->create();
+
+        OrderGroupStudent::factory()->create([
+            'order_group_id' => $group->id,
+            'student_id' => $student->id,
+            'institution_id' => $institution->id,
+            'place_label' => 'Место',
+            'supervisor_label' => 'Руководитель',
+        ]);
+
+        $warnings = app(OrderValidationService::class)->warnings($order->fresh());
+        $this->assertSame(['contract_missing'], array_column($warnings, 'code'));
+        $this->assertSame($institution->name, $warnings[0]['institution_name']);
+        $this->assertSame($student->full_name, $warnings[0]['student_name']);
+
+        $other = Order::factory()->create(['status' => OrderStatus::Signed]);
+        $otherSection = OrderSection::factory()->create([
+            'order_id' => $other->id,
+            'starts_on' => '2026-03-01',
+            'ends_on' => '2026-03-15',
+        ]);
+        $otherGroup = OrderGroup::factory()->create(['order_section_id' => $otherSection->id]);
+        OrderGroupStudent::factory()->create([
+            'order_group_id' => $otherGroup->id,
+            'student_id' => $student->id,
+            'institution_id' => $institution->id,
+            'place_label' => 'Место',
+            'supervisor_label' => 'Руководитель',
+        ]);
+
+        $codes = array_column(app(OrderValidationService::class)->warnings($order->fresh()), 'code');
+        $this->assertContains('student_busy', $codes);
+    }
+
+    public function test_it_rejects_generation_for_an_empty_order(): void
+    {
+        $order = Order::factory()->create();
+
+        $this->expectException(ValidationException::class);
+
+        app(OrderValidationService::class)->assertCanGenerate($order);
+    }
+}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Models\Order;
+use App\Support\DataScope;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UploadOrderDocumentRequest extends FormRequest
@@ -15,7 +16,8 @@ class UploadOrderDocumentRequest extends FormRequest
 
         return $order instanceof Order
             && $this->user() !== null
-            && $this->user()->can('orders.manage');
+            && $this->user()->can('orders.manage')
+            && DataScope::canManageOrder($this->user(), $order);
     }
 
     /** @return array<string, mixed> */

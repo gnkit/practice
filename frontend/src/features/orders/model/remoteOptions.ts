@@ -1,3 +1,4 @@
+import { axiosApi } from '@/shared/api/axiosApi'
 import {
   listReference,
   type Department,
@@ -19,7 +20,29 @@ export async function loadOrderOptions(search: string): Promise<RemoteOption[]> 
     q: search.trim().length >= 2 ? search.trim() : undefined,
   })
 
-  return result.data.map((order) => ({ id: order.id, label: order.number }))
+  return result.data.map((order) => ({ id: order.id, label: order.number ?? '' }))
+}
+
+export interface AcademicYearOption {
+  year: string
+  starts_on: string | null
+  ends_on: string | null
+}
+
+/** Small seeded list; no server search, ordered newest first. */
+export async function loadAcademicYears(): Promise<AcademicYearOption[]> {
+  const { data } = await axiosApi.get<{ data: AcademicYearOption[] }>('/api/v1/academic-years')
+
+  return data.data
+}
+
+export async function loadPracticeTypeOptions(search: string): Promise<RemoteOption[]> {
+  const { data } = await axiosApi.get<{ data: { id: number; name: string }[] }>(
+    '/api/v1/practice-types',
+    { params: search.trim().length >= 2 ? { q: search.trim() } : {} },
+  )
+
+  return data.data.map((type) => ({ id: type.id, label: type.name }))
 }
 
 export async function loadInstitutionOptions(search: string): Promise<RemoteOption[]> {

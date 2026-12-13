@@ -17,6 +17,9 @@ export interface AdminUser {
   last_login_at?: string | null | undefined
   password_changed_at?: string | null | undefined
   course: number | null
+  position?: string | null | undefined
+  degree?: string | null | undefined
+  academic_title?: string | null | undefined
   created_at: string | null
   roles: string[]
   role_labels?: Record<string, string> | undefined
@@ -77,6 +80,12 @@ export async function listUsers(query: UsersQuery): Promise<Paginated<AdminUser>
   })
 
   return data
+}
+
+export async function getUser(id: number): Promise<AdminUser> {
+  const { data } = await axiosApi.get<{ data: AdminUser }>(`/api/v1/users/${id}`)
+
+  return data.data
 }
 
 export async function changeUserRoles(

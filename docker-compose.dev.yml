@@ -5,6 +5,8 @@ name: practice
 services:
   php:
     container_name: practice_php
+    volumes:
+      - ./docs/sql:/var/docs/sql:ro
   queue:
     container_name: practice_queue
   queue-exports:
@@ -13,6 +15,8 @@ services:
     container_name: practice_queue_imports
   scheduler:
     container_name: practice_scheduler
+  gotenberg:
+    container_name: practice_gotenberg
   nginx:
     container_name: practice_nginx
   mysql:

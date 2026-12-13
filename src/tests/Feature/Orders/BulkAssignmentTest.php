@@ -152,6 +152,8 @@ class BulkAssignmentTest extends TestCase
             'faculty_id' => $ownFaculty->id,
         ]);
 
+        $this->order->update(['faculty_id' => $ownFaculty->id]);
+
         $this->actingAs($dean)
             ->postJson('/api/v1/assignments/bulk/preview', $this->payload([$foreignStudent]))
             ->assertOk()

@@ -100,17 +100,36 @@ final class DataScope
      */
     public static function applyToOrders(Builder $query, User $viewer): void
     {
-        if ($viewer->can('orders.view_all') || $viewer->can('orders.manage')) {
+        if ($viewer->can('orders.view_all')) {
             return;
         }
 
-        $query->whereHas(
-            'assignments',
-            fn (Builder $assignment) => $assignment->whereHas(
-                'student',
-                fn (Builder $student) => self::applyPlacement($student, $viewer),
-            ),
-        );
+        $departmentIds = self::departmentIds($viewer);
+        $facultyIds = self::facultyIds($viewer);
+
+        $query->where(function (Builder $scoped) use ($departmentIds, $facultyIds, $viewer): void {
+            if ($departmentIds !== []) {
+                $scoped->orWhereIn('department_id', $departmentIds);
+            }
+
+            if ($facultyIds !== []) {
+                $scoped->orWhereIn('faculty_id', $facultyIds);
+            }
+
+            // Legacy orders created before 116 have no placement columns;
+            // keep the previous assignment-based visibility for them.
+            $scoped->orWhere(function (Builder $legacy) use ($viewer): void {
+                $legacy->whereNull('department_id')
+                    ->whereNull('faculty_id')
+                    ->whereHas(
+                        'assignments',
+                        fn (Builder $assignment) => $assignment->whereHas(
+                            'student',
+                            fn (Builder $student) => self::applyPlacement($student, $viewer),
+                        ),
+                    );
+            });
+        });
     }
 
     public static function canViewUser(User $viewer, User $target): bool
@@ -148,7 +167,7 @@ final class DataScope
 
     public static function canViewOrder(User $viewer, Order $order): bool
     {
-        if ($viewer->can('orders.view_all') || $viewer->can('orders.manage')) {
+        if ($viewer->can('orders.view_all')) {
             return true;
         }
 
@@ -156,6 +175,23 @@ final class DataScope
         self::applyToOrders($query, $viewer);
 
         return $query->exists();
+    }
+
+    public static function canManageOrder(User $viewer, Order $order): bool
+    {
+        if (! $viewer->can('orders.manage')) {
+            return false;
+        }
+
+        if (self::isGlobalAdmin($viewer)) {
+            return true;
+        }
+
+        if ($order->department_id !== null && in_array((int) $order->department_id, self::departmentIds($viewer), true)) {
+            return true;
+        }
+
+        return $order->faculty_id !== null && in_array((int) $order->faculty_id, self::facultyIds($viewer), true);
     }
 
     /**

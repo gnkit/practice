@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'admin' => 'Администратор',
+    'rector' => 'Ректор',
+    'vice_rector' => 'Проректор',
     'dean' => 'Декан',
     'department_head' => 'Заведующий кафедрой',
     'department_staff' => 'Сотрудник кафедры',

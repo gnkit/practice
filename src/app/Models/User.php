@@ -27,6 +27,9 @@ use Spatie\Permission\Traits\HasRoles;
 /**
  * @property-read string $full_name
  * @property int|null $course
+ * @property string|null $position
+ * @property string|null $degree
+ * @property string|null $academic_title
  * @property UserStatus $status
  * @property Carbon|null $last_login_at
  * @property Carbon|null $password_changed_at
@@ -46,6 +49,9 @@ use Spatie\Permission\Traits\HasRoles;
     'group_id',
     'institution_id',
     'course',
+    'position',
+    'degree',
+    'academic_title',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable

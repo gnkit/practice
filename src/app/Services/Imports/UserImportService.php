@@ -67,6 +67,9 @@ final class UserImportService
             'email' => ['email', 'e mail', 'почта'],
             'faculty' => ['факультет', 'faculty'],
             'department' => ['кафедра', 'department'],
+            'position' => ['должность', 'position'],
+            'degree' => ['ученая степень', 'degree'],
+            'academic_title' => ['ученое звание', 'academic title'],
         ],
     ];
 
@@ -463,6 +466,9 @@ final class UserImportService
             'program_group_id' => $data['program_group_id'] ?? null,
             'group_id' => $data['group_id'] ?? null,
             'course' => $data['course'] ?? null,
+            'position' => $data['position'] ?? null,
+            'degree' => $data['degree'] ?? null,
+            'academic_title' => $data['academic_title'] ?? null,
         ]);
         $user->forceFill([
             'status' => UserStatus::Active,
@@ -507,6 +513,14 @@ final class UserImportService
 
         if (in_array('course', $present, true)) {
             $payload['course'] = $data['course'] ?? null;
+        }
+
+        // Supervisor attributes (116): a present column is authoritative, so a
+        // blank cell clears the value on re-import.
+        foreach (['position', 'degree', 'academic_title'] as $field) {
+            if (in_array($field, $present, true)) {
+                $payload[$field] = $data[$field] ?? null;
+            }
         }
 
         $payload['name'] = trim(implode(' ', array_filter([
@@ -661,6 +675,9 @@ final class UserImportService
             'program_group_id' => $programGroupId,
             'group_id' => $groupId,
             'course' => $course,
+            'position' => $type === 'teachers' ? $this->optionalText($values['position'] ?? '') : null,
+            'degree' => $type === 'teachers' ? $this->optionalText($values['degree'] ?? '') : null,
+            'academic_title' => $type === 'teachers' ? $this->optionalText($values['academic_title'] ?? '') : null,
             'present_fields' => array_keys($values),
         ];
 
@@ -679,6 +696,16 @@ final class UserImportService
             'errors' => $errors,
             'data' => $data,
         ];
+    }
+
+    /**
+     * Trimmed nullable string for optional imported columns.
+     */
+    private function optionalText(string $value): ?string
+    {
+        $value = trim($value);
+
+        return $value === '' ? null : $value;
     }
 
     /**

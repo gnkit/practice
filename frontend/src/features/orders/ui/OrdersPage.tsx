@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { DateField } from '@/components/ui/date-field'
 import {
   Dialog,
@@ -110,7 +111,7 @@ export function OrdersPage() {
         ends_on: period.ends_on,
       })),
     )
-    form.reset({ number: order.number })
+    form.reset({ number: order.number ?? '' })
     setDialogOpen(true)
   }
 
@@ -214,7 +215,28 @@ export function OrdersPage() {
   }
 
   const columns: DataColumn<OrderItem>[] = [
-    { key: 'number', header: t('orders.label.number'), render: (row) => row.number },
+    { key: 'number', header: t('orders.label.number'), render: (row) => row.number ?? '—' },
+    {
+      key: 'type',
+      header: 'Тип',
+      render: (row) =>
+        ({
+          direction: 'Направление',
+          base_change: 'Изменение',
+          extension: 'Продление',
+          dismissal: 'Отчисление',
+        })[row.type],
+    },
+    {
+      key: 'status',
+      header: 'Статус',
+      render: (row) => (row.status === 'signed' ? 'Подписан' : 'Черновик'),
+    },
+    {
+      key: 'students',
+      header: 'Студентов',
+      render: (row) => row.students_count,
+    },
     {
       key: 'periods',
       header: t('orders.label.period'),
@@ -235,7 +257,11 @@ export function OrdersPage() {
     {
       key: 'document',
       header: t('orders.label.document'),
-      render: (row) => (row.has_document ? t('orders.label.loaded') : t('orders.label.notLoaded')),
+      render: (row) => {
+        if (row.has_docx) return 'DOCX'
+        if (row.has_pdf) return 'PDF'
+        return row.has_document ? t('orders.label.loaded') : t('orders.label.notLoaded')
+      },
     },
   ]
 
@@ -247,6 +273,12 @@ export function OrdersPage() {
       <div className="flex flex-wrap justify-end gap-2">
         {canManage ? (
           <>
+            <Link
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              to={`/orders/${row.id}/edit`}
+            >
+              Конструктор
+            </Link>
             <Button
               variant="outline"
               size="sm"
@@ -296,7 +328,16 @@ export function OrdersPage() {
       <PageHeader
         title={t('nav.orders')}
         description={t('orders.order.description')}
-        actions={canManage ? <Button onClick={openCreate}>{t('orders.order.add')}</Button> : null}
+        actions={
+          canManage ? (
+            <div className="flex gap-2">
+              <Link className={buttonVariants({ variant: 'outline' })} to="/orders/new">
+                Конструктор
+              </Link>
+              <Button onClick={openCreate}>{t('orders.order.add')}</Button>
+            </div>
+          ) : null
+        }
       />
 
       <input

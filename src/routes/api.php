@@ -17,10 +17,15 @@ use App\Http\Controllers\Api\V1\Orders\DiarySchoolConfirmationController;
 use App\Http\Controllers\Api\V1\Orders\DiaryWeekController;
 use App\Http\Controllers\Api\V1\Orders\InstitutionController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
+use App\Http\Controllers\Api\V1\Orders\OrderGroupController;
+use App\Http\Controllers\Api\V1\Orders\OrderGroupStudentController;
+use App\Http\Controllers\Api\V1\Orders\OrderSectionController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\Reference\AcademicYearController;
 use App\Http\Controllers\Api\V1\Reference\DepartmentController;
 use App\Http\Controllers\Api\V1\Reference\FacultyController;
 use App\Http\Controllers\Api\V1\Reference\GroupController;
+use App\Http\Controllers\Api\V1\Reference\PracticeTypeController;
 use App\Http\Controllers\Api\V1\Reference\ProgramController;
 use App\Http\Controllers\Api\V1\Reference\ProgramGroupController;
 use App\Http\Controllers\Api\V1\Reports\FacultyProgressController;
@@ -84,6 +89,12 @@ Route::prefix('v1')->group(function (): void {
             ->parameters(['program-groups' => 'program_group']);
         Route::apiResource('groups', GroupController::class)
             ->parameters(['groups' => 'group']);
+        Route::apiResource('academic-years', AcademicYearController::class)
+            ->only(['index', 'show'])
+            ->parameters(['academic-years' => 'academicYear']);
+        Route::apiResource('practice-types', PracticeTypeController::class)
+            ->only(['index', 'show'])
+            ->parameters(['practice-types' => 'practiceType']);
 
         Route::get('users', [UserController::class, 'index'])
             ->middleware('throttle:120,1,users-search');
@@ -105,8 +116,28 @@ Route::prefix('v1')->group(function (): void {
             ->parameters(['institutions' => 'institution']);
         Route::apiResource('orders', OrderController::class)
             ->parameters(['orders' => 'order']);
+        Route::post('orders/{order}/sign', [OrderController::class, 'sign']);
+        Route::get('orders/{order}/warnings', [OrderController::class, 'warnings']);
+        Route::post('orders/{order}/document/generate', [OrderController::class, 'generate']);
+        Route::get('orders/{order}/document/{format}', [OrderController::class, 'download'])
+            ->whereIn('format', ['docx', 'pdf', 'scan']);
         Route::post('orders/{order}/document', [OrderController::class, 'uploadDocument']);
         Route::get('orders/{order}/document', [OrderController::class, 'downloadDocument']);
+
+        Route::post('orders/{order}/sections', [OrderSectionController::class, 'store']);
+        Route::put('orders/{order}/sections/order', [OrderSectionController::class, 'reorder']);
+        Route::patch('orders/{order}/sections/{section}', [OrderSectionController::class, 'update']);
+        Route::delete('orders/{order}/sections/{section}', [OrderSectionController::class, 'destroy']);
+
+        Route::post('orders/{order}/sections/{section}/groups', [OrderGroupController::class, 'store']);
+        Route::put('orders/{order}/sections/{section}/groups/order', [OrderGroupController::class, 'reorder']);
+        Route::patch('orders/{order}/sections/{section}/groups/{group}', [OrderGroupController::class, 'update']);
+        Route::delete('orders/{order}/sections/{section}/groups/{group}', [OrderGroupController::class, 'destroy']);
+
+        Route::post('orders/{order}/groups/{group}/students', [OrderGroupStudentController::class, 'store']);
+        Route::post('orders/{order}/groups/{group}/students/bulk', [OrderGroupStudentController::class, 'bulk']);
+        Route::patch('orders/{order}/groups/{group}/students/{studentRow}', [OrderGroupStudentController::class, 'update']);
+        Route::delete('orders/{order}/groups/{group}/students/{studentRow}', [OrderGroupStudentController::class, 'destroy']);
         Route::post('assignments/bulk/preview', [AssignmentBulkController::class, 'preview'])
             ->middleware('throttle:bulk');
         Route::post('assignments/bulk', [AssignmentBulkController::class, 'store'])

@@ -228,7 +228,7 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.role', 'dean')
             ->assertJsonPath('data.family', 'staff')
             ->assertJsonPath('data.card.students', 2)
-            ->assertJsonPath('data.card.orders', 3)
+            ->assertJsonPath('data.card.orders', 2)
             ->assertJsonPath('data.card.diaries', 2)
             ->assertJsonPath('data.card.overdue_weeks', 1)
             ->assertJsonPath('data.card.weeks_checked', 1)
@@ -239,20 +239,19 @@ class DashboardTest extends TestCase
             ->getJson('/api/v1/dashboard')
             ->assertOk()
             ->assertJsonPath('data.card.students', 2)
-            ->assertJsonPath('data.card.orders', 3)
+            ->assertJsonPath('data.card.orders', 2)
             ->assertJsonPath('data.card.diaries', 2)
             ->assertJsonPath('data.card.overdue_weeks', 1)
             ->assertJsonPath('data.card.weeks_checked', 1)
             ->assertJsonPath('data.card.weeks_total', 3)
             ->assertJsonPath('data.card.progress_percent', 33);
 
-        // department_staff holds orders.manage, which reads all orders so a
-        // manager can pick one (ADR-044); its diary scope stays the department.
+        // department_staff holds orders.manage, scoped to its department.
         $this->actingAs($staff)
             ->getJson('/api/v1/dashboard')
             ->assertOk()
             ->assertJsonPath('data.card.students', 2)
-            ->assertJsonPath('data.card.orders', 3)
+            ->assertJsonPath('data.card.orders', 2)
             ->assertJsonPath('data.card.diaries', 2)
             ->assertJsonPath('data.card.overdue_weeks', 1)
             ->assertJsonPath('data.card.weeks_checked', 1)
@@ -645,7 +644,7 @@ class DashboardTest extends TestCase
             ->getJson('/api/v1/dashboard')
             ->assertOk()
             ->assertJsonPath('data.card.students', 1)
-            ->assertJsonPath('data.card.orders', 2)
+            ->assertJsonPath('data.card.orders', 1)
             ->assertJsonPath('data.card.diaries', 1)
             ->assertJsonPath('data.card.overdue_weeks', 1);
 
@@ -656,7 +655,7 @@ class DashboardTest extends TestCase
             ->getJson('/api/v1/dashboard')
             ->assertOk()
             ->assertJsonPath('data.card.students', 2)
-            ->assertJsonPath('data.card.orders', 2)
+            ->assertJsonPath('data.card.orders', 1)
             ->assertJsonPath('data.card.diaries', 2)
             ->assertJsonPath('data.card.overdue_weeks', 2);
 

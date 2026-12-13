@@ -76,6 +76,7 @@ export function RemoteSelect({
 
       <div className="relative">
         <Select
+          className="font-normal"
           id={`${id}-select`}
           value={value}
           disabled={disabled}

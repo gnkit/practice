@@ -30,6 +30,8 @@ final class RoleCatalogTest extends TestCase
     {
         $this->assertSame([
             'admin',
+            'rector',
+            'vice_rector',
             'dean',
             'department_head',
             'department_staff',
@@ -42,6 +44,8 @@ final class RoleCatalogTest extends TestCase
     public function test_scope_follows_the_role(): void
     {
         $this->assertSame('global', RoleCatalog::scope('admin'));
+        $this->assertSame('global', RoleCatalog::scope('rector'));
+        $this->assertSame('global', RoleCatalog::scope('vice_rector'));
         $this->assertSame('faculty', RoleCatalog::scope('dean'));
         $this->assertSame('department', RoleCatalog::scope('department_head'));
         $this->assertSame('department', RoleCatalog::scope('department_staff'));

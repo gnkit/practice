@@ -1,0 +1,459 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Orders;
+
+use App\Enums\OrderStatus;
+use App\Enums\UserStatus;
+use App\Exceptions\ApiConflictException;
+use App\Models\Group;
+use App\Models\Order;
+use App\Models\OrderGroup;
+use App\Models\OrderGroupStudent;
+use App\Models\OrderSection;
+use App\Models\User;
+use App\Services\AuditLogger;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Owns order sections, group tables and student rows.
+ *
+ * Every public write locks the order row, re-checks the draft state and
+ * writes the audit entry in the same transaction.
+ */
+final class OrderCompositionService
+{
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    /** @param array<string, mixed> $data */
+    public function addSection(Order $order, array $data, User $actor): OrderSection
+    {
+        return DB::transaction(function () use ($order, $data, $actor): OrderSection {
+            $locked = $this->lockDraft($order);
+            $data['sort_order'] = (int) $locked->sections()->max('sort_order') + 1;
+
+            $section = $locked->sections()->create($data);
+
+            $this->audit->log($actor, 'order.section.created', $section, [], [
+                'order_id' => $locked->id,
+                'number_label' => $section->number_label,
+            ]);
+
+            return $section->refresh();
+        });
+    }
+
+    /** @param array<string, mixed> $data */
+    public function updateSection(Order $order, OrderSection $section, array $data, User $actor): OrderSection
+    {
+        return DB::transaction(function () use ($order, $section, $data, $actor): OrderSection {
+            $locked = $this->lockDraft($order);
+            $current = $this->sectionOf($locked, $section);
+
+            $before = $current->only(['number_label', 'body', 'starts_on', 'ends_on']);
+            $current->update($data);
+            $current->refresh();
+
+            $this->assertSectionDates($current);
+
+            $this->audit->log($actor, 'order.section.updated', $current, $before, $current->only([
+                'number_label', 'body', 'starts_on', 'ends_on',
+            ]));
+
+            return $current;
+        });
+    }
+
+    public function deleteSection(Order $order, OrderSection $section, User $actor): void
+    {
+        DB::transaction(function () use ($order, $section, $actor): void {
+            $locked = $this->lockDraft($order);
+            $current = $this->sectionOf($locked, $section);
+
+            $before = $current->only(['number_label']);
+            $current->delete();
+
+            $this->audit->log($actor, 'order.section.deleted', $current, $before, [
+                'order_id' => $locked->id,
+            ]);
+        });
+    }
+
+    /** @param list<int> $ids */
+    public function reorderSections(Order $order, array $ids, User $actor): void
+    {
+        DB::transaction(function () use ($order, $ids, $actor): void {
+            $locked = $this->lockDraft($order);
+            $existing = array_values($locked->sections()->pluck('id')->map(fn ($id): int => (int) $id)->all());
+            $this->applyOrder($existing, $ids);
+
+            foreach (array_values($ids) as $index => $id) {
+                OrderSection::query()->whereKey($id)->update(['sort_order' => $index + 1]);
+            }
+
+            $this->audit->log($actor, 'order.section.reordered', $locked, [], ['ids' => $ids]);
+        });
+    }
+
+    /** @param array<string, mixed> $data */
+    public function addGroup(Order $order, OrderSection $section, array $data, User $actor): OrderGroup
+    {
+        return DB::transaction(function () use ($order, $section, $data, $actor): OrderGroup {
+            $locked = $this->lockDraft($order);
+            $current = $this->sectionOf($locked, $section);
+            $this->assertSectionDates($current);
+
+            /** @var Group $group */
+            $group = Group::query()->findOrFail((int) $data['group_id']);
+            $data['sort_order'] = (int) $current->groups()->max('sort_order') + 1;
+            $data['group_label'] = $this->groupLabel($group, $data['group_label'] ?? null);
+
+            $row = $current->groups()->create($data);
+
+            $this->audit->log($actor, 'order.group.created', $row, [], [
+                'order_id' => $locked->id,
+                'group_id' => $row->group_id,
+            ]);
+
+            return $row->refresh();
+        });
+    }
+
+    /** @param array<string, mixed> $data */
+    public function updateGroup(
+        Order $order,
+        OrderSection $section,
+        OrderGroup $group,
+        array $data,
+        User $actor,
+    ): OrderGroup {
+        return DB::transaction(function () use ($order, $section, $group, $data, $actor): OrderGroup {
+            $locked = $this->lockDraft($order);
+            $currentSection = $this->sectionOf($locked, $section);
+            $current = $this->groupOf($currentSection, $group);
+
+            $before = $current->only(['group_label']);
+            $current->update($data);
+            $current->refresh();
+
+            $this->audit->log($actor, 'order.group.updated', $current, $before, $current->only(['group_label']));
+
+            return $current;
+        });
+    }
+
+    public function deleteGroup(Order $order, OrderSection $section, OrderGroup $group, User $actor): void
+    {
+        DB::transaction(function () use ($order, $section, $group, $actor): void {
+            $locked = $this->lockDraft($order);
+            $currentSection = $this->sectionOf($locked, $section);
+            $current = $this->groupOf($currentSection, $group);
+
+            $before = $current->only(['group_label', 'group_id']);
+            $current->delete();
+
+            $this->audit->log($actor, 'order.group.deleted', $current, $before, [
+                'order_id' => $locked->id,
+            ]);
+        });
+    }
+
+    /** @param list<int> $ids */
+    public function reorderGroups(Order $order, OrderSection $section, array $ids, User $actor): void
+    {
+        DB::transaction(function () use ($order, $section, $ids, $actor): void {
+            $locked = $this->lockDraft($order);
+            $current = $this->sectionOf($locked, $section);
+            $existing = array_values($current->groups()->pluck('id')->map(fn ($id): int => (int) $id)->all());
+            $this->applyOrder($existing, $ids);
+
+            foreach (array_values($ids) as $index => $id) {
+                OrderGroup::query()->whereKey($id)->update(['sort_order' => $index + 1]);
+            }
+
+            $this->audit->log($actor, 'order.group.reordered', $current, [], ['ids' => $ids]);
+        });
+    }
+
+    /** @param array<string, mixed> $data */
+    public function addStudent(
+        Order $order,
+        OrderGroup $group,
+        array $data,
+        User $actor,
+    ): OrderGroupStudent {
+        return DB::transaction(function () use ($order, $group, $data, $actor): OrderGroupStudent {
+            $locked = $this->lockDraft($order);
+            $current = $this->groupOfOrder($locked, $group);
+
+            $this->assertStudent($data);
+            $this->assertTutor($data);
+
+            if ($current->students()->where('student_id', $data['student_id'])->exists()) {
+                throw ValidationException::withMessages([
+                    'student_id' => __('messages.orders.students_already_in_group'),
+                ]);
+            }
+
+            $data['row_no'] = $this->nextRowNo($current);
+
+            /** @var OrderGroupStudent $row */
+            $row = $current->students()->create($data);
+
+            $this->audit->log($actor, 'order.student.added', $row, [], [
+                'order_id' => $locked->id,
+                'group_id' => $current->id,
+                'student_id' => $row->student_id,
+            ]);
+
+            return $row->refresh();
+        });
+    }
+
+    /**
+     * @param  array{student_ids: list<int>, institution_id?: int|null, place_label: string, tutor_id?: int|null, supervisor_label: string}  $data
+     * @return list<OrderGroupStudent>
+     */
+    public function bulkAddStudents(Order $order, OrderGroup $group, array $data, User $actor): array
+    {
+        return DB::transaction(function () use ($order, $group, $data, $actor): array {
+            $locked = $this->lockDraft($order);
+            $current = $this->groupOfOrder($locked, $group);
+
+            /** @var list<int> $studentIds */
+            $studentIds = array_values(array_unique(array_map('intval', $data['student_ids'])));
+            $existing = $current->students()->whereIn('student_id', $studentIds)->pluck('student_id')->all();
+
+            if ($existing !== []) {
+                throw ValidationException::withMessages([
+                    'student_ids' => __('messages.orders.students_already_in_group'),
+                ]);
+            }
+
+            $students = User::query()
+                ->whereIn('id', $studentIds)
+                ->where('status', UserStatus::Active)
+                ->whereHas('roles', fn ($query) => $query->where('name', 'student'))
+                ->get()
+                ->keyBy('id');
+
+            if ($students->count() !== count($studentIds)) {
+                throw ValidationException::withMessages([
+                    'student_ids' => __('messages.orders.invalid_students'),
+                ]);
+            }
+
+            $this->assertTutor($data);
+
+            $next = $this->nextRowNo($current);
+            $now = now();
+            $rows = [];
+
+            foreach ($studentIds as $index => $studentId) {
+                $rows[] = [
+                    'order_group_id' => $current->id,
+                    'row_no' => $next + $index,
+                    'student_id' => $studentId,
+                    'institution_id' => $data['institution_id'] ?? null,
+                    'place_label' => $data['place_label'],
+                    'tutor_id' => $data['tutor_id'] ?? null,
+                    'supervisor_label' => $data['supervisor_label'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            foreach (array_chunk($rows, 500) as $chunk) {
+                OrderGroupStudent::query()->insert($chunk);
+            }
+
+            $this->audit->log($actor, 'order.students.bulked', $current, [], [
+                'order_id' => $locked->id,
+                'group_id' => $current->id,
+                'count' => count($rows),
+            ]);
+
+            return array_values($current->students()->whereIn('student_id', $studentIds)->get()->all());
+        });
+    }
+
+    /** @param array<string, mixed> $data */
+    public function updateStudent(
+        Order $order,
+        OrderGroup $group,
+        OrderGroupStudent $student,
+        array $data,
+        User $actor,
+    ): OrderGroupStudent {
+        return DB::transaction(function () use ($order, $group, $student, $data, $actor): OrderGroupStudent {
+            $locked = $this->lockDraft($order);
+            $current = $this->groupOfOrder($locked, $group);
+            $row = $this->studentOf($current, $student);
+
+            if (array_key_exists('tutor_id', $data)) {
+                $this->assertTutor($data);
+            }
+
+            $before = $row->only(['institution_id', 'place_label', 'tutor_id', 'supervisor_label']);
+            $row->update($data);
+            $row->refresh();
+
+            $this->audit->log($actor, 'order.student.updated', $row, $before, $row->only([
+                'institution_id', 'place_label', 'tutor_id', 'supervisor_label',
+            ]));
+
+            return $row;
+        });
+    }
+
+    public function deleteStudent(
+        Order $order,
+        OrderGroup $group,
+        OrderGroupStudent $student,
+        User $actor,
+    ): void {
+        DB::transaction(function () use ($order, $group, $student, $actor): void {
+            $locked = $this->lockDraft($order);
+            $current = $this->groupOfOrder($locked, $group);
+            $row = $this->studentOf($current, $student);
+
+            $before = $row->only(['student_id', 'place_label', 'supervisor_label']);
+            $row->delete();
+
+            $this->audit->log($actor, 'order.student.removed', $row, $before, [
+                'order_id' => $locked->id,
+                'group_id' => $current->id,
+            ]);
+        });
+    }
+
+    private function lockDraft(Order $order): Order
+    {
+        /** @var Order $locked */
+        $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+
+        if ($locked->status !== OrderStatus::Draft) {
+            throw new ApiConflictException('order_not_draft', __('messages.orders.not_draft'));
+        }
+
+        return $locked;
+    }
+
+    private function sectionOf(Order $order, OrderSection $section): OrderSection
+    {
+        if ((int) $section->order_id !== (int) $order->id) {
+            throw new ApiConflictException('order_section_mismatch', __('messages.orders.invalid_section'));
+        }
+
+        return $section->refresh();
+    }
+
+    private function groupOf(OrderSection $section, OrderGroup $group): OrderGroup
+    {
+        if ((int) $group->order_section_id !== (int) $section->id) {
+            throw new ApiConflictException('order_group_mismatch', __('messages.orders.invalid_group'));
+        }
+
+        return $group->refresh();
+    }
+
+    private function groupOfOrder(Order $order, OrderGroup $group): OrderGroup
+    {
+        $group->loadMissing('section');
+
+        if ((int) $group->section->order_id !== (int) $order->id) {
+            throw new ApiConflictException('order_group_mismatch', __('messages.orders.invalid_group'));
+        }
+
+        return $group->refresh();
+    }
+
+    private function studentOf(OrderGroup $group, OrderGroupStudent $student): OrderGroupStudent
+    {
+        if ((int) $student->order_group_id !== (int) $group->id) {
+            throw new ApiConflictException('order_student_mismatch', __('messages.orders.invalid_student'));
+        }
+
+        return $student->refresh();
+    }
+
+    private function assertSectionDates(OrderSection $section): void
+    {
+        if ($section->groups()->exists() && ($section->starts_on === null || $section->ends_on === null)) {
+            throw ValidationException::withMessages([
+                'starts_on' => __('messages.orders.section_dates_required'),
+            ]);
+        }
+
+        if ($section->body === null && ! $section->groups()->exists()) {
+            throw ValidationException::withMessages([
+                'body' => __('messages.orders.section_body_required'),
+            ]);
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertStudent(array $data): void
+    {
+        $student = User::query()->find($data['student_id'] ?? 0);
+
+        if (! $student instanceof User
+            || $student->status !== UserStatus::Active
+            || ! $student->hasRole('student')) {
+            throw ValidationException::withMessages([
+                'student_id' => __('messages.orders.invalid_student'),
+            ]);
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertTutor(array $data): void
+    {
+        if (! isset($data['tutor_id'])) {
+            return;
+        }
+
+        $tutor = User::query()->find($data['tutor_id']);
+
+        if (! $tutor instanceof User
+            || $tutor->status !== UserStatus::Active
+            || ! $tutor->hasRole('teacher')) {
+            throw ValidationException::withMessages([
+                'tutor_id' => __('messages.orders.invalid_tutor'),
+            ]);
+        }
+    }
+
+    private function groupLabel(Group $group, ?string $label): string
+    {
+        if ($label !== null && trim($label) !== '') {
+            return trim($label);
+        }
+
+        return (string) ($group->name_kk ?: $group->name_ru ?: $group->code);
+    }
+
+    private function nextRowNo(OrderGroup $group): int
+    {
+        return (int) $group->students()->max('row_no') + 1;
+    }
+
+    /**
+     * @param  list<int>  $existing
+     * @param  list<int>  $ids
+     */
+    private function applyOrder(array $existing, array $ids): void
+    {
+        sort($existing);
+        $sorted = $ids;
+        sort($sorted);
+
+        if ($existing !== $sorted) {
+            throw ValidationException::withMessages([
+                'ids' => __('messages.orders.invalid_order'),
+            ]);
+        }
+    }
+}

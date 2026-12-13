@@ -22,10 +22,16 @@ class FilesPruneCommandTest extends TestCase
         Storage::fake('local');
 
         Storage::disk('local')->put('orders/keep.pdf', 'keep');
+        Storage::disk('local')->put('orders/keep.docx', 'keep');
+        Storage::disk('local')->put('orders/keep-export.pdf', 'keep');
         Storage::disk('local')->put('orders/orphan.pdf', 'orphan');
         Storage::disk('local')->put('orders/new-orphan.pdf', 'new');
 
-        Order::factory()->create(['document_path' => 'orders/keep.pdf']);
+        Order::factory()->create([
+            'document_path' => 'orders/keep.pdf',
+            'generated_docx_path' => 'orders/keep.docx',
+            'generated_pdf_path' => 'orders/keep-export.pdf',
+        ]);
 
         $orphanPath = Storage::disk('local')->path('orders/orphan.pdf');
         touch($orphanPath, now()->subDays(30)->getTimestamp());
@@ -33,6 +39,8 @@ class FilesPruneCommandTest extends TestCase
         $this->assertSame(0, Artisan::call('files:prune', ['--days' => 7]));
 
         Storage::disk('local')->assertExists('orders/keep.pdf');
+        Storage::disk('local')->assertExists('orders/keep.docx');
+        Storage::disk('local')->assertExists('orders/keep-export.pdf');
         Storage::disk('local')->assertMissing('orders/orphan.pdf');
         Storage::disk('local')->assertExists('orders/new-orphan.pdf');
     }

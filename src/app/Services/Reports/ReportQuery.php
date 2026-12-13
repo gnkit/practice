@@ -133,7 +133,7 @@ final class ReportQuery
      *     department: array{id: int, name: string}|null,
      *     faculty: array{id: int, name: string}|null,
      *     course: int|null,
-     *     order: array{id: int, number: string},
+     *     order: array{id: int, number: string|null},
      *     institution: array{id: int, name: string},
      *     period: array{starts_on: string, ends_on: string}
      * }

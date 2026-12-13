@@ -1,0 +1,1745 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect } from 'react'
+import { ChevronRight, Pencil } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Alert } from '@/components/ui/alert'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { DateField } from '@/components/ui/date-field'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
+import { Spinner } from '@/components/ui/spinner'
+import { useUser } from '@/features/auth/model/useUser'
+import { ReferenceSelect } from '@/features/reference-data/ui/ReferenceSelect'
+import { can } from '@/lib/access'
+import { toApiError } from '@/lib/api-error'
+import { PERMISSIONS } from '@/lib/permissions'
+import { PageHeader } from '@/shared/ui/PageHeader'
+import { SearchSelect } from '@/shared/ui/SearchSelect'
+import {
+  bulkCreateOrderStudents,
+  createOrder,
+  createOrderGroup,
+  createOrderSection,
+  deleteOrderGroup,
+  deleteOrderSection,
+  deleteOrderStudent,
+  generateOrderDocument,
+  getOrderDetail,
+  getOrderWarnings,
+  listGroupStudents,
+  orderGeneratedDocumentUrl,
+  signOrder,
+  updateOrder,
+  updateOrderGroup,
+  updateOrderSection,
+  updateOrderStudent,
+  type OrderDetailItem,
+  type OrderGroupItem,
+  type OrderSectionItem,
+  type OrderWarning,
+} from '../api/ordersApi'
+import {
+  loadAcademicYears,
+  loadGroupOptions,
+  loadPracticeTypeOptions,
+  loadTeacherOptions,
+} from '../model/remoteOptions'
+import { buildChecklist, hasChecklistErrors } from '../model/checklist'
+import { composeSupervisorLabel } from '../model/supervisor'
+import { InstitutionMultiSelect, type SelectedInstitution } from './InstitutionMultiSelect'
+import { getUser } from '@/features/users/api/usersApi'
+
+const emptyHeader = {
+  type: 'direction' as OrderDetailItem['type'],
+  number: '',
+  registered_at: '',
+  faculty_id: '',
+  department_id: '',
+  academic_year: '2025-2026',
+  semester: '1',
+  practice_type_id: '',
+  locale: 'kk' as 'kk' | 'ru',
+  title: '',
+  preamble: 'БҰЙЫРАМЫН:',
+  basis: '',
+  signatory_label: '',
+  controller_label: '',
+}
+
+function headerFromOrder(order: OrderDetailItem) {
+  return {
+    type: order.type,
+    number: order.number ?? '',
+    registered_at: order.registered_at ?? '',
+    faculty_id: order.faculty_id === null ? '' : String(order.faculty_id),
+    department_id: order.department_id === null ? '' : String(order.department_id),
+    academic_year: order.academic_year ?? '',
+    semester: order.semester === null ? '' : String(order.semester),
+    practice_type_id: order.practice_type_id === null ? '' : String(order.practice_type_id),
+    locale: order.locale,
+    title: order.title ?? '',
+    preamble: order.preamble ?? '',
+    basis: order.basis ?? '',
+    signatory_label: order.signatory_label ?? '',
+    controller_label: order.controller_label ?? '',
+  }
+}
+
+export function OrderEditorPage() {
+  const { id } = useParams()
+  const orderId = id ? Number(id) : 0
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const queryClient = useQueryClient()
+  const { t } = useTranslation()
+  const { user } = useUser()
+  const canManage = can(user?.permissions ?? [], PERMISSIONS.ordersManage)
+
+  const [headerDraft, setHeaderDraft] = useState<ReturnType<typeof headerFromOrder> | null>(null)
+  const [section, setSection] = useState({ number_label: '', body: '', starts_on: '', ends_on: '' })
+  const [signDraft, setSignDraft] = useState<{ number: string; registered_at: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const orderQuery = useQuery({
+    queryKey: ['order-editor', orderId],
+    queryFn: () => getOrderDetail(orderId),
+    enabled: orderId > 0,
+    retry: false,
+    refetchInterval: (query) => {
+      const status = query.state.data?.document_status
+      return status === 'queued' || status === 'processing' ? 2000 : false
+    },
+  })
+
+  const warningsQuery = useQuery({
+    queryKey: ['order-warnings', orderId],
+    queryFn: () => getOrderWarnings(orderId),
+    enabled: orderId > 0,
+    retry: false,
+  })
+
+  const yearsQuery = useQuery({
+    queryKey: ['academic-years'],
+    queryFn: loadAcademicYears,
+    staleTime: 300_000,
+  })
+
+  const practiceTypesQuery = useQuery({
+    queryKey: ['practice-types-list'],
+    queryFn: () => loadPracticeTypeOptions(''),
+    staleTime: 300_000,
+  })
+
+  const warningGroups = (() => {
+    interface InstitutionWarnings {
+      key: string
+      name: string
+      items: OrderWarning[]
+      codes: Map<string, { message: string; count: number }>
+    }
+
+    const groups = new Map<string, InstitutionWarnings>()
+
+    for (const warning of warningsQuery.data ?? []) {
+      const key =
+        warning.institution_id !== undefined && warning.institution_id !== null
+          ? `institution-${warning.institution_id}`
+          : 'no-institution'
+      const name =
+        warning.institution_name ??
+        (warning.institution_id != null
+          ? `#${warning.institution_id}`
+          : t('orders.editor.warningsNoInstitution'))
+
+      const current: InstitutionWarnings = groups.get(key) ?? {
+        key,
+        name,
+        items: [],
+        codes: new Map(),
+      }
+      current.items.push(warning)
+
+      const codeEntry = current.codes.get(warning.code)
+
+      if (codeEntry) {
+        codeEntry.count += 1
+      } else {
+        current.codes.set(warning.code, { message: warning.message, count: 1 })
+      }
+
+      groups.set(key, current)
+    }
+
+    return [...groups.values()]
+  })()
+
+  const placementQuery = useQuery({
+    queryKey: ['order-placement', user?.id],
+    queryFn: () => getUser(user!.id),
+    enabled: Boolean(user?.id),
+    retry: false,
+  })
+  const placement = placementQuery.data
+  const isGlobalScope = (user?.permissions ?? []).some((permission) =>
+    permission.endsWith('.view_all'),
+  )
+  const scopedFacultyId = isGlobalScope ? undefined : placement?.faculty?.id
+  const scopedDepartmentId = isGlobalScope ? undefined : placement?.department?.id
+
+  const order = orderQuery.data
+  const checklist = buildChecklist(order)
+  const checklistHasErrors = hasChecklistErrors(checklist)
+  const openSectionParam = searchParams.get('section')
+
+  type EditorTab = 'header' | 'content' | 'review'
+  const tabParam = searchParams.get('tab')
+  const activeTab: EditorTab =
+    tabParam === 'header' || tabParam === 'content' || tabParam === 'review'
+      ? tabParam
+      : orderId > 0
+        ? 'content'
+        : 'header'
+
+  const switchTab = (tab: EditorTab) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', tab)
+    setSearchParams(next, { replace: true })
+  }
+
+  const gotoSection = (sectionId: number) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', 'content')
+    next.set('section', String(sectionId))
+    setSearchParams(next, { replace: true })
+  }
+
+  useEffect(() => {
+    if (activeTab !== 'content' || !openSectionParam) {
+      return
+    }
+
+    document
+      .getElementById(`order-section-${openSectionParam}`)
+      ?.scrollIntoView?.({ block: 'start' })
+  }, [activeTab, openSectionParam])
+
+  // Every student already present anywhere in this order; the group card
+  // filters the roster against it so bulk-add never hits a 422.
+  const studentsAlready = new Set<number>(
+    (order?.sections ?? []).flatMap((section) =>
+      section.groups.flatMap((group) => group.students.map((student) => student.student_id)),
+    ),
+  )
+
+  const header = headerDraft ?? (order ? headerFromOrder(order) : emptyHeader)
+  const sign = signDraft ?? {
+    number: order?.number ?? '',
+    registered_at: order?.registered_at ?? '',
+  }
+  const setHeader = setHeaderDraft
+  const setSign = setSignDraft
+
+  // A new order inherits the editor's own placement; existing orders keep
+  // the values stored on the order itself.
+  const effectiveFacultyId =
+    header.faculty_id ||
+    (orderId === 0 && scopedFacultyId ? String(scopedFacultyId) : header.faculty_id)
+  const effectiveDepartmentId =
+    header.department_id ||
+    (orderId === 0 && scopedDepartmentId ? String(scopedDepartmentId) : header.department_id)
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['order-editor', orderId] })
+
+  const saveHeader = useMutation({
+    mutationFn: async () => {
+      const payload = {
+        type: header.type,
+        number: header.number === '' ? null : header.number,
+        registered_at: header.registered_at === '' ? null : header.registered_at,
+        faculty_id: effectiveFacultyId === '' ? null : Number(effectiveFacultyId),
+        department_id: effectiveDepartmentId === '' ? null : Number(effectiveDepartmentId),
+        academic_year: header.academic_year,
+        semester: header.semester === '' ? null : Number(header.semester),
+        practice_type_id: header.practice_type_id === '' ? null : Number(header.practice_type_id),
+        locale: header.locale,
+        title: header.title,
+        preamble: header.preamble,
+        basis: header.basis === '' ? null : header.basis,
+        signatory_label: header.signatory_label,
+        controller_label: header.controller_label === '' ? null : header.controller_label,
+      }
+
+      return orderId > 0 ? updateOrder(orderId, payload) : createOrder(payload)
+    },
+    onSuccess: async (saved) => {
+      setError(null)
+      toast.success(orderId > 0 ? t('orders.editor.saved') : t('orders.editor.created'))
+      await queryClient.invalidateQueries({ queryKey: ['orders-data'] })
+      if (orderId === 0) {
+        navigate(`/orders/${saved.id}/edit`)
+      } else {
+        await invalidate()
+      }
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
+  const addSection = useMutation({
+    mutationFn: () =>
+      createOrderSection(orderId, {
+        number_label: section.number_label,
+        body: section.body,
+        starts_on: section.starts_on === '' ? null : section.starts_on,
+        ends_on: section.ends_on === '' ? null : section.ends_on,
+      }),
+    onSuccess: async () => {
+      setSection({ number_label: '', body: '', starts_on: '', ends_on: '' })
+      await invalidate()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
+  const generate = useMutation({
+    mutationFn: () => generateOrderDocument(orderId),
+    onSuccess: async () => {
+      toast.success(t('orders.editor.queued'))
+      await invalidate()
+    },
+    onError: (failure) => {
+      const message = toApiError(failure).message
+      setError(message)
+      toast.error(message)
+    },
+  })
+
+  const doSign = useMutation({
+    mutationFn: () => signOrder(orderId, sign),
+    onSuccess: async () => {
+      toast.success(t('orders.editor.signed'))
+      await invalidate()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
+  if (orderId > 0 && orderQuery.isLoading) {
+    return <Spinner />
+  }
+
+  if (!canManage) {
+    return <Alert>{t('orders.editor.noPermission')}</Alert>
+  }
+
+  const readOnly = order?.status === 'signed'
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={
+          orderId > 0
+            ? t('orders.editor.title', { number: order?.number ?? '' })
+            : t('orders.editor.newTitle')
+        }
+        description={t('orders.editor.description')}
+        actions={
+          orderId > 0 ? (
+            <Link className={buttonVariants({ variant: 'outline' })} to="/orders">
+              {t('orders.editor.toList')}
+            </Link>
+          ) : null
+        }
+      />
+
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {readOnly ? <Alert>{t('orders.editor.signedLocked')}</Alert> : null}
+      {order && order.sections.length === 0 ? (
+        <Alert>{t('orders.editor.legacyNotice')}</Alert>
+      ) : null}
+
+      <div
+        role="tablist"
+        aria-label={t('orders.editor.navSections')}
+        className="sticky top-16 z-30 flex gap-1 overflow-x-auto rounded-md border bg-background/95 p-2 backdrop-blur"
+      >
+        {(
+          [
+            {
+              id: 'header',
+              label: t('orders.editor.navHeader'),
+              done: orderId > 0,
+              disabled: false,
+            },
+            {
+              id: 'content',
+              label: t('orders.editor.navSections'),
+              done: (order?.sections.length ?? 0) > 0,
+              disabled: orderId === 0,
+            },
+            {
+              id: 'review',
+              label: t('orders.editor.navReview'),
+              alert: checklistHasErrors,
+              disabled: orderId === 0,
+            },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            id={`editor-tab-${tab.id}`}
+            aria-selected={activeTab === tab.id}
+            aria-controls={`editor-panel-${tab.id}`}
+            disabled={tab.disabled}
+            onClick={() => switchTab(tab.id)}
+            className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm ${
+              activeTab === tab.id ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
+            } disabled:cursor-not-allowed disabled:opacity-40`}
+          >
+            {'done' in tab && tab.done ? <span aria-hidden>✓</span> : null}
+            {'alert' in tab && tab.alert ? (
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden />
+            ) : null}
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'header' ? (
+        <section
+          id="editor-panel-header"
+          role="tabpanel"
+          aria-labelledby="editor-tab-header"
+          className="space-y-4 rounded-lg border p-4"
+        >
+          <h2 className="text-lg font-semibold">{t('orders.editor.header')}</h2>
+
+          <fieldset className="space-y-3 rounded-md border p-3">
+            <legend className="px-1 text-sm font-medium">
+              {t('orders.editor.groupRequisites')}
+            </legend>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <Label htmlFor="order-type">{t('orders.editor.type')}</Label>
+                <Select
+                  id="order-type"
+                  value={header.type}
+                  disabled={readOnly}
+                  onChange={(e) =>
+                    setHeader({ ...header, type: e.target.value as typeof header.type })
+                  }
+                >
+                  <option value="direction">{t('orders.editor.types.direction')}</option>
+                  <option value="base_change">{t('orders.editor.types.base_change')}</option>
+                  <option value="extension">{t('orders.editor.types.extension')}</option>
+                  <option value="dismissal">{t('orders.editor.types.dismissal')}</option>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="order-locale">{t('orders.editor.locale')}</Label>
+                <Select
+                  id="order-locale"
+                  value={header.locale}
+                  disabled={readOnly}
+                  onChange={(e) =>
+                    setHeader({
+                      ...header,
+                      locale: e.target.value as 'kk' | 'ru',
+                    })
+                  }
+                >
+                  <option value="kk">{t('orders.editor.localeKk')}</option>
+                  <option value="ru">{t('orders.editor.localeRu')}</option>
+                </Select>
+              </div>
+            </div>
+            {header.number ? (
+              <p className="text-sm text-muted-foreground">
+                {t('orders.editor.requisitesSigned', {
+                  number: header.number,
+                  date: header.registered_at || '—',
+                })}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t('orders.editor.requisitesHint')}</p>
+            )}
+          </fieldset>
+
+          <fieldset className="space-y-3 rounded-md border p-3">
+            <legend className="px-1 text-sm font-medium">
+              {t('orders.editor.groupPracticeParams')}
+            </legend>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div>
+                <Label htmlFor="order-year">{t('orders.editor.academicYear')}</Label>
+                <Select
+                  id="order-year"
+                  value={header.academic_year}
+                  disabled={readOnly}
+                  onChange={(e) => setHeader({ ...header, academic_year: e.target.value })}
+                >
+                  <option value="">—</option>
+                  {(yearsQuery.data ?? []).map((option) => (
+                    <option key={option.year} value={option.year}>
+                      {option.year}
+                    </option>
+                  ))}
+                  {header.academic_year !== '' &&
+                  !(yearsQuery.data ?? []).some(
+                    (option) => option.year === header.academic_year,
+                  ) ? (
+                    <option value={header.academic_year}>{header.academic_year}</option>
+                  ) : null}
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="order-semester">{t('orders.editor.semester')}</Label>
+                <Select
+                  id="order-semester"
+                  value={header.semester}
+                  disabled={readOnly}
+                  onChange={(e) => setHeader({ ...header, semester: e.target.value })}
+                >
+                  <option value="">—</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="order-practice-type">{t('orders.editor.practiceType')}</Label>
+                <Select
+                  id="order-practice-type"
+                  value={header.practice_type_id}
+                  disabled={readOnly || practiceTypesQuery.isLoading}
+                  onChange={(e) => setHeader({ ...header, practice_type_id: e.target.value })}
+                >
+                  <option value="">—</option>
+                  {(practiceTypesQuery.data ?? []).map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              {scopedFacultyId ? (
+                <div>
+                  <Label htmlFor="order-faculty">{t('orders.editor.faculty')}</Label>
+                  <Input id="order-faculty" value={placement?.faculty?.name ?? ''} disabled />
+                </div>
+              ) : (
+                <ReferenceSelect
+                  id="order-faculty"
+                  label={t('orders.editor.faculty')}
+                  resource="faculties"
+                  value={header.faculty_id}
+                  onChange={(value) => setHeader({ ...header, faculty_id: value })}
+                  placeholder={t('orders.editor.faculty')}
+                  enabled={!readOnly}
+                />
+              )}
+              {scopedDepartmentId ? (
+                <div>
+                  <Label htmlFor="order-department">{t('orders.editor.department')}</Label>
+                  <Input id="order-department" value={placement?.department?.name ?? ''} disabled />
+                </div>
+              ) : (
+                <ReferenceSelect
+                  id="order-department"
+                  label={t('orders.editor.department')}
+                  resource="departments"
+                  value={header.department_id}
+                  onChange={(value) => setHeader({ ...header, department_id: value })}
+                  placeholder={t('orders.editor.department')}
+                  enabled={!readOnly}
+                  filter={
+                    scopedFacultyId
+                      ? { faculty_id: scopedFacultyId }
+                      : header.faculty_id === ''
+                        ? undefined
+                        : { faculty_id: Number(header.faculty_id) }
+                  }
+                />
+              )}
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-3 rounded-md border p-3">
+            <legend className="px-1 text-sm font-medium">{t('orders.editor.groupText')}</legend>
+            <div>
+              <Label htmlFor="order-title">{t('orders.editor.titleField')}</Label>
+              <textarea
+                id="order-title"
+                className="min-h-24 w-full rounded-md border p-2"
+                placeholder={t('orders.editor.titlePlaceholder')}
+                value={header.title}
+                disabled={readOnly}
+                onChange={(e) => setHeader({ ...header, title: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label htmlFor="order-preamble">{t('orders.editor.preamble')}</Label>
+              <textarea
+                id="order-preamble"
+                className="min-h-24 w-full rounded-md border p-2"
+                value={header.preamble}
+                disabled={readOnly}
+                onChange={(e) => setHeader({ ...header, preamble: e.target.value })}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t('orders.editor.preambleHint')}
+              </p>
+            </div>
+            <div>
+              <Label htmlFor="order-basis">{t('orders.editor.basis')}</Label>
+              <textarea
+                id="order-basis"
+                className="min-h-20 w-full rounded-md border p-2"
+                placeholder={t('orders.editor.basisPlaceholder')}
+                value={header.basis}
+                disabled={readOnly}
+                onChange={(e) => setHeader({ ...header, basis: e.target.value })}
+              />
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-3 rounded-md border p-3">
+            <legend className="px-1 text-sm font-medium">
+              {t('orders.editor.groupSignatures')}
+            </legend>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <Label htmlFor="order-signatory">{t('orders.editor.signatory')}</Label>
+                <Input
+                  id="order-signatory"
+                  placeholder={t('orders.editor.signatoryPlaceholder')}
+                  value={header.signatory_label}
+                  disabled={readOnly}
+                  onChange={(e) => setHeader({ ...header, signatory_label: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label htmlFor="order-controller">{t('orders.editor.controller')}</Label>
+                <Input
+                  id="order-controller"
+                  placeholder={t('orders.editor.controllerPlaceholder')}
+                  value={header.controller_label}
+                  disabled={readOnly}
+                  onChange={(e) => setHeader({ ...header, controller_label: e.target.value })}
+                />
+              </div>
+            </div>
+          </fieldset>
+
+          {!readOnly ? (
+            <Button onClick={() => saveHeader.mutate()} disabled={saveHeader.isPending}>
+              {saveHeader.isPending ? <Spinner /> : t('orders.editor.saveHeader')}
+            </Button>
+          ) : null}
+        </section>
+      ) : null}
+
+      {orderId > 0 && activeTab === 'content' ? (
+        <>
+          <section
+            id="editor-panel-content"
+            role="tabpanel"
+            aria-labelledby="editor-tab-content"
+            className="space-y-4 rounded-lg border p-4"
+          >
+            <h2 className="text-lg font-semibold">{t('orders.editor.sections')}</h2>
+            {!readOnly ? (
+              <div className="space-y-3 rounded-md border p-3">
+                <div className="grid gap-3 md:grid-cols-4">
+                  <Input
+                    placeholder={t('orders.editor.sectionNumber')}
+                    value={section.number_label}
+                    onChange={(e) => setSection({ ...section, number_label: e.target.value })}
+                  />
+                  <DateField
+                    aria-label="Дата начала пункта"
+                    value={section.starts_on}
+                    onChange={(value) => setSection({ ...section, starts_on: value })}
+                  />
+                  <DateField
+                    aria-label="Дата окончания пункта"
+                    value={section.ends_on}
+                    min={section.starts_on || undefined}
+                    onChange={(value) => setSection({ ...section, ends_on: value })}
+                  />
+                  <Button
+                    onClick={() => addSection.mutate()}
+                    disabled={addSection.isPending || section.number_label === ''}
+                  >
+                    {t('orders.editor.addSection')}
+                  </Button>
+                </div>
+                <textarea
+                  aria-label={t('orders.editor.sectionBodyLabel')}
+                  className="min-h-20 w-full rounded-md border p-2"
+                  placeholder={t('orders.editor.sectionBodyPlaceholder')}
+                  value={section.body}
+                  onChange={(e) => setSection({ ...section, body: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t('orders.editor.sectionBodyHint')}
+                </p>
+              </div>
+            ) : null}
+
+            {order?.sections.map((item, index) => (
+              <SectionBlock
+                key={item.id}
+                orderId={orderId}
+                defaultOpen={openSectionParam ? openSectionParam === String(item.id) : index === 0}
+                section={item}
+                facultyId={header.faculty_id}
+                departmentId={header.department_id}
+                readOnly={readOnly}
+                onChanged={invalidate}
+                studentsAlready={studentsAlready}
+                onDeleteSection={() => deleteOrderSection(orderId, item.id).then(invalidate)}
+                onToggle={(open) => {
+                  if (open) {
+                    setSearchParams({ section: String(item.id) }, { replace: true })
+                  }
+                }}
+              />
+            ))}
+          </section>
+        </>
+      ) : null}
+
+      {orderId > 0 && activeTab === 'review' ? (
+        <>
+          <section
+            id="order-check"
+            aria-label={t('orders.editor.checklistTitle')}
+            className="scroll-mt-32 space-y-3 rounded-lg border p-4"
+          >
+            <h2 className="text-lg font-semibold">{t('orders.editor.checklistTitle')}</h2>
+            <ul className="space-y-1 text-sm">
+              {checklist.map((item, index) => {
+                const count = checklist.filter((entry) => entry.id === item.id).length
+                const label =
+                  item.id === 'header' || item.id === 'sections'
+                    ? t(`orders.editor.checklist.${item.id}`)
+                    : t(`orders.editor.checklist.${item.id}`, { count })
+
+                return (
+                  <li key={`${item.id}-${index}`} className="flex items-center gap-2">
+                    <span aria-hidden>{item.status === 'ok' ? '✓' : '✗'}</span>
+                    {item.sectionId ? (
+                      <button
+                        type="button"
+                        className="text-left hover:underline"
+                        onClick={() => gotoSection(item.sectionId!)}
+                      >
+                        {label}
+                      </button>
+                    ) : (
+                      <span>{label}</span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            <p className="text-sm text-muted-foreground">
+              {checklistHasErrors
+                ? t('orders.editor.checklistBlocked')
+                : t('orders.editor.checklistReady')}
+            </p>
+          </section>
+
+          <section
+            id="editor-panel-review"
+            role="tabpanel"
+            aria-labelledby="editor-tab-review"
+            className="space-y-3 rounded-lg border p-4"
+          >
+            <h2 className="text-lg font-semibold">{t('orders.editor.document')}</h2>
+            {order?.document_status === 'failed' ? (
+              <Alert variant="destructive">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>{t('orders.editor.documentFailed')}</span>
+                  <Button size="sm" variant="outline" onClick={() => generate.mutate()}>
+                    {t('orders.editor.retry')}
+                  </Button>
+                </div>
+              </Alert>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                onClick={() => generate.mutate()}
+                disabled={generate.isPending || !order?.sections.length}
+              >
+                {generate.isPending ? <Spinner /> : t('orders.editor.generate')}
+              </Button>
+              {order?.has_docx ? (
+                <a
+                  className={buttonVariants({ variant: 'outline' })}
+                  href={orderGeneratedDocumentUrl(orderId, 'docx')}
+                >
+                  {t('orders.editor.downloadDocx')}
+                </a>
+              ) : null}
+              {order?.has_pdf ? (
+                <a
+                  className={buttonVariants({ variant: 'outline' })}
+                  href={orderGeneratedDocumentUrl(orderId, 'pdf')}
+                >
+                  {t('orders.editor.downloadPdf')}
+                </a>
+              ) : null}
+              {order?.has_document ? (
+                <a
+                  className={buttonVariants({ variant: 'outline' })}
+                  href={orderGeneratedDocumentUrl(orderId, 'scan')}
+                >
+                  {t('orders.editor.downloadScan')}
+                </a>
+              ) : null}
+              <span className="text-sm text-muted-foreground">
+                {t('orders.editor.status', { status: order?.document_status })}
+                {order?.document_error ? ` — ${order.document_error}` : ''}
+              </span>
+            </div>
+            {warningGroups.length > 0 ? (
+              <div className="space-y-2">
+                <h3 className="text-sm font-medium text-amber-800">
+                  {t('orders.editor.warningsTitle')}
+                </h3>
+                <div className="max-h-64 space-y-2 overflow-auto">
+                  {warningGroups.map((group) => (
+                    <details
+                      key={group.key}
+                      className="group rounded-md border border-amber-200 bg-amber-50/60 px-3 py-2"
+                    >
+                      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
+                        <ChevronRight
+                          aria-hidden
+                          className="h-4 w-4 shrink-0 text-amber-700 transition-transform group-open:rotate-90"
+                        />
+                        <span className="font-medium text-amber-900">{group.name}</span>
+                        {[...group.codes.entries()].map(([code, entry]) => (
+                          <span
+                            key={code}
+                            className="rounded bg-amber-100 px-1.5 text-xs text-amber-800"
+                          >
+                            {entry.message}: {entry.count}
+                          </span>
+                        ))}
+                      </summary>
+                      <ul className="mt-2 space-y-1 pl-6 text-sm text-amber-800">
+                        {group.items.map((warning, index) => (
+                          <li key={`${warning.code}-${warning.student_id ?? index}`}>
+                            {warning.section_id ? (
+                              <button
+                                type="button"
+                                className="text-left hover:underline"
+                                onClick={() => gotoSection(warning.section_id!)}
+                              >
+                                {warning.student_name ?? warning.student_id ?? ''} —{' '}
+                                {warning.message}
+                              </button>
+                            ) : (
+                              <span>
+                                {warning.student_name ?? warning.student_id ?? ''} —{' '}
+                                {warning.message}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {!readOnly ? (
+              <div className="border-t pt-3">
+                <Label>{t('orders.editor.signNumberDate')}</Label>
+                <div className="mt-1 flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                  <Input
+                    aria-label={t('orders.editor.signNumber')}
+                    placeholder={t('orders.editor.signNumber')}
+                    className="min-w-0 flex-1"
+                    value={sign.number}
+                    onChange={(e) => setSign({ ...sign, number: e.target.value })}
+                  />
+                  <DateField
+                    aria-label={t('orders.editor.signDate')}
+                    className="w-44 shrink-0"
+                    value={sign.registered_at}
+                    onChange={(value) => setSign({ ...sign, registered_at: value })}
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={() => doSign.mutate()}
+                    disabled={doSign.isPending || sign.number === '' || sign.registered_at === ''}
+                  >
+                    {t('orders.editor.sign')}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </section>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+interface SectionBlockProps {
+  orderId: number
+  defaultOpen: boolean
+  facultyId: string
+  departmentId: string
+  section: OrderSectionItem
+  onToggle?: ((open: boolean) => void) | undefined
+  readOnly: boolean
+  onChanged: () => void
+  studentsAlready: Set<number>
+  onDeleteSection: () => void
+}
+
+function SectionBlock({
+  orderId,
+  defaultOpen,
+  facultyId,
+  departmentId,
+  section,
+  onToggle,
+  readOnly,
+  onChanged,
+  studentsAlready,
+  onDeleteSection,
+}: SectionBlockProps) {
+  const { t } = useTranslation()
+  const [isOpen, setIsOpen] = useState(defaultOpen)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState({
+    number_label: section.number_label,
+    body: section.body ?? '',
+    starts_on: section.starts_on ?? '',
+    ends_on: section.ends_on ?? '',
+  })
+  const [sectionError, setSectionError] = useState<string | null>(null)
+  const existingGroupIds = section.groups.map((group) => group.group_id)
+
+  const saveSection = useMutation({
+    mutationFn: () =>
+      updateOrderSection(orderId, section.id, {
+        number_label: draft.number_label,
+        body: draft.body === '' ? null : draft.body,
+        starts_on: draft.starts_on === '' ? null : draft.starts_on,
+        ends_on: draft.ends_on === '' ? null : draft.ends_on,
+      }),
+    onSuccess: () => {
+      setEditing(false)
+      setSectionError(null)
+      onChanged()
+    },
+    onError: (failure) => setSectionError(toApiError(failure).message),
+  })
+
+  const startEditing = (event: React.MouseEvent) => {
+    event.preventDefault()
+    const details = (event.currentTarget as HTMLElement).closest('details')
+
+    if (details) {
+      details.open = true
+    }
+
+    setIsOpen(true)
+    setDraft({
+      number_label: section.number_label,
+      body: section.body ?? '',
+      starts_on: section.starts_on ?? '',
+      ends_on: section.ends_on ?? '',
+    })
+    setEditing(true)
+  }
+
+  return (
+    <details
+      id={`order-section-${section.id}`}
+      open={defaultOpen}
+      className="scroll-mt-32 rounded-md border p-3"
+      onToggle={(event) => {
+        setIsOpen(event.currentTarget.open)
+        onToggle?.(event.currentTarget.open)
+      }}
+    >
+      <summary className="flex cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
+        <div className="flex items-start gap-2">
+          <ChevronRight
+            aria-hidden
+            data-testid={`section-chevron-${section.id}`}
+            className={`mt-1 h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`}
+          />
+          <div>
+            <div className="font-medium">
+              {section.number_label}. {section.body}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {section.starts_on ?? '—'} — {section.ends_on ?? '—'} · {section.groups.length}{' '}
+              {t('orders.editor.summaryGroups')} ·{' '}
+              {section.groups.reduce((total, group) => total + group.students.length, 0)}{' '}
+              {t('orders.editor.summaryStudents')}
+            </div>
+          </div>
+          {!readOnly ? (
+            <span className="flex shrink-0 gap-1">
+              <Button size="sm" variant="ghost" onClick={startEditing}>
+                <Pencil aria-hidden className="h-3.5 w-3.5" />
+                {t('orders.editor.edit')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={(event) => {
+                  event.preventDefault()
+                  onDeleteSection()
+                }}
+              >
+                {t('orders.editor.deleteSection')}
+              </Button>
+            </span>
+          ) : null}
+        </div>
+      </summary>
+
+      {editing && !readOnly ? (
+        <div className="mt-3 space-y-2 rounded-md border bg-muted/40 p-3">
+          <div className="grid gap-2 md:grid-cols-4">
+            <Input
+              aria-label={t('orders.editor.sectionNumber')}
+              value={draft.number_label}
+              onChange={(e) => setDraft({ ...draft, number_label: e.target.value })}
+            />
+            <DateField
+              aria-label="Дата начала пункта"
+              value={draft.starts_on}
+              onChange={(value) => setDraft({ ...draft, starts_on: value })}
+            />
+            <DateField
+              aria-label="Дата окончания пункта"
+              value={draft.ends_on}
+              min={draft.starts_on || undefined}
+              onChange={(value) => setDraft({ ...draft, ends_on: value })}
+            />
+            <span className="flex gap-1">
+              <Button
+                size="sm"
+                onClick={() => saveSection.mutate()}
+                disabled={saveSection.isPending || draft.number_label === ''}
+              >
+                {saveSection.isPending ? <Spinner /> : t('orders.editor.save')}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
+                {t('orders.editor.cancel')}
+              </Button>
+            </span>
+          </div>
+          <textarea
+            aria-label={t('orders.editor.sectionBodyLabel')}
+            className="min-h-20 w-full rounded-md border p-2"
+            value={draft.body}
+            onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+          />
+          {sectionError ? <Alert variant="destructive">{sectionError}</Alert> : null}
+        </div>
+      ) : null}
+
+      <div className="mt-3 space-y-3">
+        {section.groups.map((group) => (
+          <GroupBlock
+            key={group.id}
+            orderId={orderId}
+            sectionId={section.id}
+            group={group}
+            readOnly={readOnly}
+            onChanged={onChanged}
+          />
+        ))}
+
+        {!readOnly ? (
+          <GroupCard
+            orderId={orderId}
+            sectionId={section.id}
+            facultyId={facultyId}
+            departmentId={departmentId}
+            existingGroupIds={existingGroupIds}
+            studentsAlready={studentsAlready}
+            onAdded={onChanged}
+          />
+        ) : null}
+      </div>
+    </details>
+  )
+}
+
+interface GroupCardProps {
+  orderId: number
+  sectionId: number
+  facultyId: string
+  departmentId: string
+  existingGroupIds: number[]
+  studentsAlready: Set<number>
+  onAdded: () => void
+}
+
+/**
+ * Group card: pick a group, a place and a supervisor from the DB, then create
+ * the group table and bulk-add every student of that group in one action.
+ * Students already present anywhere in the order are skipped and reported.
+ */
+function GroupCard({
+  orderId,
+  sectionId,
+  facultyId,
+  departmentId,
+  existingGroupIds,
+  studentsAlready,
+  onAdded,
+}: GroupCardProps) {
+  const [groupId, setGroupId] = useState('')
+  const [groupLabel, setGroupLabel] = useState('')
+  const [places, setPlaces] = useState<SelectedInstitution[]>([])
+  const [placeLabel, setPlaceLabel] = useState('')
+  const [tutorId, setTutorId] = useState('')
+  const [supervisorLabel, setSupervisorLabel] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const { t } = useTranslation()
+
+  const loadGroups = useCallback(
+    (search: string) =>
+      loadGroupOptions(
+        search,
+        facultyId === '' ? undefined : facultyId,
+        departmentId === '' ? undefined : departmentId,
+      ),
+    [facultyId, departmentId],
+  )
+
+  const rosterQuery = useQuery({
+    queryKey: ['order-group-roster', groupId],
+    queryFn: () => listGroupStudents(Number(groupId)),
+    enabled: groupId !== '',
+    retry: false,
+  })
+
+  const roster = rosterQuery.data ?? []
+  const skipped = roster.filter((student) => studentsAlready.has(student.id))
+  const fresh = roster.filter((student) => !studentsAlready.has(student.id))
+  const duplicateGroup = groupId !== '' && existingGroupIds.includes(Number(groupId))
+
+  const choosePlaces = (next: SelectedInstitution[]) => {
+    setPlaces(next)
+    setPlaceLabel(next.map((place) => place.name).join(', '))
+  }
+
+  const chooseTutor = async (value: string) => {
+    setTutorId(value)
+
+    if (value === '') {
+      setSupervisorLabel('')
+      return
+    }
+
+    try {
+      const user = await getUser(Number(value))
+      setSupervisorLabel(composeSupervisorLabel(user))
+    } catch {
+      // keep the manual label
+    }
+  }
+
+  const add = useMutation({
+    mutationFn: async () => {
+      if (duplicateGroup) {
+        throw new Error(t('orders.editor.duplicateGroup'))
+      }
+
+      const group = await createOrderGroup(orderId, sectionId, {
+        group_id: Number(groupId),
+        group_label: groupLabel.trim() === '' ? null : groupLabel.trim(),
+      })
+
+      const ids = fresh.map((student) => student.id)
+
+      for (let index = 0; index < ids.length; index += 500) {
+        await bulkCreateOrderStudents(orderId, group.id, {
+          student_ids: ids.slice(index, index + 500),
+          institution_id: places[0]?.id ?? null,
+          place_label: placeLabel.trim(),
+          tutor_id: tutorId === '' ? null : Number(tutorId),
+          supervisor_label: supervisorLabel.trim(),
+        })
+      }
+
+      return { added: ids.length, skipped: skipped.length }
+    },
+    onSuccess: ({ added, skipped: skippedCount }) => {
+      toast.success(
+        skippedCount > 0
+          ? t('orders.editor.groupAddedSkipped', { added, skipped: skippedCount })
+          : t('orders.editor.groupAdded', { count: added }),
+      )
+      setGroupId('')
+      setGroupLabel('')
+      setPlaces([])
+      setPlaceLabel('')
+      setSupervisorLabel('')
+      setPreviewOpen(false)
+      setError(null)
+      onAdded()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
+  const canAdd =
+    groupId !== '' &&
+    !duplicateGroup &&
+    fresh.length > 0 &&
+    placeLabel.trim() !== '' &&
+    supervisorLabel.trim() !== ''
+
+  return (
+    <div className="space-y-3 rounded-md border border-dashed p-3">
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">{t('orders.editor.groupComposition')}</h3>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div>
+            <SearchSelect
+              id={`group-${sectionId}`}
+              label={t('orders.editor.group')}
+              value={groupId}
+              onChange={setGroupId}
+              load={loadGroups}
+              queryKey={`order-groups-${facultyId}-${departmentId}`}
+              placeholder={t('orders.editor.groupPlaceholder')}
+            />
+            <div className="mt-1 text-xs text-muted-foreground">
+              {groupId === ''
+                ? t('orders.editor.groupHint')
+                : rosterQuery.isLoading
+                  ? t('orders.editor.loadingStudents')
+                  : t('orders.editor.rosterSummary', {
+                      total: roster.length,
+                      fresh: fresh.length,
+                    }) +
+                    (skipped.length > 0
+                      ? t('orders.editor.rosterSkipped', { skipped: skipped.length })
+                      : '')}
+            </div>
+          </div>
+          <div>
+            <Label htmlFor={`group-label-${sectionId}`}>{t('orders.editor.groupLabel')}</Label>
+            <Input
+              id={`group-label-${sectionId}`}
+              value={groupLabel}
+              placeholder={t('orders.editor.groupLabelPlaceholder')}
+              onChange={(event) => setGroupLabel(event.target.value)}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('orders.editor.groupLabelHint')}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">{t('orders.editor.groupPlaces')}</h3>
+        <div className="grid gap-3 md:grid-cols-2">
+          <InstitutionMultiSelect
+            id={`group-place-${sectionId}`}
+            label={t('orders.editor.place')}
+            selected={places}
+            onChange={choosePlaces}
+            placeholder={t('orders.editor.placePlaceholder')}
+          />
+          <div>
+            <Label htmlFor={`group-place-label-${sectionId}`}>{t('orders.editor.placeText')}</Label>
+            <Input
+              id={`group-place-label-${sectionId}`}
+              value={placeLabel}
+              placeholder={t('orders.editor.placeTextPlaceholder')}
+              onChange={(event) => setPlaceLabel(event.target.value)}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">{t('orders.editor.groupSupervisor')}</h3>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div>
+            <SearchSelect
+              id={`group-tutor-${sectionId}`}
+              label={t('orders.editor.supervisor')}
+              value={tutorId}
+              onChange={(value) => void chooseTutor(value)}
+              load={loadTeacherOptions}
+              queryKey="order-teachers"
+              placeholder={t('orders.editor.supervisorPlaceholder')}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('orders.editor.supervisorHint')}
+            </p>
+          </div>
+          <div>
+            <Label htmlFor={`group-supervisor-${sectionId}`}>
+              {t('orders.editor.supervisorLabel')}
+            </Label>
+            <textarea
+              id={`group-supervisor-${sectionId}`}
+              className="min-h-16 w-full rounded-md border p-2 text-sm"
+              value={supervisorLabel}
+              placeholder={t('orders.editor.supervisorLabelPlaceholder')}
+              onChange={(event) => setSupervisorLabel(event.target.value)}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('orders.editor.supervisorLabelHint')}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {duplicateGroup ? (
+        <Alert variant="destructive">{t('orders.editor.duplicateGroup')}</Alert>
+      ) : null}
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          data-testid="add-group"
+          size="sm"
+          onClick={() => add.mutate()}
+          disabled={add.isPending || !canAdd}
+        >
+          {add.isPending ? <Spinner /> : t('orders.editor.addGroup', { count: fresh.length })}
+        </Button>
+        {roster.length > 0 ? (
+          <Button size="sm" variant="outline" onClick={() => setPreviewOpen((value) => !value)}>
+            {previewOpen ? t('orders.editor.hideRoster') : t('orders.editor.showRoster')}
+          </Button>
+        ) : null}
+      </div>
+
+      {previewOpen && roster.length > 0 ? (
+        <div className="max-h-56 overflow-auto rounded-md border p-2 text-sm">
+          <ul className="space-y-1">
+            {roster.map((student) => (
+              <li key={student.id} className="flex justify-between gap-2">
+                <span>{student.full_name}</span>
+                {studentsAlready.has(student.id) ? (
+                  <span className="text-muted-foreground">{t('orders.editor.alreadyInOrder')}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+interface GroupBlockProps {
+  orderId: number
+  sectionId: number
+  group: OrderGroupItem
+  readOnly: boolean
+  onChanged: () => void
+}
+
+function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlockProps) {
+  const [selected, setSelected] = useState<number[]>([])
+  const [bulkPlaces, setBulkPlaces] = useState<SelectedInstitution[]>([])
+  const [bulkPlaceLabel, setBulkPlaceLabel] = useState('')
+  const [bulkTutorId, setBulkTutorId] = useState('')
+  const [bulkSupervisorLabel, setBulkSupervisorLabel] = useState('')
+  const [editing, setEditing] = useState<number | null>(null)
+  const [editingLabel, setEditingLabel] = useState(false)
+  const [labelDraft, setLabelDraft] = useState(group.group_label)
+  const [editPlace, setEditPlace] = useState('')
+  const [editSupervisor, setEditSupervisor] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
+  const { t } = useTranslation()
+
+  const pageSize = 10
+  const pageCount = Math.max(1, Math.ceil(group.students.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
+  const visibleStudents = group.students.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const toggle = (id: number) => {
+    setSelected((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    )
+  }
+
+  const pageSelected =
+    visibleStudents.length > 0 && visibleStudents.every((student) => selected.includes(student.id))
+
+  const togglePage = () => {
+    setSelected((current) => {
+      const pageIds = visibleStudents.map((student) => student.id)
+
+      return pageSelected
+        ? current.filter((id) => !pageIds.includes(id))
+        : [...new Set([...current, ...pageIds])]
+    })
+  }
+
+  const selectWholeGroup = () => {
+    setSelected(group.students.map((student) => student.id))
+  }
+
+  const chooseBulkPlaces = (next: SelectedInstitution[]) => {
+    setBulkPlaces(next)
+    setBulkPlaceLabel(next.map((place) => place.name).join(', '))
+  }
+
+  const bulkTutor = async (value: string) => {
+    setBulkTutorId(value)
+
+    if (value === '') {
+      setBulkSupervisorLabel('')
+      return
+    }
+
+    try {
+      const user = await getUser(Number(value))
+      setBulkSupervisorLabel(composeSupervisorLabel(user))
+    } catch {
+      // keep the manual label
+    }
+  }
+
+  const bulkApply = useMutation({
+    mutationFn: async () => {
+      for (const rowId of selected) {
+        await updateOrderStudent(orderId, group.id, rowId, {
+          institution_id: bulkPlaces[0]?.id ?? null,
+          place_label: bulkPlaceLabel.trim(),
+          tutor_id: bulkTutorId === '' ? null : Number(bulkTutorId),
+          supervisor_label: bulkSupervisorLabel.trim(),
+        })
+      }
+
+      return selected.length
+    },
+    onSuccess: (count) => {
+      toast.success(t('orders.editor.rowsUpdated', { count }))
+      setSelected([])
+      setError(null)
+      onChanged()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
+  const saveRow = useMutation({
+    mutationFn: (rowId: number) =>
+      updateOrderStudent(orderId, group.id, rowId, {
+        place_label: editPlace.trim(),
+        supervisor_label: editSupervisor.trim(),
+      }),
+    onSuccess: () => {
+      setEditing(null)
+      setError(null)
+      onChanged()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
+  const startEditing = (studentId: number, place: string, supervisor: string) => {
+    setEditing(studentId)
+    setEditPlace(place)
+    setEditSupervisor(supervisor)
+  }
+
+  const bulkReady = bulkPlaceLabel.trim() !== '' && bulkSupervisorLabel.trim() !== ''
+
+  const saveGroupLabel = useMutation({
+    mutationFn: () =>
+      updateOrderGroup(orderId, sectionId, group.id, {
+        group_label: labelDraft.trim(),
+      }),
+    onSuccess: () => {
+      setEditingLabel(false)
+      setError(null)
+      onChanged()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
+  return (
+    <div className="ml-4 space-y-2 border-l pl-3">
+      <div className="flex items-center justify-between gap-2">
+        {editingLabel && !readOnly ? (
+          <span className="flex flex-1 items-center gap-1">
+            <Input
+              aria-label={t('orders.editor.groupLabel')}
+              className="max-w-md"
+              value={labelDraft}
+              onChange={(event) => setLabelDraft(event.target.value)}
+            />
+            <Button
+              size="sm"
+              onClick={() => saveGroupLabel.mutate()}
+              disabled={saveGroupLabel.isPending || labelDraft.trim() === ''}
+            >
+              {saveGroupLabel.isPending ? <Spinner /> : t('orders.editor.save')}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setEditingLabel(false)}>
+              {t('orders.editor.cancel')}
+            </Button>
+          </span>
+        ) : (
+          <>
+            <div className="font-medium">{group.group_label}</div>
+            {!readOnly ? (
+              <span className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setLabelDraft(group.group_label)
+                    setEditingLabel(true)
+                  }}
+                >
+                  <Pencil aria-hidden className="h-3.5 w-3.5" />
+                  {t('orders.editor.edit')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => deleteOrderGroup(orderId, sectionId, group.id)}
+                >
+                  {t('orders.editor.deleteGroup')}
+                </Button>
+              </span>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      {!readOnly && selected.length > 0 ? (
+        <div className="space-y-2 rounded-md border bg-muted/40 p-2">
+          <div className="text-sm">
+            {t('orders.editor.applyToSelected', { count: selected.length })}
+          </div>
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-muted-foreground">
+              {t('orders.editor.groupPlaces')}
+            </div>
+            <div className="grid gap-2 md:grid-cols-2">
+              <InstitutionMultiSelect
+                id={`bulk-place-${group.id}`}
+                label={t('orders.editor.placeShort')}
+                selected={bulkPlaces}
+                onChange={chooseBulkPlaces}
+                placeholder={t('orders.editor.institution')}
+              />
+              <Input
+                placeholder={t('orders.editor.placeShortText')}
+                value={bulkPlaceLabel}
+                onChange={(event) => setBulkPlaceLabel(event.target.value)}
+              />
+            </div>
+            <div className="text-xs font-medium text-muted-foreground">
+              {t('orders.editor.groupSupervisor')}
+            </div>
+            <div className="grid gap-2 md:grid-cols-2">
+              <SearchSelect
+                id={`bulk-tutor-${group.id}`}
+                label={t('orders.editor.supervisor')}
+                value={bulkTutorId}
+                onChange={(value) => void bulkTutor(value)}
+                load={loadTeacherOptions}
+                queryKey="order-teachers"
+                placeholder={t('orders.editor.teacherPlaceholder')}
+              />
+              <Input
+                placeholder={t('orders.editor.supervisorLabel')}
+                value={bulkSupervisorLabel}
+                onChange={(event) => setBulkSupervisorLabel(event.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              data-testid="bulk-apply"
+              size="sm"
+              onClick={() => bulkApply.mutate()}
+              disabled={bulkApply.isPending || !bulkReady}
+            >
+              {bulkApply.isPending ? <Spinner /> : t('orders.editor.apply')}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setSelected([])}>
+              {t('orders.editor.reset')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="border-b">
+            {!readOnly ? (
+              <th className="w-8 p-1">
+                <input
+                  type="checkbox"
+                  aria-label={t('orders.editor.selectAll')}
+                  checked={pageSelected}
+                  onChange={togglePage}
+                />
+              </th>
+            ) : null}
+            <th className="p-1 text-left">{t('orders.editor.colNo')}</th>
+            <th className="p-1 text-left">{t('orders.editor.colStudent')}</th>
+            <th className="p-1 text-left">{t('orders.editor.colPlace')}</th>
+            <th className="p-1 text-left">{t('orders.editor.colSupervisor')}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {visibleStudents.map((student) => {
+            const isEditing = editing === student.id
+
+            return (
+              <tr key={student.id} className="border-b align-top">
+                {!readOnly ? (
+                  <td className="p-1">
+                    <input
+                      type="checkbox"
+                      aria-label={`Выбрать ${student.student_name ?? student.student_id}`}
+                      checked={selected.includes(student.id)}
+                      onChange={() => toggle(student.id)}
+                    />
+                  </td>
+                ) : null}
+                <td className="p-1">{student.row_no}</td>
+                <td className="p-1">{student.student_name ?? student.student_id}</td>
+                <td className="p-1 whitespace-pre-line">
+                  {isEditing ? (
+                    <textarea
+                      className="min-h-16 w-full rounded-md border p-1"
+                      value={editPlace}
+                      onChange={(event) => setEditPlace(event.target.value)}
+                    />
+                  ) : (
+                    student.place_label
+                  )}
+                </td>
+                <td className="p-1 whitespace-pre-line">
+                  {isEditing ? (
+                    <textarea
+                      className="min-h-16 w-full rounded-md border p-1"
+                      value={editSupervisor}
+                      onChange={(event) => setEditSupervisor(event.target.value)}
+                    />
+                  ) : (
+                    student.supervisor_label
+                  )}
+                </td>
+                <td className="p-1 text-right">
+                  {!readOnly ? (
+                    isEditing ? (
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          size="sm"
+                          onClick={() => saveRow.mutate(student.id)}
+                          disabled={saveRow.isPending}
+                        >
+                          {t('orders.editor.save')}
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
+                          {t('orders.editor.cancel')}
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            startEditing(student.id, student.place_label, student.supervisor_label)
+                          }
+                        >
+                          {t('orders.editor.edit')}
+                        </Button>
+                        <Button
+                          aria-label={t('orders.editor.remove')}
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            deleteOrderStudent(orderId, group.id, student.id).then(onChanged)
+                          }
+                        >
+                          ×
+                        </Button>
+                      </div>
+                    )
+                  ) : null}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+
+      {group.students.length > pageSize ? (
+        <div className="flex flex-wrap items-center gap-2 pt-2 text-sm">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={currentPage <= 1}
+            onClick={() => setPage(currentPage - 1)}
+          >
+            {t('orders.editor.pagePrev')}
+          </Button>
+          {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
+            <Button
+              key={number}
+              size="sm"
+              variant={number === currentPage ? 'default' : 'outline'}
+              onClick={() => setPage(number)}
+            >
+              {number}
+            </Button>
+          ))}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={currentPage >= pageCount}
+            onClick={() => setPage(currentPage + 1)}
+          >
+            {t('orders.editor.pageNext')}
+          </Button>
+          <span className="text-muted-foreground">
+            {t('orders.editor.pageOf', {
+              page: currentPage,
+              pages: pageCount,
+              total: group.students.length,
+            })}
+          </span>
+          {!readOnly ? (
+            <Button size="sm" variant="ghost" onClick={selectWholeGroup}>
+              {t('orders.editor.selectWholeGroup', { count: group.students.length })}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}

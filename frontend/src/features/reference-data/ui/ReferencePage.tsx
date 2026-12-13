@@ -36,7 +36,7 @@ import {
 export interface ReferenceField {
   name: string
   label: string
-  type?: 'text' | 'number' | 'select' | 'remote' | undefined
+  type?: 'text' | 'number' | 'date' | 'select' | 'remote' | undefined
   options?: { value: string; label: string }[] | undefined
   resource?: ReferenceResource | undefined
   dependsOn?: string[] | undefined
@@ -347,7 +347,9 @@ export function ReferencePage<T extends NamedEntity>({
                   ) : (
                     <Input
                       id={`reference-${field.name}`}
-                      type={field.type === 'number' ? 'number' : 'text'}
+                      type={
+                        field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'
+                      }
                       placeholder={field.placeholder}
                       aria-invalid={Boolean(fieldError)}
                       {...form.register(field.name)}

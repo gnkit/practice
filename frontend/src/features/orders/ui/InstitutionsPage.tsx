@@ -28,6 +28,11 @@ export function InstitutionsPage() {
       header: t('orders.institution.address'),
       render: (row) => row.address ?? '—',
     },
+    {
+      key: 'quota',
+      header: t('orders.institution.quota'),
+      render: (row) => (row.quota === null ? '—' : String(row.quota)),
+    },
   ]
 
   return (
@@ -43,14 +48,35 @@ export function InstitutionsPage() {
         { name: 'bin', label: t('orders.institution.bin'), placeholder: '123456789012' },
         { name: 'region', label: t('orders.institution.region') },
         { name: 'address', label: t('orders.institution.address') },
+        { name: 'contract_number', label: t('orders.institution.contractNumber') },
+        {
+          name: 'contract_starts_on',
+          label: t('orders.institution.contractStartsOn'),
+          type: 'date',
+        },
+        { name: 'contract_ends_on', label: t('orders.institution.contractEndsOn'), type: 'date' },
+        { name: 'quota', label: t('orders.institution.quota'), type: 'number' },
       ]}
       schema={institutionSchema}
-      emptyValues={{ name: '', bin: '', region: '', address: '' }}
+      emptyValues={{
+        name: '',
+        bin: '',
+        region: '',
+        address: '',
+        contract_number: '',
+        contract_starts_on: '',
+        contract_ends_on: '',
+        quota: '',
+      }}
       toValues={(row) => ({
         name: row.name,
         bin: row.bin ?? '',
         region: row.region ?? '',
         address: row.address ?? '',
+        contract_number: row.contract_number ?? '',
+        contract_starts_on: row.contract_starts_on ?? '',
+        contract_ends_on: row.contract_ends_on ?? '',
+        quota: row.quota === null ? '' : String(row.quota),
       })}
       canWrite={can(user?.permissions ?? [], PERMISSIONS.ordersManage)}
       canDelete={(row) => row.can_delete}

@@ -88,6 +88,90 @@ class TeacherImportTest extends TestCase
         $this->assertSame($this->department->id, $teacher->department_id);
         $this->assertSame(UserStatus::Active, $teacher->status);
         $this->assertTrue((bool) $teacher->must_change_password);
+        $this->assertSame('Доцент', $teacher->position);
+        $this->assertSame('к.т.н.', $teacher->degree);
+        $this->assertNull($teacher->academic_title);
+    }
+
+    public function test_commit_stores_academic_title_and_reimport_clears_blank_cells(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Кафедра', 'Должность', 'Ученая степень', 'Ученое звание'],
+            ['880101300777', 'Ахметов', 'Данияр', 'Кафедра ИТ', 'Профессор', 'Доктор наук', 'Профессор'],
+        ];
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/teachers', ['file' => $this->spreadsheet($rows, 'teachers.xlsx')], [
+                'Accept' => 'application/json',
+            ])
+            ->json('data.id');
+
+        $this->actingAs($admin)->postJson("/api/v1/imports/{$batchId}/commit")->assertOk();
+
+        $teacher = User::query()->where('iin', '880101300777')->firstOrFail();
+        $this->assertSame('Профессор', $teacher->position);
+        $this->assertSame('Доктор наук', $teacher->degree);
+        $this->assertSame('Профессор', $teacher->academic_title);
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/users?filter[role]=teacher&q=880101300777')
+            ->assertOk()
+            ->assertJsonPath('data.0.degree', 'Доктор наук')
+            ->assertJsonPath('data.0.position', 'Профессор')
+            ->assertJsonPath('data.0.academic_title', 'Профессор');
+
+        // A present but blank column is authoritative and clears the value.
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Кафедра', 'Должность', 'Ученая степень'],
+            ['880101300777', 'Ахметов', 'Данияр', 'Кафедра ИТ', '', ''],
+        ];
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/teachers', ['file' => $this->spreadsheet($rows, 'teachers.xlsx')], [
+                'Accept' => 'application/json',
+            ])
+            ->json('data.id');
+
+        $this->actingAs($admin)->postJson("/api/v1/imports/{$batchId}/commit")->assertOk();
+
+        $teacher->refresh();
+        $this->assertNull($teacher->position);
+        $this->assertNull($teacher->degree);
+        // The column is absent in the second file, so the old value survives.
+        $this->assertSame('Профессор', $teacher->academic_title);
+    }
+
+    public function test_student_import_does_not_touch_supervisor_fields(): void
+    {
+        $student = $this->userWithRole('student');
+        $student->forceFill([
+            'iin' => '880101300888',
+            'last_name' => 'Старый',
+            'position' => 'Доцент',
+            'degree' => 'Кандидат наук',
+        ])->save();
+
+        $rows = [
+            ['ИИН', 'Фамилия', 'Имя', 'Группа', 'Курс'],
+            ['880101300888', 'Новый', 'Студент', '', '2'],
+        ];
+
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($rows, 'students.xlsx')], [
+                'Accept' => 'application/json',
+            ])
+            ->json('data.id');
+
+        $this->actingAs($admin)->postJson("/api/v1/imports/{$batchId}/commit")->assertOk();
+
+        $student->refresh();
+        $this->assertSame('Новый', $student->last_name);
+        $this->assertSame('Доцент', $student->position);
+        $this->assertSame('Кандидат наук', $student->degree);
     }
 
     public function test_teachers_are_not_assigned_groups(): void

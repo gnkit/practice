@@ -6,6 +6,7 @@ namespace App\Services\Reference;
 
 use App\Exceptions\ReferenceInUseException;
 use App\Models\Institution;
+use App\Models\OrderGroupStudent;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,10 @@ final class InstitutionService
 
             if (User::query()->where('institution_id', $locked->id)->exists()) {
                 return 'has_users';
+            }
+
+            if (OrderGroupStudent::query()->where('institution_id', $locked->id)->exists()) {
+                return 'in_use';
             }
 
             $before = [

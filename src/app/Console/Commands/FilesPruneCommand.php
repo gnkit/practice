@@ -31,8 +31,12 @@ final class FilesPruneCommand extends Command
 
         $referenced = [];
 
-        foreach (Order::query()->whereNotNull('document_path')->pluck('document_path') as $path) {
-            $referenced[(string) $path] = true;
+        foreach (Order::query()->get(['document_path', 'generated_docx_path', 'generated_pdf_path']) as $order) {
+            foreach ([$order->document_path, $order->generated_docx_path, $order->generated_pdf_path] as $path) {
+                if ($path !== null) {
+                    $referenced[(string) $path] = true;
+                }
+            }
         }
 
         foreach (DiaryWeek::query()->whereNotNull('report_path')->pluck('report_path') as $path) {

@@ -1,5 +1,6 @@
 import { axiosApi } from '@/shared/api/axiosApi'
 import type { Paginated } from '@/features/reference-data/api/referenceApi'
+import { listUsers } from '@/features/users/api/usersApi'
 
 export type OrdersResource = 'institutions' | 'orders' | 'assignments'
 export type ListResource = OrdersResource | 'diaries'
@@ -13,6 +14,10 @@ export interface InstitutionItem {
   bin: string | null
   region: string | null
   address: string | null
+  contract_number: string | null
+  contract_starts_on: string | null
+  contract_ends_on: string | null
+  quota: number | null
   can_delete: boolean
   created_at: string | null
 }
@@ -25,9 +30,27 @@ export interface OrderPeriodItem {
 
 export interface OrderItem {
   id: number
-  number: string
+  number: string | null
+  type: 'direction' | 'base_change' | 'extension' | 'dismissal'
+  status: 'draft' | 'signed'
+  faculty_id: number | null
+  department_id: number | null
+  academic_year: string | null
+  semester: number | null
+  practice_type_id: number | null
+  practice_type?: { id: number; code: string; name: string } | null | undefined
+  locale: 'kk' | 'ru'
+  title: string | null
+  registered_at: string | null
+  document_status: 'none' | 'queued' | 'processing' | 'ready' | 'failed'
+  document_error: string | null
   has_document: boolean
+  has_docx: boolean
+  has_pdf: boolean
   assignments_count: number
+  students_count: number
+  sections_count: number
+  can_edit: boolean
   can_delete: boolean
   periods: OrderPeriodItem[]
   created_at: string | null
@@ -574,6 +597,304 @@ export async function updateWeekComment(weekId: number, comment: string): Promis
   })
 
   return data.data
+}
+
+export interface OrderSectionItem {
+  id: number
+  sort_order: number
+  number_label: string
+  body: string | null
+  starts_on: string | null
+  ends_on: string | null
+  groups: OrderGroupItem[]
+}
+
+export interface OrderGroupItem {
+  id: number
+  sort_order: number
+  group_id: number
+  group_label: string
+  students: OrderGroupStudentItem[]
+  program?: { id: number; code: string; name: string } | null
+}
+
+export interface OrderGroupStudentItem {
+  id: number
+  row_no: number
+  student_id: number
+  student_name?: string
+  institution_id: number | null
+  place_label: string
+  tutor_id: number | null
+  tutor_name?: string | null
+  supervisor_label: string
+}
+
+export interface OrderDetailItem extends OrderItem {
+  preamble: string | null
+  basis: string | null
+  signatory_label: string | null
+  controller_label: string | null
+  sections: OrderSectionItem[]
+}
+
+export interface OrderHeaderPayload {
+  type: OrderItem['type']
+  number?: string | null | undefined
+  registered_at?: string | null | undefined
+  faculty_id?: number | null | undefined
+  department_id?: number | null | undefined
+  academic_year?: string | null | undefined
+  semester?: number | null | undefined
+  practice_type_id?: number | null | undefined
+  locale: 'kk' | 'ru'
+  title: string
+  preamble: string
+  basis?: string | null | undefined
+  signatory_label: string
+  controller_label?: string | null | undefined
+}
+
+export interface OrderWarning {
+  code: string
+  message: string
+  student_id?: number
+  student_name?: string | null
+  section_id?: number
+  institution_id?: number
+  institution_name?: string | null
+}
+
+export async function getOrderDetail(id: number): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.get<{ data: OrderDetailItem }>(`/api/v1/orders/${id}`)
+
+  return data.data
+}
+
+export async function createOrder(payload: OrderHeaderPayload): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.post<{ data: OrderDetailItem }>('/api/v1/orders', payload)
+
+  return data.data
+}
+
+export async function updateOrder(
+  id: number,
+  payload: Partial<OrderHeaderPayload>,
+): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.patch<{ data: OrderDetailItem }>(`/api/v1/orders/${id}`, payload)
+
+  return data.data
+}
+
+export interface OrderSectionUpdatePayload {
+  number_label?: string
+  body?: string | null
+  starts_on?: string | null
+  ends_on?: string | null
+}
+
+export async function updateOrderSection(
+  orderId: number,
+  sectionId: number,
+  payload: OrderSectionUpdatePayload,
+): Promise<OrderSectionItem> {
+  const { data } = await axiosApi.patch<{ data: OrderSectionItem }>(
+    `/api/v1/orders/${orderId}/sections/${sectionId}`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function updateOrderGroup(
+  orderId: number,
+  sectionId: number,
+  groupId: number,
+  payload: { group_label: string },
+): Promise<OrderGroupItem> {
+  const { data } = await axiosApi.patch<{ data: OrderGroupItem }>(
+    `/api/v1/orders/${orderId}/sections/${sectionId}/groups/${groupId}`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function deleteOrderSection(orderId: number, sectionId: number): Promise<void> {
+  await axiosApi.delete(`/api/v1/orders/${orderId}/sections/${sectionId}`)
+}
+
+export async function deleteOrderGroup(
+  orderId: number,
+  sectionId: number,
+  groupId: number,
+): Promise<void> {
+  await axiosApi.delete(`/api/v1/orders/${orderId}/sections/${sectionId}/groups/${groupId}`)
+}
+
+export async function deleteOrderStudent(
+  orderId: number,
+  groupId: number,
+  rowId: number,
+): Promise<void> {
+  await axiosApi.delete(`/api/v1/orders/${orderId}/groups/${groupId}/students/${rowId}`)
+}
+
+export async function createOrderSection(
+  orderId: number,
+  payload: Record<string, unknown>,
+): Promise<OrderSectionItem> {
+  const { data } = await axiosApi.post<{ data: OrderSectionItem }>(
+    `/api/v1/orders/${orderId}/sections`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function createOrderGroup(
+  orderId: number,
+  sectionId: number,
+  payload: Record<string, unknown>,
+): Promise<OrderGroupItem> {
+  const { data } = await axiosApi.post<{ data: OrderGroupItem }>(
+    `/api/v1/orders/${orderId}/sections/${sectionId}/groups`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function getInstitution(id: number): Promise<InstitutionItem> {
+  const { data } = await axiosApi.get<{ data: InstitutionItem }>(`/api/v1/institutions/${id}`)
+
+  return data.data
+}
+
+export async function createOrderStudent(
+  orderId: number,
+  groupId: number,
+  payload: Record<string, unknown>,
+): Promise<OrderGroupStudentItem> {
+  const { data } = await axiosApi.post<{ data: OrderGroupStudentItem }>(
+    `/api/v1/orders/${orderId}/groups/${groupId}/students`,
+    payload,
+  )
+
+  return data.data
+}
+
+export interface OrderStudentBulkPayload {
+  student_ids: number[]
+  place_label: string
+  supervisor_label: string
+  institution_id?: number | null
+  tutor_id?: number | null
+}
+
+export async function bulkCreateOrderStudents(
+  orderId: number,
+  groupId: number,
+  payload: OrderStudentBulkPayload,
+): Promise<OrderGroupStudentItem[]> {
+  const { data } = await axiosApi.post<{ data: OrderGroupStudentItem[] }>(
+    `/api/v1/orders/${orderId}/groups/${groupId}/students/bulk`,
+    payload,
+  )
+
+  return data.data
+}
+
+export interface OrderStudentUpdatePayload {
+  place_label?: string
+  supervisor_label?: string
+  institution_id?: number | null
+  tutor_id?: number | null
+}
+
+export async function updateOrderStudent(
+  orderId: number,
+  groupId: number,
+  studentRowId: number,
+  payload: OrderStudentUpdatePayload,
+): Promise<OrderGroupStudentItem> {
+  const { data } = await axiosApi.patch<{ data: OrderGroupStudentItem }>(
+    `/api/v1/orders/${orderId}/groups/${groupId}/students/${studentRowId}`,
+    payload,
+  )
+
+  return data.data
+}
+
+export interface GroupRosterStudent {
+  id: number
+  full_name: string
+  iin: string | null
+}
+
+/** Loads the whole active-student roster of a group, 100 per request. */
+export async function listGroupStudents(groupId: number): Promise<GroupRosterStudent[]> {
+  const students: GroupRosterStudent[] = []
+  let page = 1
+
+  for (;;) {
+    const result = await listUsers({
+      page,
+      perPage: 100,
+      role: 'student',
+      status: 'active',
+      filter: { group_id: groupId },
+    })
+
+    students.push(
+      ...result.data.map((user) => ({
+        id: user.id,
+        full_name: user.full_name,
+        iin: user.iin,
+      })),
+    )
+
+    const lastPage = result.meta?.last_page ?? page
+
+    if (page >= lastPage) {
+      break
+    }
+
+    page++
+  }
+
+  return students
+}
+
+export async function generateOrderDocument(orderId: number): Promise<void> {
+  await axiosApi.post(`/api/v1/orders/${orderId}/document/generate`)
+}
+
+export async function signOrder(
+  orderId: number,
+  payload: { number: string; registered_at: string },
+): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.post<{ data: OrderDetailItem }>(
+    `/api/v1/orders/${orderId}/sign`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function getOrderWarnings(orderId: number): Promise<OrderWarning[]> {
+  const { data } = await axiosApi.get<{ data: { warnings: OrderWarning[] } }>(
+    `/api/v1/orders/${orderId}/warnings`,
+  )
+
+  return data.data.warnings
+}
+
+export function orderGeneratedDocumentUrl(
+  orderId: number,
+  format: 'docx' | 'pdf' | 'scan',
+): string {
+  return `/api/v1/orders/${orderId}/document/${format}`
 }
 
 export async function uploadOrderDocument(

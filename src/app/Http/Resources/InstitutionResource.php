@@ -28,6 +28,10 @@ class InstitutionResource extends JsonResource
             'bin' => $institution->bin,
             'region' => $institution->region,
             'address' => $institution->address,
+            'contract_number' => $institution->contract_number,
+            'contract_starts_on' => $institution->contract_starts_on?->toDateString(),
+            'contract_ends_on' => $institution->contract_ends_on?->toDateString(),
+            'quota' => $institution->quota,
             'can_delete' => ($request->user()?->can('orders.manage') ?? false)
                 && (int) $institution->getAttribute('assignments_count') === 0
                 && (int) $institution->getAttribute('users_count') === 0,

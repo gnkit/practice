@@ -103,10 +103,10 @@ class DataScopeTest extends TestCase
 
         $this->assertTrue(DataScope::canViewUser($dean, $studentA));
         $this->assertFalse(DataScope::canViewUser($dean, $studentB));
-        // orders.manage is a shared manager capability: it reads every order,
-        // while assignments and diaries remain placement-scoped.
+        // Orders follow the faculty scope; assignments and diaries remain
+        // placement-scoped.
         $this->assertTrue(DataScope::canViewOrder($dean, $diaryA->assignment->order));
-        $this->assertTrue(DataScope::canViewOrder($dean, $diaryB->assignment->order));
+        $this->assertFalse(DataScope::canViewOrder($dean, $diaryB->assignment->order));
         $this->assertTrue(DataScope::canViewAssignment($dean, $diaryA->assignment));
         $this->assertFalse(DataScope::canViewAssignment($dean, $diaryB->assignment));
         $this->assertTrue(DataScope::canViewDiary($dean, $diaryA));
@@ -159,7 +159,7 @@ class DataScopeTest extends TestCase
 
         $this->assertFalse(DataScope::canViewUser($head, $studentA));
         $this->assertTrue(DataScope::canViewUser($head, $studentB));
-        $this->assertTrue(DataScope::canViewOrder($head, $diaryA->assignment->order));
+        $this->assertFalse(DataScope::canViewOrder($head, $diaryA->assignment->order));
         $this->assertTrue(DataScope::canViewOrder($head, $diaryB->assignment->order));
         $this->assertFalse(DataScope::canViewDiary($head, $diaryA));
         $this->assertTrue(DataScope::canViewDiary($head, $diaryB));

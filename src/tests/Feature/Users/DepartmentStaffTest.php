@@ -53,9 +53,9 @@ class DepartmentStaffTest extends TestCase
     {
         $this->assertTrue(DataScope::canViewUser($this->staff, $this->studentA));
         $this->assertFalse(DataScope::canViewUser($this->staff, $this->studentB));
-        // Orders are a shared staff reference for holders of orders.manage.
+        // Orders are scoped to the department as well.
         $this->assertTrue(DataScope::canViewOrder($this->staff, $this->diaryA->assignment->order));
-        $this->assertTrue(DataScope::canViewOrder($this->staff, $this->diaryB->assignment->order));
+        $this->assertFalse(DataScope::canViewOrder($this->staff, $this->diaryB->assignment->order));
         $this->assertTrue(DataScope::canViewDiary($this->staff, $this->diaryA));
         $this->assertFalse(DataScope::canViewDiary($this->staff, $this->diaryB));
 
@@ -80,7 +80,7 @@ class DepartmentStaffTest extends TestCase
         $this->actingAs($this->staff)
             ->getJson('/api/v1/orders')
             ->assertOk()
-            ->assertJsonCount(2, 'data');
+            ->assertJsonCount(1, 'data');
     }
 
     public function test_department_staff_has_scoped_writes_only(): void

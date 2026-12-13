@@ -1,0 +1,473 @@
+import type * as ReactRouter from 'react-router-dom'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RemoteSelectProps } from '@/shared/ui/RemoteSelect'
+import type { OrderDetailItem, OrderGroupStudentItem } from '../api/ordersApi'
+import { OrderEditorPage } from './OrderEditorPage'
+
+const mocks = vi.hoisted(() => ({
+  createOrderGroup: vi.fn(),
+  bulkCreateOrderStudents: vi.fn(),
+  updateOrderStudent: vi.fn(),
+  updateOrderSection: vi.fn(),
+  updateOrderGroup: vi.fn(),
+  listGroupStudents: vi.fn(),
+  getInstitution: vi.fn(),
+  getUser: vi.fn(),
+}))
+
+vi.mock('@/shared/ui/RemoteSelect', () => ({
+  RemoteSelect: ({ id, label, value, onChange, disabled }: RemoteSelectProps) => (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">—</option>
+        <option value="31">Группа 31</option>
+        <option value="32">Группа 32</option>
+        <option value="26">Учреждение 26</option>
+        <option value="620">Преподаватель 620</option>
+      </select>
+    </div>
+  ),
+}))
+
+vi.mock('@/features/auth/model/useUser', () => ({
+  useUser: () => ({ user: { id: 1, permissions: ['orders.manage'] } }),
+}))
+
+vi.mock('../model/remoteOptions', () => ({
+  loadGroupOptions: vi.fn(async () => [
+    { id: 31, label: 'Группа 31' },
+    { id: 32, label: 'Группа 32' },
+  ]),
+  loadTeacherOptions: vi.fn(async () => [{ id: 620, label: 'Макарова Елена Александровна · 620' }]),
+  loadInstitutionOptions: vi.fn(async () => [
+    { id: 26, label: 'Школа № 5' },
+    { id: 47, label: 'Школа № 47' },
+  ]),
+  loadOrderOptions: vi.fn(async () => []),
+  loadAcademicYears: vi.fn(async () => [{ year: '2025-2026', starts_on: null, ends_on: null }]),
+  loadPracticeTypeOptions: vi.fn(async () => [{ id: 1, label: 'Учебная' }]),
+}))
+
+vi.mock('@/features/users/api/usersApi', () => ({
+  getUser: mocks.getUser,
+  listUsers: vi.fn(),
+}))
+
+vi.mock('../api/ordersApi', () => ({
+  getOrderDetail: vi.fn(),
+  getOrderWarnings: vi.fn(async () => []),
+  generateOrderDocument: vi.fn(),
+  signOrder: vi.fn(),
+  createOrder: vi.fn(),
+  updateOrder: vi.fn(),
+  createOrderSection: vi.fn(),
+  deleteOrderSection: vi.fn(),
+  createOrderGroup: mocks.createOrderGroup,
+  deleteOrderGroup: vi.fn(),
+  deleteOrderStudent: vi.fn(),
+  updateOrderStudent: mocks.updateOrderStudent,
+  updateOrderSection: mocks.updateOrderSection,
+  updateOrderGroup: mocks.updateOrderGroup,
+  bulkCreateOrderStudents: mocks.bulkCreateOrderStudents,
+  listGroupStudents: mocks.listGroupStudents,
+  getInstitution: mocks.getInstitution,
+  orderGeneratedDocumentUrl: () => '#',
+  loadGroupOptions: vi.fn(),
+  loadInstitutionOptions: vi.fn(),
+  loadOrderOptions: vi.fn(),
+}))
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactRouter>()
+
+  return {
+    ...actual,
+    useParams: () => ({ id: '5' }),
+    useNavigate: () => vi.fn(),
+  }
+})
+
+function row(overrides: Partial<OrderGroupStudentItem> = {}): OrderGroupStudentItem {
+  return {
+    id: 1001,
+    row_no: 1,
+    student_id: 1001,
+    student_name: 'Иванов Иван',
+    institution_id: 26,
+    place_label: 'Место А',
+    tutor_id: 620,
+    tutor_name: null,
+    supervisor_label: 'Руководитель А',
+    ...overrides,
+  }
+}
+
+function order(overrides: Partial<OrderDetailItem> = {}): OrderDetailItem {
+  return {
+    id: 5,
+    number: null,
+    type: 'direction',
+    status: 'draft',
+    faculty_id: 6,
+    department_id: 33,
+    academic_year: '2025-2026',
+    semester: 2,
+    practice_type_id: null,
+    locale: 'kk',
+    title: 'Заголовок',
+    registered_at: null,
+    document_status: 'none',
+    document_error: null,
+    has_document: false,
+    has_docx: false,
+    has_pdf: false,
+    assignments_count: 0,
+    students_count: 1,
+    sections_count: 1,
+    can_edit: true,
+    can_delete: true,
+    author: null,
+    periods: [],
+    created_at: '2026-01-01T00:00:00Z',
+    preamble: 'БҰЙЫРАМЫН:',
+    basis: null,
+    signatory_label: 'Подписант',
+    controller_label: null,
+    sections: [
+      {
+        id: 11,
+        sort_order: 1,
+        number_label: '1',
+        body: 'Текст пункта',
+        starts_on: '2026-01-19',
+        ends_on: '2026-05-01',
+        groups: [
+          {
+            id: 21,
+            sort_order: 1,
+            group_id: 31,
+            group_label: 'Группа 31',
+            students: [row()],
+          },
+        ],
+      },
+    ],
+    ...overrides,
+  } as OrderDetailItem
+}
+
+async function renderEditor(detail: OrderDetailItem) {
+  const api = await import('../api/ordersApi')
+  vi.mocked(api.getOrderDetail).mockResolvedValue(detail)
+
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <OrderEditorPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  await screen.findByRole('heading', { name: 'Пункты и группы' })
+}
+
+async function pickSearchOption(inputId: string, query: string, optionName: string) {
+  fireEvent.change(document.getElementById(inputId)!, { target: { value: query } })
+  fireEvent.click(await screen.findByRole('button', { name: optionName }))
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.listGroupStudents.mockResolvedValue([
+    { id: 1001, full_name: 'Иванов Иван', iin: '1' },
+    { id: 1002, full_name: 'Петров Пётр', iin: '2' },
+    { id: 1003, full_name: 'Сидоров Сидор', iin: '3' },
+  ])
+  mocks.getInstitution.mockResolvedValue({ id: 26, name: 'Школа № 5' })
+  mocks.getUser.mockResolvedValue({
+    id: 620,
+    full_name: 'Макарова Елена Александровна',
+    degree: 'Кандидат наук',
+    academic_title: 'Доцент',
+    position: 'доцент',
+  })
+  mocks.createOrderGroup.mockResolvedValue({
+    id: 99,
+    sort_order: 2,
+    group_id: 31,
+    group_label: 'Группа 31',
+    students: [],
+  })
+  mocks.bulkCreateOrderStudents.mockResolvedValue([])
+  mocks.updateOrderStudent.mockResolvedValue(row())
+  mocks.updateOrderSection.mockResolvedValue({})
+  mocks.updateOrderGroup.mockResolvedValue({})
+})
+
+describe('OrderEditorPage group card', () => {
+  it('adds the whole roster but skips students already in the order', async () => {
+    await renderEditor(order())
+
+    await pickSearchOption('group-11', 'Группа', 'Группа 32')
+
+    expect(await screen.findByText(/3 студентов, новых 2, уже в приказе 1/)).toBeInTheDocument()
+
+    const groupPlace = document.getElementById('group-place-11')!.parentElement as HTMLElement
+    fireEvent.change(document.getElementById('group-place-11')!, { target: { value: 'Школа' } })
+    fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 5' }))
+    await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+
+    const button = screen.getByTestId('add-group')
+
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(button).toHaveTextContent('Добавить группу и 2 студентов')
+    fireEvent.click(button)
+
+    await waitFor(() => expect(mocks.createOrderGroup).toHaveBeenCalledTimes(1))
+    expect(mocks.createOrderGroup).toHaveBeenCalledWith(5, 11, {
+      group_id: 32,
+      group_label: null,
+    })
+    expect(mocks.bulkCreateOrderStudents).toHaveBeenCalledWith(5, 99, {
+      student_ids: [1002, 1003],
+      institution_id: 26,
+      place_label: 'Школа № 5',
+      tutor_id: 620,
+      supervisor_label: 'Макарова Е.А.\nКандидат наук, Доцент',
+    })
+  })
+
+  it('disables the card when the group is already in the section', async () => {
+    await renderEditor(order())
+
+    await pickSearchOption('group-11', 'Группа', 'Группа 31')
+
+    expect(await screen.findByText('Эта группа уже есть в пункте.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Добавить группу и/ })).toBeDisabled()
+  })
+
+  it('applies one place and supervisor to the selected rows', async () => {
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByLabelText('Выбрать Иванов Иван'))
+    const bulkPlace = document.getElementById('bulk-place-21')!.parentElement as HTMLElement
+    fireEvent.change(document.getElementById('bulk-place-21')!, { target: { value: 'Школа' } })
+    fireEvent.click(await within(bulkPlace).findByRole('button', { name: 'Школа № 5' }))
+    await pickSearchOption('bulk-tutor-21', 'Макарова', 'Макарова Елена Александровна · 620')
+
+    const apply = screen.getByTestId('bulk-apply')
+
+    await waitFor(() => expect(apply).toBeEnabled())
+    fireEvent.click(apply)
+
+    await waitFor(() => expect(mocks.updateOrderStudent).toHaveBeenCalledTimes(1))
+    expect(mocks.updateOrderStudent).toHaveBeenCalledWith(5, 21, 1001, {
+      institution_id: 26,
+      place_label: 'Школа № 5',
+      tutor_id: 620,
+      supervisor_label: 'Макарова Е.А.\nКандидат наук, Доцент',
+    })
+  })
+
+  it('hides the composition controls for a signed order', async () => {
+    await renderEditor(order({ status: 'signed' }))
+
+    expect(
+      await screen.findByText('Приказ подписан: редактирование недоступно.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Группа')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Добавить группу/ })).not.toBeInTheDocument()
+  })
+  it('paginates the student table ten rows at a time', async () => {
+    const base = order()
+    const students = Array.from({ length: 25 }, (_, index) =>
+      row({
+        id: 2000 + index,
+        row_no: index + 1,
+        student_id: 2000 + index,
+        student_name: `Студент ${index + 1}`,
+      }),
+    )
+
+    await renderEditor(
+      order({
+        sections: [
+          {
+            ...base.sections[0]!,
+            groups: [{ ...base.sections[0]!.groups[0]!, students }],
+          },
+        ],
+      }),
+    )
+
+    expect(screen.getByText('Студент 1')).toBeInTheDocument()
+    expect(screen.queryByText('Студент 11')).not.toBeInTheDocument()
+    expect(screen.getByText(/Страница 1 из 3/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+
+    expect(screen.getByText('Студент 11')).toBeInTheDocument()
+    expect(screen.queryByText('Студент 1')).not.toBeInTheDocument()
+  })
+
+  it('switches between the three editor tabs', async () => {
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
+
+    expect(await screen.findByRole('heading', { name: 'Проверка готовности' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Пункты и группы' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+
+    expect(await screen.findByRole('heading', { name: 'Шапка' })).toBeInTheDocument()
+  })
+
+  it('locks faculty and department to the editor placement', async () => {
+    mocks.getUser.mockResolvedValue({
+      id: 1,
+      full_name: 'Сотрудник Кафедры',
+      degree: 'Кандидат наук',
+      academic_title: 'Доцент',
+      position: 'доцент',
+      faculty: { id: 6, name: 'Мой факультет' },
+      department: { id: 33, name: 'Моя кафедра' },
+    })
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+
+    expect(await screen.findByDisplayValue('Мой факультет')).toBeDisabled()
+    expect(screen.getByDisplayValue('Моя кафедра')).toBeDisabled()
+  })
+
+  it('joins several practice places with a comma', async () => {
+    await renderEditor(order())
+
+    await pickSearchOption('group-11', 'Группа', 'Группа 32')
+
+    expect(await screen.findByText(/студентов, новых 2/)).toBeInTheDocument()
+
+    const groupPlace = document.getElementById('group-place-11')!.parentElement as HTMLElement
+
+    fireEvent.change(document.getElementById('group-place-11')!, { target: { value: 'Школа' } })
+    fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 5' }))
+    fireEvent.change(document.getElementById('group-place-11')!, { target: { value: '47' } })
+    fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 47' }))
+
+    await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+
+    const button = screen.getByTestId('add-group')
+
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+
+    await waitFor(() => expect(mocks.bulkCreateOrderStudents).toHaveBeenCalledTimes(1))
+    expect(mocks.bulkCreateOrderStudents).toHaveBeenCalledWith(
+      5,
+      99,
+      expect.objectContaining({
+        institution_id: 26,
+        place_label: 'Школа № 5, Школа № 47',
+      }),
+    )
+  })
+
+  it('shows the practice type as a plain select', async () => {
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+
+    const select = await screen.findByLabelText('Вид практики')
+    expect(select).toBeInTheDocument()
+    expect(
+      within(select as HTMLElement).getByRole('option', { name: 'Учебная' }),
+    ).toBeInTheDocument()
+  })
+
+  it('rotates the section chevron when the section is open', async () => {
+    await renderEditor(order())
+
+    expect(screen.getByTestId('section-chevron-11').getAttribute('class')).toContain('rotate-90')
+  })
+
+  it('edits the section text inline', async () => {
+    await renderEditor(order())
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Изменить/ })[0]!)
+
+    const body = (await screen.findAllByLabelText('Текст пункта'))[1]!
+    fireEvent.change(body, { target: { value: 'Обновлённый текст пункта' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(mocks.updateOrderSection).toHaveBeenCalledTimes(1))
+    expect(mocks.updateOrderSection).toHaveBeenCalledWith(
+      5,
+      11,
+      expect.objectContaining({ body: 'Обновлённый текст пункта', number_label: '1' }),
+    )
+  })
+
+  it('edits the group label inline', async () => {
+    await renderEditor(order())
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Изменить/ })[1]!)
+
+    const label = (await screen.findAllByLabelText('Заголовок группы'))[1]!
+    fireEvent.change(label, { target: { value: 'Новый заголовок группы' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(mocks.updateOrderGroup).toHaveBeenCalledTimes(1))
+    expect(mocks.updateOrderGroup).toHaveBeenCalledWith(5, 11, 21, {
+      group_label: 'Новый заголовок группы',
+    })
+  })
+
+  it('groups warnings by institution in an expandable list', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.getOrderWarnings).mockResolvedValue([
+      {
+        code: 'contract_missing',
+        message: 'Договор не заполнен',
+        student_id: 1001,
+        student_name: 'Иванов Иван',
+        section_id: 11,
+        institution_id: 26,
+        institution_name: 'Школа № 5',
+      },
+      {
+        code: 'contract_missing',
+        message: 'Договор не заполнен',
+        student_id: 1002,
+        student_name: 'Петров Пётр',
+        section_id: 11,
+        institution_id: 26,
+        institution_name: 'Школа № 5',
+      },
+    ])
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
+
+    expect(await screen.findByText('Предупреждения по учреждениям')).toBeInTheDocument()
+    expect(screen.getByText('Школа № 5')).toBeInTheDocument()
+    expect(screen.getByText(/Договор не заполнен: 2/)).toBeInTheDocument()
+    expect(screen.getByText(/Иванов Иван — Договор не заполнен/)).toBeInTheDocument()
+    expect(screen.getByText(/Петров Пётр — Договор не заполнен/)).toBeInTheDocument()
+  })
+})

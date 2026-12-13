@@ -17,16 +17,32 @@ export const practiceTypeSchema = z.object({
   name_en: optionalText,
 })
 
-export const institutionSchema = z.object({
-  name: z.string().trim().min(1, error('orders.validation.required')).max(255),
-  bin: z
-    .string()
-    .trim()
-    .regex(/^$|^\d{12}$/, error('orders.validation.binDigits'))
-    .optional(),
-  region: optionalText,
-  address: optionalText,
-})
+export const institutionSchema = z
+  .object({
+    name: z.string().trim().min(1, error('orders.validation.required')).max(255),
+    bin: z
+      .string()
+      .trim()
+      .regex(/^$|^\d{12}$/, error('orders.validation.binDigits'))
+      .optional(),
+    region: optionalText,
+    address: optionalText,
+    contract_number: optionalText,
+    contract_starts_on: optionalText,
+    contract_ends_on: optionalText,
+    quota: z
+      .string()
+      .trim()
+      .regex(/^$|^\d+$/, error('orders.validation.quotaDigits'))
+      .optional(),
+  })
+  .refine(
+    (value) =>
+      !value.contract_starts_on ||
+      !value.contract_ends_on ||
+      value.contract_ends_on >= value.contract_starts_on,
+    { path: ['contract_ends_on'], message: i18n.t('orders.validation.endBeforeStart') },
+  )
 
 export const orderSchema = z.object({
   number: z.string().trim().min(1, error('orders.validation.required')).max(64),

@@ -40,6 +40,8 @@ class ScopedWriteTest extends TestCase
 
     private Order $orderB;
 
+    private Order $orderStaffA;
+
     private Institution $institution;
 
     private Diary $diaryA;
@@ -65,8 +67,21 @@ class ScopedWriteTest extends TestCase
         $this->deanA = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
 
         $this->institution = Institution::factory()->create(['name' => 'ТОО Основная']);
-        $this->orderA = Order::factory()->create(['number' => 'A-1']);
-        $this->orderB = Order::factory()->create(['number' => 'B-1']);
+        $this->orderA = Order::factory()->create([
+            'number' => 'A-1',
+            'faculty_id' => $facultyA->id,
+            'department_id' => $departmentA->id,
+        ]);
+        $this->orderB = Order::factory()->create([
+            'number' => 'B-1',
+            'faculty_id' => $facultyB->id,
+            'department_id' => $departmentB->id,
+        ]);
+        $this->orderStaffA = Order::factory()->create([
+            'number' => 'A-2',
+            'faculty_id' => $facultyA->id,
+            'department_id' => $departmentA->id,
+        ]);
 
         $this->diaryA = $this->reportDiary(
             $this->studentA,
@@ -88,7 +103,7 @@ class ScopedWriteTest extends TestCase
     private function assignmentPayload(int $studentId): array
     {
         return [
-            'order_id' => $this->orderB->id,
+            'order_id' => $this->orderStaffA->id,
             'student_id' => $studentId,
             'institution_id' => $this->institution->id,
             'tutor_id' => $this->tutor->id,
@@ -125,19 +140,34 @@ class ScopedWriteTest extends TestCase
         $this->assertDatabaseMissing('orders', ['id' => $id]);
     }
 
-    public function test_order_write_is_global_for_managers_and_denied_for_readers(): void
+    public function test_department_staff_cannot_create_an_order_for_another_department(): void
+    {
+        $this->actingAs($this->staffA)
+            ->postJson('/api/v1/orders', [
+                'type' => 'direction',
+                'department_id' => $this->staffB->department_id,
+                'academic_year' => '2025-2026',
+                'title' => 'Тест',
+                'preamble' => 'БҰЙЫРАМЫН:',
+                'signatory_label' => 'Ректор',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('department_id');
+    }
+
+    public function test_order_write_is_scoped_and_denied_for_foreign_departments(): void
     {
         $this->actingAs($this->staffA)
             ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-2'])
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($this->deanA)
             ->postJson('/api/v1/orders', ['number' => 'DEAN-1'])
-            ->assertCreated();
+            ->assertForbidden();
 
         $this->actingAs($this->deanA)
             ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-3'])
-            ->assertOk();
+            ->assertForbidden();
 
         $reader = $this->userWithPermissions(['orders.view']);
 
@@ -185,8 +215,7 @@ class ScopedWriteTest extends TestCase
 
         $this->actingAs($this->deanA)
             ->patchJson("/api/v1/institutions/{$id}", ['name' => 'ТОО Декана'])
-            ->assertOk()
-            ->assertJsonPath('data.name', 'ТОО Декана');
+            ->assertForbidden();
 
         $reader = $this->userWithPermissions(['orders.view']);
 
@@ -297,7 +326,11 @@ class ScopedWriteTest extends TestCase
 
     public function test_bulk_assignment_skips_out_of_scope_students(): void
     {
-        $order = Order::factory()->create(['number' => 'C-1']);
+        $order = Order::factory()->create([
+            'number' => 'C-1',
+            'faculty_id' => $this->staffA->faculty_id,
+            'department_id' => $this->staffA->department_id,
+        ]);
 
         $payload = [
             'order_id' => $order->id,
@@ -366,7 +399,11 @@ class ScopedWriteTest extends TestCase
 
     public function test_resources_expose_write_flags(): void
     {
-        $empty = Order::factory()->create(['number' => 'EMPTY-1']);
+        $empty = Order::factory()->create([
+            'number' => 'EMPTY-1',
+            'faculty_id' => $this->staffA->faculty_id,
+            'department_id' => $this->staffA->department_id,
+        ]);
 
         $this->actingAs($this->staffA)
             ->getJson("/api/v1/orders/{$empty->id}")

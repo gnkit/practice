@@ -30,6 +30,10 @@ class UpdateInstitutionRequest extends FormRequest
             'bin' => ['nullable', 'digits:12', Rule::unique('institutions', 'bin')->ignore($ignore)],
             'region' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
+            'contract_number' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'contract_starts_on' => ['sometimes', 'nullable', 'date'],
+            'contract_ends_on' => ['sometimes', 'nullable', 'date', 'after_or_equal:contract_starts_on'],
+            'quota' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:65535'],
         ];
     }
 }

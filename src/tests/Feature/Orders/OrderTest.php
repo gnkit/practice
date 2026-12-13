@@ -6,6 +6,8 @@ namespace Tests\Feature\Orders;
 
 use App\Models\Assignment;
 use App\Models\AuditLog;
+use App\Models\Department;
+use App\Models\Faculty;
 use App\Models\Order;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,6 +36,25 @@ class OrderTest extends TestCase
             ->assertJsonPath('data.number', '123-П')
             ->assertJsonPath('data.has_document', false)
             ->assertJsonPath('data.assignments_count', 0);
+    }
+
+    public function test_all_four_order_types_are_created_without_a_parent(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        foreach (['direction', 'base_change', 'extension', 'dismissal'] as $type) {
+            $this->actingAs($admin)
+                ->postJson('/api/v1/orders', [
+                    'type' => $type,
+                    'academic_year' => '2025-2026',
+                    'title' => 'Приказ '.$type,
+                    'preamble' => 'БҰЙЫРАМЫН:',
+                    'signatory_label' => 'Ректор',
+                ])
+                ->assertCreated()
+                ->assertJsonPath('data.type', $type)
+                ->assertJsonMissingPath('data.parent_order_id');
+        }
     }
 
     public function test_admin_creates_an_order_with_periods(): void
@@ -137,15 +158,15 @@ class OrderTest extends TestCase
         $this->assertNull($audit->after);
     }
 
-    public function test_number_is_required_and_unique(): void
+    public function test_number_is_optional_for_a_draft_and_unique_when_set(): void
     {
         Order::factory()->create(['number' => '123-П']);
         $admin = $this->userWithRole('admin');
 
         $this->actingAs($admin)
             ->postJson('/api/v1/orders', [])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('number');
+            ->assertCreated()
+            ->assertJsonPath('data.number', null);
 
         $this->actingAs($admin)
             ->postJson('/api/v1/orders', ['number' => '123-П'])
@@ -313,18 +334,33 @@ class OrderTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_admin_dean_and_department_head_can_create_orders(): void
+    public function test_admin_and_department_staff_can_create_orders(): void
     {
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/orders', ['number' => 'U-1'])
             ->assertCreated();
 
+        [$faculty, $department] = [
+            Faculty::factory()->create(),
+            Department::factory()->create(),
+        ];
+        $department->update(['faculty_id' => $faculty->id]);
+
+        $staff = $this->userWithRole('department_staff', [
+            'faculty_id' => $faculty->id,
+            'department_id' => $department->id,
+        ]);
+
+        $this->actingAs($staff)
+            ->postJson('/api/v1/orders', ['number' => 'S-1'])
+            ->assertCreated();
+
         $this->actingAs($this->userWithRole('dean'))
             ->postJson('/api/v1/orders', ['number' => 'D-1'])
-            ->assertCreated();
+            ->assertForbidden();
 
         $this->actingAs($this->userWithRole('department_head'))
             ->postJson('/api/v1/orders', ['number' => 'H-1'])
-            ->assertCreated();
+            ->assertForbidden();
     }
 }

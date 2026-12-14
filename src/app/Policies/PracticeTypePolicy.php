@@ -19,4 +19,19 @@ class PracticeTypePolicy
     {
         return ReferenceAccess::canRead($user);
     }
+
+    public function create(User $user): bool
+    {
+        return ReferenceAccess::canWrite($user);
+    }
+
+    public function update(User $user, PracticeType $type): bool
+    {
+        return ReferenceAccess::canWrite($user);
+    }
+
+    public function delete(User $user, PracticeType $type): bool
+    {
+        return ReferenceAccess::canWrite($user);
+    }
 }

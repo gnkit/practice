@@ -1,7 +1,9 @@
 import {
   BarChart3,
+  BookMarked,
   BookOpen,
   Building2,
+  CalendarDays,
   ClipboardList,
   FileText,
   GraduationCap,
@@ -74,6 +76,8 @@ export function navigationFor(permissions: string[], t: Translate = i18n.t): Nav
         { to: '/reference/programs', label: t('nav.programs'), icon: GraduationCap },
         { to: '/reference/program-groups', label: t('nav.programGroups'), icon: Layers },
         { to: '/reference/groups', label: t('nav.groups'), icon: Users },
+        { to: '/reference/academic-years', label: t('nav.academicYears'), icon: CalendarDays },
+        { to: '/reference/practice-types', label: t('nav.practiceTypes'), icon: BookMarked },
       ],
     })
   }

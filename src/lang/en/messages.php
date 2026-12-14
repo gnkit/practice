@@ -103,6 +103,8 @@ return [
         'group_in_use' => 'Cannot delete the group: it has users.',
         'institution_in_use' => 'The institution is used in assignments.',
         'institution_has_users' => 'The institution is set in user profiles.',
+        'academic_year_in_use' => 'Cannot delete the academic year: it is used in orders.',
+        'practice_type_in_use' => 'Cannot delete the practice type: it is used in orders.',
     ],
     'orders' => [
         'in_use' => 'The order has assignments. Delete them first.',

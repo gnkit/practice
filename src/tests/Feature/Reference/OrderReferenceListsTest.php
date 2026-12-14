@@ -32,10 +32,11 @@ class OrderReferenceListsTest extends TestCase
             ->getJson('/api/v1/academic-years')
             ->assertOk()
             ->assertJsonPath('data.0.year', '2025-2026')
-            ->assertJsonPath('data.1.year', '2024-2025');
+            ->assertJsonPath('data.1.year', '2024-2025')
+            ->assertJsonPath('meta.total', 2);
     }
 
-    public function test_practice_types_are_read_only_and_searchable(): void
+    public function test_practice_types_are_searchable(): void
     {
         PracticeType::query()->create(['code' => 'study', 'name_ru' => 'Учебная', 'name_kk' => 'Оқу']);
         PracticeType::query()->create(['code' => 'diploma', 'name_ru' => 'Дипломная', 'name_kk' => 'Дипломалды']);

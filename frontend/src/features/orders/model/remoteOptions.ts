@@ -1,9 +1,10 @@
-import { axiosApi } from '@/shared/api/axiosApi'
 import {
   listReference,
+  type AcademicYear,
   type Department,
   type Faculty,
   type Group,
+  type PracticeType,
 } from '@/features/reference-data/api/referenceApi'
 import { listUsers } from '@/features/users/api/usersApi'
 import type { RemoteOption } from '@/shared/ui/RemoteSelect'
@@ -31,18 +32,22 @@ export interface AcademicYearOption {
 
 /** Small seeded list; no server search, ordered newest first. */
 export async function loadAcademicYears(): Promise<AcademicYearOption[]> {
-  const { data } = await axiosApi.get<{ data: AcademicYearOption[] }>('/api/v1/academic-years')
+  const result = await listReference<AcademicYear>('academic-years', { perPage: 100 })
 
-  return data.data
+  return result.data.map((year) => ({
+    year: year.year,
+    starts_on: year.starts_on ?? null,
+    ends_on: year.ends_on ?? null,
+  }))
 }
 
 export async function loadPracticeTypeOptions(search: string): Promise<RemoteOption[]> {
-  const { data } = await axiosApi.get<{ data: { id: number; name: string }[] }>(
-    '/api/v1/practice-types',
-    { params: search.trim().length >= 2 ? { q: search.trim() } : {} },
-  )
+  const result = await listReference<PracticeType>('practice-types', {
+    perPage: 50,
+    q: search.trim().length >= 2 ? search.trim() : undefined,
+  })
 
-  return data.data.map((type) => ({ id: type.id, label: type.name }))
+  return result.data.map((type) => ({ id: type.id, label: type.name }))
 }
 
 export async function loadInstitutionOptions(search: string): Promise<RemoteOption[]> {

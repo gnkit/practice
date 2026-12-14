@@ -25,6 +25,8 @@ class PracticeTypeResource extends JsonResource
             'name_ru' => $type->name_ru,
             'name_kk' => $type->name_kk,
             'name_en' => $type->name_en,
+            'created_at' => $type->created_at?->toIso8601String(),
+            'updated_at' => $type->updated_at?->toIso8601String(),
         ];
     }
 }

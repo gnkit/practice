@@ -106,6 +106,16 @@ const GroupPage = lazy(() =>
     default: module.GroupPage,
   })),
 )
+const AcademicYearPage = lazy(() =>
+  import('@/features/reference-data/ui/AcademicYearPage').then((module) => ({
+    default: module.AcademicYearPage,
+  })),
+)
+const PracticeTypePage = lazy(() =>
+  import('@/features/reference-data/ui/PracticeTypePage').then((module) => ({
+    default: module.PracticeTypePage,
+  })),
+)
 
 export default function App() {
   return (
@@ -264,6 +274,22 @@ export default function App() {
               element={
                 <PermissionRoute permission={PERMISSIONS.referenceView}>
                   <GroupPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="reference/academic-years"
+              element={
+                <PermissionRoute permission={PERMISSIONS.referenceView}>
+                  <AcademicYearPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="reference/practice-types"
+              element={
+                <PermissionRoute permission={PERMISSIONS.referenceView}>
+                  <PracticeTypePage />
                 </PermissionRoute>
               }
             />

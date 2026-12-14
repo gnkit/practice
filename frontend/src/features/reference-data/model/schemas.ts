@@ -14,11 +14,26 @@ const requiredText = z
   .min(1, { error: () => i18n.t('reference.validation.required') })
   .max(255, { error: () => i18n.t('reference.validation.max255') })
 
+/** Sends `null` for an emptied optional name so the server can clear it. */
+const optionalNullableText = z
+  .string()
+  .trim()
+  .max(255, { error: () => i18n.t('reference.validation.max255') })
+  .transform((value) => (value === '' ? null : value))
+  .optional()
+
 const requiredCode = z
   .string()
   .trim()
   .min(1, { error: () => i18n.t('reference.validation.required') })
   .max(32, { error: () => i18n.t('reference.validation.max32') })
+
+const practiceTypeCode = z
+  .string()
+  .trim()
+  .min(1, { error: () => i18n.t('reference.validation.required') })
+  .max(32, { error: () => i18n.t('reference.validation.max32') })
+  .regex(/^[a-z0-9_]+$/, { error: () => i18n.t('reference.validation.codeFormat') })
 
 const parentId = z.coerce
   .number()
@@ -68,6 +83,27 @@ export const groupSchema = z.object({
     .min(1, { error: () => i18n.t('reference.validation.courseRange') })
     .max(6, { error: () => i18n.t('reference.validation.courseRange') }),
   language: z.enum(['kk', 'ru', 'en']),
+})
+
+export const academicYearSchema = z
+  .object({
+    year: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{4}$/, { error: () => i18n.t('reference.validation.yearFormat') }),
+    starts_on: z.string().min(1, { error: () => i18n.t('reference.validation.required') }),
+    ends_on: z.string().min(1, { error: () => i18n.t('reference.validation.required') }),
+  })
+  .refine((values) => values.ends_on > values.starts_on, {
+    path: ['ends_on'],
+    error: () => i18n.t('reference.validation.dateOrder'),
+  })
+
+export const practiceTypeSchema = z.object({
+  code: practiceTypeCode,
+  name_ru: requiredText,
+  name_kk: optionalNullableText,
+  name_en: optionalNullableText,
 })
 
 export function programsLevels() {

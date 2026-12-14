@@ -1,7 +1,14 @@
 import { axiosApi } from '@/shared/api/axiosApi'
 
 export type ReferenceResource =
-  'faculties' | 'departments' | 'programs' | 'program-groups' | 'groups' | 'institutions'
+  | 'faculties'
+  | 'departments'
+  | 'programs'
+  | 'program-groups'
+  | 'groups'
+  | 'institutions'
+  | 'academic-years'
+  | 'practice-types'
 
 export interface PaginationMeta {
   current_page: number
@@ -15,14 +22,30 @@ export interface Paginated<T> {
   meta: PaginationMeta
 }
 
-export interface NamedEntity {
+/** Minimum shape the generic reference form needs (the dialog title). */
+export interface ReferenceEntity {
   id: number
   name: string
+}
+
+export interface NamedEntity extends ReferenceEntity {
   name_ru: string
   name_kk: string | null
   name_en: string | null
   created_at: string | null
   updated_at?: string | null | undefined
+}
+
+export interface AcademicYear extends ReferenceEntity {
+  year: string
+  starts_on: string
+  ends_on: string
+  created_at: string | null
+  updated_at?: string | null | undefined
+}
+
+export interface PracticeType extends NamedEntity {
+  code: string
 }
 
 export type Faculty = NamedEntity

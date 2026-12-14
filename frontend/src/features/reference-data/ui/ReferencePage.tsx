@@ -24,7 +24,7 @@ import { applyFieldErrors } from '@/lib/form-errors'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
-import type { NamedEntity, ReferenceResource } from '../api/referenceApi'
+import type { ReferenceEntity, ReferenceResource } from '../api/referenceApi'
 import { ReferenceSelect } from './ReferenceSelect'
 import {
   useCreateReference,
@@ -53,7 +53,7 @@ export interface ParentFilter {
   resource?: ReferenceResource | undefined
 }
 
-export interface ReferencePageProps<T extends NamedEntity> {
+export interface ReferencePageProps<T extends ReferenceEntity> {
   resource: ReferenceResource
   title: string
   description: string
@@ -70,7 +70,7 @@ export interface ReferencePageProps<T extends NamedEntity> {
   emptyDescription: string
 }
 
-export function ReferencePage<T extends NamedEntity>({
+export function ReferencePage<T extends ReferenceEntity>({
   resource,
   title,
   description,

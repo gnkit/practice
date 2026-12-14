@@ -19,4 +19,19 @@ class AcademicYearPolicy
     {
         return ReferenceAccess::canRead($user);
     }
+
+    public function create(User $user): bool
+    {
+        return ReferenceAccess::canWrite($user);
+    }
+
+    public function update(User $user, AcademicYear $year): bool
+    {
+        return ReferenceAccess::canWrite($user);
+    }
+
+    public function delete(User $user, AcademicYear $year): bool
+    {
+        return ReferenceAccess::canWrite($user);
+    }
 }

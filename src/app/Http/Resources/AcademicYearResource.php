@@ -19,9 +19,12 @@ class AcademicYearResource extends JsonResource
 
         return [
             'id' => $year->id,
+            'name' => $year->year,
             'year' => $year->year,
             'starts_on' => $year->starts_on?->toDateString(),
             'ends_on' => $year->ends_on?->toDateString(),
+            'created_at' => $year->created_at?->toIso8601String(),
+            'updated_at' => $year->updated_at?->toIso8601String(),
         ];
     }
 }

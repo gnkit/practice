@@ -117,7 +117,9 @@
     "departments": "Departments",
     "programs": "Programs",
     "programGroups": "Programme groups",
-    "groups": "Groups"
+    "groups": "Groups",
+    "academicYears": "Academic years",
+    "practiceTypes": "Practice types"
   },
   "errors": {
     "notFoundTitle": "Page not found",
@@ -421,6 +423,20 @@
       "create": "Add group",
       "emptyDescription": "Create a program first, then add a group."
     },
+    "academicYear": {
+      "title": "Academic years",
+      "description": "Academic years used in the order header.",
+      "entity": "Academic year",
+      "create": "Add academic year",
+      "emptyDescription": "Create an academic year to use it in orders."
+    },
+    "practiceType": {
+      "title": "Practice types",
+      "description": "Practice types used in the order header.",
+      "entity": "Practice type",
+      "create": "Add practice type",
+      "emptyDescription": "Create a practice type to use it in orders."
+    },
     "field": {
       "faculty": "Faculty",
       "department": "Department",
@@ -435,7 +451,10 @@
       "language": "Language",
       "instructionLanguage": "Language of instruction",
       "group": "Group",
-      "groupCodePlaceholder": "PI-21-1"
+      "groupCodePlaceholder": "PI-21-1",
+      "year": "Academic year",
+      "startsOn": "Starts on",
+      "endsOn": "Ends on"
     },
     "levels": {
       "bachelor": "Bachelor's",
@@ -468,7 +487,10 @@
       "max32": "No more than 32 characters",
       "required": "Required field",
       "chooseValue": "Choose a value",
-      "courseRange": "From 1 to 6"
+      "courseRange": "From 1 to 6",
+      "yearFormat": "Use the YYYY-YYYY format",
+      "dateOrder": "The end date must be after the start date",
+      "codeFormat": "Use lowercase Latin letters, digits and underscores"
     }
   },
   "orders": {

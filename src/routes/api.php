@@ -90,10 +90,8 @@ Route::prefix('v1')->group(function (): void {
         Route::apiResource('groups', GroupController::class)
             ->parameters(['groups' => 'group']);
         Route::apiResource('academic-years', AcademicYearController::class)
-            ->only(['index', 'show'])
             ->parameters(['academic-years' => 'academicYear']);
         Route::apiResource('practice-types', PracticeTypeController::class)
-            ->only(['index', 'show'])
             ->parameters(['practice-types' => 'practiceType']);
 
         Route::get('users', [UserController::class, 'index'])

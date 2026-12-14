@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $order_id
  * @property int $sort_order
- * @property string $number_label
+ * @property string|null $number_label
  * @property string|null $body
  * @property Carbon|null $starts_on
  * @property Carbon|null $ends_on

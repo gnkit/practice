@@ -25,6 +25,7 @@ final class OrderValidationService
         $order->loadMissing('sections.groups.students.institution', 'sections.groups.students.student');
 
         $warnings = [];
+        $busyRanges = $this->busyRanges($order);
 
         foreach ($order->sections as $section) {
             foreach ($section->groups as $group) {
@@ -44,7 +45,7 @@ final class OrderValidationService
                         }
                     }
 
-                    if ($this->studentIsBusy($student, $order, $section)) {
+                    if ($this->studentIsBusy($student, $section, $busyRanges)) {
                         $warnings[] = $this->warning('student_busy', $student, $section, $institution);
                     }
                 }
@@ -76,6 +77,12 @@ final class OrderValidationService
 
         foreach ($order->sections as $section) {
             if ($section->groups->isEmpty()) {
+                if (trim((string) $section->body) === '') {
+                    throw ValidationException::withMessages([
+                        'sections' => __('messages.orders.section_body_required'),
+                    ]);
+                }
+
                 continue;
             }
 
@@ -108,41 +115,40 @@ final class OrderValidationService
      */
     private function quotaWarnings(Order $order): array
     {
-        /** @var Collection<int, Institution> $institutions */
-        $institutions = $order->sections
+        $allStudents = $order->sections
             ->flatMap(fn (OrderSection $section) => $section->groups)
-            ->flatMap(fn ($group) => $group->students)
+            ->flatMap(fn ($group) => $group->students);
+
+        /** @var Collection<int, Institution> $institutions */
+        $institutions = $allStudents
             ->pluck('institution')
             ->filter()
-            ->unique('id');
+            ->unique('id')
+            ->filter(fn (Institution $institution): bool => $institution->quota !== null && $institution->quota >= 1);
+
+        if ($institutions->isEmpty()) {
+            return [];
+        }
+
+        $signedCounts = OrderGroupStudent::query()
+            ->whereIn('institution_id', $institutions->pluck('id')->all())
+            ->whereHas('group.section.order', fn ($query) => $query
+                ->where('status', OrderStatus::Signed)
+                ->where('academic_year', $order->academic_year)
+                ->when($order->status === OrderStatus::Signed, fn ($q) => $q->where('id', '!=', $order->id)))
+            ->groupBy('institution_id')
+            ->selectRaw('institution_id, count(distinct student_id) as aggregate')
+            ->pluck('aggregate', 'institution_id');
 
         $warnings = [];
 
         foreach ($institutions as $institution) {
-            if ($institution->quota === null || $institution->quota < 1) {
-                continue;
-            }
+            $current = $order->status === OrderStatus::Signed
+                ? 0
+                : $allStudents->where('institution_id', $institution->id)->count();
+            $signed = (int) ($signedCounts[$institution->id] ?? 0);
 
-            $current = $order->sections
-                ->flatMap(fn (OrderSection $section) => $section->groups)
-                ->flatMap(fn ($group) => $group->students)
-                ->where('institution_id', $institution->id)
-                ->count();
-
-            $signed = OrderGroupStudent::query()
-                ->where('institution_id', $institution->id)
-                ->whereHas('group.section.order', fn ($query) => $query
-                    ->where('status', OrderStatus::Signed)
-                    ->where('academic_year', $order->academic_year)
-                    ->when($order->status === OrderStatus::Signed, fn ($q) => $q->where('id', '!=', $order->id)))
-                ->distinct()
-                ->count('student_id');
-
-            if ($order->status === OrderStatus::Signed) {
-                $current = 0;
-            }
-
-            if ($signed + $current > $institution->quota) {
+            if ($signed + $current > (int) $institution->quota) {
                 $warnings[] = [
                     'code' => 'quota_exceeded',
                     'message' => __('messages.orders.warning.quota_exceeded'),
@@ -155,25 +161,72 @@ final class OrderValidationService
         return $warnings;
     }
 
+    /**
+     * One query for every signed-order period that could overlap this order.
+     *
+     * @return array<int, list<array{0: string, 1: string}>>
+     */
+    private function busyRanges(Order $order): array
+    {
+        $studentIds = $order->sections
+            ->flatMap(fn (OrderSection $section) => $section->groups)
+            ->flatMap(fn ($group) => $group->students)
+            ->pluck('student_id')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($studentIds === []) {
+            return [];
+        }
+
+        $rows = OrderGroupStudent::query()
+            ->whereIn('student_id', $studentIds)
+            ->whereHas('group.section', fn ($query) => $query->where('order_id', '!=', $order->id))
+            ->whereHas('group.section.order', fn ($query) => $query->where('status', OrderStatus::Signed))
+            ->with('group.section:id,order_id,starts_on,ends_on')
+            ->get(['id', 'order_group_id', 'student_id']);
+
+        $ranges = [];
+
+        foreach ($rows as $row) {
+            $section = $row->group?->section;
+
+            if ($section === null || $section->starts_on === null || $section->ends_on === null) {
+                continue;
+            }
+
+            $ranges[$row->student_id][] = [
+                $section->starts_on->toDateString(),
+                $section->ends_on->toDateString(),
+            ];
+        }
+
+        return $ranges;
+    }
+
+    /**
+     * @param  array<int, list<array{0: string, 1: string}>>  $busyRanges
+     */
     private function studentIsBusy(
         OrderGroupStudent $student,
-        Order $order,
         OrderSection $section,
+        array $busyRanges,
     ): bool {
         if ($section->starts_on === null || $section->ends_on === null) {
             return false;
         }
 
-        return OrderGroupStudent::query()
-            ->where('student_id', $student->student_id)
-            ->where('order_group_id', '!=', $student->order_group_id)
-            ->whereHas('group.section', fn ($query) => $query
-                ->where('order_id', '!=', $order->id)
-                ->where('starts_on', '<=', $section->ends_on)
-                ->where('ends_on', '>=', $section->starts_on))
-            ->whereHas('group.section.order', fn ($query) => $query
-                ->where('status', OrderStatus::Signed))
-            ->exists();
+        $starts = $section->starts_on->toDateString();
+        $ends = $section->ends_on->toDateString();
+
+        foreach ($busyRanges[$student->student_id] ?? [] as [$otherStart, $otherEnd]) {
+            if ($otherStart <= $ends && $otherEnd >= $starts) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

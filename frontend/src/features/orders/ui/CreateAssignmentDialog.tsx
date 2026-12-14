@@ -28,6 +28,7 @@ import {
   loadOrderOptions,
   loadTeacherOptions,
 } from '../model/remoteOptions'
+import { assignmentPeriods } from '../model/assignmentPeriods'
 import { assignmentSchema, type AssignmentValues } from '../model/schemas'
 import { useCreateResource, useOrderDetails } from '../model/useOrders'
 import { StudentPicker } from './StudentPicker'
@@ -64,7 +65,7 @@ export function CreateAssignmentDialog({ open, onOpenChange }: CreateAssignmentD
   const tutorId = useWatch({ control: form.control, name: 'tutor_id' })
   const studentId = useWatch({ control: form.control, name: 'student_id' })
   const { order: selectedOrder } = useOrderDetails(Number(orderId))
-  const availablePeriods = selectedOrder?.periods ?? []
+  const availablePeriods = assignmentPeriods(selectedOrder)
   const [error, setError] = useState<string | null>(null)
   const submit = async (values: AssignmentValues) => {
     setError(null)
@@ -146,7 +147,7 @@ export function CreateAssignmentDialog({ open, onOpenChange }: CreateAssignmentD
                   const value = event.target.value
                   form.setValue('period_id', value, { shouldDirty: true })
 
-                  const period = availablePeriods.find((item) => String(item.id) === value)
+                  const period = availablePeriods.find((item) => item.key === value)
 
                   if (period) {
                     form.setValue('starts_on', period.starts_on, {
@@ -166,11 +167,14 @@ export function CreateAssignmentDialog({ open, onOpenChange }: CreateAssignmentD
                     : t('orders.label.choose')}
                 </option>
                 {availablePeriods.map((period) => (
-                  <option key={period.id} value={period.id}>
+                  <option key={period.key} value={period.key}>
                     {formatIsoDate(period.starts_on)} — {formatIsoDate(period.ends_on)}
                   </option>
                 ))}
               </Select>
+              <p className="text-xs text-muted-foreground">
+                {t('orders.assignment.datesEditable')}
+              </p>
             </div>
 
             <div className="space-y-2">

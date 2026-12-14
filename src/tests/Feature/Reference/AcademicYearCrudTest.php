@@ -124,6 +124,39 @@ class AcademicYearCrudTest extends TestCase
         $this->assertDatabaseHas('academic_years', ['id' => $year->id, 'ends_on' => '2027-07-31']);
     }
 
+    public function test_partial_start_patch_cannot_invert_the_stored_range(): void
+    {
+        $year = AcademicYear::query()->create(['year' => '2026-2027', 'starts_on' => '2026-09-01', 'ends_on' => '2027-08-31']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/academic-years/{$year->id}", ['starts_on' => '2028-01-01'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('starts_on');
+    }
+
+    public function test_partial_end_patch_cannot_invert_the_stored_range(): void
+    {
+        $year = AcademicYear::query()->create(['year' => '2026-2027', 'starts_on' => '2026-09-01', 'ends_on' => '2027-08-31']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/academic-years/{$year->id}", ['ends_on' => '2026-01-01'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('ends_on');
+    }
+
+    public function test_a_full_patch_moves_the_whole_range_past_the_stored_end(): void
+    {
+        $year = AcademicYear::query()->create(['year' => '2026-2027', 'starts_on' => '2026-09-01', 'ends_on' => '2027-08-31']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/academic-years/{$year->id}", [
+                'starts_on' => '2028-09-01',
+                'ends_on' => '2029-08-31',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.starts_on', '2028-09-01');
+    }
+
     public function test_admin_can_update_a_year(): void
     {
         $year = AcademicYear::query()->create(['year' => '2026-2027', 'starts_on' => '2026-09-01', 'ends_on' => '2027-08-31']);

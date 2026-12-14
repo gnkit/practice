@@ -57,9 +57,7 @@ class OrderGroupStudentController extends Controller
             'supervisor_label' => (string) $request->validated('supervisor_label'),
         ], $user);
 
-        return OrderGroupStudentResource::collection(
-            collect($rows)->each->load('student', 'tutor'),
-        )
+        return OrderGroupStudentResource::collection($rows)
             ->additional(['meta' => ['warnings' => $validation->warnings($order)]])
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);

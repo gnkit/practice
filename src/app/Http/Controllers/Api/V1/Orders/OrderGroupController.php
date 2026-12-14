@@ -14,6 +14,7 @@ use App\Models\OrderGroup;
 use App\Models\OrderSection;
 use App\Models\User;
 use App\Services\Orders\OrderCompositionService;
+use App\Services\Orders\OrderValidationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,13 +26,17 @@ class OrderGroupController extends Controller
         Order $order,
         OrderSection $section,
         OrderCompositionService $service,
+        OrderValidationService $validation,
     ): JsonResponse {
         /** @var User $user */
         $user = $request->user();
 
         $group = $service->addGroup($order, $section, $request->validated(), $user);
 
-        return (new OrderGroupResource($group->load('group.program', 'students')))
+        return (new OrderGroupResource(
+            $group->load('group.program', 'students.student', 'students.tutor'),
+        ))
+            ->additional(['meta' => ['warnings' => $validation->warnings($order)]])
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }

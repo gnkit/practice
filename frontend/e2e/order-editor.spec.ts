@@ -107,16 +107,14 @@ test.describe('order constructor (spec 116)', () => {
         /\/sections\/\d+\/groups$/.test(new URL(response.url()).pathname) &&
         response.request().method() === 'POST',
     )
-    const bulk = page.waitForResponse(
-      (response) =>
-        response.url().includes('/students/bulk') && response.request().method() === 'POST',
-    )
     await page.getByTestId('add-group').click()
 
-    expect((await createdGroup).status()).toBe(201)
-    expect((await bulk).status()).toBe(201)
+    const groupResponse = await createdGroup
+    expect(groupResponse.status()).toBe(201)
+    const groupPayload = groupResponse.request().postDataJSON() as { student_ids?: number[] }
+    expect(groupPayload.student_ids?.length ?? 0).toBeGreaterThan(0)
 
-    const groupLabel = (await (await createdGroup).json()).data.group_label as string
+    const groupLabel = (await groupResponse.json()).data.group_label as string
     await expect(page.getByText(groupLabel, { exact: true }).first()).toBeVisible()
 
     // Generate from the review tab and wait for the queued worker.

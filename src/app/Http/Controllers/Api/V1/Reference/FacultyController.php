@@ -10,6 +10,7 @@ use App\Http\Requests\Reference\StoreFacultyRequest;
 use App\Http\Requests\Reference\UpdateFacultyRequest;
 use App\Http\Resources\FacultyResource;
 use App\Models\Faculty;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\ReferenceDeletion;
@@ -84,7 +85,8 @@ class FacultyController extends Controller
             $before,
             static fn (Model $locked): bool => $locked instanceof Faculty
                 && ! $locked->departments()->exists()
-                && ! User::query()->where('faculty_id', $locked->id)->exists(),
+                && ! User::query()->where('faculty_id', $locked->id)->exists()
+                && ! Order::query()->where('faculty_id', $locked->id)->exists(),
         );
 
         if (! $deleted) {

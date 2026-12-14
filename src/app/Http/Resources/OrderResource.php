@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\Order;
+use App\Support\LocalizedName;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -31,8 +32,22 @@ class OrderResource extends JsonResource
             'practice_type' => $this->whenLoaded('practiceType', fn () => $order->practiceType === null ? null : [
                 'id' => $order->practiceType->id,
                 'code' => $order->practiceType->code,
-                'name' => $order->practiceType->name_ru,
+                'name' => LocalizedName::resolve(
+                    $order->practiceType->name_ru,
+                    $order->practiceType->name_kk,
+                    $order->practiceType->name_en,
+                ),
             ]),
+            'faculty' => $this->whenLoaded('faculty', fn () => $order->faculty === null ? null : [
+                'id' => $order->faculty->id,
+                'name' => LocalizedName::resolve(
+                    $order->faculty->name_ru,
+                    $order->faculty->name_kk,
+                    $order->faculty->name_en,
+                ),
+            ]),
+            'period_starts_on' => $order->getAttribute('period_starts_on'),
+            'period_ends_on' => $order->getAttribute('period_ends_on'),
             'locale' => $order->locale,
             'title' => $order->title,
             'registered_at' => $order->registered_at?->toDateString(),

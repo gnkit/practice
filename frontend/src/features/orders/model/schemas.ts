@@ -44,10 +44,6 @@ export const institutionSchema = z
     { path: ['contract_ends_on'], message: i18n.t('orders.validation.endBeforeStart') },
   )
 
-export const orderSchema = z.object({
-  number: z.string().trim().min(1, error('orders.validation.required')).max(64),
-})
-
 export const assignmentSchema = z
   .object({
     period_id: z.string().optional(),

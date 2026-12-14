@@ -34,7 +34,7 @@ class UpdateOrderSectionRequest extends FormRequest
         return [
             'number_label' => [
                 'sometimes',
-                'required',
+                'nullable',
                 'string',
                 'max:16',
                 Rule::unique('order_sections', 'number_label')

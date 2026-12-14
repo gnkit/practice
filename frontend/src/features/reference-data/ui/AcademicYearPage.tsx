@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useUser } from '@/features/auth/model/useUser'
+import { formatIsoDate } from '@/lib/dates'
 import type { DataColumn } from '@/shared/ui/DataTable'
 import type { AcademicYear } from '../api/referenceApi'
 import { canManageReference } from '../model/roles'
@@ -12,8 +13,16 @@ export function AcademicYearPage() {
 
   const columns: DataColumn<AcademicYear>[] = [
     { key: 'year', header: t('reference.field.year'), render: (row) => row.year },
-    { key: 'starts_on', header: t('reference.field.startsOn'), render: (row) => row.starts_on },
-    { key: 'ends_on', header: t('reference.field.endsOn'), render: (row) => row.ends_on },
+    {
+      key: 'starts_on',
+      header: t('reference.field.startsOn'),
+      render: (row) => (row.starts_on ? formatIsoDate(row.starts_on) : '—'),
+    },
+    {
+      key: 'ends_on',
+      header: t('reference.field.endsOn'),
+      render: (row) => (row.ends_on ? formatIsoDate(row.ends_on) : '—'),
+    },
   ]
 
   return (

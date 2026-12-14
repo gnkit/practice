@@ -17,10 +17,10 @@ import { ReferenceSelect } from '@/features/reference-data/ui/ReferenceSelect'
 import { can } from '@/lib/access'
 import { toApiError } from '@/lib/api-error'
 import { PERMISSIONS } from '@/lib/permissions'
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { SearchSelect } from '@/shared/ui/SearchSelect'
 import {
-  bulkCreateOrderStudents,
   createOrder,
   createOrderGroup,
   createOrderSection,
@@ -40,6 +40,7 @@ import {
   updateOrderStudent,
   type OrderDetailItem,
   type OrderGroupItem,
+  type OrderGroupStudentItem,
   type OrderSectionItem,
   type OrderWarning,
 } from '../api/ordersApi'
@@ -49,6 +50,7 @@ import {
   loadPracticeTypeOptions,
   loadTeacherOptions,
 } from '../model/remoteOptions'
+import { currentAcademicYear } from '../model/academicYear'
 import { buildChecklist, hasChecklistErrors } from '../model/checklist'
 import { composeSupervisorLabel } from '../model/supervisor'
 import { InstitutionMultiSelect, type SelectedInstitution } from './InstitutionMultiSelect'
@@ -60,7 +62,7 @@ const emptyHeader = {
   registered_at: '',
   faculty_id: '',
   department_id: '',
-  academic_year: '2025-2026',
+  academic_year: '',
   semester: '1',
   practice_type_id: '',
   locale: 'kk' as 'kk' | 'ru',
@@ -68,7 +70,6 @@ const emptyHeader = {
   preamble: 'БҰЙЫРАМЫН:',
   basis: '',
   signatory_label: '',
-  controller_label: '',
 }
 
 function headerFromOrder(order: OrderDetailItem) {
@@ -86,7 +87,6 @@ function headerFromOrder(order: OrderDetailItem) {
     preamble: order.preamble ?? '',
     basis: order.basis ?? '',
     signatory_label: order.signatory_label ?? '',
-    controller_label: order.controller_label ?? '',
   }
 }
 
@@ -103,6 +103,7 @@ export function OrderEditorPage() {
   const [headerDraft, setHeaderDraft] = useState<ReturnType<typeof headerFromOrder> | null>(null)
   const [section, setSection] = useState({ number_label: '', body: '', starts_on: '', ends_on: '' })
   const [signDraft, setSignDraft] = useState<{ number: string; registered_at: string } | null>(null)
+  const [confirmSign, setConfirmSign] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const orderQuery = useQuery({
@@ -236,7 +237,12 @@ export function OrderEditorPage() {
     ),
   )
 
-  const header = headerDraft ?? (order ? headerFromOrder(order) : emptyHeader)
+  const defaultYear = currentAcademicYear(yearsQuery.data ?? [])
+  const header =
+    headerDraft ??
+    (order
+      ? headerFromOrder(order)
+      : { ...emptyHeader, academic_year: defaultYear ?? emptyHeader.academic_year })
   const sign = signDraft ?? {
     number: order?.number ?? '',
     registered_at: order?.registered_at ?? '',
@@ -253,7 +259,10 @@ export function OrderEditorPage() {
     header.department_id ||
     (orderId === 0 && scopedDepartmentId ? String(scopedDepartmentId) : header.department_id)
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['order-editor', orderId] })
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['order-editor', orderId] })
+    await queryClient.invalidateQueries({ queryKey: ['order-warnings', orderId] })
+  }
 
   const saveHeader = useMutation({
     mutationFn: async () => {
@@ -271,7 +280,6 @@ export function OrderEditorPage() {
         preamble: header.preamble,
         basis: header.basis === '' ? null : header.basis,
         signatory_label: header.signatory_label,
-        controller_label: header.controller_label === '' ? null : header.controller_label,
       }
 
       return orderId > 0 ? updateOrder(orderId, payload) : createOrder(payload)
@@ -292,7 +300,7 @@ export function OrderEditorPage() {
   const addSection = useMutation({
     mutationFn: () =>
       createOrderSection(orderId, {
-        number_label: section.number_label,
+        number_label: section.number_label.trim() === '' ? null : section.number_label.trim(),
         body: section.body,
         starts_on: section.starts_on === '' ? null : section.starts_on,
         ends_on: section.ends_on === '' ? null : section.ends_on,
@@ -343,6 +351,7 @@ export function OrderEditorPage() {
   const doSign = useMutation({
     mutationFn: () => signOrder(orderId, sign),
     onSuccess: async () => {
+      setConfirmSign(false)
       toast.success(t('orders.editor.signed'))
       await invalidate()
     },
@@ -351,6 +360,17 @@ export function OrderEditorPage() {
 
   if (orderId > 0 && orderQuery.isLoading) {
     return <Spinner />
+  }
+
+  if (orderId > 0 && orderQuery.isError) {
+    return (
+      <div className="space-y-4">
+        <Alert variant="destructive">{toApiError(orderQuery.error).message}</Alert>
+        <Link className={buttonVariants({ variant: 'outline' })} to="/orders">
+          {t('orders.editor.toList')}
+        </Link>
+      </div>
+    )
   }
 
   if (!canManage) {
@@ -652,16 +672,6 @@ export function OrderEditorPage() {
                   <option value="ru">{t('orders.editor.localeRu')}</option>
                 </Select>
               </div>
-              <div>
-                <Label htmlFor="order-controller">{t('orders.editor.controller')}</Label>
-                <Input
-                  id="order-controller"
-                  placeholder={t('orders.editor.controllerPlaceholder')}
-                  value={header.controller_label}
-                  disabled={readOnly}
-                  onChange={(e) => setHeader({ ...header, controller_label: e.target.value })}
-                />
-              </div>
             </div>
           </details>
 
@@ -703,10 +713,7 @@ export function OrderEditorPage() {
                     clearable
                     onChange={(value) => setSection({ ...section, ends_on: value })}
                   />
-                  <Button
-                    onClick={() => addSection.mutate()}
-                    disabled={addSection.isPending || section.number_label === ''}
-                  >
+                  <Button onClick={() => addSection.mutate()} disabled={addSection.isPending}>
                     {t('orders.editor.addSection')}
                   </Button>
                 </div>
@@ -737,7 +744,6 @@ export function OrderEditorPage() {
                 readOnly={readOnly}
                 onChanged={invalidate}
                 studentsAlready={studentsAlready}
-                onDeleteSection={() => deleteOrderSection(orderId, item.id).then(invalidate)}
                 onToggle={(open) => {
                   if (open) {
                     setSearchParams({ section: String(item.id) }, { replace: true })
@@ -862,6 +868,7 @@ export function OrderEditorPage() {
                   </a>
                 </div>
                 <iframe
+                  key={order.document_generated_at ?? 'none'}
                   title={t('orders.editor.previewTitle')}
                   src={orderDocumentPreviewUrl(orderId)}
                   className="h-[70vh] w-full rounded-md border"
@@ -946,7 +953,10 @@ export function OrderEditorPage() {
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => doSign.mutate()}
+                    onClick={() => {
+                      setError(null)
+                      setConfirmSign(true)
+                    }}
                     disabled={doSign.isPending || sign.number === '' || sign.registered_at === ''}
                   >
                     {t('orders.editor.sign')}
@@ -957,6 +967,20 @@ export function OrderEditorPage() {
           </section>
         </>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmSign}
+        onOpenChange={setConfirmSign}
+        title={t('orders.editor.signConfirmTitle')}
+        description={t('orders.editor.signConfirmDescription', {
+          number: sign.number,
+          date: sign.registered_at,
+        })}
+        isPending={doSign.isPending}
+        errorMessage={error ?? undefined}
+        confirmLabel={t('orders.editor.sign')}
+        onConfirm={() => doSign.mutate()}
+      />
     </div>
   )
 }
@@ -971,7 +995,6 @@ interface SectionBlockProps {
   readOnly: boolean
   onChanged: () => void
   studentsAlready: Set<number>
-  onDeleteSection: () => void
 }
 
 function SectionBlock({
@@ -984,13 +1007,13 @@ function SectionBlock({
   readOnly,
   onChanged,
   studentsAlready,
-  onDeleteSection,
 }: SectionBlockProps) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(defaultOpen)
   const [editing, setEditing] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [draft, setDraft] = useState({
-    number_label: section.number_label,
+    number_label: section.number_label ?? '',
     body: section.body ?? '',
     starts_on: section.starts_on ?? '',
     ends_on: section.ends_on ?? '',
@@ -1001,13 +1024,23 @@ function SectionBlock({
   const saveSection = useMutation({
     mutationFn: () =>
       updateOrderSection(orderId, section.id, {
-        number_label: draft.number_label,
+        number_label: draft.number_label.trim() === '' ? null : draft.number_label.trim(),
         body: draft.body === '' ? null : draft.body,
         starts_on: draft.starts_on === '' ? null : draft.starts_on,
         ends_on: draft.ends_on === '' ? null : draft.ends_on,
       }),
     onSuccess: () => {
       setEditing(false)
+      setSectionError(null)
+      onChanged()
+    },
+    onError: (failure) => setSectionError(toApiError(failure).message),
+  })
+
+  const deleteSection = useMutation({
+    mutationFn: () => deleteOrderSection(orderId, section.id),
+    onSuccess: () => {
+      setConfirmDelete(false)
       setSectionError(null)
       onChanged()
     },
@@ -1024,7 +1057,7 @@ function SectionBlock({
 
     setIsOpen(true)
     setDraft({
-      number_label: section.number_label,
+      number_label: section.number_label ?? '',
       body: section.body ?? '',
       starts_on: section.starts_on ?? '',
       ends_on: section.ends_on ?? '',
@@ -1051,7 +1084,8 @@ function SectionBlock({
           />
           <div>
             <div className="font-medium">
-              {section.number_label}. {section.body}
+              {section.number_label !== null ? `${section.number_label}. ` : ''}
+              {section.body}
             </div>
             <div className="text-xs text-muted-foreground">
               {section.starts_on ?? '—'} — {section.ends_on ?? '—'} · {section.groups.length}{' '}
@@ -1071,7 +1105,7 @@ function SectionBlock({
                 variant="outline"
                 onClick={(event) => {
                   event.preventDefault()
-                  onDeleteSection()
+                  setConfirmDelete(true)
                 }}
               >
                 {t('orders.editor.deleteSection')}
@@ -1106,7 +1140,7 @@ function SectionBlock({
               <Button
                 size="sm"
                 onClick={() => saveSection.mutate()}
-                disabled={saveSection.isPending || draft.number_label === ''}
+                disabled={saveSection.isPending}
               >
                 {saveSection.isPending ? <Spinner /> : t('orders.editor.save')}
               </Button>
@@ -1150,6 +1184,18 @@ function SectionBlock({
           />
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t('orders.editor.deleteSectionTitle')}
+        description={t('orders.editor.deleteSectionDescription', {
+          number: section.number_label ?? '—',
+        })}
+        isPending={deleteSection.isPending}
+        errorMessage={sectionError ?? undefined}
+        onConfirm={() => deleteSection.mutate()}
+      />
     </details>
   )
 }
@@ -1237,22 +1283,17 @@ function GroupCard({
         throw new Error(t('orders.editor.duplicateGroup'))
       }
 
-      const group = await createOrderGroup(orderId, sectionId, {
-        group_id: Number(groupId),
-        group_label: groupLabel.trim() === '' ? null : groupLabel.trim(),
-      })
-
       const ids = fresh.map((student) => student.id)
 
-      for (let index = 0; index < ids.length; index += 500) {
-        await bulkCreateOrderStudents(orderId, group.id, {
-          student_ids: ids.slice(index, index + 500),
-          institution_id: places[0]?.id ?? null,
-          place_label: placeLabel.trim(),
-          tutor_id: tutorId === '' ? null : Number(tutorId),
-          supervisor_label: supervisorLabel.trim(),
-        })
-      }
+      await createOrderGroup(orderId, sectionId, {
+        group_id: Number(groupId),
+        group_label: groupLabel.trim() === '' ? null : groupLabel.trim(),
+        student_ids: ids,
+        institution_id: places[0]?.id ?? null,
+        place_label: placeLabel.trim(),
+        tutor_id: tutorId === '' ? null : Number(tutorId),
+        supervisor_label: supervisorLabel.trim(),
+      })
 
       return { added: ids.length, skipped: skipped.length }
     },
@@ -1440,6 +1481,8 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
   const [labelDraft, setLabelDraft] = useState(group.group_label)
   const [editPlace, setEditPlace] = useState('')
   const [editSupervisor, setEditSupervisor] = useState('')
+  const [confirmGroupDelete, setConfirmGroupDelete] = useState(false)
+  const [rowToDelete, setRowToDelete] = useState<OrderGroupStudentItem | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const { t } = useTranslation()
@@ -1537,6 +1580,26 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
 
   const bulkReady = bulkPlaceLabel.trim() !== '' && bulkSupervisorLabel.trim() !== ''
 
+  const deleteGroup = useMutation({
+    mutationFn: () => deleteOrderGroup(orderId, sectionId, group.id),
+    onSuccess: () => {
+      setConfirmGroupDelete(false)
+      setError(null)
+      onChanged()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
+  const deleteRow = useMutation({
+    mutationFn: (rowId: number) => deleteOrderStudent(orderId, group.id, rowId),
+    onSuccess: () => {
+      setRowToDelete(null)
+      setError(null)
+      onChanged()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
   const saveGroupLabel = useMutation({
     mutationFn: () =>
       updateOrderGroup(orderId, sectionId, group.id, {
@@ -1588,11 +1651,7 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
                   <Pencil aria-hidden className="h-3.5 w-3.5" />
                   {t('orders.editor.edit')}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => deleteOrderGroup(orderId, sectionId, group.id)}
-                >
+                <Button size="sm" variant="outline" onClick={() => setConfirmGroupDelete(true)}>
                   {t('orders.editor.deleteGroup')}
                 </Button>
               </span>
@@ -1692,7 +1751,9 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
                   <td className="p-1">
                     <input
                       type="checkbox"
-                      aria-label={`Выбрать ${student.student_name ?? student.student_id}`}
+                      aria-label={t('orders.editor.selectStudent', {
+                        name: student.student_name ?? student.student_id,
+                      })}
                       checked={selected.includes(student.id)}
                       onChange={() => toggle(student.id)}
                     />
@@ -1762,9 +1823,7 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
                           aria-label={t('orders.editor.remove')}
                           size="sm"
                           variant="outline"
-                          onClick={() =>
-                            deleteOrderStudent(orderId, group.id, student.id).then(onChanged)
-                          }
+                          onClick={() => setRowToDelete(student)}
                         >
                           ×
                         </Button>
@@ -1820,6 +1879,36 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
           ) : null}
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmGroupDelete}
+        onOpenChange={setConfirmGroupDelete}
+        title={t('orders.editor.deleteGroupTitle')}
+        description={t('orders.editor.deleteGroupDescription', { name: group.group_label })}
+        isPending={deleteGroup.isPending}
+        errorMessage={error ?? undefined}
+        onConfirm={() => deleteGroup.mutate()}
+      />
+
+      <ConfirmDialog
+        open={rowToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRowToDelete(null)
+          }
+        }}
+        title={t('orders.editor.deleteRowTitle')}
+        description={t('orders.editor.deleteRowDescription', {
+          name: rowToDelete?.student_name ?? rowToDelete?.student_id ?? '',
+        })}
+        isPending={deleteRow.isPending}
+        errorMessage={error ?? undefined}
+        onConfirm={() => {
+          if (rowToDelete !== null) {
+            deleteRow.mutate(rowToDelete.id)
+          }
+        }}
+      />
     </div>
   )
 }

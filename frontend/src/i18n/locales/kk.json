@@ -31,7 +31,8 @@
     "clearDate": "Күнді тазалау",
     "previousMonth": "Алдыңғы ай",
     "nextMonth": "Келесі ай",
-    "clear": "Тазалау"
+    "clear": "Тазалау",
+    "removeItem": "{{name}} алып тастау"
   },
   "roles": {
     "admin": "Әкімші",
@@ -503,8 +504,6 @@
       "choosePeriod": "Тәжірибе кезеңін көрсетіңіз.",
       "chooseUser": "Пайдаланушыны таңдаңыз.",
       "binDigits": "БИН 12 саннан тұруы керек",
-      "periodBothDates": "Кезеңде екі күн де болуы керек.",
-      "periodEndBeforeStart": "Кезеңнің аяқталу күні басталу күнінен бұрын.",
       "endBeforeStart": "Аяқталу күні басталу күнінен бұрын.",
       "chooseAtLeastOneStudent": "Кем дегенде бір студентті белгілеңіз.",
       "gradeRange": "Баға 0-ден 100-ге дейінгі бүтін сан.",
@@ -542,16 +541,12 @@
       "weeks": "Апта саны",
       "document": "Құжат",
       "number": "Бұйрық нөмірі",
-      "assignmentsCount": "Тағайындау саны",
       "from": "Бастап",
       "to": "Дейін",
       "user": "Пайдаланушы",
       "role": "Рөл",
       "grade": "Баға",
       "no": "№",
-      "loaded": "жүктелді",
-      "notLoaded": "жоқ",
-      "download": "Жүктеп алу",
       "replace": "Алмастыру",
       "allOrders": "Барлық бұйрықтар",
       "allFaculties": "Барлық факультеттер",
@@ -560,27 +555,25 @@
       "choose": "Таңдаңыз",
       "noPeriods": "Кезеңдер жоқ",
       "searchNameOrIin": "Аты-жөні немесе ЖСН",
-      "periodFromOrder": "Бұйрықтағы кезең"
+      "periodFromOrder": "Бұйрықтағы кезең",
+      "allTypes": "Барлық түрлері",
+      "scan": "Скан",
+      "uploadScan": "Сканды жүктеу"
     },
     "order": {
       "description": "Тәжірибе бұйрықтары және күнделіктер жасалатын кезеңдер.",
-      "add": "Бұйрық қосу",
       "searchLabel": "Нөмірі бойынша іздеу",
       "uploading": "Құжат жүктелуде…",
       "emptyTitle": "Бұйрықтар жоқ",
       "emptyDescription": "Тағайындау үшін бұйрық жасаңыз.",
-      "editTitle": "Бұйрықты өзгерту",
-      "createTitle": "Жаңа бұйрық",
-      "dialogDescription": "Нөмір, құжат және тәжірибе кезеңдері. Күндерді кейін қосуға болады.",
-      "addPeriod": "Кезең қосу",
-      "noPeriodsHint": "Кезеңдер жоқ. Кейін қосуға болады.",
       "deleteTitle": "Бұйрықты жою ма?",
       "deleteDescription": "«{{number}}» бұйрығы, егер онда тағайындау болмаса, қайтару мүмкіндігінсіз жойылады.",
-      "updatedToast": "Бұйрық жаңартылды.",
-      "createdToast": "Бұйрық жасалды.",
       "deletedToast": "Бұйрық жойылды.",
       "documentUploadedToast": "Құжат жүктелді.",
-      "searchPlaceholder": "Бұйрық нөмірі"
+      "searchPlaceholder": "Бұйрық нөмірі",
+      "registeredAt": "Күні",
+      "author": "Авторы",
+      "openConstructor": "Конструктор"
     },
     "assignment": {
       "description": "Бұйрық, тәжірибе кезеңі, ұйым, тьютор және студенттер.",
@@ -612,7 +605,8 @@
         "not_a_student": "пайдаланушы студент емес",
         "inactive_student": "аккаунт белсендірілмеген",
         "out_of_scope": "студент сіздің қолжетімділік аймағыңыздан тыс"
-      }
+      },
+      "datesEditable": "Күндерді қолмен өзгертуге болады."
     },
     "diaryList": {
       "description": "Студенттер тәжірибесі: кезең, апталар және бағалаушылар.",
@@ -690,7 +684,6 @@
       "weekPeriod": "Апта кезеңі",
       "weekStatus": "Апта мәртебесі",
       "actions": "Әрекеттер",
-      "periodFormTitle": "Тәжірибе кезеңі",
       "reviewers": "Бағалаушылар",
       "addReviewer": "Бағалаушы қосу",
       "changeTutor": "Жетекшіні ауыстыру",
@@ -849,7 +842,6 @@
       "preamble": "Кіріспе",
       "basis": "Негіздеме",
       "signatory": "Қол қоюшы",
-      "controller": "Бақылаушы",
       "saveHeader": "Тақырыпты сақтау",
       "saved": "Бұйрық сақталды",
       "created": "Бұйрық жасалды",
@@ -918,7 +910,6 @@
       "preambleHint": "«…сәйкес БҰЙЫРАМЫН:» тұжырымы: министрлік бұйрығына, Жарғыға және практика ережесіне сілтеме.",
       "basisPlaceholder": "Негіздеме: факультет отырысының шешімі (2025 жылғы 14 қарашадағы № 4 хаттама)",
       "signatoryPlaceholder": "Ректор / Проректор / Декан",
-      "controllerPlaceholder": "Орындалуға жауапты",
       "sectionBodyPlaceholder": "2025-2026 оқу жылында … оқу практикасы ұйымдастырылсын",
       "retry": "Қайталау",
       "documentFailed": "Құжатты құру мүмкін болмады.",
@@ -959,7 +950,23 @@
       "signNumberDate": "Бұйрық нөмірі мен күні",
       "signDate": "Бұйрық күні",
       "warningsTitle": "Мекемелер бойынша ескертулер",
-      "warningsNoInstitution": "Мекемесіз"
+      "warningsNoInstitution": "Мекемесіз",
+      "selectStudent": "{{name}} таңдау",
+      "signConfirmTitle": "Бұйрыққа қол қою керек пе?",
+      "signConfirmDescription": "№ {{number}} бұйрық {{date}} күніне қол қойылады. Қол қойылғаннан кейін оны өзгерту мүмкін емес.",
+      "deleteSectionTitle": "Пунктті жою керек пе?",
+      "deleteSectionDescription": "{{number}} пункті және оның топтары жойылады.",
+      "deleteGroupTitle": "Топты жою керек пе?",
+      "deleteGroupDescription": "«{{name}}» тобы және оның барлық студенттері жойылады.",
+      "deleteRowTitle": "Студентті жою керек пе?",
+      "deleteRowDescription": "«{{name}}» жолы жойылады, нөмірлеу жаңартылады.",
+      "checklist": {
+        "sectionEmpty": "Пункт бос емес: мәтін немесе студенттері бар топ"
+      }
+    },
+    "orderStatus": {
+      "draft": "Жоба",
+      "signed": "Қол қойылған"
     }
   },
   "reports": {

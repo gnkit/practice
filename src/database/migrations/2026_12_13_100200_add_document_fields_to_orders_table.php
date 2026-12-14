@@ -32,7 +32,6 @@ return new class extends Migration
             $table->text('preamble')->nullable();
             $table->text('basis')->nullable();
             $table->string('signatory_label')->nullable();
-            $table->string('controller_label')->nullable();
             $table->foreignId('author_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('generated_docx_path')->nullable();
             $table->string('generated_pdf_path')->nullable();
@@ -74,7 +73,6 @@ return new class extends Migration
                 'preamble',
                 'basis',
                 'signatory_label',
-                'controller_label',
                 'author_id',
                 'generated_docx_path',
                 'generated_pdf_path',

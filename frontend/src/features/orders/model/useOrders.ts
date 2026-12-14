@@ -26,7 +26,7 @@ import {
   createResource,
   deleteResource,
   getDiary,
-  getOrder,
+  getOrderDetail,
   listResource,
   previewBulkAssignments,
   updateResource,
@@ -89,7 +89,7 @@ export function useResourceList<T>(
 export function useOrderDetails(id: number) {
   const result = useQuery({
     queryKey: [...ordersKeys.all, 'order', id],
-    queryFn: () => getOrder(id),
+    queryFn: () => getOrderDetail(id),
     enabled: id > 0,
     retry: false,
   })

@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
-import { useForm, type FieldValues, type Path } from 'react-hook-form'
+import { Controller, useForm, type FieldValues, type Path } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { z } from 'zod'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DateField } from '@/components/ui/date-field'
 import {
   Dialog,
   DialogContent,
@@ -344,12 +345,23 @@ export function ReferencePage<T extends ReferenceEntity>({
                         </option>
                       ))}
                     </Select>
+                  ) : field.type === 'date' ? (
+                    <Controller
+                      control={form.control}
+                      name={field.name as Path<FieldValues>}
+                      render={({ field: dateField }) => (
+                        <DateField
+                          id={`reference-${field.name}`}
+                          aria-label={field.label}
+                          value={String(dateField.value ?? '')}
+                          onChange={dateField.onChange}
+                        />
+                      )}
+                    />
                   ) : (
                     <Input
                       id={`reference-${field.name}`}
-                      type={
-                        field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'
-                      }
+                      type={field.type === 'number' ? 'number' : 'text'}
                       placeholder={field.placeholder}
                       aria-invalid={Boolean(fieldError)}
                       {...form.register(field.name)}

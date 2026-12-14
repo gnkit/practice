@@ -16,7 +16,6 @@ export interface SearchSelectProps {
   queryKey: string
   placeholder: string
   disabled?: boolean | undefined
-  initialLabel?: string | undefined
 }
 
 /**
@@ -33,12 +32,11 @@ export function SearchSelect({
   queryKey,
   placeholder,
   disabled = false,
-  initialLabel,
 }: SearchSelectProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
-  const [selectedLabel, setSelectedLabel] = useState<string | null>(initialLabel ?? null)
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300)

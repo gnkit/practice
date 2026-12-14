@@ -36,6 +36,7 @@ import {
   loadOrderOptions,
   loadTeacherOptions,
 } from '../model/remoteOptions'
+import { assignmentPeriods } from '../model/assignmentPeriods'
 import { assignmentEditSchema, type AssignmentEditValues } from '../model/schemas'
 import {
   useBulkCreate,
@@ -104,7 +105,7 @@ export function AssignmentsPage() {
   const bulkCreateMutation = useBulkCreate()
 
   const { order: selectedBulkOrder } = useOrderDetails(Number(orderId))
-  const availablePeriods = selectedBulkOrder?.periods ?? []
+  const availablePeriods = assignmentPeriods(selectedBulkOrder)
 
   const resetPreview = () => {
     setPreview(null)
@@ -457,7 +458,7 @@ export function AssignmentsPage() {
                     const value = event.target.value
                     setPeriodId(value)
 
-                    const period = availablePeriods.find((item) => String(item.id) === value)
+                    const period = availablePeriods.find((item) => item.key === value)
 
                     if (period) {
                       setStartsOn(period.starts_on)
@@ -473,11 +474,14 @@ export function AssignmentsPage() {
                       : t('orders.label.choose')}
                   </option>
                   {availablePeriods.map((period) => (
-                    <option key={period.id} value={period.id}>
+                    <option key={period.key} value={period.key}>
                       {formatIsoDate(period.starts_on)} — {formatIsoDate(period.ends_on)}
                     </option>
                   ))}
                 </Select>
+                <p className="text-xs text-muted-foreground">
+                  {t('orders.assignment.datesEditable')}
+                </p>
               </div>
 
               <div className="space-y-2">

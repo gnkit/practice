@@ -14,6 +14,7 @@ use App\Models\OrderGroupStudent;
 use App\Models\OrderSection;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -103,12 +104,41 @@ final class OrderCompositionService
         return DB::transaction(function () use ($order, $section, $data, $actor): OrderGroup {
             $locked = $this->lockDraft($order);
             $current = $this->sectionOf($locked, $section);
-            $this->assertSectionDates($current);
+
+            // A group may only live in a dated section (spec 121): check the
+            // prospective state, so the first group is rejected too — not
+            // just later ones via assertSectionDates' groups()->exists().
+            if ($current->starts_on === null || $current->ends_on === null) {
+                throw ValidationException::withMessages([
+                    'starts_on' => __('messages.orders.section_dates_required'),
+                ]);
+            }
+
+            /** @var list<int>|null $studentIds */
+            $studentIds = isset($data['student_ids']) && is_array($data['student_ids'])
+                ? array_values(array_map('intval', $data['student_ids']))
+                : null;
+            $composition = [
+                'institution_id' => $data['institution_id'] ?? null,
+                'place_label' => (string) ($data['place_label'] ?? ''),
+                'tutor_id' => $data['tutor_id'] ?? null,
+                'supervisor_label' => (string) ($data['supervisor_label'] ?? ''),
+            ];
 
             /** @var Group $group */
-            $group = Group::query()->findOrFail((int) $data['group_id']);
+            $group = Group::query()->with('program')->findOrFail((int) $data['group_id']);
             $data['sort_order'] = (int) $current->groups()->max('sort_order') + 1;
             $data['group_label'] = $this->groupLabel($group, $data['group_label'] ?? null);
+            $data['program_label_kk'] = $this->programLabel($group, 'kk');
+            $data['program_label_ru'] = $this->programLabel($group, 'ru');
+
+            unset(
+                $data['student_ids'],
+                $data['place_label'],
+                $data['supervisor_label'],
+                $data['institution_id'],
+                $data['tutor_id'],
+            );
 
             $row = $current->groups()->create($data);
 
@@ -116,6 +146,10 @@ final class OrderCompositionService
                 'order_id' => $locked->id,
                 'group_id' => $row->group_id,
             ]);
+
+            if ($studentIds !== null) {
+                $this->attachStudents($locked, $row, $studentIds, $composition, $actor);
+            }
 
             return $row->refresh();
         });
@@ -214,69 +248,87 @@ final class OrderCompositionService
 
     /**
      * @param  array{student_ids: list<int>, institution_id?: int|null, place_label: string, tutor_id?: int|null, supervisor_label: string}  $data
-     * @return list<OrderGroupStudent>
+     * @return Collection<int, OrderGroupStudent>
      */
-    public function bulkAddStudents(Order $order, OrderGroup $group, array $data, User $actor): array
+    public function bulkAddStudents(Order $order, OrderGroup $group, array $data, User $actor): Collection
     {
-        return DB::transaction(function () use ($order, $group, $data, $actor): array {
+        return DB::transaction(function () use ($order, $group, $data, $actor): Collection {
             $locked = $this->lockDraft($order);
             $current = $this->groupOfOrder($locked, $group);
 
             /** @var list<int> $studentIds */
             $studentIds = array_values(array_unique(array_map('intval', $data['student_ids'])));
-            $existing = $current->students()->whereIn('student_id', $studentIds)->pluck('student_id')->all();
 
-            if ($existing !== []) {
-                throw ValidationException::withMessages([
-                    'student_ids' => __('messages.orders.students_already_in_group'),
-                ]);
-            }
+            $this->attachStudents($locked, $current, $studentIds, $data, $actor);
 
-            $students = User::query()
-                ->whereIn('id', $studentIds)
-                ->where('status', UserStatus::Active)
-                ->whereHas('roles', fn ($query) => $query->where('name', 'student'))
-                ->get()
-                ->keyBy('id');
-
-            if ($students->count() !== count($studentIds)) {
-                throw ValidationException::withMessages([
-                    'student_ids' => __('messages.orders.invalid_students'),
-                ]);
-            }
-
-            $this->assertTutor($data);
-
-            $next = $this->nextRowNo($current);
-            $now = now();
-            $rows = [];
-
-            foreach ($studentIds as $index => $studentId) {
-                $rows[] = [
-                    'order_group_id' => $current->id,
-                    'row_no' => $next + $index,
-                    'student_id' => $studentId,
-                    'institution_id' => $data['institution_id'] ?? null,
-                    'place_label' => $data['place_label'],
-                    'tutor_id' => $data['tutor_id'] ?? null,
-                    'supervisor_label' => $data['supervisor_label'],
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
-            }
-
-            foreach (array_chunk($rows, 500) as $chunk) {
-                OrderGroupStudent::query()->insert($chunk);
-            }
-
-            $this->audit->log($actor, 'order.students.bulked', $current, [], [
-                'order_id' => $locked->id,
-                'group_id' => $current->id,
-                'count' => count($rows),
-            ]);
-
-            return array_values($current->students()->whereIn('student_id', $studentIds)->get()->all());
+            return $current->students()
+                ->whereIn('student_id', $studentIds)
+                ->with(['student', 'tutor'])
+                ->get();
         });
+    }
+
+    /**
+     * @param  list<int>  $studentIds
+     * @param  array{institution_id?: int|null, place_label: string, tutor_id?: int|null, supervisor_label: string}  $data
+     */
+    private function attachStudents(
+        Order $order,
+        OrderGroup $group,
+        array $studentIds,
+        array $data,
+        User $actor,
+    ): void {
+        $studentIds = array_values(array_unique($studentIds));
+        $existing = $group->students()->whereIn('student_id', $studentIds)->pluck('student_id')->all();
+
+        if ($existing !== []) {
+            throw ValidationException::withMessages([
+                'student_ids' => __('messages.orders.students_already_in_group'),
+            ]);
+        }
+
+        $students = User::query()
+            ->whereIn('id', $studentIds)
+            ->where('status', UserStatus::Active)
+            ->whereHas('roles', fn ($query) => $query->where('name', 'student'))
+            ->count();
+
+        if ($students !== count($studentIds)) {
+            throw ValidationException::withMessages([
+                'student_ids' => __('messages.orders.invalid_students'),
+            ]);
+        }
+
+        $this->assertTutor($data);
+
+        $next = $this->nextRowNo($group);
+        $now = now();
+        $rows = [];
+
+        foreach ($studentIds as $index => $studentId) {
+            $rows[] = [
+                'order_group_id' => $group->id,
+                'row_no' => $next + $index,
+                'student_id' => $studentId,
+                'institution_id' => $data['institution_id'] ?? null,
+                'place_label' => $data['place_label'],
+                'tutor_id' => $data['tutor_id'] ?? null,
+                'supervisor_label' => $data['supervisor_label'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        foreach (array_chunk($rows, 500) as $chunk) {
+            OrderGroupStudent::query()->insert($chunk);
+        }
+
+        $this->audit->log($actor, 'order.students.bulked', $group, [], [
+            'order_id' => $order->id,
+            'group_id' => $group->id,
+            'count' => count($rows),
+        ]);
     }
 
     /** @param array<string, mixed> $data */
@@ -321,6 +373,14 @@ final class OrderCompositionService
 
             $before = $row->only(['student_id', 'place_label', 'supervisor_label']);
             $row->delete();
+
+            foreach ($current->students()->get() as $index => $remaining) {
+                $target = $index + 1;
+
+                if ($remaining->row_no !== $target) {
+                    $remaining->update(['row_no' => $target]);
+                }
+            }
 
             $this->audit->log($actor, 'order.student.removed', $row, $before, [
                 'order_id' => $locked->id,
@@ -433,6 +493,21 @@ final class OrderCompositionService
         }
 
         return (string) ($group->name_kk ?: $group->name_ru ?: $group->code);
+    }
+
+    private function programLabel(Group $group, string $locale): ?string
+    {
+        $program = $group->program;
+
+        if ($program === null || $program->code === null || $program->code === '') {
+            return null;
+        }
+
+        $name = $locale === 'kk'
+            ? ($program->name_kk ?: $program->name_ru ?: $program->name_en)
+            : ($program->name_ru ?: $program->name_kk ?: $program->name_en);
+
+        return $program->code.' – '.($name ?: $program->code);
     }
 
     private function nextRowNo(OrderGroup $group): int

@@ -1,26 +1,15 @@
-import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Alert } from '@/components/ui/alert'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { DateField } from '@/components/ui/date-field'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { FieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useUser } from '@/features/auth/model/useUser'
+import { ReferenceSelect } from '@/features/reference-data/ui/ReferenceSelect'
 import { can } from '@/lib/access'
 import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
@@ -29,23 +18,19 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
-import { orderDocumentUrl, uploadOrderDocument, type OrderItem } from '../api/ordersApi'
-import { orderSchema } from '../model/schemas'
-import {
-  ordersKeys,
-  useCreateResource,
-  useDeleteResource,
-  useResourceList,
-  useUpdateResource,
-} from '../model/useOrders'
+import { orderGeneratedDocumentUrl, uploadOrderDocument, type OrderItem } from '../api/ordersApi'
+import { ordersKeys, useDeleteResource, useResourceList } from '../model/useOrders'
 
-interface OrderValues {
-  number: string
-}
+function periodLabel(row: OrderItem): string {
+  if (row.period_starts_on === null || row.period_starts_on === undefined) {
+    return '—'
+  }
 
-interface PeriodValue {
-  starts_on: string
-  ends_on: string
+  if (row.period_ends_on === null || row.period_ends_on === undefined) {
+    return formatIsoDate(row.period_starts_on)
+  }
+
+  return `${formatIsoDate(row.period_starts_on)} — ${formatIsoDate(row.period_ends_on)}`
 }
 
 export function OrdersPage() {
@@ -57,11 +42,9 @@ export function OrdersPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [editing, setEditing] = useState<OrderItem | null>(null)
-  const [periods, setPeriods] = useState<PeriodValue[]>([])
-  const [formError, setFormError] = useState<string | null>(null)
-  const [periodsError, setPeriodsError] = useState<string | null>(null)
+  const [typeFilter, setTypeFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [facultyFilter, setFacultyFilter] = useState('')
   const [deleting, setDeleting] = useState<OrderItem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [uploadTarget, setUploadTarget] = useState<OrderItem | null>(null)
@@ -81,84 +64,14 @@ export function OrdersPage() {
   const { rows, meta, isLoading, error, refetch } = useResourceList<OrderItem>('orders', {
     page,
     q: query || undefined,
+    filter: {
+      type: typeFilter || undefined,
+      status: statusFilter || undefined,
+      faculty_id: facultyFilter || undefined,
+    },
   })
 
-  const createMutation = useCreateResource<OrderItem>('orders')
-  const updateMutation = useUpdateResource<OrderItem>('orders')
   const deleteMutation = useDeleteResource('orders')
-
-  const form = useForm<OrderValues>({
-    resolver: zodResolver(orderSchema),
-    defaultValues: { number: '' },
-  })
-
-  const openCreate = () => {
-    setEditing(null)
-    setFormError(null)
-    setPeriodsError(null)
-    setPeriods([])
-    form.reset({ number: '' })
-    setDialogOpen(true)
-  }
-
-  const openEdit = (order: OrderItem) => {
-    setEditing(order)
-    setFormError(null)
-    setPeriodsError(null)
-    setPeriods(
-      order.periods.map((period) => ({
-        starts_on: period.starts_on,
-        ends_on: period.ends_on,
-      })),
-    )
-    form.reset({ number: order.number ?? '' })
-    setDialogOpen(true)
-  }
-
-  const onSubmit = form.handleSubmit(async (values) => {
-    setFormError(null)
-    setPeriodsError(null)
-
-    const incomplete = periods.some(
-      (period) => (period.starts_on === '') !== (period.ends_on === ''),
-    )
-
-    if (incomplete) {
-      setPeriodsError(t('orders.validation.periodBothDates'))
-      return
-    }
-
-    const clean = periods.filter((period) => period.starts_on !== '' && period.ends_on !== '')
-
-    if (clean.some((period) => period.ends_on < period.starts_on)) {
-      setPeriodsError(t('orders.validation.periodEndBeforeStart'))
-      return
-    }
-
-    try {
-      if (editing) {
-        await updateMutation.mutateAsync({
-          id: editing.id,
-          payload: { number: values.number, periods: clean },
-        })
-        toast.success(t('orders.order.updatedToast'))
-      } else {
-        await createMutation.mutateAsync({ number: values.number, periods: clean })
-        toast.success(t('orders.order.createdToast'))
-      }
-
-      setDialogOpen(false)
-    } catch (failure) {
-      const apiError = toApiError(failure)
-      const numberError = apiError.errors?.number?.[0]
-
-      if (numberError) {
-        form.setError('number', { type: 'server', message: numberError })
-      }
-
-      setFormError(apiError.message)
-    }
-  })
 
   const confirmDelete = async () => {
     if (!deleting) {
@@ -217,51 +130,78 @@ export function OrdersPage() {
   const columns: DataColumn<OrderItem>[] = [
     { key: 'number', header: t('orders.label.number'), render: (row) => row.number ?? '—' },
     {
+      key: 'registered_at',
+      header: t('orders.order.registeredAt'),
+      render: (row) => (row.registered_at ? formatIsoDate(row.registered_at) : '—'),
+    },
+    {
       key: 'type',
-      header: 'Тип',
-      render: (row) =>
-        ({
-          direction: 'Направление',
-          base_change: 'Изменение',
-          extension: 'Продление',
-          dismissal: 'Отчисление',
-        })[row.type],
+      header: t('orders.editor.type'),
+      render: (row) => t(`orders.editor.types.${row.type}`),
     },
     {
       key: 'status',
-      header: 'Статус',
-      render: (row) => (row.status === 'signed' ? 'Подписан' : 'Черновик'),
+      header: t('orders.label.status'),
+      render: (row) => t(`orders.orderStatus.${row.status}`),
+    },
+    {
+      key: 'faculty',
+      header: t('orders.editor.faculty'),
+      render: (row) => row.faculty?.name ?? '—',
     },
     {
       key: 'students',
-      header: 'Студентов',
+      header: t('orders.label.students'),
       render: (row) => row.students_count,
     },
     {
-      key: 'periods',
+      key: 'period',
       header: t('orders.label.period'),
-      render: (row) =>
-        row.periods.length === 0
-          ? '—'
-          : row.periods
-              .map(
-                (period) => `${formatIsoDate(period.starts_on)} — ${formatIsoDate(period.ends_on)}`,
-              )
-              .join('; '),
+      render: (row) => periodLabel(row),
     },
     {
-      key: 'assignments',
-      header: t('orders.label.assignmentsCount'),
-      render: (row) => row.assignments_count,
+      key: 'author',
+      header: t('orders.order.author'),
+      render: (row) => row.author?.full_name ?? '—',
     },
     {
       key: 'document',
       header: t('orders.label.document'),
-      render: (row) => {
-        if (row.has_docx) return 'DOCX'
-        if (row.has_pdf) return 'PDF'
-        return row.has_document ? t('orders.label.loaded') : t('orders.label.notLoaded')
-      },
+      render: (row) => (
+        <div className="flex flex-wrap gap-2">
+          {row.has_docx ? (
+            <a
+              className="text-sm underline"
+              href={orderGeneratedDocumentUrl(row.id, 'docx')}
+              target="_blank"
+              rel="noopener"
+            >
+              DOCX
+            </a>
+          ) : null}
+          {row.has_pdf ? (
+            <a
+              className="text-sm underline"
+              href={orderGeneratedDocumentUrl(row.id, 'pdf')}
+              target="_blank"
+              rel="noopener"
+            >
+              PDF
+            </a>
+          ) : null}
+          {row.has_document ? (
+            <a
+              className="text-sm underline"
+              href={orderGeneratedDocumentUrl(row.id, 'scan')}
+              target="_blank"
+              rel="noopener"
+            >
+              {t('orders.label.scan')}
+            </a>
+          ) : null}
+          {!row.has_docx && !row.has_pdf && !row.has_document ? '—' : null}
+        </div>
+      ),
     },
   ]
 
@@ -277,7 +217,7 @@ export function OrdersPage() {
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
               to={`/orders/${row.id}/edit`}
             >
-              Конструктор
+              {t('orders.order.openConstructor')}
             </Link>
             <Button
               variant="outline"
@@ -287,13 +227,13 @@ export function OrdersPage() {
                 fileInput.current?.click()
               }}
             >
-              {row.has_document ? t('orders.label.replace') : t('orders.label.document')}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
-              {t('common.edit')}
+              {row.has_document ? t('orders.label.replace') : t('orders.label.uploadScan')}
             </Button>
           </>
         ) : null}
+        <a className="text-sm underline" href={`/assignments?order_id=${row.id}`}>
+          {t('nav.assignments')}
+        </a>
         {row.can_delete ? (
           <Button
             variant="ghost"
@@ -306,19 +246,6 @@ export function OrdersPage() {
             {t('common.delete')}
           </Button>
         ) : null}
-        <a className="text-sm underline" href={`/assignments?order_id=${row.id}`}>
-          {t('nav.assignments')}
-        </a>
-        {row.has_document ? (
-          <a
-            className="text-sm underline"
-            href={orderDocumentUrl(row.id)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {t('orders.label.download')}
-          </a>
-        ) : null}
       </div>
     ),
   })
@@ -330,12 +257,9 @@ export function OrdersPage() {
         description={t('orders.order.description')}
         actions={
           canManage ? (
-            <div className="flex gap-2">
-              <Link className={buttonVariants({ variant: 'outline' })} to="/orders/new">
-                Конструктор
-              </Link>
-              <Button onClick={openCreate}>{t('orders.order.add')}</Button>
-            </div>
+            <Link className={buttonVariants({ variant: 'outline' })} to="/orders/new">
+              {t('orders.order.openConstructor')}
+            </Link>
           ) : null
         }
       />
@@ -354,13 +278,62 @@ export function OrdersPage() {
         }}
       />
 
-      <div className="max-w-sm space-y-2">
-        <Label htmlFor="orders-search">{t('orders.order.searchLabel')}</Label>
-        <Input
-          id="orders-search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t('orders.order.searchPlaceholder')}
+      <div className="grid gap-3 md:grid-cols-4">
+        <div className="space-y-2">
+          <Label htmlFor="orders-search">{t('orders.order.searchLabel')}</Label>
+          <Input
+            id="orders-search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('orders.order.searchPlaceholder')}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="orders-type-filter">{t('orders.editor.type')}</Label>
+          <Select
+            id="orders-type-filter"
+            value={typeFilter}
+            onChange={(event) => {
+              setTypeFilter(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">{t('orders.label.allTypes')}</option>
+            {(['direction', 'base_change', 'extension', 'dismissal'] as const).map((type) => (
+              <option key={type} value={type}>
+                {t(`orders.editor.types.${type}`)}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="orders-status-filter">{t('orders.label.status')}</Label>
+          <Select
+            id="orders-status-filter"
+            value={statusFilter}
+            onChange={(event) => {
+              setStatusFilter(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">{t('orders.filters.allStatuses')}</option>
+            <option value="draft">{t('orders.orderStatus.draft')}</option>
+            <option value="signed">{t('orders.orderStatus.signed')}</option>
+          </Select>
+        </div>
+
+        <ReferenceSelect
+          id="orders-faculty-filter"
+          label={t('orders.editor.faculty')}
+          resource="faculties"
+          value={facultyFilter}
+          onChange={(value) => {
+            setFacultyFilter(value)
+            setPage(1)
+          }}
+          placeholder={t('orders.label.allFaculties')}
         />
       </div>
 
@@ -386,113 +359,6 @@ export function OrdersPage() {
         emptyTitle={t('orders.order.emptyTitle')}
         emptyDescription={t('orders.order.emptyDescription')}
       />
-
-      <Dialog
-        open={dialogOpen}
-        onOpenChange={(next) => {
-          if (!next) {
-            setDialogOpen(false)
-            setEditing(null)
-          }
-        }}
-      >
-        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {editing ? t('orders.order.editTitle') : t('orders.order.createTitle')}
-            </DialogTitle>
-            <DialogDescription>{t('orders.order.dialogDescription')}</DialogDescription>
-          </DialogHeader>
-
-          <form className="space-y-4" noValidate onSubmit={onSubmit}>
-            {formError ? <Alert variant="destructive">{formError}</Alert> : null}
-
-            <div className="space-y-2">
-              <Label htmlFor="order-number">{t('orders.label.number')}</Label>
-              <Input id="order-number" {...form.register('number')} />
-              <FieldError message={form.formState.errors.number?.message} />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-medium">{t('orders.diary.periodFormTitle')}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setPeriods((current) => [...current, { starts_on: '', ends_on: '' }])
-                  }
-                >
-                  {t('orders.order.addPeriod')}
-                </Button>
-              </div>
-
-              {periods.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t('orders.order.noPeriodsHint')}</p>
-              ) : null}
-
-              {periods.map((period, index) => (
-                <div key={index} className="flex items-end gap-2">
-                  <div className="flex-1 space-y-1">
-                    <Label htmlFor={`period-start-${index}`}>{t('orders.label.from')}</Label>
-                    <DateField
-                      id={`period-start-${index}`}
-                      aria-label={t('orders.label.from')}
-                      value={period.starts_on}
-                      onChange={(value) =>
-                        setPeriods((current) =>
-                          current.map((item, position) =>
-                            position === index ? { ...item, starts_on: value } : item,
-                          ),
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="flex-1 space-y-1">
-                    <Label htmlFor={`period-end-${index}`}>{t('orders.label.to')}</Label>
-                    <DateField
-                      id={`period-end-${index}`}
-                      aria-label={t('orders.label.to')}
-                      value={period.ends_on}
-                      min={period.starts_on || undefined}
-                      onChange={(value) =>
-                        setPeriods((current) =>
-                          current.map((item, position) =>
-                            position === index ? { ...item, ends_on: value } : item,
-                          ),
-                        )
-                      }
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setPeriods((current) => current.filter((_, position) => position !== index))
-                    }
-                  >
-                    {t('common.delete')}
-                  </Button>
-                </div>
-              ))}
-
-              <FieldError message={periodsError ?? undefined} />
-            </div>
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? <Spinner /> : null}
-                {t('common.save')}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       <ConfirmDialog
         open={deleting !== null}

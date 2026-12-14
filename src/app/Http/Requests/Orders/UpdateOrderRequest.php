@@ -44,7 +44,6 @@ class UpdateOrderRequest extends FormRequest
             'preamble' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'basis' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'signatory_label' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'controller_label' => ['sometimes', 'nullable', 'string', 'max:255'],
         ], $this->periodsRules());
     }
 }

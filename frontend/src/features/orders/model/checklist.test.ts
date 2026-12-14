@@ -32,7 +32,6 @@ function order(overrides: Partial<OrderDetailItem> = {}): OrderDetailItem {
     preamble: 'БҰЙЫРАМЫН:',
     basis: null,
     signatory_label: 'Ректор',
-    controller_label: null,
     sections: [
       {
         id: 11,
@@ -127,6 +126,45 @@ describe('buildChecklist', () => {
       }),
     )
     expect(missing.find((item) => item.id === 'student-labels')?.status).toBe('error')
+  })
+
+  it('flags a section with neither text nor groups', () => {
+    const base = order()
+    const items = buildChecklist(
+      order({
+        sections: [
+          {
+            ...base.sections[0]!,
+            number_label: null,
+            body: '   ',
+            groups: [],
+          },
+        ],
+      }),
+    )
+
+    expect(items.find((item) => item.id === 'section-empty')?.sectionId).toBe(11)
+    expect(hasChecklistErrors(items)).toBe(true)
+  })
+
+  it('accepts a text-only section without a number', () => {
+    const base = order()
+    const items = buildChecklist(
+      order({
+        sections: [
+          {
+            ...base.sections[0]!,
+            number_label: null,
+            body: 'Текст пункта',
+            starts_on: null,
+            ends_on: null,
+            groups: [],
+          },
+        ],
+      }),
+    )
+
+    expect(items.find((item) => item.id === 'section-empty')).toBeUndefined()
   })
 
   it('returns nothing without an order', () => {

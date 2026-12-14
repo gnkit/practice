@@ -46,7 +46,9 @@ class OrderController extends Controller
         $user = $request->user();
 
         $query = Order::query()
-            ->with(['periods', 'author', 'practiceType'])
+            ->with(['periods', 'author', 'practiceType', 'faculty'])
+            ->withMin('sections as period_starts_on', 'starts_on')
+            ->withMax('sections as period_ends_on', 'ends_on')
             ->withCount([
                 'sections',
                 'groups as groups_count',
@@ -169,6 +171,8 @@ class OrderController extends Controller
 
     public function store(StoreOrderRequest $request, OrderService $service): JsonResponse
     {
+        $this->authorize('create', Order::class);
+
         /** @var User $user */
         $user = $request->user();
 
@@ -206,11 +210,8 @@ class OrderController extends Controller
         SignOrderRequest $request,
         Order $order,
         OrderService $service,
-        OrderValidationService $validation,
         OrderDocumentService $documents,
     ): OrderDetailResource {
-        $validation->assertCanGenerate($order);
-
         /** @var User $user */
         $user = $request->user();
 

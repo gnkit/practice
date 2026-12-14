@@ -27,7 +27,7 @@ class StoreOrderSectionRequest extends FormRequest
 
         return [
             'number_label' => [
-                'required',
+                'nullable',
                 'string',
                 'max:16',
                 Rule::unique('order_sections', 'number_label')->where('order_id', $orderId),

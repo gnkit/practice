@@ -44,7 +44,8 @@ class OrderSectionController extends Controller
         $user = $request->user();
 
         return new OrderSectionResource(
-            $service->updateSection($order, $section, $request->validated(), $user)->load('groups'),
+            $service->updateSection($order, $section, $request->validated(), $user)
+                ->load('groups.group.program', 'groups.students.student', 'groups.students.tutor'),
         );
     }
 

@@ -20,7 +20,6 @@ class OrderDetailResource extends OrderResource
             'preamble' => $order->preamble,
             'basis' => $order->basis,
             'signatory_label' => $order->signatory_label,
-            'controller_label' => $order->controller_label,
             'sections' => OrderSectionResource::collection($this->whenLoaded('sections')),
         ]);
     }

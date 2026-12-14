@@ -107,7 +107,6 @@ final class DemoOrderDocumentsSeeder extends Seeder
                 'preamble' => 'БҰЙЫРАМЫН:',
                 'basis' => 'Негіздеме: кәсіби тәжірибе бағдарламасы және практика базаларымен жасалған шарттар',
                 'signatory_label' => 'Ректор                                      С. Орынбаев',
-                'controller_label' => 'Бақылау: декан',
             ], [[
                 'body' => '2025-2026 оқу жылында 2026 жылғы 19 қаңтардан 2026 жылғы 1 мамыр аралығына оқу практикасы ұйымдастырылсын:',
                 'starts_on' => '2026-01-19', 'ends_on' => '2026-05-01',
@@ -127,7 +126,6 @@ final class DemoOrderDocumentsSeeder extends Seeder
                 'preamble' => 'Қазақстан Республикасы Ғылым және жоғары білім министрінің 2022 жылғы 20 шілдедегі № 2 бұйрығымен бекітілген «Жоғары және жоғары оқу орнынан кейінгі білім берудің мемлекеттік жалпыға міндетті стандарт» талабына, «М.Х. Дулати атындағы Тараз университеті» коммерциялық емес акционерлік қоғамы Жарғысының 94-тармағының 11 тармақшасы және 2024 жылғы 17 желтоқсандағы «Білім алушылардың кәсіби практикасын ұйымдастыру және өткізу туралы» ережесіне сәйкес БҰЙЫРАМЫН:',
                 'basis' => 'Негіздеме: факультет отырысының шешімі.',
                 'signatory_label' => 'Басқарма Төрағасы-Ректорының у.м.а.          С. Орынбаев',
-                'controller_label' => null,
             ], [[
                 'body' => "1. 2025-2026 оқу жылында дене шынықтыру және алғашқы әскери дайындық факультетінің білім беру бағдарламаларында оқитын төмендегі 1 курс студенттерінің оқу практикалары 2026 жылғы 19 қаңтардан 2026 жылғы 1 мамыр аралығына ұйымдастырылсын және көрсетілген мекемелерге жіберіліп, жауапты профессор-оқытушылар құрамы жетекші ретінде тағайындалсын:\n1.1. 6В01405 – «Бастапқы әскери дайындық мұғалімдерін даярлау» білім беру бағдарламасы бойынша оқу (психологиялық-педагогикалық) практикасы:",
                 'starts_on' => '2026-01-19', 'ends_on' => '2026-05-01',
@@ -146,7 +144,6 @@ final class DemoOrderDocumentsSeeder extends Seeder
                 'preamble' => 'БҰЙЫРАМЫН:',
                 'basis' => 'Негіздеме: өндірістік практика бағдарламасы.',
                 'signatory_label' => 'Проректор                                      А. Нұрланов',
-                'controller_label' => null,
             ], [
                 [
                     'body' => '1. 2026 жылғы 2 наурыздан 2026 жылғы 24 сәуір аралығына өндірістік практика ұйымдастырылсын:',
@@ -210,11 +207,19 @@ final class DemoOrderDocumentsSeeder extends Seeder
                 'ends_on' => $section['ends_on'],
             ]);
             foreach ($section['groups'] as $gIdx => $group) {
+                $source = Group::query()->with('program')->find($group['group_id']);
+                $program = $source?->program;
+                $kkName = $program === null ? null : ($program->name_kk ?: $program->name_ru ?: $program->name_en);
+                $ruName = $program === null ? null : ($program->name_ru ?: $program->name_kk ?: $program->name_en);
+                $programCode = $program?->code;
+
                 $grp = OrderGroup::create([
                     'order_section_id' => $sec->id,
                     'sort_order' => $gIdx + 1,
                     'group_id' => $group['group_id'],
                     'group_label' => $group['label'],
+                    'program_label_kk' => $programCode === null ? null : $programCode.' – '.($kkName ?: $programCode),
+                    'program_label_ru' => $programCode === null ? null : $programCode.' – '.($ruName ?: $programCode),
                 ]);
                 foreach ($group['rows'] as $rIdx => $row) {
                     OrderGroupStudent::create($row + [

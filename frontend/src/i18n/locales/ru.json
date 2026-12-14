@@ -31,7 +31,8 @@
     "clearDate": "Очистить дату",
     "previousMonth": "Предыдущий месяц",
     "nextMonth": "Следующий месяц",
-    "clear": "Очистить"
+    "clear": "Очистить",
+    "removeItem": "Убрать {{name}}"
   },
   "roles": {
     "admin": "Администратор",
@@ -503,8 +504,6 @@
       "choosePeriod": "Укажите период практики.",
       "chooseUser": "Выберите пользователя.",
       "binDigits": "БИН состоит из 12 цифр",
-      "periodBothDates": "У периода должны быть обе даты.",
-      "periodEndBeforeStart": "Дата окончания периода раньше даты начала.",
       "endBeforeStart": "Дата окончания раньше даты начала.",
       "chooseAtLeastOneStudent": "Отметьте хотя бы одного студента.",
       "gradeRange": "Оценка — целое число от 0 до 100.",
@@ -542,16 +541,12 @@
       "weeks": "Недель",
       "document": "Документ",
       "number": "Номер приказа",
-      "assignmentsCount": "Назначений",
       "from": "С",
       "to": "По",
       "user": "Пользователь",
       "role": "Роль",
       "grade": "Оценка",
       "no": "№",
-      "loaded": "загружен",
-      "notLoaded": "нет",
-      "download": "Скачать",
       "replace": "Заменить",
       "allOrders": "Все приказы",
       "allFaculties": "Все факультеты",
@@ -560,27 +555,25 @@
       "choose": "Выберите",
       "noPeriods": "Периодов нет",
       "searchNameOrIin": "ФИО или ИИН",
-      "periodFromOrder": "Период из приказа"
+      "periodFromOrder": "Период из приказа",
+      "allTypes": "Все типы",
+      "scan": "Скан",
+      "uploadScan": "Загрузить скан"
     },
     "order": {
       "description": "Приказы о практике и периоды, из которых создаются дневники.",
-      "add": "Добавить приказ",
       "searchLabel": "Поиск по номеру",
       "uploading": "Загрузка документа…",
       "emptyTitle": "Приказов нет",
       "emptyDescription": "Создайте приказ, чтобы добавлять назначения.",
-      "editTitle": "Изменить приказ",
-      "createTitle": "Новый приказ",
-      "dialogDescription": "Номер, документ и периоды практики. Даты можно добавить позже.",
-      "addPeriod": "Добавить период",
-      "noPeriodsHint": "Периодов нет. Можно добавить позже.",
       "deleteTitle": "Удалить приказ?",
       "deleteDescription": "Приказ «{{number}}» будет удалён без возможности восстановления, если у него нет назначений.",
-      "updatedToast": "Приказ обновлён.",
-      "createdToast": "Приказ создан.",
       "deletedToast": "Приказ удалён.",
       "documentUploadedToast": "Документ загружен.",
-      "searchPlaceholder": "Номер приказа"
+      "searchPlaceholder": "Номер приказа",
+      "registeredAt": "Дата",
+      "author": "Автор",
+      "openConstructor": "Конструктор"
     },
     "assignment": {
       "description": "Приказ, период практики, организация, тьютор и студенты.",
@@ -612,7 +605,8 @@
         "not_a_student": "пользователь не студент",
         "inactive_student": "учётная запись не активирована",
         "out_of_scope": "студент вне вашей области доступа"
-      }
+      },
+      "datesEditable": "Даты можно изменить вручную."
     },
     "diaryList": {
       "description": "Практика студентов: период, недели и оценивающие.",
@@ -690,7 +684,6 @@
       "weekPeriod": "Период недели",
       "weekStatus": "Статус недели",
       "actions": "Действия",
-      "periodFormTitle": "Период практики",
       "reviewers": "Оценивающие",
       "addReviewer": "Добавить оценивающего",
       "changeTutor": "Сменить руководителя",
@@ -849,7 +842,6 @@
       "preamble": "Преамбула",
       "basis": "Основание",
       "signatory": "Подписант",
-      "controller": "Контролирующий",
       "saveHeader": "Сохранить шапку",
       "saved": "Приказ сохранён",
       "created": "Приказ создан",
@@ -918,7 +910,6 @@
       "preambleHint": "Формулировка «…сәйкес БҰЙЫРАМЫН:»: ссылка на приказ министерства, Устав и Положение о практике.",
       "basisPlaceholder": "Негіздеме: факультет отырысының шешімі (2025 жылғы 14 қарашадағы № 4 хаттама)",
       "signatoryPlaceholder": "Ректор / Проректор / Декан",
-      "controllerPlaceholder": "Ответственный за исполнение",
       "sectionBodyPlaceholder": "2025-2026 оқу жылында … оқу практикасы ұйымдастырылсын",
       "retry": "Повторить",
       "documentFailed": "Не удалось сформировать документ.",
@@ -959,7 +950,23 @@
       "signNumberDate": "Номер и дата приказа",
       "signDate": "Дата приказа",
       "warningsTitle": "Предупреждения по учреждениям",
-      "warningsNoInstitution": "Без учреждения"
+      "warningsNoInstitution": "Без учреждения",
+      "selectStudent": "Выбрать {{name}}",
+      "signConfirmTitle": "Подписать приказ?",
+      "signConfirmDescription": "Приказ № {{number}} от {{date}} будет подписан. Изменить его после подписания нельзя.",
+      "deleteSectionTitle": "Удалить пункт?",
+      "deleteSectionDescription": "Пункт {{number}} и его группы будут удалены.",
+      "deleteGroupTitle": "Удалить группу?",
+      "deleteGroupDescription": "Группа «{{name}}» и все её студенты будут удалены.",
+      "deleteRowTitle": "Удалить студента?",
+      "deleteRowDescription": "Строка «{{name}}» будет удалена, нумерация обновится.",
+      "checklist": {
+        "sectionEmpty": "Пункт не пустой: текст или группа со студентами"
+      }
+    },
+    "orderStatus": {
+      "draft": "Черновик",
+      "signed": "Подписан"
     }
   },
   "reports": {

@@ -8,8 +8,8 @@ import type { OrderDetailItem, OrderGroupStudentItem } from '../api/ordersApi'
 import { OrderEditorPage } from './OrderEditorPage'
 
 const mocks = vi.hoisted(() => ({
+  paramsId: '5',
   createOrderGroup: vi.fn(),
-  bulkCreateOrderStudents: vi.fn(),
   updateOrderStudent: vi.fn(),
   updateOrderSection: vi.fn(),
   updateOrderGroup: vi.fn(),
@@ -77,7 +77,6 @@ vi.mock('../api/ordersApi', () => ({
   updateOrderStudent: mocks.updateOrderStudent,
   updateOrderSection: mocks.updateOrderSection,
   updateOrderGroup: mocks.updateOrderGroup,
-  bulkCreateOrderStudents: mocks.bulkCreateOrderStudents,
   listGroupStudents: mocks.listGroupStudents,
   getInstitution: mocks.getInstitution,
   orderGeneratedDocumentUrl: () => '#',
@@ -92,7 +91,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
 
   return {
     ...actual,
-    useParams: () => ({ id: '5' }),
+    useParams: () => ({ id: mocks.paramsId }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -142,7 +141,6 @@ function order(overrides: Partial<OrderDetailItem> = {}): OrderDetailItem {
     preamble: 'БҰЙЫРАМЫН:',
     basis: null,
     signatory_label: 'Подписант',
-    controller_label: null,
     sections: [
       {
         id: 11,
@@ -166,16 +164,18 @@ function order(overrides: Partial<OrderDetailItem> = {}): OrderDetailItem {
   } as OrderDetailItem
 }
 
-async function renderEditor(detail: OrderDetailItem) {
+async function renderEditor(detail: OrderDetailItem, queryClient?: QueryClient) {
   const api = await import('../api/ordersApi')
   vi.mocked(api.getOrderDetail).mockResolvedValue(detail)
 
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
+  const client =
+    queryClient ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
 
   render(
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <OrderEditorPage />
       </MemoryRouter>
@@ -185,6 +185,22 @@ async function renderEditor(detail: OrderDetailItem) {
   await screen.findByRole('heading', { name: 'Пункты и группы' })
 }
 
+async function renderEditorRaw(queryClient?: QueryClient) {
+  const client =
+    queryClient ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <OrderEditorPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 async function pickSearchOption(inputId: string, query: string, optionName: string) {
   fireEvent.change(document.getElementById(inputId)!, { target: { value: query } })
   fireEvent.click(await screen.findByRole('button', { name: optionName }))
@@ -192,6 +208,7 @@ async function pickSearchOption(inputId: string, query: string, optionName: stri
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.paramsId = '5'
   mocks.listGroupStudents.mockResolvedValue([
     { id: 1001, full_name: 'Иванов Иван', iin: '1' },
     { id: 1002, full_name: 'Петров Пётр', iin: '2' },
@@ -212,7 +229,6 @@ beforeEach(() => {
     group_label: 'Группа 31',
     students: [],
   })
-  mocks.bulkCreateOrderStudents.mockResolvedValue([])
   mocks.updateOrderStudent.mockResolvedValue(row())
   mocks.updateOrderSection.mockResolvedValue({})
   mocks.updateOrderGroup.mockResolvedValue({})
@@ -241,8 +257,6 @@ describe('OrderEditorPage group card', () => {
     expect(mocks.createOrderGroup).toHaveBeenCalledWith(5, 11, {
       group_id: 32,
       group_label: null,
-    })
-    expect(mocks.bulkCreateOrderStudents).toHaveBeenCalledWith(5, 99, {
       student_ids: [1002, 1003],
       institution_id: 26,
       place_label: 'Школа № 5',
@@ -377,10 +391,10 @@ describe('OrderEditorPage group card', () => {
     await waitFor(() => expect(button).toBeEnabled())
     fireEvent.click(button)
 
-    await waitFor(() => expect(mocks.bulkCreateOrderStudents).toHaveBeenCalledTimes(1))
-    expect(mocks.bulkCreateOrderStudents).toHaveBeenCalledWith(
+    await waitFor(() => expect(mocks.createOrderGroup).toHaveBeenCalledTimes(1))
+    expect(mocks.createOrderGroup).toHaveBeenCalledWith(
       5,
-      99,
+      11,
       expect.objectContaining({
         institution_id: 26,
         place_label: 'Школа № 5, Школа № 47',
@@ -515,6 +529,167 @@ describe('OrderEditorPage group card', () => {
     const openLink = screen.getByRole('link', { name: 'Открыть в новой вкладке' })
     expect(openLink.getAttribute('rel')).toContain('noopener')
     expect(openLink.getAttribute('rel')).not.toContain('noreferrer')
+  })
+
+  it('invalidates the warnings query after a composition write', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+
+    await renderEditor(order(), client)
+
+    await pickSearchOption('group-11', 'Группа', 'Группа 32')
+
+    const groupPlace = document.getElementById('group-place-11')!.parentElement as HTMLElement
+    fireEvent.change(document.getElementById('group-place-11')!, { target: { value: 'Школа' } })
+    fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 5' }))
+    await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+
+    const button = screen.getByTestId('add-group')
+
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['order-warnings', 5] }),
+    )
+  })
+
+  it('does not render a controller field', async () => {
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+
+    expect(screen.queryByLabelText('Контролирующий')).not.toBeInTheDocument()
+  })
+
+  it('defaults a new order to the current academic year', async () => {
+    mocks.paramsId = ''
+
+    renderEditorRaw()
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Шапка/ }))
+
+    await waitFor(() => expect(screen.getByLabelText('Учебный год')).toHaveValue('2025-2026'))
+  })
+
+  it('shows a load error screen instead of an editable form', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.getOrderDetail).mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 404, data: { message: 'Приказ не найден' } },
+    })
+
+    renderEditorRaw()
+
+    expect(await screen.findByText('Приказ не найден')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'К списку' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /Пункты и группы/ })).not.toBeInTheDocument()
+  })
+
+  it('confirms signing before the request', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.signOrder).mockResolvedValue(order({ status: 'signed' }))
+
+    await renderEditor(order({ number: '582', registered_at: '2025-12-19' }))
+
+    fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подписать' }))
+
+    expect(await screen.findByText('Подписать приказ?')).toBeInTheDocument()
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Подписать' }))
+
+    await waitFor(() =>
+      expect(api.signOrder).toHaveBeenCalledWith(5, {
+        number: '582',
+        registered_at: '2025-12-19',
+      }),
+    )
+  })
+
+  it('confirms a row deletion and catches the failure', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.deleteOrderStudent).mockResolvedValue(undefined)
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }))
+
+    expect(await screen.findByText('Удалить студента?')).toBeInTheDocument()
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() => expect(api.deleteOrderStudent).toHaveBeenCalledWith(5, 21, 1001))
+  })
+
+  it('confirms a section deletion before the request', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.deleteOrderSection).mockResolvedValue(undefined)
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить пункт' }))
+
+    expect(await screen.findByText('Удалить пункт?')).toBeInTheDocument()
+    expect(api.deleteOrderSection).not.toHaveBeenCalled()
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() => expect(api.deleteOrderSection).toHaveBeenCalledWith(5, 11))
+  })
+
+  it('confirms a group deletion before the request', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.deleteOrderGroup).mockResolvedValue(undefined)
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить группу' }))
+
+    expect(await screen.findByText('Удалить группу?')).toBeInTheDocument()
+    expect(api.deleteOrderGroup).not.toHaveBeenCalled()
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() => expect(api.deleteOrderGroup).toHaveBeenCalledWith(5, 11, 21))
+  })
+
+  it('remounts the preview iframe when the document is regenerated', async () => {
+    const api = await import('../api/ordersApi')
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+
+    await renderEditor(
+      order({
+        has_pdf: true,
+        document_status: 'ready',
+        document_generated_at: '2026-01-01T00:00:00.000Z',
+      }),
+      client,
+    )
+
+    fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
+
+    const first = await screen.findByTitle('Предпросмотр документа')
+
+    vi.mocked(api.getOrderDetail).mockResolvedValue(
+      order({
+        has_pdf: true,
+        document_status: 'ready',
+        document_generated_at: '2026-01-02T00:00:00.000Z',
+      }),
+    )
+    await client.invalidateQueries({ queryKey: ['order-editor', 5] })
+
+    await waitFor(() => expect(screen.getByTitle('Предпросмотр документа')).not.toBe(first))
   })
 
   it('saves the order number before signing so the preview can show it', async () => {

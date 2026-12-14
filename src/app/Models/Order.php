@@ -26,7 +26,6 @@ use Illuminate\Support\Carbon;
  * @property string|null $preamble
  * @property string|null $basis
  * @property string|null $signatory_label
- * @property string|null $controller_label
  * @property string|null $academic_year
  * @property int|null $semester
  * @property int|null $practice_type_id
@@ -61,7 +60,6 @@ use Illuminate\Support\Carbon;
     'preamble',
     'basis',
     'signatory_label',
-    'controller_label',
     'author_id',
     'document_path',
     'generated_docx_path',

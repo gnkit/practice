@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,6 +33,7 @@ export function InstitutionMultiSelect({
   placeholder,
   disabled = false,
 }: InstitutionMultiSelectProps) {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
 
@@ -67,7 +69,7 @@ export function InstitutionMultiSelect({
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
-        aria-label={`Поиск: ${label}`}
+        aria-label={t('common.searchIn', { field: label })}
         value={search}
         placeholder={placeholder}
         disabled={disabled}
@@ -85,7 +87,7 @@ export function InstitutionMultiSelect({
               {!disabled ? (
                 <button
                   type="button"
-                  aria-label={`Убрать ${institution.name}`}
+                  aria-label={t('common.removeItem', { name: institution.name })}
                   className="text-muted-foreground hover:text-foreground"
                   onClick={() => remove(institution.id)}
                 >

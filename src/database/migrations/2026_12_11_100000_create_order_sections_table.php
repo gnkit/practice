@@ -14,7 +14,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('order_id')->constrained()->cascadeOnDelete();
             $table->unsignedSmallInteger('sort_order');
-            $table->string('number_label', 16);
+            $table->string('number_label', 16)->nullable();
             $table->text('body')->nullable();
             $table->date('starts_on')->nullable();
             $table->date('ends_on')->nullable();

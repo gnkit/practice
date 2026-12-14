@@ -19,6 +19,7 @@ vi.mock('../model/useOrders', async (importOriginal) => {
         id: 1,
         number: 'DEMO-1',
         periods: [],
+        sections: [],
         has_document: false,
         assignments_count: 0,
         can_delete: false,

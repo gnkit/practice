@@ -9,9 +9,12 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Order;
+use App\Models\OrderSection;
+use App\Models\PracticeType;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -26,6 +29,66 @@ class OrderTest extends TestCase
         parent::setUp();
 
         $this->seed(RoleSeeder::class);
+    }
+
+    public function test_controller_label_is_absent_from_the_schema_and_api(): void
+    {
+        $this->assertFalse(Schema::hasColumn('orders', 'controller_label'));
+
+        $order = Order::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson("/api/v1/orders/{$order->id}")
+            ->assertOk()
+            ->assertJsonMissingPath('data.controller_label');
+    }
+
+    public function test_index_returns_faculty_and_section_period_bounds(): void
+    {
+        $faculty = Faculty::factory()->create(['name_ru' => 'Факультет']);
+        $order = Order::factory()->create(['faculty_id' => $faculty->id]);
+        OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'sort_order' => 1,
+            'starts_on' => '2026-02-01',
+            'ends_on' => '2026-03-01',
+        ]);
+        OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'sort_order' => 2,
+            'number_label' => '2',
+            'starts_on' => '2026-01-15',
+            'ends_on' => '2026-04-10',
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/orders')
+            ->assertOk()
+            ->assertJsonPath('data.0.faculty.id', $faculty->id)
+            ->assertJsonPath('data.0.faculty.name', 'Факультет')
+            ->assertJsonPath('data.0.period_starts_on', '2026-01-15')
+            ->assertJsonPath('data.0.period_ends_on', '2026-04-10');
+    }
+
+    public function test_practice_type_name_follows_the_request_locale(): void
+    {
+        $type = PracticeType::query()->create([
+            'code' => 'study',
+            'name_ru' => 'Учебная',
+            'name_kk' => 'Оқу',
+            'name_en' => 'Study',
+        ]);
+        Order::factory()->create(['practice_type_id' => $type->id]);
+
+        $this->actingAs($this->userWithRole('admin'));
+
+        $this->getJson('/api/v1/orders', ['X-Locale' => 'en'])
+            ->assertOk()
+            ->assertJsonPath('data.0.practice_type.name', 'Study');
+
+        $this->getJson('/api/v1/orders', ['X-Locale' => 'kk'])
+            ->assertOk()
+            ->assertJsonPath('data.0.practice_type.name', 'Оқу');
     }
 
     public function test_admin_creates_an_order(): void

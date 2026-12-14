@@ -31,7 +31,8 @@
     "clearDate": "Clear date",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "clear": "Clear"
+    "clear": "Clear",
+    "removeItem": "Remove {{name}}"
   },
   "roles": {
     "admin": "Administrator",
@@ -503,8 +504,6 @@
       "choosePeriod": "Specify the practice period.",
       "chooseUser": "Choose a user.",
       "binDigits": "BIN must be 12 digits",
-      "periodBothDates": "Both dates are required for a period.",
-      "periodEndBeforeStart": "The period end date is before the start date.",
       "endBeforeStart": "The end date is before the start date.",
       "chooseAtLeastOneStudent": "Select at least one student.",
       "gradeRange": "Grade must be an integer from 0 to 100.",
@@ -542,16 +541,12 @@
       "weeks": "Weeks",
       "document": "Document",
       "number": "Order number",
-      "assignmentsCount": "Assignments",
       "from": "From",
       "to": "To",
       "user": "User",
       "role": "Role",
       "grade": "Grade",
       "no": "No.",
-      "loaded": "uploaded",
-      "notLoaded": "none",
-      "download": "Download",
       "replace": "Replace",
       "allOrders": "All orders",
       "allFaculties": "All faculties",
@@ -560,27 +555,25 @@
       "choose": "Select",
       "noPeriods": "No periods",
       "searchNameOrIin": "Name or IIN",
-      "periodFromOrder": "Period from the order"
+      "periodFromOrder": "Period from the order",
+      "allTypes": "All types",
+      "scan": "Scan",
+      "uploadScan": "Upload scan"
     },
     "order": {
       "description": "Practice orders and the periods diaries are created from.",
-      "add": "Add order",
       "searchLabel": "Search by number",
       "uploading": "Uploading document…",
       "emptyTitle": "No orders",
       "emptyDescription": "Create an order to add assignments.",
-      "editTitle": "Edit order",
-      "createTitle": "New order",
-      "dialogDescription": "Number, document and practice periods. Dates can be added later.",
-      "addPeriod": "Add period",
-      "noPeriodsHint": "No periods. You can add them later.",
       "deleteTitle": "Delete order?",
       "deleteDescription": "Order “{{number}}” will be permanently deleted if it has no assignments.",
-      "updatedToast": "Order updated.",
-      "createdToast": "Order created.",
       "deletedToast": "Order deleted.",
       "documentUploadedToast": "Document uploaded.",
-      "searchPlaceholder": "Order number"
+      "searchPlaceholder": "Order number",
+      "registeredAt": "Date",
+      "author": "Author",
+      "openConstructor": "Constructor"
     },
     "assignment": {
       "description": "Order, practice period, organization, tutor and students.",
@@ -612,7 +605,8 @@
         "not_a_student": "user is not a student",
         "inactive_student": "account is not activated",
         "out_of_scope": "student is outside your access scope"
-      }
+      },
+      "datesEditable": "Dates can be edited manually."
     },
     "diaryList": {
       "description": "Student practice: period, weeks and reviewers.",
@@ -690,7 +684,6 @@
       "weekPeriod": "Week period",
       "weekStatus": "Week status",
       "actions": "Actions",
-      "periodFormTitle": "Practice period",
       "reviewers": "Reviewers",
       "addReviewer": "Add reviewer",
       "changeTutor": "Change tutor",
@@ -849,7 +842,6 @@
       "preamble": "Preamble",
       "basis": "Basis",
       "signatory": "Signatory",
-      "controller": "Controller",
       "saveHeader": "Save header",
       "saved": "Order saved",
       "created": "Order created",
@@ -918,7 +910,6 @@
       "preambleHint": "The «… subject to … БҰЙЫРАМЫН:» wording: a reference to the ministry order, the Charter and the practice regulation.",
       "basisPlaceholder": "Негіздеме: faculty meeting decision (protocol No. 4 of 14 November 2025)",
       "signatoryPlaceholder": "Rector / Vice-Rector / Dean",
-      "controllerPlaceholder": "Responsible for execution",
       "sectionBodyPlaceholder": "In the 2025-2026 academic year … the study placement shall be organised",
       "retry": "Retry",
       "documentFailed": "The document could not be generated.",
@@ -959,7 +950,23 @@
       "signNumberDate": "Order number and date",
       "signDate": "Order date",
       "warningsTitle": "Warnings by institution",
-      "warningsNoInstitution": "No institution"
+      "warningsNoInstitution": "No institution",
+      "selectStudent": "Select {{name}}",
+      "signConfirmTitle": "Sign the order?",
+      "signConfirmDescription": "Order No. {{number}} dated {{date}} will be signed. It cannot be changed afterwards.",
+      "deleteSectionTitle": "Delete the section?",
+      "deleteSectionDescription": "Section {{number}} and its groups will be deleted.",
+      "deleteGroupTitle": "Delete the group?",
+      "deleteGroupDescription": "Group “{{name}}” and all its students will be deleted.",
+      "deleteRowTitle": "Delete the student?",
+      "deleteRowDescription": "Row “{{name}}” will be deleted and numbering updated.",
+      "checklist": {
+        "sectionEmpty": "The section is not empty: text or a group with students"
+      }
+    },
+    "orderStatus": {
+      "draft": "Draft",
+      "signed": "Signed"
     }
   },
   "reports": {

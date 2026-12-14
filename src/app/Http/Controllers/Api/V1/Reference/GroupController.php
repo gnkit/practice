@@ -10,6 +10,7 @@ use App\Http\Requests\Reference\StoreGroupRequest;
 use App\Http\Requests\Reference\UpdateGroupRequest;
 use App\Http\Resources\GroupResource;
 use App\Models\Group;
+use App\Models\OrderGroup;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\ReferenceDeletion;
@@ -107,7 +108,8 @@ class GroupController extends Controller
             'group.deleted',
             $before,
             static fn (Model $locked): bool => $locked instanceof Group
-                && ! User::query()->where('group_id', $locked->id)->exists(),
+                && ! User::query()->where('group_id', $locked->id)->exists()
+                && ! OrderGroup::query()->where('group_id', $locked->id)->exists(),
         );
 
         if (! $deleted) {

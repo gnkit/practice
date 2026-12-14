@@ -16,6 +16,8 @@ return new class extends Migration
             $table->unsignedSmallInteger('sort_order');
             $table->foreignId('group_id')->constrained()->restrictOnDelete();
             $table->string('group_label');
+            $table->string('program_label_kk')->nullable();
+            $table->string('program_label_ru')->nullable();
             $table->timestamps();
 
             $table->unique(['order_section_id', 'group_id']);

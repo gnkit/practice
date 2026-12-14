@@ -46,6 +46,51 @@ class InstitutionTest extends TestCase
         $this->assertDatabaseMissing('audit_logs', ['action' => 'institution.deleted']);
     }
 
+    public function test_partial_contract_start_patch_cannot_invert_the_stored_range(): void
+    {
+        $institution = Institution::factory()->create([
+            'contract_starts_on' => '2026-01-01',
+            'contract_ends_on' => '2026-12-31',
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/institutions/{$institution->id}", [
+                'contract_starts_on' => '2027-01-01',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('contract_starts_on');
+    }
+
+    public function test_partial_contract_end_patch_cannot_invert_the_stored_range(): void
+    {
+        $institution = Institution::factory()->create([
+            'contract_starts_on' => '2026-01-01',
+            'contract_ends_on' => '2026-12-31',
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/institutions/{$institution->id}", [
+                'contract_ends_on' => '2025-01-01',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('contract_ends_on');
+    }
+
+    public function test_valid_partial_contract_patch_is_accepted(): void
+    {
+        $institution = Institution::factory()->create([
+            'contract_starts_on' => '2026-01-01',
+            'contract_ends_on' => '2026-12-31',
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->patchJson("/api/v1/institutions/{$institution->id}", [
+                'contract_ends_on' => '2026-11-30',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.contract_ends_on', '2026-11-30');
+    }
+
     public function test_users_manager_can_list_institutions_for_profile_forms(): void
     {
         Institution::factory()->create(['name' => 'Школа №1']);

@@ -24,9 +24,17 @@ class UpdateAcademicYearRequest extends FormRequest
         $year = $this->route('academicYear');
         $ignore = $year instanceof AcademicYear ? (int) $year->getKey() : 0;
 
-        $start = $year instanceof AcademicYear ? $year->starts_on?->toDateString() : null;
-        if ($this->has('starts_on') && is_string($this->input('starts_on'))) {
-            $start = $this->input('starts_on');
+        $storedStart = $year instanceof AcademicYear ? $year->starts_on?->toDateString() : null;
+        $storedEnd = $year instanceof AcademicYear ? $year->ends_on?->toDateString() : null;
+
+        $startProvided = $this->has('starts_on') && is_string($this->input('starts_on'));
+        $endProvided = $this->has('ends_on') && is_string($this->input('ends_on'));
+
+        $start = $startProvided ? $this->input('starts_on') : $storedStart;
+
+        $startRules = ['sometimes', 'date'];
+        if ($startProvided && ! $endProvided && $storedEnd !== null) {
+            $startRules[] = Rule::date()->before($storedEnd);
         }
 
         $endRules = ['sometimes', 'required', 'date'];
@@ -43,7 +51,7 @@ class UpdateAcademicYearRequest extends FormRequest
                 'regex:/^\d{4}-\d{4}$/',
                 Rule::unique('academic_years', 'year')->ignore($ignore),
             ],
-            'starts_on' => ['sometimes', 'date'],
+            'starts_on' => $startRules,
             'ends_on' => $endRules,
         ];
     }

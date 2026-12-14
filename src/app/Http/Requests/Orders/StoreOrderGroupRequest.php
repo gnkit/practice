@@ -37,6 +37,12 @@ class StoreOrderGroupRequest extends FormRequest
                 Rule::unique('order_groups', 'group_id')->where('order_section_id', $sectionId),
             ],
             'group_label' => ['nullable', 'string', 'max:255'],
+            'student_ids' => ['sometimes', 'array', 'min:1', 'max:1000'],
+            'student_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')],
+            'place_label' => ['required_with:student_ids', 'nullable', 'string', 'max:1000'],
+            'supervisor_label' => ['required_with:student_ids', 'nullable', 'string', 'max:500'],
+            'institution_id' => ['nullable', 'integer', Rule::exists('institutions', 'id')],
+            'tutor_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
         ];
     }
 }

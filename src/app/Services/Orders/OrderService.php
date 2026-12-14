@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\DataScope;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -24,7 +25,10 @@ use Illuminate\Validation\ValidationException;
  */
 final class OrderService
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly OrderValidationService $validation,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -54,6 +58,10 @@ final class OrderService
 
         $this->assertPlacement($data, $actor);
 
+        if (! DataScope::isGlobalAdmin($actor) && ! DataScope::hasWritePlacement($actor)) {
+            throw new AuthorizationException(__('messages.orders.out_of_scope'));
+        }
+
         return DB::transaction(function () use ($data, $periods, $actor): Order {
             $order = Order::query()->create($data);
 
@@ -76,49 +84,59 @@ final class OrderService
      */
     public function update(Order $order, array $data, User $actor): Order
     {
-        if (array_key_exists('type', $data)
-            && $data['type'] !== $order->type->value
-            && $order->sections()->exists()) {
-            throw ValidationException::withMessages([
-                'type' => __('messages.orders.type_locked_after_sections'),
-            ]);
-        }
-
         $this->assertPlacement($data, $actor);
 
         $hasPeriods = array_key_exists('periods', $data);
         $periods = $data['periods'] ?? [];
         unset($data['periods']);
 
-        $before = [
-            'number' => $order->number,
-            'periods' => $order->periods()->count(),
-            'has_document' => $order->document_path !== null,
-        ];
+        return DB::transaction(function () use ($order, $data, $hasPeriods, $periods, $actor): Order {
+            /** @var Order $locked */
+            $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
-        DB::transaction(function () use ($order, $data, $hasPeriods, $periods, $actor, $before): void {
+            if ($locked->status !== OrderStatus::Draft) {
+                throw new ApiConflictException(
+                    'order_not_draft',
+                    __('messages.orders.not_draft'),
+                );
+            }
+
+            if (array_key_exists('type', $data)
+                && $data['type'] !== $locked->type->value
+                && $locked->sections()->exists()) {
+                throw ValidationException::withMessages([
+                    'type' => __('messages.orders.type_locked_after_sections'),
+                ]);
+            }
+
+            $before = [
+                'number' => $locked->number,
+                'periods' => $locked->periods()->count(),
+                'has_document' => $locked->document_path !== null,
+            ];
+
             if ($data !== []) {
-                $order->update($data);
+                $locked->update($data);
             }
 
             if ($hasPeriods) {
-                $order->periods()->delete();
+                $locked->periods()->delete();
 
                 if ($periods !== []) {
-                    $order->periods()->createMany($periods);
+                    $locked->periods()->createMany($periods);
                 }
             }
 
-            $order->refresh();
+            $locked->refresh();
 
-            $this->audit->log($actor, 'order.updated', $order, $before, [
-                'number' => $order->number,
-                'periods' => $order->periods()->count(),
-                'has_document' => $order->document_path !== null,
+            $this->audit->log($actor, 'order.updated', $locked, $before, [
+                'number' => $locked->number,
+                'periods' => $locked->periods()->count(),
+                'has_document' => $locked->document_path !== null,
             ]);
-        });
 
-        return $order;
+            return $locked;
+        });
     }
 
     /**
@@ -136,6 +154,8 @@ final class OrderService
                     __('messages.orders.not_draft'),
                 );
             }
+
+            $this->validation->assertCanGenerate($locked);
 
             $before = [
                 'number' => $locked->number,
@@ -162,6 +182,13 @@ final class OrderService
         $paths = DB::transaction(function () use ($order, $actor): array {
             /** @var Order $locked */
             $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== OrderStatus::Draft) {
+                throw new ApiConflictException(
+                    'order_not_draft',
+                    __('messages.orders.not_draft'),
+                );
+            }
 
             if ($locked->assignments()->exists()) {
                 throw new ReferenceInUseException(

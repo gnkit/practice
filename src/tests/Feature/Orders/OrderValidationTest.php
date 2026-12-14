@@ -12,13 +12,24 @@ use App\Models\OrderGroupStudent;
 use App\Models\OrderSection;
 use App\Models\User;
 use App\Services\Orders\OrderValidationService;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 class OrderValidationTest extends TestCase
 {
+    use CreatesUsers;
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
 
     public function test_it_reports_missing_contract_and_busy_student_as_warnings(): void
     {
@@ -71,5 +82,82 @@ class OrderValidationTest extends TestCase
         $this->expectException(ValidationException::class);
 
         app(OrderValidationService::class)->assertCanGenerate($order);
+    }
+
+    public function test_signing_an_order_with_an_empty_section_returns_422(): void
+    {
+        $order = Order::factory()->create([
+            'title' => 'Заголовок',
+            'preamble' => 'БҰЙЫРАМЫН:',
+            'signatory_label' => 'Ректор',
+        ]);
+        OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'number_label' => '1',
+            'body' => null,
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/orders/{$order->id}/sign", [
+                'number' => '582',
+                'registered_at' => '2025-12-19',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('sections');
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => OrderStatus::Draft->value]);
+    }
+
+    public function test_a_text_only_unnumbered_section_can_be_signed(): void
+    {
+        $order = Order::factory()->create([
+            'title' => 'Заголовок',
+            'preamble' => 'БҰЙЫРАМЫН:',
+            'signatory_label' => 'Ректор',
+        ]);
+        OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'number_label' => null,
+            'body' => 'Бұйрықтың орындалуын қадағалау деканға жүктелсін.',
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->postJson("/api/v1/orders/{$order->id}/sign", [
+                'number' => '583',
+                'registered_at' => '2025-12-19',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'signed');
+    }
+
+    public function test_warnings_stay_under_a_bounded_query_count(): void
+    {
+        $order = Order::factory()->create();
+        $section = OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'starts_on' => '2026-03-01',
+            'ends_on' => '2026-03-15',
+        ]);
+        $group = OrderGroup::factory()->create(['order_section_id' => $section->id]);
+        $institution = Institution::factory()->create(['quota' => 100]);
+        $students = User::factory()->count(20)->create();
+
+        foreach ($students as $student) {
+            OrderGroupStudent::factory()->create([
+                'order_group_id' => $group->id,
+                'student_id' => $student->id,
+                'institution_id' => $institution->id,
+                'place_label' => 'Место',
+                'supervisor_label' => 'Руководитель',
+            ]);
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        app(OrderValidationService::class)->warnings($order->fresh());
+
+        $this->assertLessThan(10, count(DB::getQueryLog()));
+        DB::disableQueryLog();
     }
 }

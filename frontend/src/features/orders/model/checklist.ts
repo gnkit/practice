@@ -33,6 +33,11 @@ export function buildChecklist(order: OrderDetailItem | undefined): ChecklistIte
   for (const section of order.sections) {
     const hasDates = section.starts_on !== null && section.ends_on !== null
 
+    if (section.groups.length === 0 && (section.body ?? '').trim() === '') {
+      items.push({ id: 'section-empty', status: 'error', sectionId: section.id })
+      continue
+    }
+
     if (section.groups.length > 0 && !hasDates) {
       items.push({ id: 'section-dates', status: 'error', sectionId: section.id })
       continue

@@ -184,7 +184,9 @@ final class OrderDocumentService
 
         $title = $order->title !== null && trim($order->title) !== ''
             ? $order->title
-            : 'Приказ о направлении на практику';
+            : ($order->locale === 'ru'
+                ? 'Приказ о направлении на практику'
+                : 'Практикаға жіберу туралы бұйрық');
 
         // Заголовок к тексту: bold, from the left field edge (Правила п. 24).
         foreach (preg_split('/\R/u', $title) ?: [] as $line) {
@@ -198,14 +200,16 @@ final class OrderDocumentService
         }
 
         foreach ($order->sections as $orderSection) {
-            $label = rtrim($orderSection->number_label, '.');
-            // Section text is printed exactly as entered (spec 118): no
-            // placeholder substitution — dates live in fields, not in prose.
+            $label = trim((string) $orderSection->number_label);
+            // Section text is printed exactly as entered (spec 118/121): no
+            // placeholder substitution. Section dates are data fields (checks
+            // and assignments), not printed unless the staff member writes
+            // them into the prose themselves.
             $body = trim((string) $orderSection->body);
 
             if ($body !== '') {
                 $section->addText(
-                    $label.'. '.$body,
+                    $label !== '' ? $label.'. '.$body : $body,
                     [],
                     ['alignment' => 'both', 'spaceAfter' => 80],
                 );
@@ -249,14 +253,33 @@ final class OrderDocumentService
         ]);
 
         $headerRow = $table->addRow(null, ['tblHeader' => true]);
-        foreach ([
-            [600, '№'],
-            [3300, 'Студенттердің аты-жөні'],
-            [3000, 'Практика өтетін орны'],
-            [2700, 'Жетекшінің аты-жөні, дәрежесі'],
-        ] as [$width, $text]) {
+        $headers = $order->locale === 'ru'
+            ? [
+                [600, '№'],
+                [3300, 'ФИО студента'],
+                [3000, 'Место прохождения практики'],
+                [2700, 'ФИО руководителя, степень'],
+            ]
+            : [
+                [600, '№'],
+                [3300, 'Студенттердің аты-жөні'],
+                [3000, 'Практика өтетін орны'],
+                [2700, 'Жетекшінің аты-жөні, дәрежесі'],
+            ];
+
+        foreach ($headers as [$width, $text]) {
             $cell = $headerRow->addCell($width);
             $cell->addText($text, ['bold' => true], ['alignment' => 'center']);
+        }
+
+        $programLabel = $order->locale === 'ru'
+            ? ($group->program_label_ru ?: $group->program_label_kk)
+            : ($group->program_label_kk ?: $group->program_label_ru);
+
+        if ($programLabel !== null && trim($programLabel) !== '') {
+            $programRow = $table->addRow();
+            $programCell = $programRow->addCell(9600, ['gridSpan' => 4]);
+            $programCell->addText(trim($programLabel), ['bold' => true], ['alignment' => 'center']);
         }
 
         $groupRow = $table->addRow();

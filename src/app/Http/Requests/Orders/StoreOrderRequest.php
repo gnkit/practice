@@ -55,7 +55,6 @@ class StoreOrderRequest extends FormRequest
                 'max:255',
                 Rule::requiredIf(fn (): bool => $this->filled('type')),
             ],
-            'controller_label' => ['nullable', 'string', 'max:255'],
         ], $this->periodsRules());
     }
 }

@@ -13,6 +13,7 @@ use App\Models\OrderGroup;
 use App\Models\OrderGroupStudent;
 use App\Models\OrderSection;
 use App\Models\User;
+use App\Services\Orders\OrderCompositionService;
 use App\Services\Orders\OrderDocumentService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -127,6 +128,126 @@ class OrderDocumentTest extends TestCase
         }
         $this->assertNotNull($signatoryParagraph);
         $this->assertStringContainsString('<w:b', (string) $signatoryParagraph);
+    }
+
+    public function test_ru_order_uses_russian_table_headers_and_programme_row(): void
+    {
+        Storage::fake('local');
+        config(['orders.pdf_enabled' => false]);
+
+        $order = Order::factory()->create([
+            'locale' => 'ru',
+            'status' => OrderStatus::Signed,
+            'number' => '900',
+            'registered_at' => '2025-12-09',
+            'title' => 'О направлении на практику',
+            'preamble' => 'ПРИКАЗЫВАЮ:',
+            'signatory_label' => 'Ректор',
+        ]);
+        $section = OrderSection::factory()->create(['order_id' => $order->id]);
+        $group = OrderGroup::factory()->create([
+            'order_section_id' => $section->id,
+            'group_label' => '6B01405-25/1 русская группа',
+            'program_label_kk' => '6B01405 – Бастапқы әскери дайындық',
+            'program_label_ru' => '6B01405 – Начальная военная подготовка',
+        ]);
+        OrderGroupStudent::factory()->create([
+            'order_group_id' => $group->id,
+            'place_label' => 'Школа № 5',
+            'supervisor_label' => 'Иванов И.И., доцент',
+        ]);
+
+        app(OrderDocumentService::class)->generateNow($order->refresh());
+
+        $documentXml = $this->zipEntryXml($order->refresh(), 'word/document.xml');
+        $this->assertStringContainsString('ФИО студента', $documentXml);
+        $this->assertStringContainsString('Место прохождения практики', $documentXml);
+        $this->assertStringContainsString('6B01405 – Начальная военная подготовка', $documentXml);
+        $this->assertStringContainsString('6B01405-25/1 русская группа', $documentXml);
+        $this->assertStringNotContainsString('Студенттердің аты-жөні', $documentXml);
+    }
+
+    public function test_kk_order_keeps_the_kazakh_headers(): void
+    {
+        Storage::fake('local');
+        config(['orders.pdf_enabled' => false]);
+
+        $order = Order::factory()->create([
+            'locale' => 'kk',
+            'status' => OrderStatus::Signed,
+            'number' => '901',
+            'registered_at' => '2025-12-09',
+            'title' => 'Практикаға жіберу туралы',
+            'preamble' => 'БҰЙЫРАМЫН:',
+            'signatory_label' => 'Ректор',
+        ]);
+        $section = OrderSection::factory()->create(['order_id' => $order->id]);
+        $group = OrderGroup::factory()->create(['order_section_id' => $section->id]);
+        OrderGroupStudent::factory()->create(['order_group_id' => $group->id]);
+
+        app(OrderDocumentService::class)->generateNow($order->refresh());
+
+        $documentXml = $this->zipEntryXml($order->refresh(), 'word/document.xml');
+        $this->assertStringContainsString('Студенттердің аты-жөні', $documentXml);
+        $this->assertStringNotContainsString('ФИО студента', $documentXml);
+    }
+
+    public function test_programme_snapshot_survives_a_later_programme_rename(): void
+    {
+        Storage::fake('local');
+        config(['orders.pdf_enabled' => false]);
+
+        $admin = $this->userWithRole('admin');
+        $order = Order::factory()->create([
+            'locale' => 'ru',
+            'title' => 'Заголовок',
+            'preamble' => 'БҰЙЫРАМЫН:',
+            'signatory_label' => 'Ректор',
+        ]);
+        $section = OrderSection::factory()->create(['order_id' => $order->id]);
+        $group = Group::factory()->create();
+        $program = $group->program;
+        $this->assertNotNull($program);
+        $program->update(['name_ru' => 'Исходная программа', 'name_kk' => 'Бастапқы бағдарлама']);
+        $student = $this->userWithRole('student');
+
+        app(OrderCompositionService::class)->addGroup($order, $section, [
+            'group_id' => $group->id,
+            'student_ids' => [$student->id],
+            'place_label' => 'Место',
+            'supervisor_label' => 'Руководитель',
+        ], $admin);
+
+        $program->update(['name_ru' => 'Переименованная программа', 'name_kk' => 'Өзгертілген бағдарлама']);
+
+        app(OrderDocumentService::class)->generateNow($order->refresh());
+
+        $documentXml = $this->zipEntryXml($order->refresh(), 'word/document.xml');
+        $this->assertStringContainsString('Исходная программа', $documentXml);
+        $this->assertStringNotContainsString('Переименованная программа', $documentXml);
+    }
+
+    public function test_unnumbered_section_prints_without_a_number_prefix(): void
+    {
+        Storage::fake('local');
+        config(['orders.pdf_enabled' => false]);
+
+        $order = Order::factory()->create([
+            'title' => 'Заголовок',
+            'preamble' => 'БҰЙЫРАМЫН:',
+            'signatory_label' => 'Ректор',
+        ]);
+        OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'number_label' => null,
+            'body' => 'Текст без номера',
+        ]);
+
+        app(OrderDocumentService::class)->generateNow($order->refresh());
+
+        $documentXml = $this->zipEntryXml($order->refresh(), 'word/document.xml');
+        $this->assertStringContainsString('Текст без номера', $documentXml);
+        $this->assertStringNotContainsString('. Текст без номера', $documentXml);
     }
 
     public function test_pdf_preview_is_served_inline_to_order_viewer(): void

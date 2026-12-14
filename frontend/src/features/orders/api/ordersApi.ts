@@ -39,6 +39,9 @@ export interface OrderItem {
   semester: number | null
   practice_type_id: number | null
   practice_type?: { id: number; code: string; name: string } | null | undefined
+  faculty?: { id: number; name: string } | null | undefined
+  period_starts_on?: string | null | undefined
+  period_ends_on?: string | null | undefined
   locale: 'kk' | 'ru'
   title: string | null
   registered_at: string | null
@@ -54,6 +57,7 @@ export interface OrderItem {
   sections_count: number
   can_edit: boolean
   can_delete: boolean
+  author?: { id: number; full_name: string } | null | undefined
   periods: OrderPeriodItem[]
   created_at: string | null
 }
@@ -264,12 +268,6 @@ export async function createResource<T>(
   payload: Record<string, unknown>,
 ): Promise<T> {
   const { data } = await axiosApi.post<{ data: T }>(`/api/v1/${resource}`, payload)
-
-  return data.data
-}
-
-export async function getOrder(id: number): Promise<OrderItem> {
-  const { data } = await axiosApi.get<{ data: OrderItem }>(`/api/v1/orders/${id}`)
 
   return data.data
 }
@@ -604,7 +602,7 @@ export async function updateWeekComment(weekId: number, comment: string): Promis
 export interface OrderSectionItem {
   id: number
   sort_order: number
-  number_label: string
+  number_label: string | null
   body: string | null
   starts_on: string | null
   ends_on: string | null
@@ -636,7 +634,6 @@ export interface OrderDetailItem extends OrderItem {
   preamble: string | null
   basis: string | null
   signatory_label: string | null
-  controller_label: string | null
   sections: OrderSectionItem[]
 }
 
@@ -654,7 +651,6 @@ export interface OrderHeaderPayload {
   preamble: string
   basis?: string | null | undefined
   signatory_label: string
-  controller_label?: string | null | undefined
 }
 
 export interface OrderWarning {
@@ -689,7 +685,7 @@ export async function updateOrder(
 }
 
 export interface OrderSectionUpdatePayload {
-  number_label?: string
+  number_label?: string | null
   body?: string | null
   starts_on?: string | null
   ends_on?: string | null
@@ -769,40 +765,6 @@ export async function createOrderGroup(
 
 export async function getInstitution(id: number): Promise<InstitutionItem> {
   const { data } = await axiosApi.get<{ data: InstitutionItem }>(`/api/v1/institutions/${id}`)
-
-  return data.data
-}
-
-export async function createOrderStudent(
-  orderId: number,
-  groupId: number,
-  payload: Record<string, unknown>,
-): Promise<OrderGroupStudentItem> {
-  const { data } = await axiosApi.post<{ data: OrderGroupStudentItem }>(
-    `/api/v1/orders/${orderId}/groups/${groupId}/students`,
-    payload,
-  )
-
-  return data.data
-}
-
-export interface OrderStudentBulkPayload {
-  student_ids: number[]
-  place_label: string
-  supervisor_label: string
-  institution_id?: number | null
-  tutor_id?: number | null
-}
-
-export async function bulkCreateOrderStudents(
-  orderId: number,
-  groupId: number,
-  payload: OrderStudentBulkPayload,
-): Promise<OrderGroupStudentItem[]> {
-  const { data } = await axiosApi.post<{ data: OrderGroupStudentItem[] }>(
-    `/api/v1/orders/${orderId}/groups/${groupId}/students/bulk`,
-    payload,
-  )
 
   return data.data
 }

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useUser } from '@/features/auth/model/useUser'
 import { can } from '@/lib/access'
+import { formatIsoDate } from '@/lib/dates'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ReferencePage } from '@/features/reference-data/ui/ReferencePage'
 import type { DataColumn } from '@/shared/ui/DataTable'
@@ -27,6 +28,16 @@ export function InstitutionsPage() {
       key: 'address',
       header: t('orders.institution.address'),
       render: (row) => row.address ?? '—',
+    },
+    {
+      key: 'contract_starts_on',
+      header: t('orders.institution.contractStartsOn'),
+      render: (row) => (row.contract_starts_on ? formatIsoDate(row.contract_starts_on) : '—'),
+    },
+    {
+      key: 'contract_ends_on',
+      header: t('orders.institution.contractEndsOn'),
+      render: (row) => (row.contract_ends_on ? formatIsoDate(row.contract_ends_on) : '—'),
     },
     {
       key: 'quota',

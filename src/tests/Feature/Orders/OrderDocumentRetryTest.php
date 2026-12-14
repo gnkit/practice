@@ -49,7 +49,7 @@ class OrderDocumentRetryTest extends TestCase
         $section = OrderSection::factory()->create([
             'order_id' => $order->id,
             'number_label' => '1',
-            'body' => 'Практика {period} мерзімінде ұйымдастырылсын:',
+            'body' => 'Практика 2026 жылғы 19 қаңтардан 2026 жылғы 1 мамыр аралығына ұйымдастырылсын:',
         ]);
 
         $group = OrderGroup::factory()->create([

@@ -299,6 +299,23 @@ class OrderController extends Controller
         return Storage::disk('local')->download($order->document_path);
     }
 
+    public function previewPdf(
+        Request $request,
+        Order $order,
+        AuditLogger $audit,
+    ): StreamedResponse {
+        $this->authorize('view', $order);
+
+        abort_if($order->generated_pdf_path === null, Response::HTTP_NOT_FOUND);
+        abort_unless(Storage::disk('local')->exists($order->generated_pdf_path), Response::HTTP_NOT_FOUND);
+
+        $audit->log($request->user(), 'order.document_previewed', $order, [], ['format' => 'pdf']);
+
+        return Storage::disk('local')->response($order->generated_pdf_path, 'order-'.$order->id.'.pdf', [
+            'Content-Type' => 'application/pdf',
+        ]);
+    }
+
     public function download(
         Request $request,
         Order $order,

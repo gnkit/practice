@@ -40,7 +40,7 @@ class PracticeTypeSeeder extends Seeder
         ];
 
         foreach ($types as $type) {
-            PracticeType::query()->firstOrCreate(['code' => $type['code']], $type);
+            PracticeType::query()->updateOrCreate(['code' => $type['code']], $type);
         }
     }
 }

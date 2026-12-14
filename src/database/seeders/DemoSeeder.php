@@ -155,7 +155,8 @@ final class DemoSeeder extends Seeder
 
         $this->command?->info(
             'Demo cast ready: IIN 990000000001–009 (admin, dean, head, staff, teacher, external, 2 students, multi). '
-            .'Password: DEMO_PASSWORD from .env. Demo order: DEMO-1.',
+            .'Password: DEMO_PASSWORD from .env. Demo order: DEMO-1. '
+            .'Preview documents: php artisan db:seed --class=DemoOrderDocumentsSeeder',
         );
     }
 

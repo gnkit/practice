@@ -81,6 +81,7 @@ vi.mock('../api/ordersApi', () => ({
   listGroupStudents: mocks.listGroupStudents,
   getInstitution: mocks.getInstitution,
   orderGeneratedDocumentUrl: () => '#',
+  orderDocumentPreviewUrl: (orderId: number) => `/api/v1/orders/${orderId}/document/pdf/preview`,
   loadGroupOptions: vi.fn(),
   loadInstitutionOptions: vi.fn(),
   loadOrderOptions: vi.fn(),
@@ -399,6 +400,18 @@ describe('OrderEditorPage group card', () => {
     ).toBeInTheDocument()
   })
 
+  it('does not fill header text from the practice type', async () => {
+    await renderEditor(order({ title: 'Мой заголовок' }))
+
+    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+
+    fireEvent.change(await screen.findByLabelText('Вид практики'), {
+      target: { value: '1' },
+    })
+
+    expect(screen.getByLabelText('Заголовок')).toHaveProperty('value', 'Мой заголовок')
+  })
+
   it('rotates the section chevron when the section is open', async () => {
     await renderEditor(order())
 
@@ -419,6 +432,23 @@ describe('OrderEditorPage group card', () => {
       5,
       11,
       expect.objectContaining({ body: 'Обновлённый текст пункта', number_label: '1' }),
+    )
+  })
+
+  it('clears section dates on save', async () => {
+    await renderEditor(order())
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Изменить/ })[0]!)
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Очистить дату' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Очистить дату' })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(mocks.updateOrderSection).toHaveBeenCalledTimes(1))
+    expect(mocks.updateOrderSection).toHaveBeenCalledWith(
+      5,
+      11,
+      expect.objectContaining({ starts_on: null, ends_on: null }),
     )
   })
 
@@ -469,5 +499,39 @@ describe('OrderEditorPage group card', () => {
     expect(screen.getByText(/Договор не заполнен: 2/)).toBeInTheDocument()
     expect(screen.getByText(/Иванов Иван — Договор не заполнен/)).toBeInTheDocument()
     expect(screen.getByText(/Петров Пётр — Договор не заполнен/)).toBeInTheDocument()
+  })
+
+  it('shows a pdf preview and stale banner in the review tab', async () => {
+    await renderEditor(order({ has_pdf: true, document_status: 'ready', document_stale: true }))
+
+    fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
+
+    const frame = await screen.findByTitle('Предпросмотр документа')
+    expect(frame.getAttribute('src')).toContain('/api/v1/orders/5/document/pdf/preview')
+    expect(screen.getByText(/Документ устарел/)).toBeInTheDocument()
+
+    // rel=noreferrer would suppress Referer and break Sanctum stateful auth
+    // on the new-tab navigation (500 Route [login] not defined).
+    const openLink = screen.getByRole('link', { name: 'Открыть в новой вкладке' })
+    expect(openLink.getAttribute('rel')).toContain('noopener')
+    expect(openLink.getAttribute('rel')).not.toContain('noreferrer')
+  })
+
+  it('saves the order number before signing so the preview can show it', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.updateOrder).mockResolvedValue(order())
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
+    fireEvent.change(screen.getByLabelText('Номер приказа'), { target: { value: '77' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() =>
+      expect(api.updateOrder).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({ number: '77', registered_at: null }),
+      ),
+    )
   })
 })

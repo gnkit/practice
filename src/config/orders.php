@@ -9,4 +9,13 @@ return [
     'max_rows' => (int) env('ORDER_DOCUMENT_MAX_ROWS', 5000),
     'queue' => (string) env('ORDER_DOCUMENT_QUEUE', 'exports'),
     'show_program_row' => (bool) env('ORDER_SHOW_PROGRAM_ROW', false),
+    // Printed on the university letterhead (бланк): the body of page 1 starts
+    // below the letterhead block, and the date+number line must land on the
+    // бланк rule under «БҰЙЫРЫҚ» (~52 mm). Tune these against a printed proof.
+    'first_page_top_mm' => (float) env('ORDER_FIRST_PAGE_TOP_MM', 46),
+    // {date} = verbal date (day + month name + year, Правила п. 21 for
+    // documents affecting citizens' rights); {date_digits} = dd.mm.yyyy.
+    'number_date_format_kk' => (string) env('ORDER_NUMBER_DATE_FORMAT_KK', '{date} жыл № {number}'),
+    'number_date_format_ru' => (string) env('ORDER_NUMBER_DATE_FORMAT_RU', '{date} года № {number}'),
+    'signature_alignment' => (string) env('ORDER_SIGNATURE_ALIGNMENT', 'left'),
 ];

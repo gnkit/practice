@@ -47,6 +47,8 @@ export interface OrderItem {
   has_document: boolean
   has_docx: boolean
   has_pdf: boolean
+  document_generated_at?: string | null | undefined
+  document_stale?: boolean | undefined
   assignments_count: number
   students_count: number
   sections_count: number
@@ -895,6 +897,10 @@ export function orderGeneratedDocumentUrl(
   format: 'docx' | 'pdf' | 'scan',
 ): string {
   return `/api/v1/orders/${orderId}/document/${format}`
+}
+
+export function orderDocumentPreviewUrl(orderId: number): string {
+  return `/api/v1/orders/${orderId}/document/pdf/preview`
 }
 
 export async function uploadOrderDocument(

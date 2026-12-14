@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpWord\Element\Header;
 use PhpOffice\PhpWord\Element\Row;
 use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\IOFactory;
@@ -114,38 +115,80 @@ final class OrderDocumentService
             'marginBottom' => 850,
         ]);
 
-        // Draft watermark is a page-anchored background image (diagonal
+        // The university letterhead (бланк) is printed separately: page 1
+        // carries the date+number line on the бланк rule under «БҰЙЫРЫҚ» and
+        // the body starts below the letterhead block. Later pages use the
+        // regular header with the order number. Draft watermark is a
+        // page-anchored background image in both headers (diagonal
         // «ПРОЕКТ»), not header text: it must not grow the header or shift
         // body margins/pagination versus a signed order. PhpWord writes the
         // VML shape size in points (17x12.75 cm = 482x361 pt).
+        $watermark = function ($header) use ($order): void {
+            if ($order->status->value === 'draft') {
+                $header->addWatermark(resource_path('orders/watermark-project.png'), [
+                    'width' => 482,
+                    'height' => 361,
+                    'hPos' => 'center',
+                    'hPosRelTo' => 'page',
+                    'vPos' => 'center',
+                    'vPosRelTo' => 'page',
+                ]);
+            }
+        };
+
+        $firstPageHeader = $section->addHeader(Header::FIRST);
+        $watermark($firstPageHeader);
+
         $header = $section->addHeader();
-        if ($order->status->value === 'draft') {
-            $header->addWatermark(resource_path('orders/watermark-project.png'), [
-                'width' => 482,
-                'height' => 361,
-                'hPos' => 'center',
-                'hPosRelTo' => 'page',
-                'vPos' => 'center',
-                'vPosRelTo' => 'page',
-            ]);
+        $watermark($header);
+        if ($order->number !== null && $order->number !== '') {
+            $headerLabel = $order->locale === 'ru' ? 'Приказ' : 'Бұйрық';
+            $header->addText($headerLabel.' № '.$order->number, [
+                'name' => 'Times New Roman',
+                'size' => 10,
+                'color' => '666666',
+            ], ['alignment' => 'left']);
         }
 
-        $footer = $section->addFooter();
-        $footer->addPreserveText('{PAGE}', [
-            'name' => 'Times New Roman',
-            'size' => 10,
-        ], ['alignment' => 'center']);
+        $addPageNumber = function ($footer): void {
+            $footer->addPreserveText('{PAGE}', [
+                'name' => 'Times New Roman',
+                'size' => 10,
+            ], ['alignment' => 'center']);
+        };
+        $addPageNumber($section->addFooter(Header::FIRST));
+        $addPageNumber($section->addFooter());
 
         $number = $order->number ?? '___';
-        $date = $order->registered_at?->format('d.m.Y') ?? '___';
-        $section->addText('№ /'.$number.' от '.$date, [], ['alignment' => 'center', 'spaceAfter' => 120]);
+        $dateDigits = $order->registered_at?->format('d.m.Y') ?? '___';
+        $dateWords = $order->registered_at === null
+            ? '___'
+            : LocalizedPeriod::date($order->registered_at, $order->locale);
+        $formatKey = $order->locale === 'ru' ? 'number_date_format_ru' : 'number_date_format_kk';
+        $numberDateLine = strtr(
+            (string) config('orders.'.$formatKey, '{date} № {number}'),
+            [
+                '{date_digits}' => $dateDigits,
+                '{date}' => $dateWords,
+                '{number}' => $number,
+            ],
+        );
+        // 850 twips = 15 mm top margin; push the line down to the бланк rule.
+        $firstPageTopMm = (float) config('orders.first_page_top_mm', 46);
+        $spaceBeforeTwips = (int) round(max(0.0, $firstPageTopMm - 15.0) * 56.7);
+        $section->addText($numberDateLine, [], [
+            'alignment' => 'left',
+            'spaceBefore' => $spaceBeforeTwips,
+            'spaceAfter' => 120,
+        ]);
 
         $title = $order->title !== null && trim($order->title) !== ''
             ? $order->title
             : 'Приказ о направлении на практику';
 
+        // Заголовок к тексту: bold, from the left field edge (Правила п. 24).
         foreach (preg_split('/\R/u', $title) ?: [] as $line) {
-            $section->addText($line, ['bold' => true], ['alignment' => 'center', 'spaceAfter' => 0]);
+            $section->addText($line, ['bold' => true], ['alignment' => 'left', 'spaceAfter' => 0]);
         }
 
         $section->addTextBreak(1);
@@ -156,7 +199,9 @@ final class OrderDocumentService
 
         foreach ($order->sections as $orderSection) {
             $label = rtrim($orderSection->number_label, '.');
-            $body = $this->renderBody($orderSection, $order);
+            // Section text is printed exactly as entered (spec 118): no
+            // placeholder substitution — dates live in fields, not in prose.
+            $body = trim((string) $orderSection->body);
 
             if ($body !== '') {
                 $section->addText(
@@ -177,7 +222,13 @@ final class OrderDocumentService
 
         if ($order->signatory_label !== null && trim($order->signatory_label) !== '') {
             $section->addTextBreak(1);
-            $section->addText($order->signatory_label, [], ['alignment' => 'right']);
+            $signatureAlignment = (string) config('orders.signature_alignment', 'left');
+            // University practice (all sample orders): the whole signature
+            // line is bold; the Rules mandate bold only for вид документа
+            // and заголовок, so this follows the samples, not п. 20/24.
+            $section->addText($order->signatory_label, ['bold' => true], [
+                'alignment' => $signatureAlignment === 'right' ? 'right' : 'left',
+            ]);
         }
 
         $relative = 'orders/'.$order->id.'/order-'.$order->id.'.docx';
@@ -187,28 +238,6 @@ final class OrderDocumentService
         IOFactory::createWriter($phpWord, 'Word2007')->save($absolute);
 
         return $relative;
-    }
-
-    private function renderBody(OrderSection $section, Order $order): string
-    {
-        $body = (string) $section->body;
-        $faculty = '';
-
-        if ($order->faculty !== null) {
-            $faculty = $order->faculty->name_ru !== '' ? $order->faculty->name_ru : (string) $order->faculty->name_kk;
-        }
-
-        $replacements = [
-            '{academic_year}' => (string) $order->academic_year,
-            '{faculty}' => (string) $faculty,
-            '{period}' => LocalizedPeriod::range($section->starts_on, $section->ends_on, $order->locale),
-            '{period_from}' => LocalizedPeriod::date($section->starts_on, $order->locale),
-            '{period_to}' => LocalizedPeriod::date($section->ends_on, $order->locale),
-            '{course}' => '',
-            '{practice_kind}' => '',
-        ];
-
-        return trim(strtr($body, $replacements));
     }
 
     private function addGroupTable(Section $section, OrderGroup $group, Order $order): void

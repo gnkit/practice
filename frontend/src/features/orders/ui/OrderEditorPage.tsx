@@ -31,6 +31,7 @@ import {
   getOrderDetail,
   getOrderWarnings,
   listGroupStudents,
+  orderDocumentPreviewUrl,
   orderGeneratedDocumentUrl,
   signOrder,
   updateOrder,
@@ -316,6 +317,29 @@ export function OrderEditorPage() {
     },
   })
 
+  const saveNumberDate = useMutation({
+    mutationFn: () =>
+      updateOrder(orderId, {
+        type: header.type,
+        locale: header.locale,
+        title: header.title,
+        preamble: header.preamble,
+        signatory_label: header.signatory_label,
+        number: sign.number === '' ? null : sign.number,
+        registered_at: sign.registered_at === '' ? null : sign.registered_at,
+      }),
+    onSuccess: async () => {
+      setHeaderDraft((current) =>
+        current === null
+          ? current
+          : { ...current, number: sign.number, registered_at: sign.registered_at },
+      )
+      setSignDraft(null)
+      await invalidate()
+    },
+    onError: (failure) => setError(toApiError(failure).message),
+  })
+
   const doSign = useMutation({
     mutationFn: () => signOrder(orderId, sign),
     onSuccess: async () => {
@@ -421,40 +445,21 @@ export function OrderEditorPage() {
             <legend className="px-1 text-sm font-medium">
               {t('orders.editor.groupRequisites')}
             </legend>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <Label htmlFor="order-type">{t('orders.editor.type')}</Label>
-                <Select
-                  id="order-type"
-                  value={header.type}
-                  disabled={readOnly}
-                  onChange={(e) =>
-                    setHeader({ ...header, type: e.target.value as typeof header.type })
-                  }
-                >
-                  <option value="direction">{t('orders.editor.types.direction')}</option>
-                  <option value="base_change">{t('orders.editor.types.base_change')}</option>
-                  <option value="extension">{t('orders.editor.types.extension')}</option>
-                  <option value="dismissal">{t('orders.editor.types.dismissal')}</option>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="order-locale">{t('orders.editor.locale')}</Label>
-                <Select
-                  id="order-locale"
-                  value={header.locale}
-                  disabled={readOnly}
-                  onChange={(e) =>
-                    setHeader({
-                      ...header,
-                      locale: e.target.value as 'kk' | 'ru',
-                    })
-                  }
-                >
-                  <option value="kk">{t('orders.editor.localeKk')}</option>
-                  <option value="ru">{t('orders.editor.localeRu')}</option>
-                </Select>
-              </div>
+            <div>
+              <Label htmlFor="order-type">{t('orders.editor.type')}</Label>
+              <Select
+                id="order-type"
+                value={header.type}
+                disabled={readOnly}
+                onChange={(e) =>
+                  setHeader({ ...header, type: e.target.value as typeof header.type })
+                }
+              >
+                <option value="direction">{t('orders.editor.types.direction')}</option>
+                <option value="base_change">{t('orders.editor.types.base_change')}</option>
+                <option value="extension">{t('orders.editor.types.extension')}</option>
+                <option value="dismissal">{t('orders.editor.types.dismissal')}</option>
+              </Select>
             </div>
             {header.number ? (
               <p className="text-sm text-muted-foreground">
@@ -514,7 +519,9 @@ export function OrderEditorPage() {
                   id="order-practice-type"
                   value={header.practice_type_id}
                   disabled={readOnly || practiceTypesQuery.isLoading}
-                  onChange={(e) => setHeader({ ...header, practice_type_id: e.target.value })}
+                  onChange={(e) => {
+                    setHeader({ ...header, practice_type_id: e.target.value })
+                  }}
                 >
                   <option value="">—</option>
                   {(practiceTypesQuery.data ?? []).map((option) => (
@@ -611,16 +618,39 @@ export function OrderEditorPage() {
             <legend className="px-1 text-sm font-medium">
               {t('orders.editor.groupSignatures')}
             </legend>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <Label htmlFor="order-signatory">{t('orders.editor.signatory')}</Label>
+              <Input
+                id="order-signatory"
+                placeholder={t('orders.editor.signatoryPlaceholder')}
+                value={header.signatory_label}
+                disabled={readOnly}
+                onChange={(e) => setHeader({ ...header, signatory_label: e.target.value })}
+              />
+            </div>
+          </fieldset>
+
+          <details className="rounded-md border p-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              {t('orders.editor.moreFields')}
+            </summary>
+            <div className="mt-3 grid gap-4 md:grid-cols-2">
               <div>
-                <Label htmlFor="order-signatory">{t('orders.editor.signatory')}</Label>
-                <Input
-                  id="order-signatory"
-                  placeholder={t('orders.editor.signatoryPlaceholder')}
-                  value={header.signatory_label}
+                <Label htmlFor="order-locale">{t('orders.editor.locale')}</Label>
+                <Select
+                  id="order-locale"
+                  value={header.locale}
                   disabled={readOnly}
-                  onChange={(e) => setHeader({ ...header, signatory_label: e.target.value })}
-                />
+                  onChange={(e) =>
+                    setHeader({
+                      ...header,
+                      locale: e.target.value as 'kk' | 'ru',
+                    })
+                  }
+                >
+                  <option value="kk">{t('orders.editor.localeKk')}</option>
+                  <option value="ru">{t('orders.editor.localeRu')}</option>
+                </Select>
               </div>
               <div>
                 <Label htmlFor="order-controller">{t('orders.editor.controller')}</Label>
@@ -633,7 +663,7 @@ export function OrderEditorPage() {
                 />
               </div>
             </div>
-          </fieldset>
+          </details>
 
           {!readOnly ? (
             <Button onClick={() => saveHeader.mutate()} disabled={saveHeader.isPending}>
@@ -661,14 +691,16 @@ export function OrderEditorPage() {
                     onChange={(e) => setSection({ ...section, number_label: e.target.value })}
                   />
                   <DateField
-                    aria-label="Дата начала пункта"
+                    aria-label={t('orders.editor.sectionStartDate')}
                     value={section.starts_on}
+                    clearable
                     onChange={(value) => setSection({ ...section, starts_on: value })}
                   />
                   <DateField
-                    aria-label="Дата окончания пункта"
+                    aria-label={t('orders.editor.sectionEndDate')}
                     value={section.ends_on}
                     min={section.starts_on || undefined}
+                    clearable
                     onChange={(value) => setSection({ ...section, ends_on: value })}
                   />
                   <Button
@@ -678,6 +710,9 @@ export function OrderEditorPage() {
                     {t('orders.editor.addSection')}
                   </Button>
                 </div>
+                <p className="text-xs text-muted-foreground">
+                  {t('orders.editor.sectionDatesHint')}
+                </p>
                 <textarea
                   aria-label={t('orders.editor.sectionBodyLabel')}
                   className="min-h-20 w-full rounded-md border p-2"
@@ -808,6 +843,31 @@ export function OrderEditorPage() {
                 {order?.document_error ? ` — ${order.document_error}` : ''}
               </span>
             </div>
+            {order?.has_pdf ? (
+              <div className="space-y-2">
+                {order.document_stale ? (
+                  <Alert variant="default" className="border-amber-300 bg-amber-50 text-amber-900">
+                    {t('orders.editor.previewStale')}
+                  </Alert>
+                ) : null}
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-medium">{t('orders.editor.previewTitle')}</h3>
+                  <a
+                    className="text-sm text-primary underline"
+                    href={orderDocumentPreviewUrl(orderId)}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {t('orders.editor.previewOpen')}
+                  </a>
+                </div>
+                <iframe
+                  title={t('orders.editor.previewTitle')}
+                  src={orderDocumentPreviewUrl(orderId)}
+                  className="h-[70vh] w-full rounded-md border"
+                />
+              </div>
+            ) : null}
             {warningGroups.length > 0 ? (
               <div className="space-y-2">
                 <h3 className="text-sm font-medium text-amber-800">
@@ -877,6 +937,13 @@ export function OrderEditorPage() {
                     value={sign.registered_at}
                     onChange={(value) => setSign({ ...sign, registered_at: value })}
                   />
+                  <Button
+                    variant="outline"
+                    onClick={() => saveNumberDate.mutate()}
+                    disabled={saveNumberDate.isPending}
+                  >
+                    {saveNumberDate.isPending ? <Spinner /> : t('orders.editor.save')}
+                  </Button>
                   <Button
                     variant="outline"
                     onClick={() => doSign.mutate()}
@@ -1023,14 +1090,16 @@ function SectionBlock({
               onChange={(e) => setDraft({ ...draft, number_label: e.target.value })}
             />
             <DateField
-              aria-label="Дата начала пункта"
+              aria-label={t('orders.editor.sectionStartDate')}
               value={draft.starts_on}
+              clearable
               onChange={(value) => setDraft({ ...draft, starts_on: value })}
             />
             <DateField
-              aria-label="Дата окончания пункта"
+              aria-label={t('orders.editor.sectionEndDate')}
               value={draft.ends_on}
               min={draft.starts_on || undefined}
+              clearable
               onChange={(value) => setDraft({ ...draft, ends_on: value })}
             />
             <span className="flex gap-1">
@@ -1046,6 +1115,7 @@ function SectionBlock({
               </Button>
             </span>
           </div>
+          <p className="text-xs text-muted-foreground">{t('orders.editor.sectionDatesHint')}</p>
           <textarea
             aria-label={t('orders.editor.sectionBodyLabel')}
             className="min-h-20 w-full rounded-md border p-2"
@@ -1630,26 +1700,36 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
                 ) : null}
                 <td className="p-1">{student.row_no}</td>
                 <td className="p-1">{student.student_name ?? student.student_id}</td>
-                <td className="p-1 whitespace-pre-line">
+                <td className="p-1">
                   {isEditing ? (
                     <textarea
-                      className="min-h-16 w-full rounded-md border p-1"
+                      className="min-h-16 w-full rounded-md border p-1 whitespace-pre-line"
                       value={editPlace}
                       onChange={(event) => setEditPlace(event.target.value)}
                     />
                   ) : (
-                    student.place_label
+                    <>
+                      {student.place_label.split('\n')[0]}
+                      {student.place_label.split('\n').length > 1 ? (
+                        <span className="text-muted-foreground">
+                          {' '}
+                          +{student.place_label.split('\n').length - 1}
+                        </span>
+                      ) : null}
+                    </>
                   )}
                 </td>
-                <td className="p-1 whitespace-pre-line">
+                <td className="max-w-56 p-1">
                   {isEditing ? (
                     <textarea
-                      className="min-h-16 w-full rounded-md border p-1"
+                      className="min-h-16 w-full rounded-md border p-1 whitespace-pre-line"
                       value={editSupervisor}
                       onChange={(event) => setEditSupervisor(event.target.value)}
                     />
                   ) : (
-                    student.supervisor_label
+                    <span className="block truncate" title={student.supervisor_label}>
+                      {student.supervisor_label}
+                    </span>
                   )}
                 </td>
                 <td className="p-1 text-right">

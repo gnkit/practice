@@ -41,6 +41,8 @@ class OrderResource extends JsonResource
             'has_document' => $order->document_path !== null,
             'has_docx' => $order->generated_docx_path !== null,
             'has_pdf' => $order->generated_pdf_path !== null,
+            'document_generated_at' => $order->generated_at?->toIso8601String(),
+            'document_stale' => $this->documentStale($order),
             'assignments_count' => (int) $order->getAttribute('assignments_count'),
             'students_count' => (int) $order->getAttribute('students_count'),
             'sections_count' => (int) $order->getAttribute('sections_count'),
@@ -55,5 +57,39 @@ class OrderResource extends JsonResource
             'periods' => OrderPeriodResource::collection($this->whenLoaded('periods')),
             'created_at' => $order->created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * True when the generated document predates the latest content edit.
+     * Only the detail payload (sections loaded) can tell; lists report false.
+     * Compared at second granularity: saving the generation itself touches
+     * `orders.updated_at` in the same second as `generated_at`.
+     */
+    private function documentStale(Order $order): bool
+    {
+        if ($order->generated_at === null || ! $order->relationLoaded('sections')) {
+            return false;
+        }
+
+        $generatedAt = $order->generated_at->copy()->startOfSecond();
+        $latest = $order->generated_at;
+        $consider = static function ($candidate) use (&$latest): void {
+            if ($candidate !== null && $candidate->isAfter($latest)) {
+                $latest = $candidate;
+            }
+        };
+
+        $consider($order->updated_at);
+        foreach ($order->sections as $section) {
+            $consider($section->updated_at);
+            foreach ($section->groups as $group) {
+                $consider($group->updated_at);
+                foreach ($group->students as $student) {
+                    $consider($student->updated_at);
+                }
+            }
+        }
+
+        return $latest->copy()->startOfSecond()->isAfter($generatedAt);
     }
 }

@@ -119,6 +119,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('orders/{order}/sign', [OrderController::class, 'sign']);
         Route::get('orders/{order}/warnings', [OrderController::class, 'warnings']);
         Route::post('orders/{order}/document/generate', [OrderController::class, 'generate']);
+        Route::get('orders/{order}/document/pdf/preview', [OrderController::class, 'previewPdf']);
         Route::get('orders/{order}/document/{format}', [OrderController::class, 'download'])
             ->whereIn('format', ['docx', 'pdf', 'scan']);
         Route::post('orders/{order}/document', [OrderController::class, 'uploadDocument']);

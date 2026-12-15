@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The reference tables are created after `users`, so the foreign keys live in
  * this dependent migration. All plain profile/status columns are part of the
- * base `create_users_table`; this file only adds the relationships.
+ * base `create_users_table`; this file adds the relationships and teacher
+ * profile fields.
  */
 return new class extends Migration
 {
@@ -25,6 +26,9 @@ return new class extends Migration
             $table->foreignId('group_id')->nullable()->constrained()->restrictOnDelete();
             $table->foreignId('institution_id')->nullable()
                 ->constrained()->restrictOnDelete();
+            $table->string('position', 100)->nullable();
+            $table->string('degree', 100)->nullable();
+            $table->string('academic_title', 100)->nullable();
         });
     }
 
@@ -45,6 +49,9 @@ return new class extends Migration
                 'program_group_id',
                 'group_id',
                 'institution_id',
+                'position',
+                'degree',
+                'academic_title',
             ]);
         });
     }

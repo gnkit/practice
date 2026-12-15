@@ -15,9 +15,9 @@ return new class extends Migration
             $table->foreignId('order_group_id')->constrained()->cascadeOnDelete();
             $table->unsignedSmallInteger('row_no');
             $table->foreignId('student_id')->constrained('users')->restrictOnDelete();
-            $table->foreignId('institution_id')->nullable()->constrained()->restrictOnDelete();
+            $table->foreignId('institution_id')->constrained()->restrictOnDelete();
             $table->text('place_label');
-            $table->foreignId('tutor_id')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignId('tutor_id')->constrained('users')->restrictOnDelete();
             $table->string('supervisor_label', 500);
             $table->timestamps();
 

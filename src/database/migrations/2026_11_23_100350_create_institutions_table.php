@@ -16,6 +16,10 @@ return new class extends Migration
             $table->string('bin', 12)->nullable()->unique();
             $table->string('region')->nullable();
             $table->string('address')->nullable();
+            $table->string('contract_number', 64)->nullable();
+            $table->date('contract_starts_on')->nullable();
+            $table->date('contract_ends_on')->nullable();
+            $table->unsignedSmallInteger('quota')->nullable();
             $table->timestamps();
         });
     }

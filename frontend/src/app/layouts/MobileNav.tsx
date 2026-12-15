@@ -24,8 +24,8 @@ export function MobileNav({ open, onOpenChange, children }: MobileNavProps) {
 
           {children}
 
-          <DialogPrimitive.Close className="absolute right-3 top-3 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <X className="size-4" />
+          <DialogPrimitive.Close className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <X className="size-5" />
             <span className="sr-only">{t('app.closeMenu')}</span>
           </DialogPrimitive.Close>
         </DialogPrimitive.Content>

@@ -3,6 +3,7 @@ import { useCallback, useEffect } from 'react'
 import { ChevronRight, Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -17,6 +18,7 @@ import { ReferenceSelect } from '@/features/reference-data/ui/ReferenceSelect'
 import { can } from '@/lib/access'
 import { toApiError } from '@/lib/api-error'
 import { PERMISSIONS } from '@/lib/permissions'
+import { useRegisterDirty } from '@/shared/hooks/dirtyNavigationContext'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { SearchSelect } from '@/shared/ui/SearchSelect'
@@ -113,6 +115,26 @@ export function OrderEditorPage() {
   const [signDraft, setSignDraft] = useState<{ number: string; registered_at: string } | null>(null)
   const [confirmSign, setConfirmSign] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const headerDirty = headerDraft !== null || signDraft !== null
+  const [dirtySectionIds, setDirtySectionIds] = useState<Set<number>>(new Set())
+  const handleSectionDirty = useCallback((sectionId: number, dirty: boolean) => {
+    setDirtySectionIds((current) => {
+      if (current.has(sectionId) === dirty) {
+        return current
+      }
+
+      const next = new Set(current)
+
+      if (dirty) {
+        next.add(sectionId)
+      } else {
+        next.delete(sectionId)
+      }
+
+      return next
+    })
+  }, [])
+  useRegisterDirty(headerDirty || dirtySectionIds.size > 0, t('orders.editor.unsavedLeaveWarning'))
 
   const orderQuery = useQuery({
     queryKey: ['order-editor', orderId],
@@ -294,6 +316,10 @@ export function OrderEditorPage() {
     },
     onSuccess: async (saved) => {
       setError(null)
+      // Clear the draft before navigating, or the dirty blocker would
+      // intercept the redirect to the editor page. flushSync commits the
+      // cleared state so useBlocker sees dirty=false synchronously.
+      flushSync(() => setHeaderDraft(null))
       toast.success(orderId > 0 ? t('orders.editor.saved') : t('orders.editor.created'))
       await queryClient.invalidateQueries({ queryKey: ['orders-data'] })
       if (orderId === 0) {
@@ -415,6 +441,7 @@ export function OrderEditorPage() {
         role="tablist"
         aria-label={t('orders.editor.navSections')}
         className="sticky top-16 z-30 flex gap-1 overflow-x-auto rounded-md border bg-background/95 p-2 backdrop-blur"
+        tabIndex={0}
       >
         {(
           [
@@ -684,9 +711,16 @@ export function OrderEditorPage() {
           </details>
 
           {!readOnly ? (
-            <Button onClick={() => saveHeader.mutate()} disabled={saveHeader.isPending}>
-              {saveHeader.isPending ? <Spinner /> : t('orders.editor.saveHeader')}
-            </Button>
+            <>
+              {headerDirty ? (
+                <span className="text-xs text-muted-foreground">
+                  {t('orders.editor.unsavedChanges')}
+                </span>
+              ) : null}
+              <Button onClick={() => saveHeader.mutate()} disabled={saveHeader.isPending}>
+                {saveHeader.isPending ? <Spinner /> : t('orders.editor.saveHeader')}
+              </Button>
+            </>
           ) : null}
         </section>
       ) : null}
@@ -754,6 +788,7 @@ export function OrderEditorPage() {
                 onAssign={(sectionId, groupId) => setAssignTarget({ sectionId, groupId })}
                 onChanged={invalidate}
                 studentsAlready={studentsAlready}
+                onDirtyChange={(dirty) => handleSectionDirty(item.id, dirty)}
                 onToggle={(open) => {
                   if (open) {
                     setSearchParams({ section: String(item.id) }, { replace: true })
@@ -1022,6 +1057,7 @@ interface SectionBlockProps {
   onAssign: (sectionId: number, groupId?: number) => void
   onChanged: () => void
   studentsAlready: Set<number>
+  onDirtyChange?: ((dirty: boolean) => void) | undefined
 }
 
 function SectionBlock({
@@ -1036,6 +1072,7 @@ function SectionBlock({
   onAssign,
   onChanged,
   studentsAlready,
+  onDirtyChange,
 }: SectionBlockProps) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(defaultOpen)
@@ -1048,6 +1085,17 @@ function SectionBlock({
     ends_on: section.ends_on ?? '',
   })
   const [sectionError, setSectionError] = useState<string | null>(null)
+  const [groupDirty, setGroupDirty] = useState(false)
+  const sectionDraftDirty =
+    editing &&
+    (draft.number_label !== (section.number_label ?? '') ||
+      draft.body !== (section.body ?? '') ||
+      draft.starts_on !== (section.starts_on ?? '') ||
+      draft.ends_on !== (section.ends_on ?? ''))
+
+  useEffect(() => {
+    onDirtyChange?.(sectionDraftDirty || groupDirty)
+  }, [sectionDraftDirty, groupDirty, onDirtyChange])
 
   const saveSection = useMutation({
     mutationFn: () =>
@@ -1237,6 +1285,7 @@ function SectionBlock({
               groups={section.groups}
               studentsAlready={studentsAlready}
               onAdded={onChanged}
+              onDirtyChange={setGroupDirty}
             />
           ) : (
             <p className="text-xs text-muted-foreground">
@@ -1269,6 +1318,7 @@ interface GroupCardProps {
   groups: OrderGroupItem[]
   studentsAlready: Set<number>
   onAdded: () => void
+  onDirtyChange?: ((dirty: boolean) => void) | undefined
 }
 
 interface GroupBlockDraft {
@@ -1296,6 +1346,7 @@ function GroupCard({
   groups,
   studentsAlready,
   onAdded,
+  onDirtyChange,
 }: GroupCardProps) {
   const [groupId, setGroupId] = useState('')
   const [groupLabel, setGroupLabel] = useState('')
@@ -1501,6 +1552,11 @@ function GroupCard({
     supervisorLabel.trim() !== ''
 
   const canAdd = groupId !== '' && blocks.length > 0 && !hasDraftBlock
+  const groupCardDirty = hasDraftBlock || blocks.length > 0 || checkedIds !== null
+
+  useEffect(() => {
+    onDirtyChange?.(groupCardDirty)
+  }, [groupCardDirty, onDirtyChange])
 
   return (
     <div className="space-y-3 rounded-md border border-dashed p-3">
@@ -1542,9 +1598,7 @@ function GroupCard({
               </>
             ) : (
               <>
-                <Label htmlFor={`group-label-${sectionId}`}>
-                  {t('orders.editor.groupLabel')}
-                </Label>
+                <Label htmlFor={`group-label-${sectionId}`}>{t('orders.editor.groupLabel')}</Label>
                 <Input
                   id={`group-label-${sectionId}`}
                   value={groupLabel}

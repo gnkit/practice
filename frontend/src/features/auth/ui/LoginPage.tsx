@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { applyFieldErrors } from '@/lib/form-errors'
@@ -93,9 +94,8 @@ export function LoginPage() {
 
         <div className="space-y-2">
           <Label htmlFor="password">{t('auth.login.password')}</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="current-password"
             aria-invalid={Boolean(form.formState.errors.password)}
             {...form.register('password')}

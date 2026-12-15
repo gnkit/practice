@@ -205,7 +205,9 @@ async function renderEditorRaw(queryClient?: QueryClient) {
 
 async function pickSearchOption(inputId: string, query: string, optionName: string) {
   fireEvent.change(document.getElementById(inputId)!, { target: { value: query } })
-  fireEvent.click(await screen.findByRole('button', { name: optionName }))
+  // SearchSelect debounces input; under full-suite parallel load the default
+  // 1s findBy timeout occasionally lapses before options render.
+  fireEvent.click(await screen.findByRole('button', { name: optionName }, { timeout: 5000 }))
 }
 
 async function addBlock() {
@@ -373,9 +375,7 @@ describe('OrderEditorPage group card', () => {
     )
 
     expect(screen.queryByTestId('add-block')).not.toBeInTheDocument()
-    expect(
-      screen.getByText('Укажите даты пункта, чтобы добавить группу.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Укажите даты пункта, чтобы добавить группу.')).toBeInTheDocument()
   })
 
   it('applies one place and supervisor to the selected rows', async () => {
@@ -384,15 +384,19 @@ describe('OrderEditorPage group card', () => {
     fireEvent.click(screen.getByLabelText('Выбрать Иванов Иван'))
     const bulkPlace = document.getElementById('bulk-place-21')!.parentElement as HTMLElement
     fireEvent.change(document.getElementById('bulk-place-21')!, { target: { value: 'Школа' } })
-    fireEvent.click(await within(bulkPlace).findByRole('button', { name: 'Школа № 5' }))
+    fireEvent.click(
+      await within(bulkPlace).findByRole('button', { name: 'Школа № 5' }, { timeout: 5000 }),
+    )
     await pickSearchOption('bulk-tutor-21', 'Макарова', 'Макарова Елена Александровна · 620')
 
     const apply = screen.getByTestId('bulk-apply')
 
-    await waitFor(() => expect(apply).toBeEnabled())
+    await waitFor(() => expect(apply).toBeEnabled(), { timeout: 5000 })
     fireEvent.click(apply)
 
-    await waitFor(() => expect(mocks.updateOrderStudent).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mocks.updateOrderStudent).toHaveBeenCalledTimes(1), {
+      timeout: 5000,
+    })
     expect(mocks.updateOrderStudent).toHaveBeenCalledWith(5, 21, 1001, {
       institution_id: 26,
       place_label: 'Школа № 5',

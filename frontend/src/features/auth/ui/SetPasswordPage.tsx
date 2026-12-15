@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
@@ -93,9 +93,8 @@ export function SetPasswordPage() {
 
         <div className="space-y-2">
           <Label htmlFor="set-password">{t('auth.setPassword.password')}</Label>
-          <Input
+          <PasswordInput
             id="set-password"
-            type="password"
             autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -104,9 +103,8 @@ export function SetPasswordPage() {
 
         <div className="space-y-2">
           <Label htmlFor="set-password-confirmation">{t('auth.setPassword.confirmPassword')}</Label>
-          <Input
+          <PasswordInput
             id="set-password-confirmation"
-            type="password"
             autoComplete="new-password"
             value={confirmation}
             onChange={(event) => setConfirmation(event.target.value)}

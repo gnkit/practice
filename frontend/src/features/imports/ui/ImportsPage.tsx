@@ -1,10 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
@@ -47,6 +46,7 @@ export function ImportsPage() {
   const [file, setFile] = useState<File | null>(null)
   const [batch, setBatch] = useState<ImportBatch | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement | null>(null)
 
   const preview = usePreviewImport()
   const commit = useCommitImport()
@@ -184,16 +184,25 @@ export function ImportsPage() {
 
             <div className="w-full max-w-sm space-y-2">
               <Label htmlFor="import-file">{t('imports.upload.file')}</Label>
-              <Input
+              <input
+                ref={fileInput}
                 id="import-file"
                 type="file"
+                className="sr-only"
                 accept=".xls,.xlsx,.csv"
                 onChange={(event) => {
                   setFile(event.target.files?.[0] ?? null)
                   setBatch(null)
                 }}
               />
-              <p className="text-sm text-muted-foreground">{t('imports.upload.sizeHint')}</p>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>
+                  {t('imports.upload.chooseFile')}
+                </Button>
+                <span className="min-w-0 truncate text-sm text-muted-foreground">
+                  {file ? file.name : t('imports.upload.noFileSelected')}
+                </span>
+              </div>
             </div>
 
             <Button disabled={preview.isPending || !file} onClick={() => void handlePreview()}>
@@ -201,6 +210,8 @@ export function ImportsPage() {
               {t('imports.upload.check')}
             </Button>
           </div>
+
+          <p className="text-xs text-muted-foreground">{t('imports.upload.sizeHint')}</p>
         </CardContent>
       </Card>
 
@@ -224,7 +235,7 @@ export function ImportsPage() {
             {batch.error ? <Alert variant="destructive">{batch.error}</Alert> : null}
 
             {rows.length > 0 ? (
-              <div className="max-h-96 overflow-auto rounded-lg border">
+              <div className="max-h-96 overflow-auto rounded-lg border" tabIndex={0}>
                 <Table>
                   <TableHeader>
                     <TableRow>

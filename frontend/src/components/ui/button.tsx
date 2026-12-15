@@ -13,10 +13,11 @@ const buttonVariants = cva(
         destructive: 'bg-destructive text-white hover:bg-destructive/90',
       },
       size: {
-        default: 'h-9 px-4 py-2',
-        sm: 'h-8 rounded-md px-3 text-xs',
-        lg: 'h-10 rounded-md px-6',
-        icon: 'h-9 w-9',
+        // >=40px touch targets on touch-sized viewports, denser on sm+.
+        default: 'h-11 px-4 py-2 sm:h-9',
+        sm: 'h-10 rounded-md px-3 text-xs sm:h-8',
+        lg: 'h-12 rounded-md px-6 sm:h-10',
+        icon: 'h-11 w-11 sm:h-9 sm:w-9',
       },
     },
     defaultVariants: {

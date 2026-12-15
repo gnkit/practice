@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Menu } from 'lucide-react'
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Outlet, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -21,8 +21,74 @@ export function AppLayout() {
   const { user } = useUser()
   const { t } = useTranslation()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const location = useLocation()
 
   const groups = navigationFor(user?.permissions ?? [], t)
+
+  // The longest nav prefix wins, so /diaries/12 keeps the «Дневники» title.
+  const titleLabel = groups
+    .flatMap((group) => group.items)
+    .filter((item) =>
+      item.end === true ? location.pathname === item.to : location.pathname.startsWith(item.to),
+    )
+    .sort((a, b) => b.to.length - a.to.length)[0]?.label
+
+  useEffect(() => {
+    document.title = titleLabel ? `${titleLabel} · ${t('app.name')}` : t('app.name')
+  }, [titleLabel, t])
+
+  const navigationType = useNavigationType()
+  const previousPathname = useRef(location.pathname)
+  const locationKey = location.pathname + location.search
+
+  // Back/Forward restores the scroll position saved for that exact URL;
+  // navigating to a new pathname starts at the top. Filter/pagination URL
+  // updates on the same pathname keep the current scroll position.
+  useEffect(() => {
+    if (navigationType === 'POP') {
+      let saved = 0
+
+      try {
+        saved = Number(sessionStorage.getItem(`scroll:${locationKey}`) ?? 0) || 0
+      } catch {
+        saved = 0
+      }
+
+      window.scrollTo(0, saved)
+      // Lazy route chunks may grow the page after the first paint; retry once.
+      const timer = window.setTimeout(() => window.scrollTo(0, saved), 350)
+
+      return () => window.clearTimeout(timer)
+    }
+
+    if (previousPathname.current !== location.pathname) {
+      window.scrollTo(0, 0)
+    }
+
+    previousPathname.current = location.pathname
+  }, [locationKey, location.pathname, navigationType])
+
+  useEffect(() => {
+    let timer: number | undefined
+
+    const onScroll = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        try {
+          sessionStorage.setItem(`scroll:${locationKey}`, String(window.scrollY))
+        } catch {
+          // Storage can be unavailable (private mode); scrolling still works.
+        }
+      }, 150)
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true })
+
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.clearTimeout(timer)
+    }
+  }, [locationKey])
 
   const handleLogout = async () => {
     try {
@@ -47,8 +113,14 @@ export function AppLayout() {
         <AppSidebar groups={groups} user={user} onLogout={() => void handleLogout()} />
       </aside>
 
-      <div className="flex min-h-screen flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b bg-background px-4 py-3">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
+        >
+          {t('common.skipToContent')}
+        </a>
+        <header className="sticky top-0 z-40 flex items-center gap-3 border-b bg-background px-4 py-3">
           <Button
             variant="ghost"
             size="icon"
@@ -68,7 +140,11 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 focus:outline-none lg:px-8 lg:py-8"
+        >
           <Suspense
             fallback={
               <div

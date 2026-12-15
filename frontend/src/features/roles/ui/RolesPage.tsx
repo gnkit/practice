@@ -190,7 +190,7 @@ export function RolesPage() {
               {t('common.loadingEllipsis')}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0}>
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">

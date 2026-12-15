@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field-error'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
@@ -85,9 +85,8 @@ export function ChangePasswordPage() {
 
         <div className="space-y-2">
           <Label htmlFor="current_password">{t('auth.changePassword.currentPassword')}</Label>
-          <Input
+          <PasswordInput
             id="current_password"
-            type="password"
             autoComplete="current-password"
             aria-invalid={Boolean(form.formState.errors.current_password)}
             {...form.register('current_password')}
@@ -97,9 +96,8 @@ export function ChangePasswordPage() {
 
         <div className="space-y-2">
           <Label htmlFor="password">{t('auth.changePassword.password')}</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
             aria-invalid={Boolean(form.formState.errors.password)}
             {...form.register('password')}
@@ -110,9 +108,8 @@ export function ChangePasswordPage() {
 
         <div className="space-y-2">
           <Label htmlFor="password_confirmation">{t('auth.changePassword.confirmPassword')}</Label>
-          <Input
+          <PasswordInput
             id="password_confirmation"
-            type="password"
             autoComplete="new-password"
             aria-invalid={Boolean(form.formState.errors.password_confirmation)}
             {...form.register('password_confirmation')}

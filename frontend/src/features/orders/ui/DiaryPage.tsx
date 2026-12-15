@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -25,6 +26,7 @@ import { toApiError } from '@/lib/api-error'
 import { addDaysIso, formatIsoDate, localIsoDate, nextMondayIso } from '@/lib/dates'
 import { CHARACTERISTIC_FILE_RULES, REPORT_FILE_RULES, validateFile } from '@/lib/file-validation'
 import { applyFieldErrors } from '@/lib/form-errors'
+import { useRegisterDirty } from '@/shared/hooks/dirtyNavigationContext'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
@@ -95,7 +97,7 @@ import {
 export function DiaryPage() {
   const { id } = useParams()
   const diaryId = Number(id)
-  const { diary, isLoading, error } = useDiary(diaryId)
+  const { diary, isLoading, error, refetch } = useDiary(diaryId)
   const { t } = useTranslation()
   const { user } = useUser()
 
@@ -109,7 +111,16 @@ export function DiaryPage() {
   }
 
   if (error || !diary) {
-    return <Alert variant="destructive">{error?.message ?? t('orders.diary.notFound')}</Alert>
+    return (
+      <div className="space-y-3">
+        <Alert variant="destructive">{error?.message ?? t('orders.diary.notFound')}</Alert>
+        {error ? (
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            {t('common.retry')}
+          </Button>
+        ) : null}
+      </div>
+    )
   }
 
   const isStudentOwner = user?.id === diary.assignment?.student.id
@@ -196,6 +207,11 @@ export function DiaryWeeksSection({
     return draft === undefined ? week : { ...week, ...draft }
   })
   const dirty = Object.keys(dateDrafts).length > 0
+  useRegisterDirty(dirty, t('orders.diary.unsavedLeaveWarning'))
+  const [expandedWeeks, setExpandedWeeks] = useState<Set<number>>(
+    () => new Set(diary.weeks.filter((week) => week.status !== 'checked').map((week) => week.id)),
+  )
+  const currentWeekId = weeks.find((week) => week.status === 'draft')?.id
   const lastWeek = weeks[weeks.length - 1]
   const columnCount = canEdit ? 8 : 7
 
@@ -419,6 +435,20 @@ export function DiaryWeeksSection({
     }
   }
 
+  const toggleWeekDetails = (weekId: number) => {
+    setExpandedWeeks((current) => {
+      const next = new Set(current)
+
+      if (next.has(weekId)) {
+        next.delete(weekId)
+      } else {
+        next.add(weekId)
+      }
+
+      return next
+    })
+  }
+
   const closeEditor = (type: 'window' | 'school', weekId: number) => {
     setActiveEditor((current) =>
       current?.type === type && current.weekId === weekId ? null : current,
@@ -449,15 +479,20 @@ export function DiaryWeeksSection({
               {pendingAction === 'save' ? <Spinner /> : null}
               {t('orders.diary.saveDates')}
             </Button>
+            {dirty ? (
+              <span className="text-xs text-muted-foreground">
+                {t('orders.diary.unsavedDates')}
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/40 text-left">
+      <div className="overflow-x-auto rounded-lg border" tabIndex={0}>
+        <table className="block w-full text-sm md:table">
+          <thead className="hidden bg-muted/40 text-left md:table-header-group">
             <tr>
               <th className="px-3 py-2">{t('orders.label.no')}</th>
               <th className="px-3 py-2">{t('orders.diary.weekPeriod')}</th>
@@ -469,12 +504,40 @@ export function DiaryWeeksSection({
               {canEdit ? <th className="px-3 py-2">{t('orders.diary.actions')}</th> : null}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block md:table-row-group">
             {weeks.map((week) => (
               <Fragment key={week.id}>
-                <tr className="border-t align-top">
-                  <td className="px-3 py-2">{week.number}</td>
-                  <td className="px-3 py-2">
+                <tr
+                  className={`block border-t align-top md:table-row ${week.id === currentWeekId ? 'bg-primary/5' : ''}`}
+                >
+                  <td className="block px-3 py-2 md:table-cell">
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="flex items-center gap-1">
+                        {week.number}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="size-8 p-0 sm:size-7"
+                          aria-label={t('orders.diary.toggleWeekDetails')}
+                          aria-expanded={expandedWeeks.has(week.id)}
+                          onClick={() => toggleWeekDetails(week.id)}
+                        >
+                          {expandedWeeks.has(week.id) ? (
+                            <ChevronUp className="size-4" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="size-4" aria-hidden="true" />
+                          )}
+                        </Button>
+                      </span>
+                      {week.id === currentWeekId ? (
+                        <StatusBadge label={t('orders.diary.currentWeek')} tone="info" />
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="block px-3 py-2 md:table-cell">
+                    <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">
+                      {t('orders.diary.weekPeriod')}
+                    </span>
                     {canEdit ? (
                       <div className="flex flex-wrap items-center gap-1">
                         <DateField
@@ -495,7 +558,10 @@ export function DiaryWeeksSection({
                       `${formatIsoDate(week.starts_on)} — ${formatIsoDate(week.ends_on)}`
                     )}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="block px-3 py-2 md:table-cell">
+                    <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">
+                      {t('orders.diary.weekStatus')}
+                    </span>
                     <div className="flex flex-wrap gap-1">
                       <StatusBadge
                         label={weekStatusLabels()[week.status] ?? week.status}
@@ -506,7 +572,10 @@ export function DiaryWeeksSection({
                       ) : null}
                     </div>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="block px-3 py-2 md:table-cell">
+                    <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">
+                      {t('orders.diary.submissionWindow')}
+                    </span>
                     <SubmissionWindowCell
                       week={week}
                       busy={closeWindow.isPending}
@@ -514,7 +583,10 @@ export function DiaryWeeksSection({
                       onClose={() => void handleCloseWindow(week)}
                     />
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="block px-3 py-2 md:table-cell">
+                    <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">
+                      {t('orders.diary.schoolConfirmation')}
+                    </span>
                     <SchoolConfirmationCell
                       week={week}
                       busy={removeSchool.isPending}
@@ -525,12 +597,20 @@ export function DiaryWeeksSection({
                       }}
                     />
                   </td>
-                  <td className="px-3 py-2 text-muted-foreground">{week.student_comment ?? '—'}</td>
-                  <td className="px-3 py-2 text-muted-foreground">
+                  <td className="block px-3 py-2 text-muted-foreground md:table-cell">
+                    <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">
+                      {t('orders.diary.studentComment')}
+                    </span>
+                    {week.student_comment ?? '—'}
+                  </td>
+                  <td className="block px-3 py-2 text-muted-foreground md:table-cell">
+                    <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">
+                      {t('orders.diary.reviewerComment')}
+                    </span>
                     {week.reviewer_comment ?? '—'}
                   </td>
                   {canEdit ? (
-                    <td className="px-3 py-2 text-right">
+                    <td className="block px-3 py-2 md:table-cell md:text-right">
                       {weeks.length > 1 && week.id === lastWeek?.id ? (
                         <Button
                           variant="ghost"
@@ -550,8 +630,8 @@ export function DiaryWeeksSection({
                 </tr>
 
                 {activeEditor?.type === 'window' && activeEditor.weekId === week.id ? (
-                  <tr className="border-t bg-muted/10">
-                    <td colSpan={columnCount} className="px-3 py-3">
+                  <tr className="block border-t bg-muted/10 md:table-row">
+                    <td colSpan={columnCount} className="block px-3 py-3 md:table-cell">
                       <SubmissionWindowForm
                         week={week}
                         onDone={() => closeEditor('window', week.id)}
@@ -561,8 +641,8 @@ export function DiaryWeeksSection({
                 ) : null}
 
                 {activeEditor?.type === 'school' && activeEditor.weekId === week.id ? (
-                  <tr className="border-t bg-muted/10">
-                    <td colSpan={columnCount} className="px-3 py-3">
+                  <tr className="block border-t bg-muted/10 md:table-row">
+                    <td colSpan={columnCount} className="block px-3 py-3 md:table-cell">
                       <SchoolConfirmationForm
                         week={week}
                         onDone={() => closeEditor('school', week.id)}
@@ -571,25 +651,27 @@ export function DiaryWeeksSection({
                   </tr>
                 ) : null}
 
-                <tr className="border-t bg-muted/10">
-                  <td colSpan={columnCount} className="px-3 py-3">
-                    <div className="grid gap-4 lg:grid-cols-2">
-                      <WeekFiles
-                        week={week}
-                        isStudentOwner={isStudentOwner}
-                        canManage={
-                          isStudentOwner && week.status === 'draft' && week.is_open_for_submission
-                        }
-                      />
+                {expandedWeeks.has(week.id) ? (
+                  <tr className="block border-t bg-muted/10 md:table-row">
+                    <td colSpan={columnCount} className="block px-3 py-3 md:table-cell">
+                      <div className="grid gap-4 lg:grid-cols-2">
+                        <WeekFiles
+                          week={week}
+                          isStudentOwner={isStudentOwner}
+                          canManage={
+                            isStudentOwner && week.status === 'draft' && week.is_open_for_submission
+                          }
+                        />
 
-                      <div className="space-y-3">
-                        {(week.status === 'submitted' && week.can_review) || week.can_return ? (
-                          <ReviewControls week={week} />
-                        ) : null}
+                        <div className="space-y-3">
+                          {(week.status === 'submitted' && week.can_review) || week.can_return ? (
+                            <ReviewControls week={week} />
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                </tr>
+                    </td>
+                  </tr>
+                ) : null}
               </Fragment>
             ))}
           </tbody>
@@ -1544,6 +1626,7 @@ export function WeekFiles({
   const submit = useSubmitWeek()
   const commentMutation = useUpdateWeekComment()
   const [uploadPercent, setUploadPercent] = useState<number | null>(null)
+  const [dragOver, setDragOver] = useState(false)
 
   const hasReport = week.report !== null
 
@@ -1623,7 +1706,30 @@ export function WeekFiles({
   const comment = useWatch({ control: commentForm.control, name: 'student_comment' })
 
   return (
-    <div className="space-y-3">
+    <div
+      className={`space-y-3 ${dragOver ? 'rounded-md bg-primary/5 p-2 ring-2 ring-primary/40' : ''}`}
+      onDragOver={(event) => {
+        if (canManage) {
+          event.preventDefault()
+          setDragOver(true)
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(event) => {
+        setDragOver(false)
+
+        if (!canManage) {
+          return
+        }
+
+        event.preventDefault()
+        const file = event.dataTransfer.files[0]
+
+        if (file) {
+          void handleUpload(file)
+        }
+      }}
+    >
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -1735,6 +1841,7 @@ export function WeekFiles({
           {!hasReport ? (
             <p className="text-xs text-muted-foreground">{t('orders.diary.reportNeeded')}</p>
           ) : null}
+          <p className="text-xs text-muted-foreground">{t('orders.diary.dropReportHint')}</p>
         </div>
       ) : null}
 

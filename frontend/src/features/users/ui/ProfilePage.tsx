@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { applyFieldErrors } from '@/lib/form-errors'
@@ -169,9 +170,8 @@ export function ProfilePage() {
               <Label htmlFor="profile-current-password">
                 {t('auth.changePassword.currentPassword')}
               </Label>
-              <Input
+              <PasswordInput
                 id="profile-current-password"
-                type="password"
                 autoComplete="current-password"
                 {...passwordForm.register('current_password')}
               />
@@ -180,9 +180,8 @@ export function ProfilePage() {
 
             <div className="space-y-2">
               <Label htmlFor="profile-new-password">{t('auth.changePassword.password')}</Label>
-              <Input
+              <PasswordInput
                 id="profile-new-password"
-                type="password"
                 autoComplete="new-password"
                 {...passwordForm.register('password')}
               />
@@ -196,9 +195,8 @@ export function ProfilePage() {
               <Label htmlFor="profile-confirm-password">
                 {t('auth.changePassword.confirmPassword')}
               </Label>
-              <Input
+              <PasswordInput
                 id="profile-confirm-password"
-                type="password"
                 autoComplete="new-password"
                 {...passwordForm.register('password_confirmation')}
               />

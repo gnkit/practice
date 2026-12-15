@@ -46,6 +46,24 @@ class InstitutionTest extends TestCase
         $this->assertDatabaseMissing('audit_logs', ['action' => 'institution.deleted']);
     }
 
+    public function test_index_sorts_by_name_when_requested(): void
+    {
+        $beta = Institution::factory()->create(['name' => 'Beta']);
+        $alpha = Institution::factory()->create(['name' => 'Alpha']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/institutions?sort=name')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $alpha->id)
+            ->assertJsonPath('data.1.id', $beta->id);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/institutions?sort=-name')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $beta->id)
+            ->assertJsonPath('data.1.id', $alpha->id);
+    }
+
     public function test_partial_contract_start_patch_cannot_invert_the_stored_range(): void
     {
         $institution = Institution::factory()->create([

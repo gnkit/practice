@@ -52,9 +52,23 @@ class AssignmentController extends Controller
             }
         }
 
-        $assignments = $query
-            ->orderByDesc('id')
-            ->paginate($this->perPage($request));
+        $sort = $request->string('sort')->toString();
+        $column = ltrim($sort, '-');
+        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
+
+        if (in_array($column, ['starts_on', 'ends_on'], true)) {
+            // Period dates live on the diary, not the assignment.
+            $query->leftJoin('diaries', 'diaries.assignment_id', '=', 'assignments.id')
+                ->select('assignments.*')
+                ->orderBy('diaries.'.$column, $direction)
+                ->orderByDesc('assignments.id');
+        } elseif ($column === 'created_at') {
+            $query->orderBy('created_at', $direction)->orderByDesc('id');
+        } else {
+            $query->orderByDesc('id');
+        }
+
+        $assignments = $query->paginate($this->perPage($request));
 
         return AssignmentResource::collection($assignments);
     }

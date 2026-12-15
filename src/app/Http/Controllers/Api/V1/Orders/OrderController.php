@@ -122,10 +122,18 @@ class OrderController extends Controller
             });
         }
 
-        $orders = $query
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate($this->perPage($request));
+        $sort = $request->string('sort')->toString();
+        $column = ltrim($sort, '-');
+
+        if (in_array($column, ['registered_at', 'created_at'], true)) {
+            $query->orderBy($column, str_starts_with($sort, '-') ? 'desc' : 'asc')
+                ->orderByDesc('id');
+        } else {
+            $query->orderByDesc('created_at')
+                ->orderByDesc('id');
+        }
+
+        $orders = $query->paginate($this->perPage($request));
 
         return OrderResource::collection($orders);
     }

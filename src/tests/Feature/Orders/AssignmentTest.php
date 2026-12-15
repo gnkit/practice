@@ -75,6 +75,34 @@ class AssignmentTest extends TestCase
             ->assertJsonPath('data.tutor.full_name', 'Иванов Иван');
     }
 
+    public function test_index_sorts_by_ends_on_when_requested(): void
+    {
+        $later = Assignment::factory()->create();
+        Diary::factory()->create([
+            'assignment_id' => $later->id,
+            'starts_on' => '2026-03-02',
+            'ends_on' => '2026-03-15',
+        ]);
+        $earlier = Assignment::factory()->create();
+        Diary::factory()->create([
+            'assignment_id' => $earlier->id,
+            'starts_on' => '2026-01-05',
+            'ends_on' => '2026-01-18',
+        ]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/assignments?sort=ends_on')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $earlier->id)
+            ->assertJsonPath('data.1.id', $later->id);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/assignments?sort=-ends_on')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $later->id)
+            ->assertJsonPath('data.1.id', $earlier->id);
+    }
+
     public function test_single_create_builds_a_diary_with_weeks_and_tutor_reviewer(): void
     {
         $id = $this->actingAs($this->userWithRole('admin'))

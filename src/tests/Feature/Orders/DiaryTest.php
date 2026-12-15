@@ -87,6 +87,30 @@ class DiaryTest extends TestCase
         $this->assertSame('2026-01-19', $diary->starts_on->toDateString());
     }
 
+    public function test_index_sorts_by_period_when_requested(): void
+    {
+        $later = $this->diaryFor($this->student, '2026-03-02', '2026-03-15');
+        $earlier = $this->diaryFor($this->userWithRole('student'), '2026-01-05', '2026-01-18');
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/diaries?sort=ends_on')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $earlier->id)
+            ->assertJsonPath('data.1.id', $later->id);
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/diaries?sort=-ends_on')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $later->id)
+            ->assertJsonPath('data.1.id', $earlier->id);
+
+        // Unknown columns fall back to the default newest-first order.
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/diaries?sort=undefined_column')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $earlier->id);
+    }
+
     public function test_student_sees_only_own_diary(): void
     {
         $own = $this->diaryFor($this->student);

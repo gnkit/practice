@@ -30,6 +30,7 @@ class DiaryIndexRequest extends FormRequest
             'filter.institution_id' => ['nullable', 'integer', 'min:1'],
             'filter.tutor_id' => ['nullable', 'integer', 'min:1'],
             'filter.status' => ['nullable', 'string', Rule::in(DiaryStatus::values())],
+            'sort' => ['nullable', 'string', 'max:32', 'regex:/^-?[a-z_]+$/'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
         ];

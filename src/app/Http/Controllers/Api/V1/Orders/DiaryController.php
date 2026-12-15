@@ -95,6 +95,14 @@ class DiaryController extends Controller
             DiaryStatus::applyFilter($query, $status);
         }
 
+        $sort = $request->string('sort')->toString();
+        $column = ltrim($sort, '-');
+        $column = in_array($column, ['ends_on', 'starts_on', 'created_at'], true) ? $column : null;
+
+        if ($column !== null) {
+            $query->orderBy($column, str_starts_with($sort, '-') ? 'desc' : 'asc');
+        }
+
         $diaries = $query
             ->orderByDesc('id')
             ->paginate($this->perPage($request));

@@ -43,6 +43,24 @@ class OrderTest extends TestCase
             ->assertJsonMissingPath('data.controller_label');
     }
 
+    public function test_index_sorts_by_registered_at_when_requested(): void
+    {
+        $later = Order::factory()->create(['registered_at' => '2026-02-01']);
+        $earlier = Order::factory()->create(['registered_at' => '2026-01-01']);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/orders?sort=registered_at')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $earlier->id)
+            ->assertJsonPath('data.1.id', $later->id);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/orders?sort=-registered_at')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $later->id)
+            ->assertJsonPath('data.1.id', $earlier->id);
+    }
+
     public function test_index_returns_faculty_and_section_period_bounds(): void
     {
         $faculty = Faculty::factory()->create(['name_ru' => 'Факультет']);

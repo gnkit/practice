@@ -35,9 +35,17 @@ class InstitutionController extends Controller
             $query->whereAny(['name', 'bin', 'region'], 'like', $pattern);
         }
 
+        $sort = $request->string('sort')->toString();
+        $column = ltrim($sort, '-');
+
+        if (in_array($column, ['name', 'created_at'], true)) {
+            $query->orderBy($column, str_starts_with($sort, '-') ? 'desc' : 'asc');
+        } else {
+            $query->orderBy('name');
+        }
+
         $institutions = $query
             ->withCount(['assignments', 'users'])
-            ->orderBy('name')
             ->paginate($this->perPage($request));
 
         return InstitutionResource::collection($institutions);

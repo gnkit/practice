@@ -49,13 +49,20 @@ class OrderGroupStudentController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $rows = $service->bulkAddStudents($order, $group, [
-            'student_ids' => array_values(array_map('intval', (array) $request->validated('student_ids'))),
-            'institution_id' => $request->validated('institution_id') === null ? null : (int) $request->validated('institution_id'),
-            'place_label' => (string) $request->validated('place_label'),
-            'tutor_id' => $request->validated('tutor_id') === null ? null : (int) $request->validated('tutor_id'),
-            'supervisor_label' => (string) $request->validated('supervisor_label'),
-        ], $user);
+        $blocks = $request->validated('blocks');
+
+        if (is_array($blocks) && $blocks !== []) {
+            /** @var list<array<string, mixed>> $blocks */
+            $rows = $service->bulkAddStudentBlocks($order, $group, $blocks, $user);
+        } else {
+            $rows = $service->bulkAddStudents($order, $group, [
+                'student_ids' => array_values(array_map('intval', (array) $request->validated('student_ids'))),
+                'institution_id' => (int) $request->validated('institution_id'),
+                'place_label' => (string) $request->validated('place_label'),
+                'tutor_id' => (int) $request->validated('tutor_id'),
+                'supervisor_label' => (string) $request->validated('supervisor_label'),
+            ], $user);
+        }
 
         return OrderGroupStudentResource::collection($rows)
             ->additional(['meta' => ['warnings' => $validation->warnings($order)]])

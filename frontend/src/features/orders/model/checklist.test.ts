@@ -51,9 +51,9 @@ function order(overrides: Partial<OrderDetailItem> = {}): OrderDetailItem {
                 id: 1001,
                 row_no: 1,
                 student_id: 1001,
-                institution_id: null,
+                institution_id: 26,
                 place_label: 'Место',
-                tutor_id: null,
+                tutor_id: 620,
                 supervisor_label: 'Руководитель',
               },
             ],
@@ -126,6 +126,45 @@ describe('buildChecklist', () => {
       }),
     )
     expect(missing.find((item) => item.id === 'student-labels')?.status).toBe('error')
+
+    const noTutor = buildChecklist(
+      order({
+        sections: [
+          {
+            ...base.sections[0]!,
+            groups: [
+              {
+                ...base.sections[0]!.groups[0]!,
+                students: [{ ...base.sections[0]!.groups[0]!.students[0]!, tutor_id: null }],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    expect(noTutor.find((item) => item.id === 'student-place-tutor')?.status).toBe('error')
+  })
+
+  it('flags a student listed twice in the order', () => {
+    const base = order()
+    const items = buildChecklist(
+      order({
+        sections: [
+          {
+            ...base.sections[0]!,
+            groups: [
+              base.sections[0]!.groups[0]!,
+              {
+                ...base.sections[0]!.groups[0]!,
+                id: 22,
+              },
+            ],
+          },
+        ],
+      }),
+    )
+
+    expect(items.find((item) => item.id === 'student-duplicate')?.status).toBe('error')
   })
 
   it('flags a section with neither text nor groups', () => {

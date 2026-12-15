@@ -21,6 +21,7 @@ import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { SearchSelect } from '@/shared/ui/SearchSelect'
 import {
+  bulkAddOrderStudents,
   createOrder,
   createOrderGroup,
   createOrderSection,
@@ -54,6 +55,7 @@ import { currentAcademicYear } from '../model/academicYear'
 import { buildChecklist, hasChecklistErrors } from '../model/checklist'
 import { composeSupervisorLabel } from '../model/supervisor'
 import { InstitutionMultiSelect, type SelectedInstitution } from './InstitutionMultiSelect'
+import { OrderAssignmentsDialog } from './OrderAssignmentsDialog'
 import { getUser } from '@/features/users/api/usersApi'
 
 const emptyHeader = {
@@ -99,6 +101,12 @@ export function OrderEditorPage() {
   const { t } = useTranslation()
   const { user } = useUser()
   const canManage = can(user?.permissions ?? [], PERMISSIONS.ordersManage)
+  const canAssign = can(user?.permissions ?? [], PERMISSIONS.assignmentsManage)
+
+  const [assignTarget, setAssignTarget] = useState<{
+    sectionId?: number | undefined
+    groupId?: number | undefined
+  } | null>(null)
 
   const [headerDraft, setHeaderDraft] = useState<ReturnType<typeof headerFromOrder> | null>(null)
   const [section, setSection] = useState({ number_label: '', body: '', starts_on: '', ends_on: '' })
@@ -742,6 +750,8 @@ export function OrderEditorPage() {
                 facultyId={header.faculty_id}
                 departmentId={header.department_id}
                 readOnly={readOnly}
+                canAssign={canAssign}
+                onAssign={(sectionId, groupId) => setAssignTarget({ sectionId, groupId })}
                 onChanged={invalidate}
                 studentsAlready={studentsAlready}
                 onToggle={(open) => {
@@ -981,6 +991,21 @@ export function OrderEditorPage() {
         confirmLabel={t('orders.editor.sign')}
         onConfirm={() => doSign.mutate()}
       />
+
+      {assignTarget !== null ? (
+        <OrderAssignmentsDialog
+          open
+          orderId={orderId}
+          sectionId={assignTarget.sectionId}
+          groupId={assignTarget.groupId}
+          onOpenChange={(next) => {
+            if (!next) {
+              setAssignTarget(null)
+            }
+          }}
+          onDone={invalidate}
+        />
+      ) : null}
     </div>
   )
 }
@@ -993,6 +1018,8 @@ interface SectionBlockProps {
   section: OrderSectionItem
   onToggle?: ((open: boolean) => void) | undefined
   readOnly: boolean
+  canAssign: boolean
+  onAssign: (sectionId: number, groupId?: number) => void
   onChanged: () => void
   studentsAlready: Set<number>
 }
@@ -1005,6 +1032,8 @@ function SectionBlock({
   section,
   onToggle,
   readOnly,
+  canAssign,
+  onAssign,
   onChanged,
   studentsAlready,
 }: SectionBlockProps) {
@@ -1019,7 +1048,6 @@ function SectionBlock({
     ends_on: section.ends_on ?? '',
   })
   const [sectionError, setSectionError] = useState<string | null>(null)
-  const existingGroupIds = section.groups.map((group) => group.group_id)
 
   const saveSection = useMutation({
     mutationFn: () =>
@@ -1112,6 +1140,31 @@ function SectionBlock({
               </Button>
             </span>
           ) : null}
+          {canAssign ? (
+            <span className="flex shrink-0 items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!readOnly}
+                title={
+                  readOnly
+                    ? t('orders.assignment.fromOrder.action')
+                    : t('orders.assignment.fromOrder.draftDisabled')
+                }
+                onClick={(event) => {
+                  event.preventDefault()
+                  onAssign(section.id)
+                }}
+              >
+                {t('orders.assignment.fromOrder.action')}
+              </Button>
+              {!readOnly ? (
+                <span className="text-xs text-muted-foreground">
+                  {t('orders.assignment.fromOrder.draftDisabled')}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
         </div>
       </summary>
 
@@ -1168,20 +1221,28 @@ function SectionBlock({
             sectionId={section.id}
             group={group}
             readOnly={readOnly}
+            canAssign={canAssign}
+            onAssign={(groupId) => onAssign(section.id, groupId)}
             onChanged={onChanged}
           />
         ))}
 
         {!readOnly ? (
-          <GroupCard
-            orderId={orderId}
-            sectionId={section.id}
-            facultyId={facultyId}
-            departmentId={departmentId}
-            existingGroupIds={existingGroupIds}
-            studentsAlready={studentsAlready}
-            onAdded={onChanged}
-          />
+          section.starts_on !== null && section.ends_on !== null ? (
+            <GroupCard
+              orderId={orderId}
+              sectionId={section.id}
+              facultyId={facultyId}
+              departmentId={departmentId}
+              groups={section.groups}
+              studentsAlready={studentsAlready}
+              onAdded={onChanged}
+            />
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {t('orders.editor.groupCardNeedsDates')}
+            </p>
+          )
         ) : null}
       </div>
 
@@ -1205,32 +1266,46 @@ interface GroupCardProps {
   sectionId: number
   facultyId: string
   departmentId: string
-  existingGroupIds: number[]
+  groups: OrderGroupItem[]
   studentsAlready: Set<number>
   onAdded: () => void
 }
 
+interface GroupBlockDraft {
+  studentIds: number[]
+  institutionId: number
+  extraInstitutionIds: number[]
+  placeLabel: string
+  tutorId: number
+  supervisorLabel: string
+}
+
 /**
- * Group card: pick a group, a place and a supervisor from the DB, then create
- * the group table and bulk-add every student of that group in one action.
- * Students already present anywhere in the order are skipped and reported.
+ * Group card (spec 123): pick a group, tick the students who are needed,
+ * then distribute them into blocks — each block has one tutor (ППС) and
+ * one main place (FK into placements) plus optional extra places that
+ * only enter the printed label. One submit creates the group table and
+ * every block row atomically. Students already in the order are shown
+ * disabled; students left unticked are simply not added.
  */
 function GroupCard({
   orderId,
   sectionId,
   facultyId,
   departmentId,
-  existingGroupIds,
+  groups,
   studentsAlready,
   onAdded,
 }: GroupCardProps) {
   const [groupId, setGroupId] = useState('')
   const [groupLabel, setGroupLabel] = useState('')
-  const [places, setPlaces] = useState<SelectedInstitution[]>([])
+  const [checkedIds, setCheckedIds] = useState<number[] | null>(null)
+  const [blocks, setBlocks] = useState<GroupBlockDraft[]>([])
+  const [mainPlaces, setMainPlaces] = useState<SelectedInstitution[]>([])
+  const [extraPlaces, setExtraPlaces] = useState<SelectedInstitution[]>([])
   const [placeLabel, setPlaceLabel] = useState('')
   const [tutorId, setTutorId] = useState('')
   const [supervisorLabel, setSupervisorLabel] = useState('')
-  const [previewOpen, setPreviewOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { t } = useTranslation()
 
@@ -1254,11 +1329,61 @@ function GroupCard({
   const roster = rosterQuery.data ?? []
   const skipped = roster.filter((student) => studentsAlready.has(student.id))
   const fresh = roster.filter((student) => !studentsAlready.has(student.id))
-  const duplicateGroup = groupId !== '' && existingGroupIds.includes(Number(groupId))
+  const existingGroup =
+    groupId === '' ? undefined : groups.find((group) => group.group_id === Number(groupId))
+  const duplicateGroup = existingGroup !== undefined
 
-  const choosePlaces = (next: SelectedInstitution[]) => {
-    setPlaces(next)
-    setPlaceLabel(next.map((place) => place.name).join(', '))
+  const blockedIds = new Set(blocks.flatMap((block) => block.studentIds))
+  const pool = fresh.filter((student) => !blockedIds.has(student.id))
+  const checkedEffective = (checkedIds ?? fresh.map((student) => student.id)).filter((id) =>
+    pool.some((student) => student.id === id),
+  )
+
+  const resetBuilder = () => {
+    setMainPlaces([])
+    setExtraPlaces([])
+    setPlaceLabel('')
+    setTutorId('')
+    setSupervisorLabel('')
+    setCheckedIds(null)
+  }
+
+  const chooseGroup = (value: string) => {
+    setGroupId(value)
+    setGroupLabel('')
+    setBlocks([])
+    resetBuilder()
+  }
+
+  const composePlaceLabel = (main: SelectedInstitution[], extras: SelectedInstitution[]) => {
+    const unique = new Map<number, SelectedInstitution>()
+
+    for (const place of [...main, ...extras]) {
+      unique.set(place.id, place)
+    }
+
+    return [...unique.values()].map((place) => place.name).join(', ')
+  }
+
+  const chooseMainPlaces = (next: SelectedInstitution[]) => {
+    // Spec 123: exactly one main place per block; picking another one
+    // replaces the previous (extras are planned separately).
+    const capped = next.slice(-1)
+    const mainId = capped[0]?.id
+    const filteredExtras =
+      mainId === undefined ? extraPlaces : extraPlaces.filter((place) => place.id !== mainId)
+
+    setMainPlaces(capped)
+    setExtraPlaces(filteredExtras)
+    setPlaceLabel(composePlaceLabel(capped, filteredExtras))
+  }
+
+  const chooseExtraPlaces = (next: SelectedInstitution[]) => {
+    const mainIds = new Set(mainPlaces.map((place) => place.id))
+    const filtered = next.filter((place) => !mainIds.has(place.id))
+
+    setExtraPlaces(filtered)
+    setPlaceLabel(composePlaceLabel(mainPlaces, filtered))
   }
 
   const chooseTutor = async (value: string) => {
@@ -1277,50 +1402,105 @@ function GroupCard({
     }
   }
 
+  const canBuildBlock =
+    checkedEffective.length > 0 &&
+    mainPlaces.length === 1 &&
+    tutorId !== '' &&
+    placeLabel.trim() !== '' &&
+    supervisorLabel.trim() !== ''
+
+  const addBlock = () => {
+    const main = mainPlaces[0]
+
+    if (!canBuildBlock || main === undefined) {
+      return
+    }
+
+    setBlocks((current) => [
+      ...current,
+      {
+        studentIds: checkedEffective,
+        institutionId: main.id,
+        extraInstitutionIds: extraPlaces.map((place) => place.id).filter((id) => id !== main.id),
+        placeLabel: placeLabel.trim(),
+        tutorId: Number(tutorId),
+        supervisorLabel: supervisorLabel.trim(),
+      },
+    ])
+    resetBuilder()
+  }
+
+  const removeBlock = (index: number) => {
+    setBlocks((current) => current.filter((_, blockIndex) => blockIndex !== index))
+    setCheckedIds(null)
+  }
+
+  const totalBlocked = blocks.reduce((sum, block) => sum + block.studentIds.length, 0)
+
   const add = useMutation({
     mutationFn: async () => {
-      if (duplicateGroup) {
-        throw new Error(t('orders.editor.duplicateGroup'))
-      }
+      // An existing group cannot be created twice; append the selected
+      // blocks to it instead. One request keeps the append atomic.
+      if (existingGroup !== undefined) {
+        await bulkAddOrderStudents(orderId, existingGroup.id, {
+          blocks: blocks.map((block) => ({
+            student_ids: block.studentIds,
+            institution_id: block.institutionId,
+            extra_institution_ids: block.extraInstitutionIds,
+            place_label: block.placeLabel,
+            tutor_id: block.tutorId,
+            supervisor_label: block.supervisorLabel,
+          })),
+        })
 
-      const ids = fresh.map((student) => student.id)
+        return { added: totalBlocked, skipped: skipped.length, appended: true }
+      }
 
       await createOrderGroup(orderId, sectionId, {
         group_id: Number(groupId),
         group_label: groupLabel.trim() === '' ? null : groupLabel.trim(),
-        student_ids: ids,
-        institution_id: places[0]?.id ?? null,
-        place_label: placeLabel.trim(),
-        tutor_id: tutorId === '' ? null : Number(tutorId),
-        supervisor_label: supervisorLabel.trim(),
+        blocks: blocks.map((block) => ({
+          student_ids: block.studentIds,
+          institution_id: block.institutionId,
+          extra_institution_ids: block.extraInstitutionIds,
+          place_label: block.placeLabel,
+          tutor_id: block.tutorId,
+          supervisor_label: block.supervisorLabel,
+        })),
       })
 
-      return { added: ids.length, skipped: skipped.length }
+      return { added: totalBlocked, skipped: skipped.length, appended: false }
     },
-    onSuccess: ({ added, skipped: skippedCount }) => {
-      toast.success(
-        skippedCount > 0
-          ? t('orders.editor.groupAddedSkipped', { added, skipped: skippedCount })
-          : t('orders.editor.groupAdded', { count: added }),
-      )
-      setGroupId('')
-      setGroupLabel('')
-      setPlaces([])
-      setPlaceLabel('')
-      setSupervisorLabel('')
-      setPreviewOpen(false)
+    onSuccess: ({ added, skipped: skippedCount, appended }) => {
+      if (appended) {
+        toast.success(t('orders.editor.groupAppended', { count: added }))
+      } else {
+        toast.success(
+          skippedCount > 0
+            ? t('orders.editor.groupAddedSkipped', { added, skipped: skippedCount })
+            : t('orders.editor.groupAdded', { count: added }),
+        )
+        setGroupId('')
+        setGroupLabel('')
+      }
+
+      setBlocks([])
+      resetBuilder()
       setError(null)
       onAdded()
     },
     onError: (failure) => setError(toApiError(failure).message),
   })
 
-  const canAdd =
-    groupId !== '' &&
-    !duplicateGroup &&
-    fresh.length > 0 &&
-    placeLabel.trim() !== '' &&
+  // A half-filled block would be silently lost when creating/appending:
+  // require the user to add it (or clear the fields) first.
+  const hasDraftBlock =
+    mainPlaces.length > 0 ||
+    extraPlaces.length > 0 ||
+    tutorId !== '' ||
     supervisorLabel.trim() !== ''
+
+  const canAdd = groupId !== '' && blocks.length > 0 && !hasDraftBlock
 
   return (
     <div className="space-y-3 rounded-md border border-dashed p-3">
@@ -1332,7 +1512,7 @@ function GroupCard({
               id={`group-${sectionId}`}
               label={t('orders.editor.group')}
               value={groupId}
-              onChange={setGroupId}
+              onChange={chooseGroup}
               load={loadGroups}
               queryKey={`order-groups-${facultyId}-${departmentId}`}
               placeholder={t('orders.editor.groupPlaceholder')}
@@ -1352,19 +1532,103 @@ function GroupCard({
             </div>
           </div>
           <div>
-            <Label htmlFor={`group-label-${sectionId}`}>{t('orders.editor.groupLabel')}</Label>
-            <Input
-              id={`group-label-${sectionId}`}
-              value={groupLabel}
-              placeholder={t('orders.editor.groupLabelPlaceholder')}
-              onChange={(event) => setGroupLabel(event.target.value)}
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t('orders.editor.groupLabelHint')}
-            </p>
+            {existingGroup !== undefined ? (
+              <>
+                <p className="text-sm font-medium">{t('orders.editor.groupLabel')}</p>
+                <p className="py-2 text-sm">{existingGroup.group_label}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t('orders.editor.groupExistsAppend')}
+                </p>
+              </>
+            ) : (
+              <>
+                <Label htmlFor={`group-label-${sectionId}`}>
+                  {t('orders.editor.groupLabel')}
+                </Label>
+                <Input
+                  id={`group-label-${sectionId}`}
+                  value={groupLabel}
+                  placeholder={t('orders.editor.groupLabelPlaceholder')}
+                  onChange={(event) => setGroupLabel(event.target.value)}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t('orders.editor.groupLabelHint')}
+                </p>
+              </>
+            )}
           </div>
         </div>
       </div>
+
+      {groupId !== '' && roster.length > 0 ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">{t('orders.editor.blockStudents')}</h3>
+          <div className="max-h-56 overflow-auto rounded-md border p-2 text-sm">
+            <ul className="space-y-1">
+              {roster.map((student) => {
+                const alreadyInOrder = studentsAlready.has(student.id)
+                const inBlock = blockedIds.has(student.id)
+                const disabled = alreadyInOrder || inBlock
+
+                return (
+                  <li key={student.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={student.full_name}
+                      checked={!disabled && checkedEffective.includes(student.id)}
+                      disabled={disabled}
+                      onChange={(event) => {
+                        setCheckedIds((current) => {
+                          const base = current ?? fresh.map((entry) => entry.id)
+
+                          return event.target.checked
+                            ? [...base, student.id]
+                            : base.filter((id) => id !== student.id)
+                        })
+                      }}
+                    />
+                    <span>{student.full_name}</span>
+                    {alreadyInOrder ? (
+                      <span className="text-muted-foreground">
+                        {t('orders.editor.alreadyInOrder')}
+                      </span>
+                    ) : inBlock ? (
+                      <span className="text-muted-foreground">{t('orders.editor.inBlock')}</span>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+
+      {blocks.length > 0 ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">{t('orders.editor.blocksTitle')}</h3>
+          <ul className="space-y-1 text-sm">
+            {blocks.map((block, index) => (
+              <li
+                key={`${block.institutionId}-${block.tutorId}-${index}`}
+                className="flex items-center justify-between gap-2 rounded-md border px-2 py-1"
+              >
+                <span>
+                  {block.placeLabel} — {block.supervisorLabel.split('\n')[0]} (
+                  {t('orders.editor.blockStudentsCount', { count: block.studentIds.length })})
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => removeBlock(index)}
+                  disabled={add.isPending}
+                >
+                  {t('orders.editor.removeBlock')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         <h3 className="text-sm font-medium">{t('orders.editor.groupPlaces')}</h3>
@@ -1372,8 +1636,15 @@ function GroupCard({
           <InstitutionMultiSelect
             id={`group-place-${sectionId}`}
             label={t('orders.editor.place')}
-            selected={places}
-            onChange={choosePlaces}
+            selected={mainPlaces}
+            onChange={chooseMainPlaces}
+            placeholder={t('orders.editor.placePlaceholder')}
+          />
+          <InstitutionMultiSelect
+            id={`group-extra-places-${sectionId}`}
+            label={t('orders.editor.extraPlaces')}
+            selected={extraPlaces}
+            onChange={chooseExtraPlaces}
             placeholder={t('orders.editor.placePlaceholder')}
           />
           <div>
@@ -1384,6 +1655,9 @@ function GroupCard({
               placeholder={t('orders.editor.placeTextPlaceholder')}
               onChange={(event) => setPlaceLabel(event.target.value)}
             />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('orders.editor.extraPlacesHint')}
+            </p>
           </div>
         </div>
       </div>
@@ -1423,41 +1697,37 @@ function GroupCard({
         </div>
       </div>
 
-      {duplicateGroup ? (
-        <Alert variant="destructive">{t('orders.editor.duplicateGroup')}</Alert>
-      ) : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
+      {hasDraftBlock ? (
+        <p className="text-xs text-muted-foreground">{t('orders.editor.addBlockFirst')}</p>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
+        <Button
+          data-testid="add-block"
+          size="sm"
+          variant="outline"
+          onClick={addBlock}
+          disabled={add.isPending || !canBuildBlock}
+        >
+          {t('orders.editor.addBlock', { count: checkedEffective.length })}
+        </Button>
         <Button
           data-testid="add-group"
           size="sm"
           onClick={() => add.mutate()}
           disabled={add.isPending || !canAdd}
         >
-          {add.isPending ? <Spinner /> : t('orders.editor.addGroup', { count: fresh.length })}
+          {add.isPending ? (
+            <Spinner />
+          ) : duplicateGroup ? (
+            t('orders.editor.appendGroup', { count: totalBlocked })
+          ) : (
+            t('orders.editor.addGroup', { count: totalBlocked })
+          )}
         </Button>
-        {roster.length > 0 ? (
-          <Button size="sm" variant="outline" onClick={() => setPreviewOpen((value) => !value)}>
-            {previewOpen ? t('orders.editor.hideRoster') : t('orders.editor.showRoster')}
-          </Button>
-        ) : null}
       </div>
-
-      {previewOpen && roster.length > 0 ? (
-        <div className="max-h-56 overflow-auto rounded-md border p-2 text-sm">
-          <ul className="space-y-1">
-            {roster.map((student) => (
-              <li key={student.id} className="flex justify-between gap-2">
-                <span>{student.full_name}</span>
-                {studentsAlready.has(student.id) ? (
-                  <span className="text-muted-foreground">{t('orders.editor.alreadyInOrder')}</span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -1467,10 +1737,20 @@ interface GroupBlockProps {
   sectionId: number
   group: OrderGroupItem
   readOnly: boolean
+  canAssign: boolean
+  onAssign: (groupId: number) => void
   onChanged: () => void
 }
 
-function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlockProps) {
+function GroupBlock({
+  orderId,
+  sectionId,
+  group,
+  readOnly,
+  canAssign,
+  onAssign,
+  onChanged,
+}: GroupBlockProps) {
   const [selected, setSelected] = useState<number[]>([])
   const [bulkPlaces, setBulkPlaces] = useState<SelectedInstitution[]>([])
   const [bulkPlaceLabel, setBulkPlaceLabel] = useState('')
@@ -1516,8 +1796,11 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
   }
 
   const chooseBulkPlaces = (next: SelectedInstitution[]) => {
-    setBulkPlaces(next)
-    setBulkPlaceLabel(next.map((place) => place.name).join(', '))
+    // Spec 123: one main place per row set; extra places live only in
+    // the editable text label.
+    const capped = next.slice(-1)
+    setBulkPlaces(capped)
+    setBulkPlaceLabel(capped.map((place) => place.name).join(', '))
   }
 
   const bulkTutor = async (value: string) => {
@@ -1540,9 +1823,9 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
     mutationFn: async () => {
       for (const rowId of selected) {
         await updateOrderStudent(orderId, group.id, rowId, {
-          institution_id: bulkPlaces[0]?.id ?? null,
+          institution_id: bulkPlaces[0]!.id,
           place_label: bulkPlaceLabel.trim(),
-          tutor_id: bulkTutorId === '' ? null : Number(bulkTutorId),
+          tutor_id: Number(bulkTutorId),
           supervisor_label: bulkSupervisorLabel.trim(),
         })
       }
@@ -1578,7 +1861,11 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
     setEditSupervisor(supervisor)
   }
 
-  const bulkReady = bulkPlaceLabel.trim() !== '' && bulkSupervisorLabel.trim() !== ''
+  const bulkReady =
+    bulkPlaces.length === 1 &&
+    bulkTutorId !== '' &&
+    bulkPlaceLabel.trim() !== '' &&
+    bulkSupervisorLabel.trim() !== ''
 
   const deleteGroup = useMutation({
     mutationFn: () => deleteOrderGroup(orderId, sectionId, group.id),
@@ -1638,6 +1925,28 @@ function GroupBlock({ orderId, sectionId, group, readOnly, onChanged }: GroupBlo
         ) : (
           <>
             <div className="font-medium">{group.group_label}</div>
+            {canAssign ? (
+              <span className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!readOnly}
+                  title={
+                    readOnly
+                      ? t('orders.assignment.fromOrder.action')
+                      : t('orders.assignment.fromOrder.draftDisabled')
+                  }
+                  onClick={() => onAssign(group.id)}
+                >
+                  {t('orders.assignment.fromOrder.action')}
+                </Button>
+                {!readOnly ? (
+                  <span className="text-xs text-muted-foreground">
+                    {t('orders.assignment.fromOrder.draftDisabled')}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
             {!readOnly ? (
               <span className="flex gap-1">
                 <Button

@@ -31,9 +31,9 @@ class UpdateOrderStudentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'institution_id' => ['sometimes', 'nullable', 'integer', Rule::exists('institutions', 'id')],
+            'institution_id' => ['sometimes', 'required', 'integer', Rule::exists('institutions', 'id')],
             'place_label' => ['sometimes', 'required', 'string', 'max:1000'],
-            'tutor_id' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')],
+            'tutor_id' => ['sometimes', 'required', 'integer', Rule::exists('users', 'id')],
             'supervisor_label' => ['sometimes', 'required', 'string', 'max:500'],
         ];
     }

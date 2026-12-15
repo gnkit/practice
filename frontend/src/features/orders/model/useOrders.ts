@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toApiError, type ApiError } from '@/lib/api-error'
 import {
   addDiaryReviewer,
@@ -25,11 +25,18 @@ import {
   uploadWeekReport,
   createResource,
   deleteResource,
+  applyBulkAssignmentUpdate,
+  createOrderAssignments,
   getDiary,
   getOrderDetail,
   listResource,
   previewBulkAssignments,
+  previewBulkAssignmentUpdate,
+  previewOrderAssignments,
   updateResource,
+  type BulkAssignmentUpdatePayload,
+  type BulkAssignmentUpdatePreview,
+  type BulkAssignmentUpdateResult,
   type BulkCreateResult,
   type BulkOpenSubmissionPayload,
   type BulkOpenSubmissionResult,
@@ -39,6 +46,9 @@ import {
   type DiaryPeriodCorrectionPayload,
   type DiaryReviewerItem,
   type DiaryWeekItem,
+  type OrderAssignmentPayload,
+  type OrderAssignmentPreview,
+  type OrderAssignmentResult,
   type ReviewerLookup,
   type ListResource,
   type OrdersQuery,
@@ -225,6 +235,252 @@ export function useBulkCreate() {
       for (const queryKey of dashboardInvalidations) {
         void queryClient.invalidateQueries({ queryKey })
       }
+    },
+  })
+}
+
+export function useOrderAssignmentPreview() {
+  return useMutation<
+    OrderAssignmentPreview,
+    ApiError,
+    { orderId: number; payload: OrderAssignmentPayload }
+  >({
+    mutationFn: async ({ orderId, payload }) => {
+      try {
+        return await previewOrderAssignments(orderId, payload)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+  })
+}
+
+export interface RunOrderAssignmentsArgs {
+  orderId: number
+  payload: OrderAssignmentPayload
+  onProgress?: ((progress: { created: number; remaining: number }) => void) | undefined
+  /**
+   * Result of a failed previous run. Retrying seeds the counters and skips
+   * already-created students, so the final counts cover the whole operation.
+   */
+  previous?: OrderAssignmentResult | undefined
+}
+
+/** Partial work preserved when a batch in the middle of the loop fails. */
+export interface OrderAssignmentsPartial extends ApiError {
+  partialResult?: OrderAssignmentResult | undefined
+}
+
+export function partialOrderAssignments(error: unknown): OrderAssignmentResult | null {
+  const apiError = toApiError(error) as OrderAssignmentsPartial
+
+  return apiError.partialResult ?? null
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * One click runs the server batches (100 ready rows each) until `remaining`
+ * is zero. A 429 waits for `Retry-After` and repeats the same batch; the
+ * next batch is idempotent because created rows are `already_assigned`.
+ */
+export function useCreateOrderAssignments() {
+  const queryClient = useQueryClient()
+
+  return useMutation<OrderAssignmentResult, ApiError, RunOrderAssignmentsArgs>({
+    mutationFn: async ({ orderId, payload, onProgress, previous }) => {
+      const merged: OrderAssignmentResult =
+        previous === undefined
+          ? {
+              created: [],
+              skipped: [],
+              warnings: [],
+              remaining: 0,
+              summary: { create: 0, skip: 0, warning: 0, weeks: 0, remaining: 0 },
+            }
+          : {
+              created: [...previous.created],
+              skipped: [],
+              warnings: [...previous.warnings],
+              remaining: previous.remaining,
+              summary: { ...previous.summary, remaining: previous.remaining },
+            }
+
+      // Each batch re-evaluates the whole order, so rows created by an earlier
+      // batch come back as already_assigned skips. Track what was created and
+      // keep the latest batch's skip groups (keyed by student+reason) so the
+      // final counts describe the operation rather than the round-trips, while
+      // genuine duplicate rows stay duplicated.
+      const createdStudents = new Set<number>(merged.created.map((row) => row.student.id))
+      const skippedGroups = new Map<string, OrderAssignmentResult['skipped']>()
+
+      const groupKey = (row: OrderAssignmentResult['skipped'][number]) =>
+        `${row.student_id}:${row.reason ?? ''}`
+
+      for (const row of previous?.skipped ?? []) {
+        const key = groupKey(row)
+        skippedGroups.set(key, [...(skippedGroups.get(key) ?? []), row])
+      }
+
+      // Already-assigned rows reappear on every server batch; drop that noise
+      // for students created by an earlier batch. A different reason (e.g. a
+      // broken duplicate row) stays visible even when the student was created
+      // by a later complete row.
+      const pendingSkips = () =>
+        [...skippedGroups.values()]
+          .flat()
+          .filter(
+            (row) =>
+              row.reason !== 'already_assigned' ||
+              row.student_id === null ||
+              !createdStudents.has(row.student_id),
+          )
+
+      const merge = (result: OrderAssignmentResult) => {
+        merged.created.push(...result.created)
+
+        for (const row of result.created) {
+          createdStudents.add(row.student.id)
+        }
+
+        const groups = new Map<string, OrderAssignmentResult['skipped']>()
+
+        for (const row of result.skipped) {
+          if (
+            row.reason === 'already_assigned' &&
+            row.student_id !== null &&
+            createdStudents.has(row.student_id)
+          ) {
+            continue
+          }
+
+          const key = groupKey(row)
+          groups.set(key, [...(groups.get(key) ?? []), row])
+        }
+
+        for (const [key, rows] of groups) {
+          skippedGroups.set(key, rows)
+        }
+
+        merged.warnings.push(...result.warnings)
+        merged.summary.create += result.summary.create
+        merged.summary.warning += result.summary.warning
+        merged.summary.weeks = Math.max(merged.summary.weeks, result.summary.weeks)
+        merged.remaining = result.remaining
+      }
+
+      const snapshot = (): OrderAssignmentResult => {
+        const skipped = pendingSkips()
+
+        return {
+          ...merged,
+          created: [...merged.created],
+          warnings: [...merged.warnings],
+          skipped,
+          summary: { ...merged.summary, skip: skipped.length, remaining: merged.remaining },
+        }
+      }
+
+      let remaining =
+        previous === undefined ? Number.POSITIVE_INFINITY : Math.max(previous.remaining, 0)
+      let guard = 0
+
+      while (remaining > 0 && guard < 1000) {
+        guard += 1
+
+        let result: OrderAssignmentResult | null = null
+        let retries = 0
+
+        while (result === null) {
+          try {
+            result = await createOrderAssignments(orderId, payload)
+          } catch (error) {
+            const apiError = toApiError(error)
+
+            if (apiError.status === 429 && retries < 5) {
+              retries += 1
+              await sleep(Math.min(Math.max(apiError.retryAfter ?? 5, 1), 300) * 1000)
+              continue
+            }
+
+            // Keep the work of the batches that already succeeded so the
+            // dialog can show it and the caller can retry.
+            if (merged.created.length > 0) {
+              const failure = apiError as OrderAssignmentsPartial
+              failure.partialResult = snapshot()
+            }
+
+            throw apiError
+          }
+        }
+
+        merge(result)
+        remaining = result.remaining
+
+        onProgress?.({ created: merged.created.length, remaining })
+
+        // Defensive: never spin forever if the server reports remaining
+        // without producing a row (it would mean a planner bug).
+        if (result.created.length === 0 && result.remaining > 0) {
+          break
+        }
+      }
+
+      const final = snapshot()
+      final.summary.remaining = final.remaining
+
+      return final
+    },
+    onSuccess: async (_result, variables) => {
+      await invalidateOrderAssignments(queryClient, variables.orderId)
+    },
+    onError: async (error, variables) => {
+      // A failed batch may follow successful ones; refresh lists anyway.
+      if (partialOrderAssignments(error) !== null) {
+        await invalidateOrderAssignments(queryClient, variables.orderId)
+      }
+    },
+  })
+}
+
+async function invalidateOrderAssignments(
+  queryClient: QueryClient,
+  orderId: number,
+): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: ordersKeys.all })
+  void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+  void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+  void queryClient.invalidateQueries({ queryKey: ['order-editor', orderId] })
+  void queryClient.invalidateQueries({ queryKey: ['order-warnings', orderId] })
+}
+
+export function useBulkAssignmentUpdatePreview() {
+  return useMutation<BulkAssignmentUpdatePreview, ApiError, BulkAssignmentUpdatePayload>({
+    mutationFn: async (payload) => {
+      try {
+        return await previewBulkAssignmentUpdate(payload)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+  })
+}
+
+export function useBulkAssignmentUpdate() {
+  const queryClient = useQueryClient()
+
+  return useMutation<BulkAssignmentUpdateResult, ApiError, BulkAssignmentUpdatePayload>({
+    mutationFn: async (payload) => {
+      try {
+        return await applyBulkAssignmentUpdate(payload)
+      } catch (error) {
+        throw toApiError(error)
+      }
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ordersKeys.all })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
     },
   })
 }

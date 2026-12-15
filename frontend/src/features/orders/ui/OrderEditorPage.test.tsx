@@ -10,6 +10,7 @@ import { OrderEditorPage } from './OrderEditorPage'
 const mocks = vi.hoisted(() => ({
   paramsId: '5',
   createOrderGroup: vi.fn(),
+  bulkAddOrderStudents: vi.fn(),
   updateOrderStudent: vi.fn(),
   updateOrderSection: vi.fn(),
   updateOrderGroup: vi.fn(),
@@ -72,6 +73,7 @@ vi.mock('../api/ordersApi', () => ({
   createOrderSection: vi.fn(),
   deleteOrderSection: vi.fn(),
   createOrderGroup: mocks.createOrderGroup,
+  bulkAddOrderStudents: mocks.bulkAddOrderStudents,
   deleteOrderGroup: vi.fn(),
   deleteOrderStudent: vi.fn(),
   updateOrderStudent: mocks.updateOrderStudent,
@@ -206,6 +208,13 @@ async function pickSearchOption(inputId: string, query: string, optionName: stri
   fireEvent.click(await screen.findByRole('button', { name: optionName }))
 }
 
+async function addBlock() {
+  const button = screen.getByTestId('add-block')
+
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.paramsId = '5'
@@ -229,6 +238,7 @@ beforeEach(() => {
     group_label: 'Группа 31',
     students: [],
   })
+  mocks.bulkAddOrderStudents.mockResolvedValue([])
   mocks.updateOrderStudent.mockResolvedValue(row())
   mocks.updateOrderSection.mockResolvedValue({})
   mocks.updateOrderGroup.mockResolvedValue({})
@@ -246,6 +256,7 @@ describe('OrderEditorPage group card', () => {
     fireEvent.change(document.getElementById('group-place-11')!, { target: { value: 'Школа' } })
     fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 5' }))
     await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+    await addBlock()
 
     const button = screen.getByTestId('add-group')
 
@@ -257,21 +268,114 @@ describe('OrderEditorPage group card', () => {
     expect(mocks.createOrderGroup).toHaveBeenCalledWith(5, 11, {
       group_id: 32,
       group_label: null,
-      student_ids: [1002, 1003],
-      institution_id: 26,
-      place_label: 'Школа № 5',
-      tutor_id: 620,
-      supervisor_label: 'Макарова Е.А.\nКандидат наук, Доцент',
+      blocks: [
+        {
+          student_ids: [1002, 1003],
+          institution_id: 26,
+          extra_institution_ids: [],
+          place_label: 'Школа № 5',
+          tutor_id: 620,
+          supervisor_label: 'Макарова Е.А.\nКандидат наук, Доцент',
+        },
+      ],
     })
   })
 
-  it('disables the card when the group is already in the section', async () => {
+  it('distributes students into two blocks with different main places', async () => {
+    await renderEditor(order())
+
+    await pickSearchOption('group-11', 'Группа', 'Группа 32')
+    await screen.findByText(/студентов, новых 2/)
+
+    // First block: only Петров (untick Сидоров), Школа № 5.
+    fireEvent.click(screen.getByLabelText('Сидоров Сидор'))
+    const groupPlace = document.getElementById('group-place-11')!.parentElement as HTMLElement
+
+    fireEvent.change(document.getElementById('group-place-11')!, { target: { value: 'Школа' } })
+    fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 5' }))
+    await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+    await addBlock()
+
+    // Second block: remaining Сидоров, Школа № 47 as the main place.
+    fireEvent.change(document.getElementById('group-place-11')!, { target: { value: '47' } })
+    fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 47' }))
+    await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+    await addBlock()
+
+    const button = screen.getByTestId('add-group')
+
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+
+    await waitFor(() => expect(mocks.createOrderGroup).toHaveBeenCalledTimes(1))
+    expect(mocks.createOrderGroup).toHaveBeenCalledWith(5, 11, {
+      group_id: 32,
+      group_label: null,
+      blocks: [
+        expect.objectContaining({ student_ids: [1002], institution_id: 26 }),
+        expect.objectContaining({ student_ids: [1003], institution_id: 47 }),
+      ],
+    })
+  })
+
+  it('appends new students to a group already in the section', async () => {
     await renderEditor(order())
 
     await pickSearchOption('group-11', 'Группа', 'Группа 31')
 
-    expect(await screen.findByText('Эта группа уже есть в пункте.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Добавить группу и/ })).toBeDisabled()
+    expect(
+      await screen.findByText('Группа уже есть в пункте. Новые студенты будут добавлены в неё.'),
+    ).toBeInTheDocument()
+
+    const groupPlace = document.getElementById('group-place-11')!.parentElement as HTMLElement
+
+    fireEvent.change(document.getElementById('group-place-11')!, { target: { value: 'Школа' } })
+    fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 5' }))
+    await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+    await addBlock()
+
+    const button = screen.getByTestId('add-group')
+
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(button).toHaveTextContent('Дополнить группу и студентов: 2')
+    fireEvent.click(button)
+
+    await waitFor(() => expect(mocks.bulkAddOrderStudents).toHaveBeenCalledTimes(1))
+    expect(mocks.bulkAddOrderStudents).toHaveBeenCalledWith(5, 21, {
+      blocks: [
+        {
+          student_ids: [1002, 1003],
+          institution_id: 26,
+          extra_institution_ids: [],
+          place_label: 'Школа № 5',
+          tutor_id: 620,
+          supervisor_label: 'Макарова Е.А.\nКандидат наук, Доцент',
+        },
+      ],
+    })
+    expect(mocks.createOrderGroup).not.toHaveBeenCalled()
+  })
+
+  it('hides the group card when the section has no dates', async () => {
+    const base = order()
+
+    await renderEditor(
+      order({
+        sections: [
+          {
+            ...base.sections[0]!,
+            starts_on: null,
+            ends_on: null,
+            groups: [],
+          },
+        ],
+      }),
+    )
+
+    expect(screen.queryByTestId('add-block')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Укажите даты пункта, чтобы добавить группу.'),
+    ).toBeInTheDocument()
   })
 
   it('applies one place and supervisor to the selected rows', async () => {
@@ -370,7 +474,7 @@ describe('OrderEditorPage group card', () => {
     expect(screen.getByDisplayValue('Моя кафедра')).toBeDisabled()
   })
 
-  it('joins several practice places with a comma', async () => {
+  it('stores extra places only in the label, main place as the FK', async () => {
     await renderEditor(order())
 
     await pickSearchOption('group-11', 'Группа', 'Группа 32')
@@ -381,10 +485,17 @@ describe('OrderEditorPage group card', () => {
 
     fireEvent.change(document.getElementById('group-place-11')!, { target: { value: 'Школа' } })
     fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 5' }))
-    fireEvent.change(document.getElementById('group-place-11')!, { target: { value: '47' } })
-    fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 47' }))
+
+    const extraPlaces = document.getElementById('group-extra-places-11')!
+      .parentElement as HTMLElement
+
+    fireEvent.change(document.getElementById('group-extra-places-11')!, {
+      target: { value: '47' },
+    })
+    fireEvent.click(await within(extraPlaces).findByRole('button', { name: 'Школа № 47' }))
 
     await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+    await addBlock()
 
     const button = screen.getByTestId('add-group')
 
@@ -396,8 +507,13 @@ describe('OrderEditorPage group card', () => {
       5,
       11,
       expect.objectContaining({
-        institution_id: 26,
-        place_label: 'Школа № 5, Школа № 47',
+        blocks: [
+          expect.objectContaining({
+            institution_id: 26,
+            extra_institution_ids: [47],
+            place_label: 'Школа № 5, Школа № 47',
+          }),
+        ],
       }),
     )
   })
@@ -545,6 +661,7 @@ describe('OrderEditorPage group card', () => {
     fireEvent.change(document.getElementById('group-place-11')!, { target: { value: 'Школа' } })
     fireEvent.click(await within(groupPlace).findByRole('button', { name: 'Школа № 5' }))
     await pickSearchOption('group-tutor-11', 'Макарова', 'Макарова Елена Александровна · 620')
+    await addBlock()
 
     const button = screen.getByTestId('add-group')
 

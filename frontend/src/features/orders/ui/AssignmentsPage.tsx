@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -31,6 +31,7 @@ import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
 import type { AssignmentItem, BulkPreviewResult } from '../api/ordersApi'
+import { listResource } from '../api/ordersApi'
 import {
   loadInstitutionOptions,
   loadOrderOptions,
@@ -47,7 +48,44 @@ import {
   useUpdateResource,
 } from '../model/useOrders'
 import { CreateAssignmentDialog } from './CreateAssignmentDialog'
+import { BulkAssignmentUpdateDialog } from './BulkAssignmentUpdateDialog'
 import { StudentPicker } from './StudentPicker'
+
+/** Page size used while collecting a "select all filtered" selection. */
+const SELECTION_PAGE_SIZE = 100
+
+function PageSelectAll({
+  checked,
+  indeterminate,
+  onChange,
+  label,
+  disabled = false,
+}: {
+  checked: boolean
+  indeterminate: boolean
+  onChange: () => void
+  label: string
+  disabled?: boolean | undefined
+}) {
+  const ref = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    if (ref.current !== null) {
+      ref.current.indeterminate = indeterminate
+    }
+  }, [indeterminate])
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  )
+}
 
 export function AssignmentsPage() {
   const { user } = useUser()
@@ -80,15 +118,28 @@ export function AssignmentsPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<AssignmentItem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [bulkUpdateOpen, setBulkUpdateOpen] = useState(false)
+  const [selectingAll, setSelectingAll] = useState(false)
+  // Guards an in-flight "select all filtered" run from overwriting a newer
+  // filter change or a manual clear.
+  const selectionToken = useRef(0)
+
+  const clearSelection = () => {
+    selectionToken.current += 1
+    setSelected(new Set())
+  }
+
+  const filters = {
+    order_id: orderFilter || undefined,
+    student_id: studentFilter || undefined,
+    institution_id: institutionFilter || undefined,
+    tutor_id: tutorFilter || undefined,
+  }
 
   const { rows, meta, isLoading, error, refetch } = useResourceList<AssignmentItem>('assignments', {
     page,
-    filter: {
-      order_id: orderFilter || undefined,
-      student_id: studentFilter || undefined,
-      institution_id: institutionFilter || undefined,
-      tutor_id: tutorFilter || undefined,
-    },
+    filter: filters,
   })
 
   const resetFilters = () => {
@@ -97,6 +148,97 @@ export function AssignmentsPage() {
     setInstitutionFilter('')
     setTutorFilter('')
     setPage(1)
+    clearSelection()
+  }
+
+  const isSelectable = (row: AssignmentItem) => row.can_update || row.can_change_tutor
+  const selectableRows = useMemo(() => rows.filter(isSelectable), [rows])
+
+  const toggle = (row: AssignmentItem, checked: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current)
+
+      if (!checked) {
+        next.delete(row.id)
+
+        return next
+      }
+
+      next.add(row.id)
+
+      return next
+    })
+  }
+
+  /**
+   * "Select all filtered": collect every selectable id under the current
+   * filters, not just the current page. The dialog chunks the result into
+   * server-sized requests, so the selection is intentionally not capped.
+   */
+  const selectAllFiltered = async () => {
+    const token = selectionToken.current + 1
+    selectionToken.current = token
+    setSelectingAll(true)
+
+    try {
+      const collected = new Set<number>()
+      let currentPage = 1
+      let lastPage = 1
+
+      do {
+        const result = await listResource<AssignmentItem>('assignments', {
+          page: currentPage,
+          perPage: SELECTION_PAGE_SIZE,
+          filter: filters,
+        })
+
+        for (const row of result.data) {
+          if (isSelectable(row)) {
+            collected.add(row.id)
+          }
+        }
+
+        lastPage = result.meta.last_page
+        currentPage += 1
+      } while (currentPage <= lastPage)
+
+      if (selectionToken.current === token) {
+        setSelected(collected)
+      }
+    } catch (failure) {
+      toast.error(toApiError(failure).message)
+    } finally {
+      setSelectingAll(false)
+    }
+  }
+
+  const allOnPageSelected =
+    selectableRows.length > 0 && selectableRows.every((row) => selected.has(row.id))
+  const someOnPageSelected = selectableRows.some((row) => selected.has(row.id))
+
+  const toggleAllOnPage = () => {
+    setSelected((current) => {
+      const next = new Set(current)
+
+      if (allOnPageSelected) {
+        for (const row of selectableRows) {
+          next.delete(row.id)
+        }
+
+        return next
+      }
+
+      for (const row of selectableRows) {
+        next.add(row.id)
+      }
+
+      return next
+    })
+  }
+
+  const changePage = (nextPage: number) => {
+    // Selection survives paging: it can span the whole filtered set.
+    setPage(nextPage)
   }
 
   const updateMutation = useUpdateResource<AssignmentItem>('assignments')
@@ -244,6 +386,16 @@ export function AssignmentsPage() {
     try {
       await deleteMutation.mutateAsync(deleting.id)
       toast.success(t('orders.assignment.deletedToast'))
+      setSelected((current) => {
+        if (!current.has(deleting.id)) {
+          return current
+        }
+
+        const next = new Set(current)
+        next.delete(deleting.id)
+
+        return next
+      })
       setDeleting(null)
       await refetch()
     } catch (failure) {
@@ -287,6 +439,32 @@ export function AssignmentsPage() {
           : '—',
     },
   ]
+
+  if (canManage) {
+    columns.unshift({
+      key: 'select',
+      header: (
+        <PageSelectAll
+          label={t('orders.assignment.bulkEdit.selectAllOnPage')}
+          checked={allOnPageSelected}
+          disabled={selectableRows.length === 0}
+          indeterminate={someOnPageSelected && !allOnPageSelected}
+          onChange={toggleAllOnPage}
+        />
+      ),
+      render: (row) => (
+        <input
+          type="checkbox"
+          aria-label={t('orders.assignment.bulkEdit.selectRow', {
+            student: row.student?.full_name ?? row.id,
+          })}
+          checked={selected.has(row.id) && isSelectable(row)}
+          disabled={!isSelectable(row)}
+          onChange={(event) => toggle(row, event.target.checked)}
+        />
+      ),
+    })
+  }
 
   if (canManage) {
     columns.push({
@@ -349,6 +527,7 @@ export function AssignmentsPage() {
             onChange={(value) => {
               setOrderFilter(value)
               setPage(1)
+              clearSelection()
             }}
           />
 
@@ -361,6 +540,7 @@ export function AssignmentsPage() {
             onChange={(value) => {
               setStudentFilter(value)
               setPage(1)
+              clearSelection()
             }}
           />
 
@@ -374,6 +554,7 @@ export function AssignmentsPage() {
             onChange={(value) => {
               setInstitutionFilter(value)
               setPage(1)
+              clearSelection()
             }}
           />
 
@@ -386,6 +567,7 @@ export function AssignmentsPage() {
             onChange={(value) => {
               setTutorFilter(value)
               setPage(1)
+              clearSelection()
             }}
           />
         </div>
@@ -395,6 +577,40 @@ export function AssignmentsPage() {
         </Button>
       </div>
 
+      {canManage ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+          {selected.size > 0 ? (
+            <>
+              <span>{t('orders.assignment.bulkEdit.selected', { count: selected.size })}</span>
+              <Button variant="ghost" size="sm" onClick={clearSelection}>
+                {t('orders.assignment.bulkEdit.clearSelection')}
+              </Button>
+              <Button size="sm" onClick={() => setBulkUpdateOpen(true)}>
+                {t('orders.assignment.bulkEdit.action')}
+              </Button>
+            </>
+          ) : (
+            <span className="text-muted-foreground">
+              {t('orders.assignment.bulkEdit.selectionHint')}
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={selectingAll || isLoading || (meta?.total ?? 0) === 0}
+            onClick={() => {
+              void selectAllFiltered()
+            }}
+          >
+            {selectingAll ? (
+              <Spinner />
+            ) : (
+              t('orders.assignment.bulkEdit.selectAllFiltered', { count: meta?.total ?? 0 })
+            )}
+          </Button>
+        </div>
+      ) : null}
+
       <DataTable<AssignmentItem>
         columns={columns}
         rows={rows}
@@ -402,13 +618,30 @@ export function AssignmentsPage() {
         isLoading={isLoading}
         error={error?.message ?? null}
         meta={meta}
-        onPageChange={setPage}
+        onPageChange={changePage}
         onRetry={() => {
           void refetch()
         }}
         emptyTitle={t('orders.assignment.emptyTitle')}
         emptyDescription={t('orders.assignment.emptyDescription')}
       />
+
+      {canManage && bulkUpdateOpen ? (
+        <BulkAssignmentUpdateDialog
+          open
+          ids={[...selected]}
+          onOpenChange={(open) => {
+            setBulkUpdateOpen(open)
+
+            if (!open) {
+              clearSelection()
+            }
+          }}
+          onDone={() => {
+            void refetch()
+          }}
+        />
+      ) : null}
 
       {singleOpen ? (
         <CreateAssignmentDialog open={singleOpen} onOpenChange={setSingleOpen} />

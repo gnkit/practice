@@ -227,6 +227,45 @@ final class DataScope
             || self::placementMatches(UserPlacement::context($student), $viewer);
     }
 
+    /**
+     * Write scope for a batch of students: the subset of the given ids the
+     * viewer may manage. Same rule as canManageStudent(), but resolved in one
+     * query so a 100-row batch does not lazy-load every placement chain.
+     *
+     * Writes are placement-only: a module view_all never widens this.
+     *
+     * @param  list<int>  $studentIds
+     * @return array<int, true>
+     */
+    public static function managedStudentIds(User $viewer, array $studentIds): array
+    {
+        if ($studentIds === []) {
+            return [];
+        }
+
+        if (self::isGlobalAdmin($viewer)) {
+            return array_fill_keys($studentIds, true);
+        }
+
+        $facultyIds = self::facultyIds($viewer);
+        $departmentIds = self::departmentIds($viewer);
+
+        if ($facultyIds === [] && $departmentIds === []) {
+            return [];
+        }
+
+        $query = User::query()->whereIn('id', $studentIds);
+        UserPlacement::applyScope($query, $facultyIds, $departmentIds);
+
+        $managed = [];
+
+        foreach ($query->pluck('id') as $id) {
+            $managed[(int) $id] = true;
+        }
+
+        return $managed;
+    }
+
     public static function canManageAssignment(User $viewer, Assignment $assignment): bool
     {
         $assignment->loadMissing('student');

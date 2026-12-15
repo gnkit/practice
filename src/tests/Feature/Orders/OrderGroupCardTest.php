@@ -84,25 +84,23 @@ class OrderGroupCardTest extends TestCase
 
         $this->assertCount(12, $roster);
 
-        $groupId = $this->actingAs($admin)
+        $created = $this->actingAs($admin)
             ->postJson("/api/v1/orders/{$order->id}/sections/{$section->id}/groups", [
                 'group_id' => $group->id,
                 'group_label' => '6B01405-25/1 мемлекеттік грант негізінде қазақ тобы',
+                'blocks' => [[
+                    'student_ids' => collect($roster)->pluck('id')->all(),
+                    'institution_id' => $institution->id,
+                    'place_label' => $institution->name,
+                    'tutor_id' => $teacher->id,
+                    'supervisor_label' => "Шарипова Г.К.\nКандидат наук, Доцент",
+                ]],
             ])
             ->assertCreated()
-            ->json('data.id');
-
-        $rows = $this->actingAs($admin)
-            ->postJson("/api/v1/orders/{$order->id}/groups/{$groupId}/students/bulk", [
-                'student_ids' => collect($roster)->pluck('id')->all(),
-                'institution_id' => $institution->id,
-                'place_label' => $institution->name,
-                'tutor_id' => $teacher->id,
-                'supervisor_label' => "Шарипова Г.К.\nКандидат наук, Доцент",
-            ])
-            ->assertCreated()
-            ->assertJsonCount(12, 'data')
             ->json('data');
+
+        $groupId = $created['id'];
+        $rows = $created['students'];
 
         $this->assertSame(range(1, 12), collect($rows)->pluck('row_no')->all());
         $this->assertSame($institution->name, $rows[0]['place_label']);

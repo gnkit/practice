@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\UserStatus;
 use App\Exceptions\ApiConflictException;
 use App\Models\Group;
+use App\Models\Institution;
 use App\Models\Order;
 use App\Models\OrderGroup;
 use App\Models\OrderGroupStudent;
@@ -114,16 +115,22 @@ final class OrderCompositionService
                 ]);
             }
 
-            /** @var list<int>|null $studentIds */
-            $studentIds = isset($data['student_ids']) && is_array($data['student_ids'])
-                ? array_values(array_map('intval', $data['student_ids']))
-                : null;
-            $composition = [
-                'institution_id' => $data['institution_id'] ?? null,
-                'place_label' => (string) ($data['place_label'] ?? ''),
-                'tutor_id' => $data['tutor_id'] ?? null,
-                'supervisor_label' => (string) ($data['supervisor_label'] ?? ''),
-            ];
+            /** @var list<array<string, mixed>> $blocks */
+            $blocks = isset($data['blocks']) && is_array($data['blocks']) ? $data['blocks'] : [];
+            $this->assertBlocksAreDisjoint($blocks);
+
+            // Spec 124: the whole order, not just the new group, must not
+            // already contain these students.
+            /** @var list<int> $blockStudentIds */
+            $blockStudentIds = [];
+
+            foreach ($blocks as $block) {
+                foreach ((array) ($block['student_ids'] ?? []) as $studentId) {
+                    $blockStudentIds[] = (int) $studentId;
+                }
+            }
+
+            $this->assertStudentsNotInOrder($locked, $blockStudentIds, 'blocks');
 
             /** @var Group $group */
             $group = Group::query()->with('program')->findOrFail((int) $data['group_id']);
@@ -132,13 +139,7 @@ final class OrderCompositionService
             $data['program_label_kk'] = $this->programLabel($group, 'kk');
             $data['program_label_ru'] = $this->programLabel($group, 'ru');
 
-            unset(
-                $data['student_ids'],
-                $data['place_label'],
-                $data['supervisor_label'],
-                $data['institution_id'],
-                $data['tutor_id'],
-            );
+            unset($data['blocks']);
 
             $row = $current->groups()->create($data);
 
@@ -147,8 +148,15 @@ final class OrderCompositionService
                 'group_id' => $row->group_id,
             ]);
 
-            if ($studentIds !== null) {
-                $this->attachStudents($locked, $row, $studentIds, $composition, $actor);
+            foreach ($blocks as $block) {
+                /** @var list<int> $blockStudentIds */
+                $blockStudentIds = array_values(array_map('intval', (array) ($block['student_ids'] ?? [])));
+                $this->attachStudents($locked, $row, $blockStudentIds, [
+                    'institution_id' => (int) ($block['institution_id'] ?? 0),
+                    'place_label' => (string) ($block['place_label'] ?? ''),
+                    'tutor_id' => (int) ($block['tutor_id'] ?? 0),
+                    'supervisor_label' => (string) ($block['supervisor_label'] ?? ''),
+                ], $actor);
             }
 
             return $row->refresh();
@@ -223,6 +231,7 @@ final class OrderCompositionService
             $current = $this->groupOfOrder($locked, $group);
 
             $this->assertStudent($data);
+            $this->assertInstitution($data);
             $this->assertTutor($data);
 
             if ($current->students()->where('student_id', $data['student_id'])->exists()) {
@@ -230,6 +239,13 @@ final class OrderCompositionService
                     'student_id' => __('messages.orders.students_already_in_group'),
                 ]);
             }
+
+            $this->assertStudentsNotInOrder(
+                $locked,
+                [(int) $data['student_id']],
+                'student_id',
+                $current,
+            );
 
             $data['row_no'] = $this->nextRowNo($current);
 
@@ -247,7 +263,7 @@ final class OrderCompositionService
     }
 
     /**
-     * @param  array{student_ids: list<int>, institution_id?: int|null, place_label: string, tutor_id?: int|null, supervisor_label: string}  $data
+     * @param  array{student_ids: list<int>, institution_id: int, place_label: string, tutor_id: int, supervisor_label: string}  $data
      * @return Collection<int, OrderGroupStudent>
      */
     public function bulkAddStudents(Order $order, OrderGroup $group, array $data, User $actor): Collection
@@ -269,8 +285,60 @@ final class OrderCompositionService
     }
 
     /**
+     * Appends one or more blocks to an existing group in one transaction.
+     * Used by the group card when only part of the roster was entered
+     * initially: the remaining students can be added later without creating
+     * a second order group.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     * @return Collection<int, OrderGroupStudent>
+     */
+    public function bulkAddStudentBlocks(
+        Order $order,
+        OrderGroup $group,
+        array $blocks,
+        User $actor,
+    ): Collection {
+        return DB::transaction(function () use ($order, $group, $blocks, $actor): Collection {
+            $locked = $this->lockDraft($order);
+            $current = $this->groupOfOrder($locked, $group);
+
+            $this->assertBlocksAreDisjoint($blocks);
+
+            /** @var list<int> $allStudentIds */
+            $allStudentIds = [];
+
+            foreach ($blocks as $block) {
+                foreach ((array) ($block['student_ids'] ?? []) as $studentId) {
+                    $allStudentIds[] = (int) $studentId;
+                }
+            }
+
+            $allStudentIds = array_values(array_unique($allStudentIds));
+            $this->assertStudentsNotInOrder($locked, $allStudentIds, 'blocks', $current);
+
+            foreach ($blocks as $block) {
+                $this->attachStudents($locked, $current, array_values(array_map(
+                    'intval',
+                    (array) ($block['student_ids'] ?? []),
+                )), [
+                    'institution_id' => (int) ($block['institution_id'] ?? 0),
+                    'place_label' => (string) ($block['place_label'] ?? ''),
+                    'tutor_id' => (int) ($block['tutor_id'] ?? 0),
+                    'supervisor_label' => (string) ($block['supervisor_label'] ?? ''),
+                ], $actor);
+            }
+
+            return $current->students()
+                ->whereIn('student_id', $allStudentIds)
+                ->with(['student', 'tutor'])
+                ->get();
+        });
+    }
+
+    /**
      * @param  list<int>  $studentIds
-     * @param  array{institution_id?: int|null, place_label: string, tutor_id?: int|null, supervisor_label: string}  $data
+     * @param  array{institution_id: int, place_label: string, tutor_id: int, supervisor_label: string}  $data
      */
     private function attachStudents(
         Order $order,
@@ -288,6 +356,8 @@ final class OrderCompositionService
             ]);
         }
 
+        $this->assertStudentsNotInOrder($order, $studentIds, 'student_ids', $group);
+
         $students = User::query()
             ->whereIn('id', $studentIds)
             ->where('status', UserStatus::Active)
@@ -300,6 +370,7 @@ final class OrderCompositionService
             ]);
         }
 
+        $this->assertInstitution($data);
         $this->assertTutor($data);
 
         $next = $this->nextRowNo($group);
@@ -311,9 +382,9 @@ final class OrderCompositionService
                 'order_group_id' => $group->id,
                 'row_no' => $next + $index,
                 'student_id' => $studentId,
-                'institution_id' => $data['institution_id'] ?? null,
+                'institution_id' => (int) $data['institution_id'],
                 'place_label' => $data['place_label'],
-                'tutor_id' => $data['tutor_id'] ?? null,
+                'tutor_id' => (int) $data['tutor_id'],
                 'supervisor_label' => $data['supervisor_label'],
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -343,6 +414,10 @@ final class OrderCompositionService
             $locked = $this->lockDraft($order);
             $current = $this->groupOfOrder($locked, $group);
             $row = $this->studentOf($current, $student);
+
+            if (array_key_exists('institution_id', $data)) {
+                $this->assertInstitution($data);
+            }
 
             if (array_key_exists('tutor_id', $data)) {
                 $this->assertTutor($data);
@@ -468,14 +543,97 @@ final class OrderCompositionService
         }
     }
 
-    /** @param array<string, mixed> $data */
-    private function assertTutor(array $data): void
+    /**
+     * Blocks of one group creation must distribute disjoint students:
+     * a student is placed by exactly one block (place + tutor pair).
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     */
+    private function assertBlocksAreDisjoint(array $blocks): void
     {
-        if (! isset($data['tutor_id'])) {
+        $seen = [];
+
+        foreach ($blocks as $index => $block) {
+            $studentIds = isset($block['student_ids']) && is_array($block['student_ids'])
+                ? array_map('intval', $block['student_ids'])
+                : [];
+
+            foreach ($studentIds as $studentId) {
+                if (isset($seen[$studentId])) {
+                    throw ValidationException::withMessages([
+                        'blocks' => __('messages.orders.blocks_overlap'),
+                    ]);
+                }
+
+                $seen[$studentId] = true;
+            }
+
+            $extras = isset($block['extra_institution_ids']) && is_array($block['extra_institution_ids'])
+                ? array_map('intval', $block['extra_institution_ids'])
+                : [];
+
+            if (isset($block['institution_id']) && in_array((int) $block['institution_id'], $extras, true)) {
+                throw ValidationException::withMessages([
+                    "blocks.{$index}.extra_institution_ids" => __('messages.orders.extra_place_duplicate'),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Spec 124: a student appears at most once in an order — in any
+     * section or group. The current group is excluded because same-group
+     * duplicates are reported by a more specific message before this
+     * check. Cross-order overlaps are not blocked here (ADR-079): they
+     * stay `student_busy` warnings.
+     *
+     * @param  list<int>  $studentIds
+     */
+    private function assertStudentsNotInOrder(
+        Order $order,
+        array $studentIds,
+        string $field,
+        ?OrderGroup $ignoreGroup = null,
+    ): void {
+        if ($studentIds === []) {
             return;
         }
 
-        $tutor = User::query()->find($data['tutor_id']);
+        $query = OrderGroupStudent::query()
+            ->whereIn('student_id', $studentIds)
+            ->whereHas('group.section', fn ($query) => $query->where('order_id', $order->id));
+
+        if ($ignoreGroup !== null) {
+            $query->where('order_group_id', '!=', $ignoreGroup->id);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages([
+                $field => __('messages.orders.students_already_in_order'),
+            ]);
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertInstitution(array $data): void
+    {
+        $institution = isset($data['institution_id'])
+            ? Institution::query()->find($data['institution_id'])
+            : null;
+
+        if (! $institution instanceof Institution) {
+            throw ValidationException::withMessages([
+                'institution_id' => __('messages.orders.invalid_institution'),
+            ]);
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertTutor(array $data): void
+    {
+        $tutor = isset($data['tutor_id'])
+            ? User::query()->find($data['tutor_id'])
+            : null;
 
         if (! $tutor instanceof User
             || $tutor->status !== UserStatus::Active

@@ -28,9 +28,9 @@ class StoreOrderStudentRequest extends FormRequest
     {
         return [
             'student_id' => ['required', 'integer', Rule::exists('users', 'id')],
-            'institution_id' => ['nullable', 'integer', Rule::exists('institutions', 'id')],
+            'institution_id' => ['required', 'integer', Rule::exists('institutions', 'id')],
             'place_label' => ['required', 'string', 'max:1000'],
-            'tutor_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
+            'tutor_id' => ['required', 'integer', Rule::exists('users', 'id')],
             'supervisor_label' => ['required', 'string', 'max:500'],
         ];
     }

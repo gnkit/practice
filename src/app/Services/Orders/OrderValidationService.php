@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Orders;
 
 use App\Enums\OrderStatus;
+use App\Enums\UserStatus;
 use App\Models\Institution;
 use App\Models\Order;
 use App\Models\OrderGroupStudent;
@@ -103,6 +104,62 @@ final class OrderValidationService
                     if (trim($student->place_label) === '' || trim($student->supervisor_label) === '') {
                         throw ValidationException::withMessages([
                             'students' => __('messages.orders.student_labels_required'),
+                        ]);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Sign gate, on top of the document readiness check:
+     * - spec 124: a student appears at most once in the order (any section
+     *   or group) — composition guards this, the sign re-check covers rows
+     *   written directly;
+     * - spec 123: every row must still point at an active teacher (place/
+     *   tutor FKs are NOT NULL and institution deletion is restricted, so
+     *   only tutor eligibility can decay between composition and signing).
+     *
+     * Draft document generation deliberately does not use this gate.
+     */
+    public function assertCanSign(Order $order): void
+    {
+        $order->loadMissing([
+            'sections.groups.students.student',
+            'sections.groups.students.tutor',
+        ]);
+
+        /** @var array<int, true> $seenStudents */
+        $seenStudents = [];
+
+        foreach ($order->sections as $section) {
+            foreach ($section->groups as $group) {
+                foreach ($group->students as $student) {
+                    $studentId = (int) $student->student_id;
+
+                    if (isset($seenStudents[$studentId])) {
+                        throw ValidationException::withMessages([
+                            'students' => __('messages.orders.student_duplicated', [
+                                'name' => $student->student->full_name,
+                            ]),
+                        ]);
+                    }
+
+                    $seenStudents[$studentId] = true;
+                }
+            }
+        }
+
+        foreach ($order->sections as $section) {
+            foreach ($section->groups as $group) {
+                foreach ($group->students as $student) {
+                    $tutor = $student->tutor;
+
+                    if ($tutor === null
+                        || $tutor->status !== UserStatus::Active
+                        || ! $tutor->hasRole('teacher')) {
+                        throw ValidationException::withMessages([
+                            'tutor_id' => __('messages.orders.tutor_not_active'),
                         ]);
                     }
                 }

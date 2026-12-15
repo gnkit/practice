@@ -56,6 +56,38 @@ export function buildChecklist(order: OrderDetailItem | undefined): ChecklistIte
       if (missingLabels) {
         items.push({ id: 'student-labels', status: 'error', sectionId: section.id })
       }
+
+      // Spec 123: signing additionally requires a main place and an
+      // active-teacher tutor on every row (the server FKs are NOT NULL;
+      // this mirror catches stale tutor assignments in the UI data).
+      const missingAssignmentData = group.students.some(
+        (student) => student.institution_id === null || student.tutor_id === null,
+      )
+
+      if (missingAssignmentData) {
+        items.push({ id: 'student-place-tutor', status: 'error', sectionId: section.id })
+      }
+    }
+  }
+
+  // Spec 124: a student may appear only once in the order (any section or
+  // group). The server blocks this at composition and re-checks it on
+  // signing; this mirror flags rows written outside the API.
+  const seenStudents = new Set<number>()
+
+  for (const section of order.sections) {
+    for (const group of section.groups) {
+      for (const student of group.students) {
+        if (seenStudents.has(student.student_id)) {
+          items.push({
+            id: 'student-duplicate',
+            status: 'error',
+            sectionId: section.id,
+          })
+        } else {
+          seenStudents.add(student.student_id)
+        }
+      }
     }
   }
 

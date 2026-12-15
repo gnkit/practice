@@ -55,7 +55,16 @@ docker compose exec php php artisan db:seed --class=DemoSeeder
 ```
 
 `DemoSeeder` создаёт демо-пользователей `990000000001`–`009` с паролем
-`DEMO_PASSWORD`. Админа можно создать отдельно:
+`DEMO_PASSWORD`. Реалистичный набор данных (78 студентов, 18 преподавателей,
+10 организаций, 4 приказа с дневниками и оценками) — отдельным сидером после
+чистой БД:
+
+```bash
+docker compose exec php php artisan migrate:fresh --seed
+docker compose exec php php artisan db:seed --class=RealisticDemoSeeder
+```
+
+Админа можно создать отдельно:
 
 ```bash
 docker compose exec php php artisan practice:create-admin <IIN>

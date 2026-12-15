@@ -7,6 +7,7 @@ namespace Database\Factories;
 use App\Models\Institution;
 use App\Models\OrderGroup;
 use App\Models\OrderGroupStudent;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -26,7 +27,14 @@ class OrderGroupStudentFactory extends Factory
             'student_id' => User::factory(),
             'institution_id' => Institution::factory(),
             'place_label' => 'Тараз қаласы, № 5 мектеп-гимназиясы',
-            'tutor_id' => null,
+            // Spec 123: rows must carry a main place and an active teacher.
+            'tutor_id' => User::factory()->afterCreating(
+                static function (User $tutor): void {
+                    if (Role::query()->where('name', 'teacher')->exists()) {
+                        $tutor->assignRole('teacher');
+                    }
+                },
+            ),
             'supervisor_label' => 'Кудебаева З.Н., п.ғ.к., доцент',
         ];
     }

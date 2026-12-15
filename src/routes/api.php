@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentBulkController;
+use App\Http\Controllers\Api\V1\Orders\AssignmentBulkUpdateController;
 use App\Http\Controllers\Api\V1\Orders\AssignmentController;
 use App\Http\Controllers\Api\V1\Orders\DiaryController;
 use App\Http\Controllers\Api\V1\Orders\DiaryPeriodCorrectionController;
@@ -16,6 +17,7 @@ use App\Http\Controllers\Api\V1\Orders\DiarySchoolCharacteristicController;
 use App\Http\Controllers\Api\V1\Orders\DiarySchoolConfirmationController;
 use App\Http\Controllers\Api\V1\Orders\DiaryWeekController;
 use App\Http\Controllers\Api\V1\Orders\InstitutionController;
+use App\Http\Controllers\Api\V1\Orders\OrderAssignmentController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
 use App\Http\Controllers\Api\V1\Orders\OrderGroupController;
 use App\Http\Controllers\Api\V1\Orders\OrderGroupStudentController;
@@ -137,9 +139,19 @@ Route::prefix('v1')->group(function (): void {
         Route::post('orders/{order}/groups/{group}/students/bulk', [OrderGroupStudentController::class, 'bulk']);
         Route::patch('orders/{order}/groups/{group}/students/{studentRow}', [OrderGroupStudentController::class, 'update']);
         Route::delete('orders/{order}/groups/{group}/students/{studentRow}', [OrderGroupStudentController::class, 'destroy']);
+
+        Route::post('orders/{order}/assignments/preview', [OrderAssignmentController::class, 'preview'])
+            ->middleware('throttle:bulk');
+        Route::post('orders/{order}/assignments', [OrderAssignmentController::class, 'store'])
+            ->middleware('throttle:bulk');
+
         Route::post('assignments/bulk/preview', [AssignmentBulkController::class, 'preview'])
             ->middleware('throttle:bulk');
         Route::post('assignments/bulk', [AssignmentBulkController::class, 'store'])
+            ->middleware('throttle:bulk');
+        Route::post('assignments/bulk-update/preview', [AssignmentBulkUpdateController::class, 'preview'])
+            ->middleware('throttle:bulk');
+        Route::post('assignments/bulk-update', [AssignmentBulkUpdateController::class, 'store'])
             ->middleware('throttle:bulk');
         Route::apiResource('assignments', AssignmentController::class)
             ->parameters(['assignments' => 'assignment']);

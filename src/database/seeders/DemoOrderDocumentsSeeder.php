@@ -41,6 +41,22 @@ final class DemoOrderDocumentsSeeder extends Seeder
             $this->call(DemoSeeder::class);
         }
 
+        // RealisticDemoSeeder uses the same №582 for its full order. Do not
+        // delete and shrink that dataset with the small preview order.
+        $existing582 = Order::query()->where('number', '582')->first();
+
+        if ($existing582 !== null
+            && OrderGroupStudent::query()
+                ->whereHas('group.section', fn ($query) => $query->where('order_id', $existing582->id))
+                ->count() > 10) {
+            $this->command?->warn(
+                '№582 already contains the realistic dataset; DemoOrderDocumentsSeeder skipped. '
+                .'Run migrate:fresh --seed to switch back to the small preview set.',
+            );
+
+            return;
+        }
+
         $teacher = User::query()->where('iin', '990000000005')->firstOrFail();
         $teacher->forceFill(['degree' => 'п.ғ.к.', 'academic_title' => 'Доцент', 'position' => 'Доцент'])->save();
         $teacherB = User::query()->where('iin', '990000000009')->firstOrFail();
@@ -65,6 +81,20 @@ final class DemoOrderDocumentsSeeder extends Seeder
         ]);
 
         $students = $this->demoStudents($facultyId, $departmentId, $groupA, $groupB);
+
+        // Spec 124: one order lists a student once, so multi-section demo
+        // orders use disjoint halves of the cast (even indices in group A,
+        // odd indices in group B).
+        $groupAStudents = array_values(array_filter(
+            $students,
+            static fn (int $index): bool => $index % 2 === 0,
+            ARRAY_FILTER_USE_KEY,
+        ));
+        $groupBStudents = array_values(array_filter(
+            $students,
+            static fn (int $index): bool => $index % 2 === 1,
+            ARRAY_FILTER_USE_KEY,
+        ));
 
         $supervisors = [
             [$teacher, 'Демо Преподаватель, п.ғ.к., доцент'],
@@ -151,7 +181,7 @@ final class DemoOrderDocumentsSeeder extends Seeder
                     'groups' => [[
                         'group_id' => $groupB->id,
                         'label' => 'ДЕМО-B-1 ақылы негізде қазақ тобы',
-                        'rows' => $this->rows($students, 5, 1, $places, $supervisors),
+                        'rows' => $this->rows($groupBStudents, 5, 0, $places, $supervisors),
                     ]],
                 ],
                 [
@@ -160,7 +190,9 @@ final class DemoOrderDocumentsSeeder extends Seeder
                     'groups' => [[
                         'group_id' => $groupA->id,
                         'label' => 'ДЕМО-A-1 мемлекеттік грант негізінде қазақ тобы',
-                        'rows' => $this->rows($students, 18, 0, $places, $supervisors),
+                        // The remaining group-A students; disjoint from
+                        // the group-B section above (spec 124).
+                        'rows' => $this->rows($groupAStudents, 9, 0, $places, $supervisors),
                     ]],
                 ],
             ]),

@@ -226,6 +226,87 @@ export interface BulkCreateResult {
   summary: { create: number; skip: number; warning: number; weeks: number }
 }
 
+export interface OrderAssignmentPayload {
+  section_id?: number | undefined
+  group_id?: number | undefined
+}
+
+export interface OrderGroupBlockPayload {
+  student_ids: number[]
+  institution_id: number
+  extra_institution_ids?: number[] | undefined
+  place_label: string
+  tutor_id: number
+  supervisor_label: string
+}
+
+export interface OrderAssignmentRow extends BulkPreviewRow {
+  institution_id: number | null
+  tutor_id: number | null
+  starts_on: string | null
+  ends_on: string | null
+  place_label?: string | null | undefined
+  supervisor_label?: string | null | undefined
+}
+
+export interface OrderAssignmentPreview {
+  students: OrderAssignmentRow[]
+  summary: { create: number; skip: number; warning: number; weeks: number }
+}
+
+export interface OrderAssignmentCreated {
+  assignment_id: number
+  diary_id: number
+  student: AssignmentPerson
+  institution_id: number
+  tutor_id: number
+  starts_on: string
+  ends_on: string
+}
+
+export interface OrderAssignmentResult {
+  created: OrderAssignmentCreated[]
+  skipped: OrderAssignmentRow[]
+  warnings: OrderAssignmentRow[]
+  remaining: number
+  summary: { create: number; skip: number; warning: number; weeks: number; remaining: number }
+}
+
+export interface BulkAssignmentUpdatePayload {
+  ids: number[]
+  institution_id?: number | undefined
+  tutor_id?: number | undefined
+  reason?: string | undefined
+  confirm?: boolean | undefined
+}
+
+export interface BulkAssignmentUpdateRow {
+  id: number
+  student_id: number | null
+  student_name: string | null
+  order_id: number | null
+  order_number: string | null
+  institution_id: number | null
+  tutor_id: number | null
+  starts_on: string | null
+  ends_on: string | null
+  published: boolean
+  status: 'ready' | 'skipped' | 'updated'
+  code: string | null
+  message: string | null
+}
+
+export interface BulkAssignmentUpdatePreview {
+  assignments: BulkAssignmentUpdateRow[]
+  summary: { ready: number; skipped: number }
+}
+
+export interface BulkAssignmentUpdateResult {
+  updated: BulkAssignmentUpdateRow[]
+  skipped: BulkAssignmentUpdateRow[]
+  summary: { updated: number; skipped: number }
+}
+
 export interface OrdersQuery {
   page?: number | undefined
   perPage?: number | undefined
@@ -298,6 +379,52 @@ export async function previewBulkAssignments(payload: BulkPayload): Promise<Bulk
 export async function createBulkAssignments(payload: BulkPayload): Promise<BulkCreateResult> {
   const { data } = await axiosApi.post<{ data: BulkCreateResult }>(
     '/api/v1/assignments/bulk',
+    payload,
+  )
+
+  return data.data
+}
+
+export async function previewOrderAssignments(
+  orderId: number,
+  payload: OrderAssignmentPayload,
+): Promise<OrderAssignmentPreview> {
+  const { data } = await axiosApi.post<{ data: OrderAssignmentPreview }>(
+    `/api/v1/orders/${orderId}/assignments/preview`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function createOrderAssignments(
+  orderId: number,
+  payload: OrderAssignmentPayload,
+): Promise<OrderAssignmentResult> {
+  const { data } = await axiosApi.post<{ data: OrderAssignmentResult }>(
+    `/api/v1/orders/${orderId}/assignments`,
+    payload,
+  )
+
+  return data.data
+}
+
+export async function previewBulkAssignmentUpdate(
+  payload: BulkAssignmentUpdatePayload,
+): Promise<BulkAssignmentUpdatePreview> {
+  const { data } = await axiosApi.post<{ data: BulkAssignmentUpdatePreview }>(
+    '/api/v1/assignments/bulk-update/preview',
+    payload,
+  )
+
+  return data.data
+}
+
+export async function applyBulkAssignmentUpdate(
+  payload: BulkAssignmentUpdatePayload,
+): Promise<BulkAssignmentUpdateResult> {
+  const { data } = await axiosApi.post<{ data: BulkAssignmentUpdateResult }>(
+    '/api/v1/assignments/bulk-update',
     payload,
   )
 
@@ -763,6 +890,33 @@ export async function createOrderGroup(
   return data.data
 }
 
+export interface OrderGroupStudentsBlockPayload {
+  student_ids: number[]
+  institution_id: number
+  extra_institution_ids?: number[] | undefined
+  place_label: string
+  tutor_id: number
+  supervisor_label: string
+}
+
+export interface OrderGroupStudentsPayload {
+  blocks: OrderGroupStudentsBlockPayload[]
+}
+
+/** Appends blocks (place/tutor + students) to an existing group atomically. */
+export async function bulkAddOrderStudents(
+  orderId: number,
+  groupId: number,
+  payload: OrderGroupStudentsPayload,
+): Promise<OrderGroupStudentItem[]> {
+  const { data } = await axiosApi.post<{ data: OrderGroupStudentItem[] }>(
+    `/api/v1/orders/${orderId}/groups/${groupId}/students/bulk`,
+    payload,
+  )
+
+  return data.data
+}
+
 export async function getInstitution(id: number): Promise<InstitutionItem> {
   const { data } = await axiosApi.get<{ data: InstitutionItem }>(`/api/v1/institutions/${id}`)
 
@@ -772,8 +926,8 @@ export async function getInstitution(id: number): Promise<InstitutionItem> {
 export interface OrderStudentUpdatePayload {
   place_label?: string
   supervisor_label?: string
-  institution_id?: number | null
-  tutor_id?: number | null
+  institution_id?: number
+  tutor_id?: number
 }
 
 export async function updateOrderStudent(

@@ -156,6 +156,7 @@ final class OrderService
             }
 
             $this->validation->assertCanGenerate($locked);
+            $this->validation->assertCanSign($locked);
 
             $before = [
                 'number' => $locked->number,

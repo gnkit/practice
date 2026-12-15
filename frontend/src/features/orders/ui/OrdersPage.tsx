@@ -20,6 +20,7 @@ import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { orderGeneratedDocumentUrl, uploadOrderDocument, type OrderItem } from '../api/ordersApi'
 import { ordersKeys, useDeleteResource, useResourceList } from '../model/useOrders'
+import { OrderAssignmentsDialog } from './OrderAssignmentsDialog'
 
 function periodLabel(row: OrderItem): string {
   if (row.period_starts_on === null || row.period_starts_on === undefined) {
@@ -36,6 +37,7 @@ function periodLabel(row: OrderItem): string {
 export function OrdersPage() {
   const { user } = useUser()
   const canManage = can(user?.permissions ?? [], PERMISSIONS.ordersManage)
+  const canAssign = can(user?.permissions ?? [], PERMISSIONS.assignmentsManage)
   const queryClient = useQueryClient()
   const { t } = useTranslation()
 
@@ -50,6 +52,7 @@ export function OrdersPage() {
   const [uploadTarget, setUploadTarget] = useState<OrderItem | null>(null)
   const [uploading, setUploading] = useState(false)
   const [uploadPercent, setUploadPercent] = useState<number | null>(null)
+  const [assignOrderId, setAssignOrderId] = useState<number | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
@@ -234,6 +237,11 @@ export function OrdersPage() {
         <a className="text-sm underline" href={`/assignments?order_id=${row.id}`}>
           {t('nav.assignments')}
         </a>
+        {canAssign && row.status === 'signed' ? (
+          <Button variant="outline" size="sm" onClick={() => setAssignOrderId(row.id)}>
+            {t('orders.assignment.fromOrder.action')}
+          </Button>
+        ) : null}
         {row.can_delete ? (
           <Button
             variant="ghost"
@@ -376,6 +384,21 @@ export function OrdersPage() {
           void confirmDelete()
         }}
       />
+
+      {assignOrderId !== null ? (
+        <OrderAssignmentsDialog
+          open
+          orderId={assignOrderId}
+          onOpenChange={(next) => {
+            if (!next) {
+              setAssignOrderId(null)
+            }
+          }}
+          onDone={() => {
+            void refetch()
+          }}
+        />
+      ) : null}
     </div>
   )
 }

@@ -2,13 +2,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { axiosApi } from '@/shared/api/axiosApi'
 import {
   addDiaryReviewer,
+  applyBulkAssignmentUpdate,
   bulkOpenSubmission,
   confirmSchoolWeek,
   correctDiaryPeriod,
+  createOrderAssignments,
   deleteDiaryReviewer,
   deleteSchoolCharacteristicFile,
   listReviewerOptions,
   openWeekSubmission,
+  previewBulkAssignmentUpdate,
+  previewOrderAssignments,
   removeSchoolConfirmation,
   uploadSchoolCharacteristicFile,
 } from './ordersApi'
@@ -245,6 +249,88 @@ describe('submission window API', () => {
     expect(body(calls[0]!)).toEqual({
       diary_ids: [10, 11, 12],
       until: '2026-12-11',
+    })
+  })
+})
+
+describe('assignments workflow API', () => {
+  const originalAdapter = axiosApi.defaults.adapter
+  let calls: CapturedCall[] = []
+
+  beforeEach(() => {
+    calls = []
+    axiosApi.defaults.adapter = async (config) => {
+      calls.push({
+        method: config.method,
+        url: config.url,
+        data: config.data,
+        params: config.params,
+        skipAuthRedirect: config.skipAuthRedirect,
+      })
+
+      return { data: { data: {} }, status: 200, statusText: 'OK', headers: {}, config }
+    }
+  })
+
+  afterEach(() => {
+    axiosApi.defaults.adapter = originalAdapter!
+  })
+
+  it('previews assignments from an order', async () => {
+    await previewOrderAssignments(3, { section_id: 5 })
+
+    expect(calls[0]!).toMatchObject({
+      method: 'post',
+      url: '/api/v1/orders/3/assignments/preview',
+    })
+    expect(body(calls[0]!)).toEqual({ section_id: 5 })
+  })
+
+  it('creates assignments from an order', async () => {
+    await createOrderAssignments(3, { group_id: 9 })
+
+    expect(calls[0]!).toMatchObject({
+      method: 'post',
+      url: '/api/v1/orders/3/assignments',
+    })
+    expect(body(calls[0]!)).toEqual({ group_id: 9 })
+  })
+
+  it('previews a bulk assignment update', async () => {
+    await previewBulkAssignmentUpdate({
+      ids: [1, 2],
+      institution_id: 7,
+      reason: 'Новая организация',
+    })
+
+    expect(calls[0]!).toMatchObject({
+      method: 'post',
+      url: '/api/v1/assignments/bulk-update/preview',
+    })
+    expect(body(calls[0]!)).toEqual({
+      ids: [1, 2],
+      institution_id: 7,
+      reason: 'Новая организация',
+    })
+  })
+
+  it('applies a bulk assignment update with confirmation', async () => {
+    await applyBulkAssignmentUpdate({
+      ids: [1],
+      tutor_id: 4,
+      reason: 'Замена руководителя',
+      confirm: true,
+    })
+
+    expect(calls[0]!).toMatchObject({
+      method: 'post',
+      url: '/api/v1/assignments/bulk-update',
+    })
+    expect(body(calls[0]!)).toEqual({
+      ids: [1],
+      tutor_id: 4,
+      reason: 'Замена руководителя',
+      confirm: true,
     })
   })
 })

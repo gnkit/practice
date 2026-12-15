@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Assignments;
 
-use App\Enums\UserStatus;
 use App\Models\Assignment;
-use App\Models\Diary;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -15,7 +13,6 @@ use App\Services\Diaries\WeekGenerator;
 use App\Support\DataScope;
 use App\Support\TutorEligibility;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,10 +21,14 @@ use Illuminate\Validation\ValidationException;
  * `preview()` answers what would happen; `create()` does it inside a
  * transaction and re-checks every student. Overlaps are created and reported
  * as warnings (110); there is no confirmation flag.
+ *
+ * Eligibility lives in `AssignmentPlanner` and is shared with the order
+ * shortcut (122).
  */
 final class BulkAssignmentService
 {
     public function __construct(
+        private readonly AssignmentPlanner $planner,
         private readonly WeekGenerator $weeks,
         private readonly DiaryService $diaries,
         private readonly AuditLogger $audit,
@@ -152,9 +153,6 @@ final class BulkAssignmentService
     }
 
     /**
-     * Loads every student, existing assignment and overlapping diary in three
-     * queries instead of per-student lookups.
-     *
      * @param  array<string, mixed>  $data
      * @return list<array<string, mixed>>
      */
@@ -163,122 +161,16 @@ final class BulkAssignmentService
         /** @var list<int> $studentIds */
         $studentIds = array_values(array_unique(array_map('intval', $data['student_ids'] ?? [])));
 
-        $students = User::query()->whereIn('id', $studentIds)->get()->keyBy('id');
-
-        /** @var list<int> $assigned */
-        $assigned = Assignment::query()
-            ->where('order_id', $data['order_id'])
-            ->whereIn('student_id', $studentIds)
-            ->pluck('student_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-
-        /** @var Collection<int, Collection<int, Diary>> $overlaps */
-        $overlaps = Diary::query()
-            ->whereHas('assignment', fn ($query) => $query->whereIn('student_id', $studentIds))
-            ->whereDate('starts_on', '<=', $data['ends_on'])
-            ->whereDate('ends_on', '>=', $data['starts_on'])
-            ->with('assignment:id,student_id,institution_id')
-            ->get()
-            ->groupBy(static fn (Diary $diary): int => $diary->assignment->student_id);
-
-        $weeks = $this->weeks->count((string) $data['starts_on'], (string) $data['ends_on']);
-
-        $rows = [];
-
-        foreach ($studentIds as $studentId) {
-            /** @var User|null $student */
-            $student = $students->get($studentId);
-
-            $rows[] = $this->evaluate(
-                $studentId,
-                $student,
-                (int) $data['institution_id'],
-                in_array($studentId, $assigned, true),
-                $overlaps->get($studentId, Collection::make()),
-                $weeks,
-                $actor,
-            );
-        }
-
-        return $rows;
-    }
-
-    /**
-     * @param  Collection<int, Diary>  $overlaps
-     * @return array<string, mixed>
-     */
-    private function evaluate(
-        int $studentId,
-        ?User $student,
-        int $institutionId,
-        bool $alreadyAssigned,
-        Collection $overlaps,
-        int $weeks,
-        User $actor,
-    ): array {
-        if ($student === null || ! $student->hasRole('student')) {
-            return $this->row($studentId, null, 'skip', $weeks, 'not_a_student');
-        }
-
-        if ($student->status !== UserStatus::Active) {
-            return $this->row($studentId, null, 'skip', $weeks, 'inactive_student');
-        }
-
-        if (! DataScope::canManageStudent($actor, $student)) {
-            return $this->row($studentId, null, 'skip', $weeks, 'out_of_scope');
-        }
-
-        if ($alreadyAssigned) {
-            return $this->row($studentId, $student, 'skip', $weeks, 'already_assigned');
-        }
-
-        $sameInstitution = $overlaps->contains(
-            fn (Diary $diary): bool => $diary->assignment->institution_id === $institutionId,
-        );
-
-        if ($sameInstitution) {
-            return $this->row($studentId, $student, 'warning', $weeks, 'overlap_same_institution');
-        }
-
-        if ($overlaps->isNotEmpty()) {
-            return $this->row($studentId, $student, 'warning', $weeks, 'overlap_other_institution');
-        }
-
-        return $this->row($studentId, $student, 'create', $weeks, null);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function row(
-        int $studentId,
-        ?User $student,
-        string $status,
-        int $weeks,
-        ?string $reason,
-    ): array {
-        return [
+        $plans = array_map(static fn (int $studentId): array => [
+            'order_id' => (int) $data['order_id'],
             'student_id' => $studentId,
-            // Only an in-scope active student may be exposed. A skip row for a
-            // foreign/teacher/inactive id must not leak the name or IIN.
-            'student' => $student === null ? null : $this->studentPayload($student),
-            'status' => $status,
-            'weeks' => $weeks,
-            'reason' => $reason,
-        ];
-    }
+            'institution_id' => (int) $data['institution_id'],
+            'tutor_id' => (int) $data['tutor_id'],
+            'starts_on' => (string) $data['starts_on'],
+            'ends_on' => (string) $data['ends_on'],
+        ], $studentIds);
 
-    /**
-     * @return array{id: int, full_name: string, iin: string|null}
-     */
-    private function studentPayload(User $student): array
-    {
-        return [
-            'id' => $student->id,
-            'full_name' => $student->full_name,
-            'iin' => $student->iin,
-        ];
+        return $this->planner->evaluate($plans, $actor);
     }
 
     /**

@@ -213,9 +213,13 @@ class OrderDocumentTest extends TestCase
 
         app(OrderCompositionService::class)->addGroup($order, $section, [
             'group_id' => $group->id,
-            'student_ids' => [$student->id],
-            'place_label' => 'Место',
-            'supervisor_label' => 'Руководитель',
+            'blocks' => [[
+                'student_ids' => [$student->id],
+                'institution_id' => Institution::factory()->create()->id,
+                'place_label' => 'Место',
+                'tutor_id' => $this->userWithRole('teacher')->id,
+                'supervisor_label' => 'Руководитель',
+            ]],
         ], $admin);
 
         $program->update(['name_ru' => 'Переименованная программа', 'name_kk' => 'Өзгертілген бағдарлама']);

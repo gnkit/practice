@@ -28,6 +28,9 @@ docker compose exec php composer install
 docker compose exec php php artisan key:generate
 docker compose exec php php artisan migrate --seed
 docker compose exec php php artisan db:seed --class=DemoSeeder
+
+# опционально: реалистичный демо-набор (78 студентов, 4 приказа, дневники/оценки)
+docker compose exec php php artisan db:seed --class=RealisticDemoSeeder
 ```
 
 Frontend (local dev):

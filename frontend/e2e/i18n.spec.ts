@@ -59,6 +59,9 @@ test.describe('localized reference options', () => {
     await expect(page.getByRole('cell', { name: ruName })).toBeVisible()
 
     await page.getByLabel('Язык').selectOption('kk')
+    // The locale chunk loads asynchronously; wait until kk is applied so the
+    // full-page navigation below keeps it instead of racing the switch.
+    await expect(page.getByRole('link', { name: 'Факультеттер', exact: true })).toBeVisible()
     await page.goto('/assignments')
     await page.getByRole('button', { name: 'Жаппай тағайындау' }).click()
 

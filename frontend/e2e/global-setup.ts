@@ -77,7 +77,7 @@ export default async function globalSetup(): Promise<void> {
 
       await page.goto('/login')
       await page.getByLabel('ИИН').fill(account.iin)
-      await page.getByLabel('Пароль').fill(account.password)
+      await page.getByLabel('Пароль', { exact: true }).fill(account.password)
       await page.getByRole('button', { name: 'Войти' }).click()
       await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()
 

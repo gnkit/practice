@@ -16,23 +16,23 @@ test.describe('users', () => {
     const adminRow = page.getByRole('row').filter({ hasText: iin! })
 
     await expect(page.getByRole('heading', { name: 'Пользователи', level: 1 })).toBeVisible()
-    await page.getByLabel('Поиск').fill(iin!)
+    await page.getByLabel('Поиск', { exact: true }).fill(iin!)
     await expect(adminRow.first()).toBeVisible()
 
-    await page.getByLabel('Роль').selectOption({ label: 'Декан' })
+    await page.getByLabel('Роль', { exact: true }).selectOption({ label: 'Декан' })
     await expect(adminRow).toHaveCount(0)
 
-    await page.getByLabel('Роль').selectOption({ label: 'Администратор' })
+    await page.getByLabel('Роль', { exact: true }).selectOption({ label: 'Администратор' })
     await expect(adminRow.first()).toBeVisible()
   })
 
   test('role dialog requires a reason', async ({ page }) => {
     await page.goto('/')
     await page.goto('/users')
-    await page.getByLabel('Поиск').fill(iin!)
+    await page.getByLabel('Поиск', { exact: true }).fill(iin!)
 
     const row = page.getByRole('row').filter({ hasText: iin! })
-    await row.getByRole('button', { name: 'Роль' }).click()
+    await row.getByRole('button', { name: 'Роль', exact: true }).click()
 
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()

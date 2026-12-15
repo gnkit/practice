@@ -14,7 +14,7 @@ test('login form validates the IIN', async ({ page }) => {
   await page.goto('/login')
 
   await page.getByLabel('ИИН').fill('123')
-  await page.getByLabel('Пароль').fill('secret-password')
+  await page.getByLabel('Пароль', { exact: true }).fill('secret-password')
   await page.getByRole('button', { name: 'Войти' }).click()
 
   await expect(page.getByText('ИИН состоит из 12 цифр')).toBeVisible()
@@ -38,7 +38,7 @@ test('user can log in and log out', async ({ page }) => {
 
   await page.goto('/login')
   await page.getByLabel('ИИН').fill(iin!)
-  await page.getByLabel('Пароль').fill(password!)
+  await page.getByLabel('Пароль', { exact: true }).fill(password!)
   await page.getByRole('button', { name: 'Войти' }).click()
 
   await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible()

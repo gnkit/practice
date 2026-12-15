@@ -76,22 +76,65 @@ test.describe('week submission', () => {
     trackCleanup(`/api/v1/institutions/${institutionBody.data.id}`)
     await expect(dialog).toHaveCount(0)
 
-    // Order with a period that already ended
+    // Order with a period that already ended. Seeded via the API like in
+    // orders.spec.ts: the constructor has no editable order-number field.
     await page.goto('/orders')
-    await page.getByRole('button', { name: 'Добавить приказ' }).click()
-    dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Номер').fill(orderNumber)
-    await dialog.getByRole('button', { name: 'Добавить период' }).click()
-    await pickDate(dialog, 'С', startsOn)
-    await pickDate(dialog, 'По', endsOn)
-    const orderCreated = page.waitForResponse(
-      (response) =>
-        response.url().endsWith('/api/v1/orders') && response.request().method() === 'POST',
+
+    const createdOrder = await page.evaluate(
+      async ({ number, starts, ends }) => {
+        const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '')
+        const headers = {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-XSRF-TOKEN': xsrf,
+        }
+        const startYear = Number(starts.slice(0, 4))
+        const startMonth = Number(starts.slice(5, 7))
+        const academicYear =
+          startMonth >= 9 ? `${startYear}-${startYear + 1}` : `${startYear - 1}-${startYear}`
+        const orderResponse = await fetch('/api/v1/orders', {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          body: JSON.stringify({
+            type: 'direction',
+            number,
+            academic_year: academicYear,
+            title: `E2E приказ ${number}`,
+            preamble: 'БҰЙЫРАМЫН:',
+            signatory_label: 'E2E Подписант',
+          }),
+        })
+        const orderBody = await orderResponse.json()
+
+        if (orderResponse.status !== 201) {
+          return { status: orderResponse.status, body: orderBody, sectionStatus: 0 }
+        }
+
+        const sectionResponse = await fetch(`/api/v1/orders/${orderBody.data.id}/sections`, {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          body: JSON.stringify({
+            number_label: '1',
+            body: 'Практика {period}',
+            starts_on: starts,
+            ends_on: ends,
+          }),
+        })
+
+        return {
+          status: orderResponse.status,
+          body: orderBody,
+          sectionStatus: sectionResponse.status,
+        }
+      },
+      { number: orderNumber, starts: startsOn, ends: endsOn },
     )
-    await dialog.getByRole('button', { name: 'Сохранить' }).click()
-    const orderResponse = await orderCreated
-    const orderBody = await orderResponse.json()
-    trackCleanup(`/api/v1/orders/${orderBody.data.id}`)
+
+    expect(createdOrder.status, JSON.stringify(createdOrder.body)).toBe(201)
+    expect(createdOrder.sectionStatus).toBe(201)
+    trackCleanup(`/api/v1/orders/${createdOrder.body.data.id}`)
     await expect(page.getByRole('cell', { name: orderNumber })).toBeVisible()
 
     // A second reviewer to manage later

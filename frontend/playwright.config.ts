@@ -46,5 +46,11 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // Responsive/axe guards only; the full suite stays desktop-only.
+      name: 'mobile-chromium',
+      use: { ...devices['Pixel 7'] },
+      testMatch: '**/responsive.spec.ts',
+    },
   ],
 })

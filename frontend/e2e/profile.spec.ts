@@ -12,7 +12,7 @@ test.describe('profile editing', () => {
   test('admin opens the profile dialog from the users list', async ({ page }) => {
     await page.goto('/')
     await page.goto('/users')
-    await page.getByLabel('Поиск').fill(iin!)
+    await page.getByLabel('Поиск', { exact: true }).fill(iin!)
 
     const row = page.getByRole('row').filter({ hasText: iin! })
     await row.getByRole('button', { name: 'Изменить' }).click()

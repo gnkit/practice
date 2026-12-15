@@ -66,7 +66,7 @@ test.describe('reference data', () => {
     await page.goto('/reference/departments')
     await page.getByRole('button', { name: 'Добавить кафедру' }).click()
     dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Факультет').selectOption({ label: faculty })
+    await dialog.getByLabel('Факультет', { exact: true }).selectOption({ label: faculty })
     await dialog.getByLabel('Название (ru)').fill(department)
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByRole('cell', { name: department })).toBeVisible()

@@ -44,22 +44,63 @@ async function createInstitution(page: Page, name: string) {
   await expect(dialog).toHaveCount(0)
 }
 
+// The constructor has no order-number field (the number is assigned when
+// signing), and these specs key rows by number, so the order is seeded via
+// the API from the authenticated page. The constructor UI itself is covered
+// by order-editor.spec.ts; the assignment flows below stay UI-driven.
 async function createOrder(page: Page, number: string) {
   await page.goto('/orders')
-  await page.getByRole('button', { name: 'Добавить приказ' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Номер').fill(number)
-  await dialog.getByRole('button', { name: 'Добавить период' }).click()
-  await pickDate(dialog, 'С', '2026-01-19')
-  await pickDate(dialog, 'По', '2026-02-01')
-  const created = page.waitForResponse(
-    (response) =>
-      response.url().endsWith('/api/v1/orders') && response.request().method() === 'POST',
-  )
-  await dialog.getByRole('button', { name: 'Сохранить' }).click()
-  const response = await created
-  const body = await response.json()
-  trackCleanup(`/api/v1/orders/${body.data.id}`)
+
+  const created = await page.evaluate(async (orderNumber) => {
+    const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '')
+    const headers = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-XSRF-TOKEN': xsrf,
+    }
+    const orderResponse = await fetch('/api/v1/orders', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({
+        type: 'direction',
+        number: orderNumber,
+        academic_year: '2025-2026',
+        title: `E2E приказ ${orderNumber}`,
+        preamble: 'БҰЙЫРАМЫН:',
+        signatory_label: 'E2E Подписант',
+      }),
+    })
+    const orderBody = await orderResponse.json()
+
+    if (orderResponse.status !== 201) {
+      return { status: orderResponse.status, body: orderBody, sectionStatus: 0 }
+    }
+
+    const sectionResponse = await fetch(`/api/v1/orders/${orderBody.data.id}/sections`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({
+        number_label: '1',
+        body: 'Практика {period}',
+        starts_on: '2026-01-19',
+        ends_on: '2026-02-01',
+      }),
+    })
+
+    return {
+      status: orderResponse.status,
+      body: orderBody,
+      sectionStatus: sectionResponse.status,
+    }
+  }, number)
+
+  expect(created.status, JSON.stringify(created.body)).toBe(201)
+  expect(created.sectionStatus).toBe(201)
+  trackCleanup(`/api/v1/orders/${created.body.data.id}`)
+
+  await page.goto('/orders')
   await expect(page.getByRole('cell', { name: number })).toBeVisible()
 }
 

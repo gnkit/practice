@@ -77,9 +77,8 @@ test.describe('order constructor (spec 116)', () => {
     await page.getByPlaceholder('Номер пункта (1, 1.1)').fill('1')
     await pickDate(page, 'Дата начала пункта', '2026-01-19')
     await pickDate(page, 'Дата окончания пункта', '2026-05-01')
-    await page
-      .getByPlaceholder('2025-2026 оқу жылында … {period} ұйымдастырылсын')
-      .fill('Оқу практикасы {period} ұйымдастырылсын.')
+    // The placeholder embeds the academic year, which rolls over every autumn.
+    await page.getByPlaceholder(/оқу жылында/).fill('Оқу практикасы {period} ұйымдастырылсын.')
 
     const createdSection = page.waitForResponse(
       (response) =>
@@ -102,6 +101,11 @@ test.describe('order constructor (spec 116)', () => {
     await page.getByLabel('Поиск: Руководитель практики').fill(teacher.iin ?? teacher.full_name)
     await page.getByRole('button', { name: teacherLabel }).first().click()
 
+    // Spec 123 flow: the picked place + supervisor form a block first; the
+    // group itself is created only when the block is submitted.
+    await page.getByTestId('add-block').click()
+    await expect(page.getByText(institution.name).first()).toBeVisible()
+
     const createdGroup = page.waitForResponse(
       (response) =>
         /\/sections\/\d+\/groups$/.test(new URL(response.url()).pathname) &&
@@ -111,8 +115,11 @@ test.describe('order constructor (spec 116)', () => {
 
     const groupResponse = await createdGroup
     expect(groupResponse.status()).toBe(201)
-    const groupPayload = groupResponse.request().postDataJSON() as { student_ids?: number[] }
-    expect(groupPayload.student_ids?.length ?? 0).toBeGreaterThan(0)
+    const groupPayload = groupResponse.request().postDataJSON() as {
+      blocks?: { student_ids?: number[] }[]
+    }
+    expect(groupPayload.blocks?.length ?? 0).toBeGreaterThan(0)
+    expect(groupPayload.blocks?.[0]?.student_ids?.length ?? 0).toBeGreaterThan(0)
 
     const groupLabel = (await groupResponse.json()).data.group_label as string
     await expect(page.getByText(groupLabel, { exact: true }).first()).toBeVisible()

@@ -15,7 +15,7 @@ export interface RemoteSelectProps {
   id: string
   label: string
   value: string
-  onChange: (value: string) => void
+  onChange: (value: string, label?: string | null) => void
   load: (search: string) => Promise<RemoteOption[]>
   queryKey: string
   placeholder: string
@@ -60,6 +60,7 @@ export function RemoteSelect({
 
   const options = result.data ?? []
   const selectedIsVisible = options.some((option) => String(option.id) === value)
+  const displayLabel = selectedLabel ?? initialLabel ?? null
 
   return (
     <div className="space-y-2">
@@ -84,12 +85,12 @@ export function RemoteSelect({
             const next = event.target.value
             const selected = options.find((option) => String(option.id) === next)
             setSelectedLabel(selected?.label ?? null)
-            onChange(next)
+            onChange(next, selected?.label ?? null)
           }}
         >
           <option value="">{placeholder}</option>
-          {!selectedIsVisible && value !== '' && selectedLabel !== null ? (
-            <option value={value}>{selectedLabel}</option>
+          {!selectedIsVisible && value !== '' && displayLabel !== null ? (
+            <option value={value}>{displayLabel}</option>
           ) : null}
           {options.map((option) => (
             <option key={option.id} value={option.id}>

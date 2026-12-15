@@ -116,6 +116,12 @@ Route::prefix('v1')->group(function (): void {
             ->parameters(['institutions' => 'institution']);
         Route::apiResource('orders', OrderController::class)
             ->parameters(['orders' => 'order']);
+        Route::post('orders/{order}/submit', [OrderController::class, 'submit']);
+        Route::post('orders/{order}/approve', [OrderController::class, 'approve']);
+        Route::post('orders/{order}/return', [OrderController::class, 'returnToDraft']);
+        Route::post('orders/{order}/withdraw', [OrderController::class, 'withdraw']);
+        Route::post('orders/{order}/reopen', [OrderController::class, 'reopen']);
+        Route::post('orders/{order}/revert-sign', [OrderController::class, 'revertSign']);
         Route::post('orders/{order}/sign', [OrderController::class, 'sign']);
         Route::get('orders/{order}/warnings', [OrderController::class, 'warnings']);
         Route::post('orders/{order}/document/generate', [OrderController::class, 'generate']);

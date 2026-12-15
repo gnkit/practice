@@ -8,8 +8,10 @@ use App\Jobs\SendNotificationOutboxJob;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
 use App\Models\NotificationOutbox;
+use App\Models\Order;
 use App\Models\User;
 use App\Notifications\FinalGradePublishedNotification;
+use App\Notifications\OrderWorkflowNotification;
 use App\Notifications\PracticeNotification;
 use App\Notifications\SchoolConfirmedNotification;
 use App\Notifications\SlaDigestNotification;
@@ -76,6 +78,57 @@ final class PracticeNotificationService
             $recipients->unique('id')->values()->all(),
             new SchoolConfirmedNotification($this->params($week, [], false), $this->url($diary)),
         );
+    }
+
+    public function orderSubmitted(Order $order, ?User $recipient): void
+    {
+        $this->sendOrder($order, $recipient, 'notifications.orderSubmitted');
+    }
+
+    public function orderApproved(Order $order, ?User $recipient): void
+    {
+        $this->sendOrder($order, $recipient, 'notifications.orderApproved');
+    }
+
+    public function orderReturned(Order $order, ?User $recipient): void
+    {
+        $this->sendOrder($order, $recipient, 'notifications.orderReturned');
+    }
+
+    public function orderSigned(Order $order, ?User $recipient): void
+    {
+        $this->sendOrder($order, $recipient, 'notifications.orderSigned');
+    }
+
+    public function orderWithdrawn(Order $order, ?User $recipient): void
+    {
+        $this->sendOrder($order, $recipient, 'notifications.orderWithdrawn');
+    }
+
+    public function orderReopened(Order $order, ?User $recipient): void
+    {
+        $this->sendOrder($order, $recipient, 'notifications.orderReopened');
+    }
+
+    public function orderReverted(Order $order, ?User $recipient): void
+    {
+        $this->sendOrder($order, $recipient, 'notifications.orderReverted');
+    }
+
+    private function sendOrder(Order $order, ?User $recipient, string $key): void
+    {
+        if ($recipient === null) {
+            return;
+        }
+
+        $this->send([$recipient], new OrderWorkflowNotification(
+            [
+                'key' => $key,
+                'order_id' => (int) $order->id,
+                'number' => $order->number ?? '#'.$order->id,
+            ],
+            '/orders/'.$order->id,
+        ));
     }
 
     public function gradePublished(Diary $diary): void

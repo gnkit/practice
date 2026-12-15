@@ -94,3 +94,30 @@ describe('invalidateOnLocaleChange', () => {
     expect(invalidate).toHaveBeenCalledOnce()
   })
 })
+
+describe('order checklist translations', () => {
+  const keys = [
+    'header',
+    'sections',
+    'academicYear',
+    'approvalRoute',
+    'sectionDates',
+    'groupEmpty',
+    'studentLabels',
+    'studentPlaceTutor',
+    'studentDuplicate',
+    'sectionEmpty',
+  ] as const
+
+  it.each(['ru', 'kk', 'en'] as const)('resolves every checklist key for %s', async (locale) => {
+    await i18n.changeLanguage(locale)
+
+    for (const key of keys) {
+      const fullKey = `orders.editor.checklist.${key}`
+      expect(i18n.t(fullKey)).not.toBe(fullKey)
+      expect(i18n.t(fullKey).trim()).not.toBe('')
+    }
+
+    await i18n.changeLanguage(DEFAULT_LOCALE)
+  })
+})

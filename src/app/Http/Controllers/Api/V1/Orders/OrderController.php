@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Enums\OrderDocumentStatus;
+use App\Enums\OrderStatus;
 use App\Http\Controllers\Concerns\ResolvesPerPage;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\ApproveOrderRequest;
+use App\Http\Requests\Orders\ReopenOrderRequest;
+use App\Http\Requests\Orders\ReturnOrderRequest;
+use App\Http\Requests\Orders\RevertSignOrderRequest;
 use App\Http\Requests\Orders\SignOrderRequest;
 use App\Http\Requests\Orders\StoreOrderRequest;
+use App\Http\Requests\Orders\SubmitOrderRequest;
 use App\Http\Requests\Orders\UpdateOrderRequest;
 use App\Http\Requests\Orders\UploadOrderDocumentRequest;
+use App\Http\Requests\Orders\WithdrawOrderRequest;
 use App\Http\Resources\OrderDetailResource;
 use App\Http\Resources\OrderResource;
 use App\Models\Assignment;
@@ -20,6 +27,7 @@ use App\Models\OrderGroupStudent;
 use App\Models\OrderSection;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Orders\OrderApprovalService;
 use App\Services\Orders\OrderDocumentService;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\OrderValidationService;
@@ -46,7 +54,7 @@ class OrderController extends Controller
         $user = $request->user();
 
         $query = Order::query()
-            ->with(['periods', 'author', 'practiceType', 'faculty'])
+            ->with(['periods', 'author', 'practiceType', 'faculty', 'approvals.user'])
             ->withMin('sections as period_starts_on', 'starts_on')
             ->withMax('sections as period_ends_on', 'ends_on')
             ->withCount([
@@ -91,6 +99,19 @@ class OrderController extends Controller
         $status = $request->string('filter.status')->toString();
         if ($status !== '') {
             $query->where('status', $status);
+        }
+
+        if ($request->boolean('filter.pending_me')) {
+            if (! $user->can('orders.approve')) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereIn('status', [OrderStatus::OnApproval->value, OrderStatus::Approved->value])
+                    ->whereHas('approvals', function (Builder $approval) use ($user): void {
+                        $approval->where('decision', 'pending')
+                            ->where('user_id', $user->id)
+                            ->whereRaw('round = (select max(oa.round) from order_approvals oa where oa.order_id = order_approvals.order_id)');
+                    });
+            }
         }
 
         $facultyId = $request->integer('filter.faculty_id');
@@ -157,6 +178,8 @@ class OrderController extends Controller
             'periods',
             'practiceType',
             'author',
+            'approvals.user',
+            'approvals.actedBy',
             'sections.groups.group.program',
             'sections.groups.students.student',
             'sections.groups.students.institution',
@@ -214,19 +237,97 @@ class OrderController extends Controller
         return $this->detail($order, $user);
     }
 
+    public function submit(
+        SubmitOrderRequest $request,
+        Order $order,
+        OrderApprovalService $approval,
+    ): OrderDetailResource {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->detail($approval->submit($order, $user), $user);
+    }
+
+    public function approve(
+        ApproveOrderRequest $request,
+        Order $order,
+        OrderApprovalService $approval,
+    ): OrderDetailResource {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->detail($approval->approve(
+            $order,
+            $user,
+            $request->filled('comment') ? (string) $request->validated('comment') : null,
+        ), $user);
+    }
+
+    public function returnToDraft(
+        ReturnOrderRequest $request,
+        Order $order,
+        OrderApprovalService $approval,
+    ): OrderDetailResource {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->detail($approval->returnToDraft(
+            $order,
+            $user,
+            (string) $request->validated('comment'),
+        ), $user);
+    }
+
+    public function withdraw(
+        WithdrawOrderRequest $request,
+        Order $order,
+        OrderApprovalService $approval,
+    ): OrderDetailResource {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->detail($approval->withdraw($order, $user), $user);
+    }
+
+    public function reopen(
+        ReopenOrderRequest $request,
+        Order $order,
+        OrderApprovalService $approval,
+    ): OrderDetailResource {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->detail($approval->reopen(
+            $order,
+            $user,
+            (string) $request->validated('reason'),
+        ), $user);
+    }
+
+    public function revertSign(
+        RevertSignOrderRequest $request,
+        Order $order,
+        OrderApprovalService $approval,
+    ): OrderDetailResource {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->detail($approval->revertSign($order, $user), $user);
+    }
+
     public function sign(
         SignOrderRequest $request,
         Order $order,
-        OrderService $service,
+        OrderApprovalService $approval,
         OrderDocumentService $documents,
     ): OrderDetailResource {
         /** @var User $user */
         $user = $request->user();
 
-        $order = $service->sign($order, [
+        $order = $approval->sign($order, $user, [
             'number' => (string) $request->validated('number'),
             'registered_at' => (string) $request->validated('registered_at'),
-        ], $user);
+        ]);
         $documents->queue($order, $user);
 
         return $this->detail($order, $user);

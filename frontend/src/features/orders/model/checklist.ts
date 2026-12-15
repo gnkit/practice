@@ -1,4 +1,4 @@
-import type { OrderDetailItem } from '../api/ordersApi'
+import type { ApprovalRouteStep, OrderDetailItem } from '../api/ordersApi'
 
 export type ChecklistStatus = 'ok' | 'warning' | 'error'
 
@@ -13,7 +13,10 @@ export interface ChecklistItem {
  * "Проверка" panel can show what will block generation before the server
  * rejects it. Warnings stay server-side; this is only the hard readiness.
  */
-export function buildChecklist(order: OrderDetailItem | undefined): ChecklistItem[] {
+export function buildChecklist(
+  order: OrderDetailItem | undefined,
+  routeOverride?: ApprovalRouteStep[],
+): ChecklistItem[] {
   if (!order) {
     return []
   }
@@ -25,6 +28,13 @@ export function buildChecklist(order: OrderDetailItem | undefined): ChecklistIte
     (order.signatory_label ?? '').trim() !== ''
 
   items.push({ id: 'header', status: headerOk ? 'ok' : 'error' })
+  items.push({
+    id: 'academicYear',
+    status: (order.academic_year ?? '').trim() !== '' ? 'ok' : 'error',
+  })
+  const route = routeOverride ?? order.approval_route ?? []
+  const routeOk = route.length > 0 && route.every((step) => step.user_id !== null)
+  items.push({ id: 'approvalRoute', status: routeOk ? 'ok' : 'error' })
   items.push({
     id: 'sections',
     status: order.sections.length > 0 ? 'ok' : 'error',

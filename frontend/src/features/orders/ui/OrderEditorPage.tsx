@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, type KeyboardEvent } from 'react'
 import { ChevronRight, Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
@@ -36,11 +36,11 @@ import {
   listGroupStudents,
   orderDocumentPreviewUrl,
   orderGeneratedDocumentUrl,
-  signOrder,
   updateOrder,
   updateOrderGroup,
   updateOrderSection,
   updateOrderStudent,
+  type ApprovalRouteStep,
   type OrderDetailItem,
   type OrderGroupItem,
   type OrderGroupStudentItem,
@@ -57,8 +57,10 @@ import { currentAcademicYear } from '../model/academicYear'
 import { buildChecklist, hasChecklistErrors } from '../model/checklist'
 import { composeSupervisorLabel } from '../model/supervisor'
 import { InstitutionMultiSelect, type SelectedInstitution } from './InstitutionMultiSelect'
+import { OrderApprovalPanel } from './OrderApprovalPanel'
+import { OrderApprovalRouteForm } from './OrderApprovalRouteForm'
 import { OrderAssignmentsDialog } from './OrderAssignmentsDialog'
-import { getUser } from '@/features/users/api/usersApi'
+import { getUser, type UsersQuery } from '@/features/users/api/usersApi'
 
 const emptyHeader = {
   type: 'direction' as OrderDetailItem['type'],
@@ -94,6 +96,10 @@ function headerFromOrder(order: OrderDetailItem) {
   }
 }
 
+function routeFingerprint(route: ApprovalRouteStep[]): string {
+  return JSON.stringify(route.map((step) => ({ role: step.role, user_id: step.user_id })))
+}
+
 export function OrderEditorPage() {
   const { id } = useParams()
   const orderId = id ? Number(id) : 0
@@ -112,10 +118,9 @@ export function OrderEditorPage() {
 
   const [headerDraft, setHeaderDraft] = useState<ReturnType<typeof headerFromOrder> | null>(null)
   const [section, setSection] = useState({ number_label: '', body: '', starts_on: '', ends_on: '' })
-  const [signDraft, setSignDraft] = useState<{ number: string; registered_at: string } | null>(null)
-  const [confirmSign, setConfirmSign] = useState(false)
+  const [approvalRouteDraft, setApprovalRouteDraft] = useState<ApprovalRouteStep[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const headerDirty = headerDraft !== null || signDraft !== null
+  const headerDirty = headerDraft !== null
   const [dirtySectionIds, setDirtySectionIds] = useState<Set<number>>(new Set())
   const handleSectionDirty = useCallback((sectionId: number, dirty: boolean) => {
     setDirtySectionIds((current) => {
@@ -134,8 +139,6 @@ export function OrderEditorPage() {
       return next
     })
   }, [])
-  useRegisterDirty(headerDirty || dirtySectionIds.size > 0, t('orders.editor.unsavedLeaveWarning'))
-
   const orderQuery = useQuery({
     queryKey: ['order-editor', orderId],
     queryFn: () => getOrderDetail(orderId),
@@ -223,18 +226,18 @@ export function OrderEditorPage() {
   const scopedDepartmentId = isGlobalScope ? undefined : placement?.department?.id
 
   const order = orderQuery.data
-  const checklist = buildChecklist(order)
-  const checklistHasErrors = hasChecklistErrors(checklist)
   const openSectionParam = searchParams.get('section')
 
-  type EditorTab = 'header' | 'content' | 'review'
+  type EditorTab = 'header' | 'content' | 'approval' | 'review'
   const tabParam = searchParams.get('tab')
-  const activeTab: EditorTab =
-    tabParam === 'header' || tabParam === 'content' || tabParam === 'review'
+  const requestedTab: EditorTab | null =
+    tabParam === 'header' ||
+    tabParam === 'content' ||
+    tabParam === 'approval' ||
+    tabParam === 'review'
       ? tabParam
-      : orderId > 0
-        ? 'content'
-        : 'header'
+      : null
+  const activeTab: EditorTab = orderId === 0 ? 'header' : (requestedTab ?? 'content')
 
   const switchTab = (tab: EditorTab) => {
     const next = new URLSearchParams(searchParams)
@@ -273,12 +276,23 @@ export function OrderEditorPage() {
     (order
       ? headerFromOrder(order)
       : { ...emptyHeader, academic_year: defaultYear ?? emptyHeader.academic_year })
-  const sign = signDraft ?? {
-    number: order?.number ?? '',
-    registered_at: order?.registered_at ?? '',
-  }
+  const serverApprovalRoute = order?.approval_route ?? []
+  const approvalRoute: ApprovalRouteStep[] = approvalRouteDraft ?? serverApprovalRoute
+  const routeDirty =
+    approvalRouteDraft !== null &&
+    routeFingerprint(approvalRouteDraft) !== routeFingerprint(serverApprovalRoute)
+  const handleRouteChange = useCallback((next: ApprovalRouteStep[]) => {
+    setApprovalRouteDraft((current) =>
+      current !== null && JSON.stringify(current) === JSON.stringify(next) ? current : next,
+    )
+  }, [])
+  const checklist = buildChecklist(order, approvalRoute)
+  const checklistHasErrors = hasChecklistErrors(checklist)
+  useRegisterDirty(
+    headerDirty || routeDirty || dirtySectionIds.size > 0,
+    t('orders.editor.unsavedLeaveWarning'),
+  )
   const setHeader = setHeaderDraft
-  const setSign = setSignDraft
 
   // A new order inherits the editor's own placement; existing orders keep
   // the values stored on the order itself.
@@ -289,9 +303,30 @@ export function OrderEditorPage() {
     header.department_id ||
     (orderId === 0 && scopedDepartmentId ? String(scopedDepartmentId) : header.department_id)
 
+  // Approver pickers for the head/dean steps are limited to the order's own
+  // department/faculty. The server re-checks the selected user's scope on
+  // save/submit; this only narrows the list for convenience.
+  const storedDepartmentId = order?.department_id ?? null
+  const storedFacultyId = order?.faculty_id ?? null
+  const approverFilter = useCallback(
+    (role: string): UsersQuery['filter'] | undefined => {
+      if (role === 'department_head' && storedDepartmentId !== null) {
+        return { department_id: storedDepartmentId }
+      }
+
+      if (role === 'dean' && storedFacultyId !== null) {
+        return { faculty_id: storedFacultyId }
+      }
+
+      return undefined
+    },
+    [storedDepartmentId, storedFacultyId],
+  )
+
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['order-editor', orderId] })
     await queryClient.invalidateQueries({ queryKey: ['order-warnings', orderId] })
+    await queryClient.invalidateQueries({ queryKey: ['orders-data'] })
   }
 
   const saveHeader = useMutation({
@@ -319,7 +354,9 @@ export function OrderEditorPage() {
       // Clear the draft before navigating, or the dirty blocker would
       // intercept the redirect to the editor page. flushSync commits the
       // cleared state so useBlocker sees dirty=false synchronously.
-      flushSync(() => setHeaderDraft(null))
+      flushSync(() => {
+        setHeaderDraft(null)
+      })
       toast.success(orderId > 0 ? t('orders.editor.saved') : t('orders.editor.created'))
       await queryClient.invalidateQueries({ queryKey: ['orders-data'] })
       if (orderId === 0) {
@@ -359,39 +396,6 @@ export function OrderEditorPage() {
     },
   })
 
-  const saveNumberDate = useMutation({
-    mutationFn: () =>
-      updateOrder(orderId, {
-        type: header.type,
-        locale: header.locale,
-        title: header.title,
-        preamble: header.preamble,
-        signatory_label: header.signatory_label,
-        number: sign.number === '' ? null : sign.number,
-        registered_at: sign.registered_at === '' ? null : sign.registered_at,
-      }),
-    onSuccess: async () => {
-      setHeaderDraft((current) =>
-        current === null
-          ? current
-          : { ...current, number: sign.number, registered_at: sign.registered_at },
-      )
-      setSignDraft(null)
-      await invalidate()
-    },
-    onError: (failure) => setError(toApiError(failure).message),
-  })
-
-  const doSign = useMutation({
-    mutationFn: () => signOrder(orderId, sign),
-    onSuccess: async () => {
-      setConfirmSign(false)
-      toast.success(t('orders.editor.signed'))
-      await invalidate()
-    },
-    onError: (failure) => setError(toApiError(failure).message),
-  })
-
   if (orderId > 0 && orderQuery.isLoading) {
     return <Spinner />
   }
@@ -411,7 +415,7 @@ export function OrderEditorPage() {
     return <Alert>{t('orders.editor.noPermission')}</Alert>
   }
 
-  const readOnly = order?.status === 'signed'
+  const readOnly = order !== undefined && order.status !== 'draft'
 
   return (
     <div className="space-y-6">
@@ -432,60 +436,102 @@ export function OrderEditorPage() {
       />
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      {readOnly ? <Alert>{t('orders.editor.signedLocked')}</Alert> : null}
+      {order?.status === 'signed' ? <Alert>{t('orders.editor.signedLocked')}</Alert> : null}
+      {order?.status === 'on_approval' ? (
+        <Alert>{t('orders.approval.onApprovalLocked')}</Alert>
+      ) : null}
+      {order?.status === 'approved' ? <Alert>{t('orders.approval.approvedLocked')}</Alert> : null}
       {order && order.sections.length === 0 ? (
         <Alert>{t('orders.editor.legacyNotice')}</Alert>
       ) : null}
 
-      <div
-        role="tablist"
-        aria-label={t('orders.editor.navSections')}
-        className="sticky top-16 z-30 flex gap-1 overflow-x-auto rounded-md border bg-background/95 p-2 backdrop-blur"
-        tabIndex={0}
-      >
-        {(
-          [
-            {
-              id: 'header',
-              label: t('orders.editor.navHeader'),
-              done: orderId > 0,
-              disabled: false,
-            },
-            {
-              id: 'content',
-              label: t('orders.editor.navSections'),
-              done: (order?.sections.length ?? 0) > 0,
-              disabled: orderId === 0,
-            },
-            {
-              id: 'review',
-              label: t('orders.editor.navReview'),
-              alert: checklistHasErrors,
-              disabled: orderId === 0,
-            },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            id={`editor-tab-${tab.id}`}
-            aria-selected={activeTab === tab.id}
-            aria-controls={`editor-panel-${tab.id}`}
-            disabled={tab.disabled}
-            onClick={() => switchTab(tab.id)}
-            className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm ${
-              activeTab === tab.id ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
-            } disabled:cursor-not-allowed disabled:opacity-40`}
+      {(() => {
+        const tabs = [
+          {
+            id: 'header' as const,
+            label: t('orders.editor.navHeader'),
+            done: orderId > 0,
+            disabled: false,
+          },
+          {
+            id: 'content' as const,
+            label: t('orders.editor.navSections'),
+            done: (order?.sections.length ?? 0) > 0,
+            disabled: orderId === 0,
+          },
+          {
+            id: 'approval' as const,
+            label: t('orders.approval.title'),
+            done: approvalRoute.length > 0 && approvalRoute.every((step) => step.user_id !== null),
+            disabled: orderId === 0,
+          },
+          {
+            id: 'review' as const,
+            label: t('orders.editor.navReview'),
+            alert: checklistHasErrors,
+            disabled: orderId === 0,
+          },
+        ]
+        const enabledIds = tabs.filter((tab) => !tab.disabled).map((tab) => tab.id)
+        const handleTabKeyDown = (
+          event: KeyboardEvent<HTMLButtonElement>,
+          currentId: EditorTab,
+        ) => {
+          const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End']
+          if (!keys.includes(event.key)) {
+            return
+          }
+          event.preventDefault()
+          const currentIndex = enabledIds.indexOf(currentId)
+          let nextIndex = currentIndex
+          if (event.key === 'Home') {
+            nextIndex = 0
+          } else if (event.key === 'End') {
+            nextIndex = enabledIds.length - 1
+          } else if (event.key === 'ArrowRight') {
+            nextIndex = (currentIndex + 1) % enabledIds.length
+          } else if (event.key === 'ArrowLeft') {
+            nextIndex = (currentIndex - 1 + enabledIds.length) % enabledIds.length
+          }
+          const nextId = enabledIds[nextIndex]
+          if (nextId !== undefined) {
+            switchTab(nextId)
+            document.getElementById(`editor-tab-${nextId}`)?.focus()
+          }
+        }
+        return (
+          <div
+            role="tablist"
+            aria-label={t('orders.editor.navSections')}
+            aria-orientation="horizontal"
+            className="sticky top-16 z-30 flex gap-1 overflow-x-auto rounded-md border bg-background/95 p-2 backdrop-blur"
           >
-            {'done' in tab && tab.done ? <span aria-hidden>✓</span> : null}
-            {'alert' in tab && tab.alert ? (
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden />
-            ) : null}
-            {tab.label}
-          </button>
-        ))}
-      </div>
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`editor-tab-${tab.id}`}
+                aria-selected={activeTab === tab.id}
+                aria-controls={activeTab === tab.id ? `editor-panel-${tab.id}` : undefined}
+                tabIndex={activeTab === tab.id ? 0 : -1}
+                disabled={tab.disabled}
+                onClick={() => switchTab(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, tab.id)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm ${
+                  activeTab === tab.id ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
+                } disabled:cursor-not-allowed disabled:opacity-40`}
+              >
+                {'done' in tab && tab.done ? <span aria-hidden>✓</span> : null}
+                {'alert' in tab && tab.alert ? (
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden />
+                ) : null}
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )
+      })()}
 
       {activeTab === 'header' ? (
         <section
@@ -599,7 +645,9 @@ export function OrderEditorPage() {
                   label={t('orders.editor.faculty')}
                   resource="faculties"
                   value={header.faculty_id}
-                  onChange={(value) => setHeader({ ...header, faculty_id: value })}
+                  onChange={(value) => {
+                    setHeader({ ...header, faculty_id: value })
+                  }}
                   placeholder={t('orders.editor.faculty')}
                   enabled={!readOnly}
                 />
@@ -615,7 +663,9 @@ export function OrderEditorPage() {
                   label={t('orders.editor.department')}
                   resource="departments"
                   value={header.department_id}
-                  onChange={(value) => setHeader({ ...header, department_id: value })}
+                  onChange={(value) => {
+                    setHeader({ ...header, department_id: value })
+                  }}
                   placeholder={t('orders.editor.department')}
                   enabled={!readOnly}
                   filter={
@@ -800,6 +850,63 @@ export function OrderEditorPage() {
         </>
       ) : null}
 
+      {activeTab === 'approval' ? (
+        <section
+          id="editor-panel-approval"
+          role="tabpanel"
+          aria-labelledby="editor-tab-approval"
+          className="space-y-4 rounded-lg border p-4"
+        >
+          <h2 className="text-lg font-semibold">{t('orders.approval.title')}</h2>
+          <fieldset className="space-y-3 rounded-md border p-3">
+            <legend className="px-1 text-sm font-medium">{t('orders.approval.routeTitle')}</legend>
+            {readOnly ? (
+              approvalRoute.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {t('orders.approval.routeUnavailable')}
+                </p>
+              ) : (
+                <ol className="space-y-2 text-sm">
+                  {approvalRoute.map((step, index) => (
+                    <li key={`${step.role}-${index}`} className="flex flex-wrap gap-2">
+                      <span className="font-medium">
+                        {t('orders.approval.routeStep', { step: index + 1 })}
+                      </span>
+                      <span>{t(`orders.approval.roles.${step.role}`)}</span>
+                      <span className="text-muted-foreground">
+                        {step.user_name ?? (step.user_id === null ? '—' : `#${step.user_id}`)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )
+            ) : order !== undefined ? (
+              <OrderApprovalRouteForm
+                key={`${order.id}-${routeFingerprint(serverApprovalRoute)}`}
+                orderId={order.id}
+                route={approvalRoute}
+                dirty={routeDirty}
+                approverFilter={approverFilter}
+                onChange={handleRouteChange}
+                onSaved={async () => {
+                  setApprovalRouteDraft(null)
+                  await invalidate()
+                }}
+              />
+            ) : null}
+          </fieldset>
+          {orderId > 0 && order !== undefined ? (
+            <OrderApprovalPanel
+              order={order}
+              routeDirty={routeDirty}
+              viewerId={user?.id}
+              showHeading={false}
+              onChanged={invalidate}
+            />
+          ) : null}
+        </section>
+      ) : null}
+
       {orderId > 0 && activeTab === 'review' ? (
         <>
           <section
@@ -972,60 +1079,9 @@ export function OrderEditorPage() {
                 </div>
               </div>
             ) : null}
-            {!readOnly ? (
-              <div className="border-t pt-3">
-                <Label>{t('orders.editor.signNumberDate')}</Label>
-                <div className="mt-1 flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                  <Input
-                    aria-label={t('orders.editor.signNumber')}
-                    placeholder={t('orders.editor.signNumber')}
-                    className="min-w-0 flex-1"
-                    value={sign.number}
-                    onChange={(e) => setSign({ ...sign, number: e.target.value })}
-                  />
-                  <DateField
-                    aria-label={t('orders.editor.signDate')}
-                    className="w-44 shrink-0"
-                    value={sign.registered_at}
-                    onChange={(value) => setSign({ ...sign, registered_at: value })}
-                  />
-                  <Button
-                    variant="outline"
-                    onClick={() => saveNumberDate.mutate()}
-                    disabled={saveNumberDate.isPending}
-                  >
-                    {saveNumberDate.isPending ? <Spinner /> : t('orders.editor.save')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setError(null)
-                      setConfirmSign(true)
-                    }}
-                    disabled={doSign.isPending || sign.number === '' || sign.registered_at === ''}
-                  >
-                    {t('orders.editor.sign')}
-                  </Button>
-                </div>
-              </div>
-            ) : null}
           </section>
         </>
       ) : null}
-
-      <ConfirmDialog
-        open={confirmSign}
-        onOpenChange={setConfirmSign}
-        title={t('orders.editor.signConfirmTitle')}
-        description={t('orders.editor.signConfirmDescription', {
-          number: sign.number,
-          date: sign.registered_at,
-        })}
-        isPending={doSign.isPending}
-        errorMessage={error ?? undefined}
-        confirmLabel={t('orders.editor.sign')}
-        onConfirm={() => doSign.mutate()}
-      />
 
       {assignTarget !== null ? (
         <OrderAssignmentsDialog

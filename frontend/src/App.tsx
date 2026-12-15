@@ -53,6 +53,11 @@ const OrderEditorPage = lazy(() =>
     default: module.OrderEditorPage,
   })),
 )
+const OrderReviewPage = lazy(() =>
+  import('@/features/orders/ui/OrderReviewPage').then((module) => ({
+    default: module.OrderReviewPage,
+  })),
+)
 const FacultyProgressPage = lazy(() =>
   import('@/features/reports/ui/FacultyProgressPage').then((module) => ({
     default: module.FacultyProgressPage,
@@ -184,6 +189,14 @@ const router = createBrowserRouter(
             element={
               <PermissionRoute permission={PERMISSIONS.ordersManage}>
                 <OrderEditorPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="orders/:id"
+            element={
+              <PermissionRoute permission={PERMISSIONS.ordersView}>
+                <OrderReviewPage />
               </PermissionRoute>
             }
           />

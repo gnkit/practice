@@ -35,6 +35,7 @@ final class RoleCatalogTest extends TestCase
             'dean',
             'department_head',
             'department_staff',
+            'academic_office',
             'teacher',
             'student',
             'external_reviewer',

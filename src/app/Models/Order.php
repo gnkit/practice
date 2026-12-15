@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $preamble
  * @property string|null $basis
  * @property string|null $signatory_label
+ * @property array<int, array{role: string, user_id: int|null}>|null $approval_route
  * @property string|null $academic_year
  * @property int|null $semester
  * @property int|null $practice_type_id
@@ -60,6 +61,7 @@ use Illuminate\Support\Carbon;
     'preamble',
     'basis',
     'signatory_label',
+    'approval_route',
     'author_id',
     'document_path',
     'generated_docx_path',
@@ -80,10 +82,17 @@ class Order extends Model
             'type' => OrderType::class,
             'status' => OrderStatus::class,
             'document_status' => OrderDocumentStatus::class,
+            'approval_route' => 'array',
             'semester' => 'integer',
             'registered_at' => 'date',
             'generated_at' => 'datetime',
         ];
+    }
+
+    /** @return HasMany<OrderApproval, $this> */
+    public function approvals(): HasMany
+    {
+        return $this->hasMany(OrderApproval::class)->orderBy('round')->orderBy('step');
     }
 
     /** @return HasMany<Assignment, $this> */

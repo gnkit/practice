@@ -16,11 +16,13 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Concerns\ApprovesOrders;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 class OrderValidationTest extends TestCase
 {
+    use ApprovesOrders;
     use CreatesUsers;
     use RefreshDatabase;
 
@@ -86,6 +88,7 @@ class OrderValidationTest extends TestCase
 
     public function test_signing_an_order_with_an_empty_section_returns_422(): void
     {
+        $admin = $this->userWithRole('admin');
         $order = Order::factory()->create([
             'title' => 'Заголовок',
             'preamble' => 'БҰЙЫРАМЫН:',
@@ -96,8 +99,9 @@ class OrderValidationTest extends TestCase
             'number_label' => '1',
             'body' => null,
         ]);
+        $this->readyToSign($order, $admin);
 
-        $this->actingAs($this->userWithRole('admin'))
+        $this->actingAs($admin)
             ->postJson("/api/v1/orders/{$order->id}/sign", [
                 'number' => '582',
                 'registered_at' => '2025-12-19',
@@ -105,11 +109,12 @@ class OrderValidationTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('sections');
 
-        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => OrderStatus::Draft->value]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => OrderStatus::Approved->value]);
     }
 
     public function test_a_text_only_unnumbered_section_can_be_signed(): void
     {
+        $admin = $this->userWithRole('admin');
         $order = Order::factory()->create([
             'title' => 'Заголовок',
             'preamble' => 'БҰЙЫРАМЫН:',
@@ -120,8 +125,9 @@ class OrderValidationTest extends TestCase
             'number_label' => null,
             'body' => 'Бұйрықтың орындалуын қадағалау деканға жүктелсін.',
         ]);
+        $this->readyToSign($order, $admin);
 
-        $this->actingAs($this->userWithRole('admin'))
+        $this->actingAs($admin)
             ->postJson("/api/v1/orders/{$order->id}/sign", [
                 'number' => '583',
                 'registered_at' => '2025-12-19',

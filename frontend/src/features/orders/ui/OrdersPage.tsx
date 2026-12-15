@@ -39,6 +39,7 @@ function periodLabel(row: OrderItem): string {
 export function OrdersPage() {
   const { user } = useUser()
   const canManage = can(user?.permissions ?? [], PERMISSIONS.ordersManage)
+  const canApprove = can(user?.permissions ?? [], PERMISSIONS.ordersApprove)
   const canAssign = can(user?.permissions ?? [], PERMISSIONS.assignmentsManage)
   const queryClient = useQueryClient()
   const { t } = useTranslation()
@@ -56,10 +57,14 @@ export function OrdersPage() {
     reset,
     sort,
     setSort,
-  } = useListUrlState({ filterKeys: ['type', 'status', 'faculty_id'], minSearchLength: 2 })
+  } = useListUrlState({
+    filterKeys: ['type', 'status', 'faculty_id', 'pending_me'],
+    minSearchLength: 2,
+  })
   const typeFilter = filters.type ?? ''
   const statusFilter = filters.status ?? ''
   const facultyFilter = filters.faculty_id ?? ''
+  const pendingMe = canApprove && filters.pending_me === '1'
   const [deleting, setDeleting] = useState<OrderItem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [uploadTarget, setUploadTarget] = useState<OrderItem | null>(null)
@@ -77,6 +82,7 @@ export function OrdersPage() {
       type: typeFilter || undefined,
       status: statusFilter || undefined,
       faculty_id: facultyFilter || undefined,
+      pending_me: pendingMe ? '1' : undefined,
     },
   })
 
@@ -227,6 +233,12 @@ export function OrdersPage() {
     className: 'text-right',
     render: (row) => (
       <div className="flex flex-wrap justify-end gap-2">
+        <Link
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          to={`/orders/${row.id}`}
+        >
+          {t('orders.order.openReview')}
+        </Link>
         {canManage ? (
           <>
             <Link
@@ -302,7 +314,11 @@ export function OrdersPage() {
       <FiltersBar
         onReset={reset}
         resetActive={
-          search !== '' || typeFilter !== '' || statusFilter !== '' || facultyFilter !== ''
+          search !== '' ||
+          typeFilter !== '' ||
+          statusFilter !== '' ||
+          facultyFilter !== '' ||
+          pendingMe
         }
       >
         <ListSearchInput
@@ -342,6 +358,8 @@ export function OrdersPage() {
           >
             <option value="">{t('orders.filters.allStatuses')}</option>
             <option value="draft">{t('orders.orderStatus.draft')}</option>
+            <option value="on_approval">{t('orders.orderStatus.on_approval')}</option>
+            <option value="approved">{t('orders.orderStatus.approved')}</option>
             <option value="signed">{t('orders.orderStatus.signed')}</option>
           </Select>
         </div>
@@ -356,6 +374,18 @@ export function OrdersPage() {
           }}
           placeholder={t('orders.label.allFaculties')}
         />
+
+        {canApprove ? (
+          <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-9">
+            <input
+              type="checkbox"
+              className="size-5 accent-primary sm:size-4"
+              checked={pendingMe}
+              onChange={(event) => setFilter('pending_me', event.target.checked ? '1' : '')}
+            />
+            {t('orders.order.pendingMe')}
+          </label>
+        ) : null}
       </FiltersBar>
 
       {uploading ? (

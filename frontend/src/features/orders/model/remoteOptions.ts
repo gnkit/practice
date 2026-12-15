@@ -21,7 +21,10 @@ export async function loadOrderOptions(search: string): Promise<RemoteOption[]> 
     q: search.trim().length >= 2 ? search.trim() : undefined,
   })
 
-  return result.data.map((order) => ({ id: order.id, label: order.number ?? '' }))
+  return result.data.map((order) => ({
+    id: order.id,
+    label: order.number ?? order.title ?? `#${order.id}`,
+  }))
 }
 
 export interface AcademicYearOption {

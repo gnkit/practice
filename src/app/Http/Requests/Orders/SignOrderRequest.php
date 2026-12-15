@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orders;
 
 use App\Models\Order;
+use App\Services\Orders\OrderApprovalRoute;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +17,8 @@ class SignOrderRequest extends FormRequest
 
         return $order instanceof Order
             && $this->user() !== null
-            && $this->user()->can('sign', $order);
+            && $this->user()->can('sign', $order)
+            && app(OrderApprovalRoute::class)->actorCanSignPending($this->user(), $order);
     }
 
     /** @return array<string, mixed> */

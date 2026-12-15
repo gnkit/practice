@@ -49,6 +49,10 @@ class StoreOrderRequest extends FormRequest
                 Rule::requiredIf(fn (): bool => $this->filled('type')),
             ],
             'basis' => ['nullable', 'string', 'max:5000'],
+            'approval_route' => ['sometimes', 'nullable', 'array', 'max:5'],
+            'approval_route.*' => ['array'],
+            'approval_route.*.role' => ['required', 'string', Rule::in(array_column(config('orders.approval_route', []), 'role'))],
+            'approval_route.*.user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'signatory_label' => [
                 'nullable',
                 'string',

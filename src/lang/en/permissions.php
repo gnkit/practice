@@ -26,6 +26,9 @@ return [
             'view' => 'View orders, institutions and assignments',
             'view_all' => 'View all orders and assignments',
             'manage' => 'Create and edit orders and institutions',
+            'approve' => 'Approve orders',
+            'register' => 'Register orders and return approved orders',
+            'revert_sign' => 'Revert an order signature by one step',
         ],
         'assignments' => [
             'manage' => 'Create and edit assignments',

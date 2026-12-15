@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
+use App\Models\OrderApproval;
+use App\Models\User;
+use App\Support\DataScope;
 use App\Support\LocalizedName;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,6 +23,7 @@ class OrderResource extends JsonResource
         /** @var Order $order */
         $order = $this->resource;
         $user = $request->user();
+        $pendingRow = $this->pendingRow($order);
 
         return [
             'id' => $order->id,
@@ -61,10 +67,22 @@ class OrderResource extends JsonResource
             'assignments_count' => (int) $order->getAttribute('assignments_count'),
             'students_count' => (int) $order->getAttribute('students_count'),
             'sections_count' => (int) $order->getAttribute('sections_count'),
+            'approval_round' => $this->latestRoundNumber($order),
+            'current_approver_role' => $pendingRow?->role,
+            'current_approver_name' => $pendingRow === null
+                ? null
+                : ($pendingRow->user_name ?? ($pendingRow->user !== null ? $pendingRow->user->full_name : null)),
             'can_edit' => $user !== null && $user->can('update', $order),
             'can_delete' => $user !== null
                 && $user->can('delete', $order)
                 && (int) $order->getAttribute('assignments_total_count') === 0,
+            'can_submit' => $user !== null && $user->can('submit', $order),
+            'can_approve' => $user !== null && $this->canApproveCurrent($order, $user),
+            'can_return' => $user !== null && $this->canReturnCurrent($order, $user),
+            'can_sign' => $user !== null && $this->canSignNow($order, $user),
+            'can_withdraw' => $user !== null && $user->can('withdraw', $order),
+            'can_reopen' => $user !== null && $this->canReopen($order, $user),
+            'can_revert_sign' => $user !== null && $user->can('revertSign', $order),
             'author' => $this->whenLoaded('author', fn () => $order->author === null ? null : [
                 'id' => $order->author->id,
                 'full_name' => $order->author->full_name,
@@ -72,6 +90,138 @@ class OrderResource extends JsonResource
             'periods' => OrderPeriodResource::collection($this->whenLoaded('periods')),
             'created_at' => $order->created_at?->toIso8601String(),
         ];
+    }
+
+    /** @return Collection<int, OrderApproval> */
+    private function loadedApprovals(Order $order): Collection
+    {
+        if ($order->relationLoaded('approvals')) {
+            return $order->approvals;
+        }
+
+        return $order->approvals()->with(['user', 'actedBy'])->get();
+    }
+
+    private function latestRoundNumber(Order $order): int
+    {
+        $rows = $this->loadedApprovals($order);
+
+        return (int) ($rows->max('round') ?? 0);
+    }
+
+    private function pendingRow(Order $order): ?OrderApproval
+    {
+        $round = $this->latestRoundNumber($order);
+
+        /** @var OrderApproval|null $row */
+        $row = $this->loadedApprovals($order)
+            ->where('round', $round)
+            ->where('decision', 'pending')
+            ->sortBy('step')
+            ->first();
+
+        return $row;
+    }
+
+    private function signerRow(Order $order): ?OrderApproval
+    {
+        $round = $this->latestRoundNumber($order);
+
+        /** @var OrderApproval|null $row */
+        $row = $this->loadedApprovals($order)
+            ->where('round', $round)
+            ->sortBy('step')
+            ->last();
+
+        return $row;
+    }
+
+    private ?bool $canViewCache = null;
+
+    private function canViewOrder(Order $order, User $user): bool
+    {
+        return $this->canViewCache ??= DataScope::canViewOrder($user, $order);
+    }
+
+    private function isAdmin(User $user): bool
+    {
+        return $user->activeRole() === 'admin';
+    }
+
+    private function canReopen(Order $order, User $user): bool
+    {
+        if ($order->status !== OrderStatus::Approved) {
+            return false;
+        }
+
+        if ($user->activeRole() === 'admin') {
+            return true;
+        }
+
+        return $user->activeRole() === 'academic_office'
+            && $user->can('orders.register')
+            && $this->canViewOrder($order, $user);
+    }
+
+    private function canApproveCurrent(Order $order, User $user): bool
+    {
+        if ($order->status !== OrderStatus::OnApproval
+            || ! $user->can('orders.approve')
+            || ! $this->canViewOrder($order, $user)) {
+            return false;
+        }
+
+        $pending = $this->pendingRow($order);
+
+        if ($pending === null) {
+            return false;
+        }
+
+        if ($this->isAdmin($user)) {
+            return true;
+        }
+
+        return $pending->user_id === $user->id && $pending->role === $user->activeRole();
+    }
+
+    private function canReturnCurrent(Order $order, User $user): bool
+    {
+        if ($order->status !== OrderStatus::OnApproval
+            || ! $user->can('orders.approve')
+            || ! $this->canViewOrder($order, $user)) {
+            return false;
+        }
+
+        if ($this->isAdmin($user)) {
+            return true;
+        }
+
+        $round = $this->latestRoundNumber($order);
+
+        return $this->loadedApprovals($order)
+            ->where('round', $round)
+            ->contains(fn (OrderApproval $row): bool => $row->user_id === $user->id
+                && $row->role === $user->activeRole());
+    }
+
+    private function canSignNow(Order $order, User $user): bool
+    {
+        if ($order->status !== OrderStatus::Approved
+            || ! $user->can('orders.approve')
+            || ! $this->canViewOrder($order, $user)) {
+            return false;
+        }
+
+        if ($this->isAdmin($user)) {
+            return true;
+        }
+
+        $signer = $this->signerRow($order);
+
+        return $signer !== null
+            && $signer->decision === 'pending'
+            && $signer->user_id === $user->id
+            && $signer->role === $user->activeRole();
     }
 
     /**

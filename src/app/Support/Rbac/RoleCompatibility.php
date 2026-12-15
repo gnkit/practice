@@ -27,6 +27,8 @@ final class RoleCompatibility
      */
     public const STAFF_POSITION_WRITE = [
         'orders.manage',
+        'orders.approve',
+        'orders.register',
         'assignments.manage',
         'diaries.manage',
         'diaries.extend_submission',
@@ -36,6 +38,7 @@ final class RoleCompatibility
 
     /** @var list<string> */
     public const ADMIN_ONLY_WRITE = [
+        'orders.revert_sign',
         'reference.manage',
         'users.manage',
         'users.import',
@@ -152,6 +155,16 @@ final class RoleCompatibility
             }
 
             return;
+        }
+
+        // The academic office is university staff only; an external reviewer
+        // hat cannot be combined with it (spec 119 decision).
+        if (in_array('academic_office', $roles, true)
+            && in_array('external_reviewer', $roles, true)) {
+            throw new RoleRuleException(
+                'role_family_mixed',
+                __('messages.roles.role_family_mixed'),
+            );
         }
 
         // Staff positions are exclusive; teacher and external are hats that

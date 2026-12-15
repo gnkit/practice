@@ -32,6 +32,10 @@ function order(overrides: Partial<OrderDetailItem> = {}): OrderDetailItem {
     preamble: 'БҰЙЫРАМЫН:',
     basis: null,
     signatory_label: 'Ректор',
+    approval_route: [
+      { role: 'department_head', user_id: 201, user_name: 'Зав. кафедрой' },
+      { role: 'rector', user_id: 204, user_name: 'Ректор' },
+    ],
     sections: [
       {
         id: 11,
@@ -204,6 +208,32 @@ describe('buildChecklist', () => {
     )
 
     expect(items.find((item) => item.id === 'section-empty')).toBeUndefined()
+  })
+
+  it('flags a missing academic year and incomplete approval route', () => {
+    const missingYear = buildChecklist(order({ academic_year: null }))
+    expect(missingYear.find((item) => item.id === 'academicYear')?.status).toBe('error')
+
+    const missingRoute = buildChecklist(order({ approval_route: [] }))
+    expect(missingRoute.find((item) => item.id === 'approvalRoute')?.status).toBe('error')
+
+    const missingApprover = buildChecklist(
+      order({
+        approval_route: [
+          { role: 'department_head', user_id: 201, user_name: 'Зав. кафедрой' },
+          { role: 'rector', user_id: null, user_name: null },
+        ],
+      }),
+    )
+    expect(missingApprover.find((item) => item.id === 'approvalRoute')?.status).toBe('error')
+  })
+
+  it('accepts an effective route draft override', () => {
+    const items = buildChecklist(order({ approval_route: [] }), [
+      { role: 'rector', user_id: 204, user_name: 'Ректор' },
+    ])
+
+    expect(items.find((item) => item.id === 'approvalRoute')?.status).toBe('ok')
   })
 
   it('returns nothing without an order', () => {

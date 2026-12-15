@@ -38,7 +38,9 @@ final class RoleCompatibilityTest extends TestCase
             'diaries.regrade',
             'diaries.view',
             'diaries.view_all',
+            'orders.approve',
             'orders.manage',
+            'orders.register',
             'orders.view',
             'orders.view_all',
             'reference.view',
@@ -79,6 +81,19 @@ final class RoleCompatibilityTest extends TestCase
             'users.view',
             'users.view_all',
         ], $this->compatibility->grantablePermissions('teacher'));
+    }
+
+    public function test_academic_office_cannot_be_combined_with_external_reviewer(): void
+    {
+        $this->expectException(RoleRuleException::class);
+
+        $this->compatibility->assertRoleSet(['academic_office', 'external_reviewer']);
+    }
+
+    public function test_academic_office_may_be_combined_with_teacher(): void
+    {
+        $this->compatibility->assertRoleSet(['academic_office', 'teacher']);
+        $this->assertTrue(true);
     }
 
     public function test_staff_positions_get_reads_and_scoped_writes(): void

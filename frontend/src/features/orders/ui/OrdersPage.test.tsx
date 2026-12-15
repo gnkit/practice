@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/features/auth/model/useUser', () => ({
-  useUser: () => ({ user: { permissions: ['orders.view'] } }),
+  useUser: () => ({ user: { permissions: ['orders.view', 'orders.approve'] } }),
 }))
 
 vi.mock('@/features/reference-data/ui/ReferenceSelect', () => ({
@@ -169,5 +169,15 @@ describe('OrdersPage', () => {
         faculty_id: '7',
       })
     })
+  })
+
+  it('filters pending-me orders and links every row to the review page', async () => {
+    renderPage()
+
+    expect(screen.getByRole('link', { name: 'Просмотр' })).toHaveAttribute('href', '/orders/5')
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'На согласовании у меня' }))
+
+    await waitFor(() => expect(mocks.query.at(-1)?.filter?.pending_me).toBe('1'))
   })
 })

@@ -12,6 +12,13 @@ export const NOTIFICATION_KEYS = {
   slaDueSoon: 'notifications.slaDueSoon',
   slaOverdue: 'notifications.slaOverdue',
   slaDigest: 'notifications.slaDigest',
+  orderSubmitted: 'notifications.orderSubmitted',
+  orderApproved: 'notifications.orderApproved',
+  orderReturned: 'notifications.orderReturned',
+  orderSigned: 'notifications.orderSigned',
+  orderWithdrawn: 'notifications.orderWithdrawn',
+  orderReopened: 'notifications.orderReopened',
+  orderReverted: 'notifications.orderReverted',
   fallback: 'notifications.fallback',
 } as const
 

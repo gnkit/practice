@@ -89,6 +89,19 @@ describe('UserSelect', () => {
     ).toBeInTheDocument()
   })
 
+  it('passes the placement filter to the server when provided', async () => {
+    renderSelect({ role: 'department_head', filter: { department_id: 33 } })
+
+    await waitFor(() =>
+      expect(mocks.listUsers).toHaveBeenCalledWith({
+        perPage: 20,
+        q: undefined,
+        role: 'department_head',
+        filter: { department_id: 33 },
+      }),
+    )
+  })
+
   it('debounces the query by name or IIN', async () => {
     renderSelect()
 
@@ -124,7 +137,7 @@ describe('UserSelect', () => {
 
     fireEvent.change(select, { target: { value: '7' } })
 
-    expect(onChange).toHaveBeenCalledWith('7')
+    expect(onChange).toHaveBeenCalledWith('7', 'Иван Иванов · 123456789012')
   })
 
   it('omits the IIN separator when the user has no IIN', async () => {

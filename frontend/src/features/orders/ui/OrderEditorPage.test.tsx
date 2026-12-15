@@ -68,6 +68,12 @@ vi.mock('../api/ordersApi', () => ({
   getOrderWarnings: vi.fn(async () => []),
   generateOrderDocument: vi.fn(),
   signOrder: vi.fn(),
+  submitOrder: vi.fn(),
+  approveOrder: vi.fn(),
+  returnOrder: vi.fn(),
+  withdrawOrder: vi.fn(),
+  reopenOrder: vi.fn(),
+  revertSignOrder: vi.fn(),
   createOrder: vi.fn(),
   updateOrder: vi.fn(),
   createOrderSection: vi.fn(),
@@ -143,6 +149,12 @@ function order(overrides: Partial<OrderDetailItem> = {}): OrderDetailItem {
     preamble: 'БҰЙЫРАМЫН:',
     basis: null,
     signatory_label: 'Подписант',
+    approval_route: [
+      { role: 'department_head', user_id: 201, user_name: 'Зав. кафедрой' },
+      { role: 'dean', user_id: 202, user_name: 'Декан' },
+      { role: 'academic_office', user_id: 203, user_name: 'Учебный отдел' },
+      { role: 'rector', user_id: 204, user_name: 'Ректор' },
+    ],
     sections: [
       {
         id: 11,
@@ -446,7 +458,7 @@ describe('OrderEditorPage group card', () => {
     expect(screen.queryByText('Студент 1')).not.toBeInTheDocument()
   })
 
-  it('switches between the three editor tabs', async () => {
+  it('switches between the editor tabs', async () => {
     await renderEditor(order())
 
     fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
@@ -454,9 +466,9 @@ describe('OrderEditorPage group card', () => {
     expect(await screen.findByRole('heading', { name: 'Проверка готовности' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Пункты и группы' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
 
-    expect(await screen.findByRole('heading', { name: 'Шапка' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Документ' })).toBeInTheDocument()
   })
 
   it('locks faculty and department to the editor placement', async () => {
@@ -472,7 +484,7 @@ describe('OrderEditorPage group card', () => {
 
     await renderEditor(order())
 
-    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
 
     expect(await screen.findByDisplayValue('Мой факультет')).toBeDisabled()
     expect(screen.getByDisplayValue('Моя кафедра')).toBeDisabled()
@@ -525,7 +537,7 @@ describe('OrderEditorPage group card', () => {
   it('shows the practice type as a plain select', async () => {
     await renderEditor(order())
 
-    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
 
     const select = await screen.findByLabelText('Вид практики')
     expect(select).toBeInTheDocument()
@@ -537,7 +549,7 @@ describe('OrderEditorPage group card', () => {
   it('does not fill header text from the practice type', async () => {
     await renderEditor(order({ title: 'Мой заголовок' }))
 
-    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
 
     fireEvent.change(await screen.findByLabelText('Вид практики'), {
       target: { value: '1' },
@@ -680,7 +692,7 @@ describe('OrderEditorPage group card', () => {
   it('does not render a controller field', async () => {
     await renderEditor(order())
 
-    fireEvent.click(screen.getByRole('tab', { name: /Шапка/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
 
     expect(screen.queryByLabelText('Контролирующий')).not.toBeInTheDocument()
   })
@@ -690,7 +702,7 @@ describe('OrderEditorPage group card', () => {
 
     renderEditorRaw()
 
-    fireEvent.click(await screen.findByRole('tab', { name: /Шапка/ }))
+    fireEvent.click(await screen.findByRole('tab', { name: /Документ/ }))
 
     await waitFor(() => expect(screen.getByLabelText('Учебный год')).toHaveValue('2025-2026'))
   })
@@ -709,20 +721,24 @@ describe('OrderEditorPage group card', () => {
     expect(screen.queryByRole('tab', { name: /Пункты и группы/ })).not.toBeInTheDocument()
   })
 
-  it('confirms signing before the request', async () => {
+  it('registers and signs an approved order after confirmation', async () => {
     const api = await import('../api/ordersApi')
     vi.mocked(api.signOrder).mockResolvedValue(order({ status: 'signed' }))
 
-    await renderEditor(order({ number: '582', registered_at: '2025-12-19' }))
+    await renderEditor(
+      order({
+        status: 'approved',
+        number: '582',
+        registered_at: '2025-12-19',
+        can_sign: true,
+      }),
+    )
 
-    fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Согласование/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Зарегистрировать и подписать' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Подписать' }))
-
-    expect(await screen.findByText('Подписать приказ?')).toBeInTheDocument()
-
-    const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Подписать' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Зарегистрировать и подписать' }))
 
     await waitFor(() =>
       expect(api.signOrder).toHaveBeenCalledWith(5, {
@@ -730,6 +746,108 @@ describe('OrderEditorPage group card', () => {
         registered_at: '2025-12-19',
       }),
     )
+  })
+
+  it('saves the approval route from its own tab', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.updateOrder).mockResolvedValue(order({ status: 'draft' }))
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Согласование/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Проректор' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить маршрут' }))
+
+    await waitFor(() =>
+      expect(api.updateOrder).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({
+          approval_route: expect.arrayContaining([
+            expect.objectContaining({ role: 'vice_rector' }),
+          ]),
+        }),
+      ),
+    )
+  })
+
+  it('blocks submit until a dirty approval route is saved and keeps it across tabs', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.updateOrder).mockResolvedValue(order({ status: 'draft' }))
+
+    await renderEditor(order({ can_submit: true }))
+
+    fireEvent.click(screen.getByRole('tab', { name: /Согласование/ }))
+    const submit = screen.getByRole('button', { name: 'Отправить на согласование' })
+    expect(submit).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Проректор' }))
+    expect(submit).toBeDisabled()
+    expect(submit).toHaveAttribute('aria-describedby', 'approval-route-dirty-hint')
+    expect(screen.getByText('Сначала сохраните маршрут согласования.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Согласование/ }))
+
+    expect(screen.getByRole('checkbox', { name: 'Проректор' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Отправить на согласование' })).toBeDisabled()
+  })
+
+  it('supports arrow-key tab navigation and does not mark an unfilled route complete', async () => {
+    await renderEditor(
+      order({
+        approval_route: [
+          { role: 'department_head', user_id: null, user_name: null },
+          { role: 'rector', user_id: 204, user_name: 'Ректор' },
+        ],
+      }),
+    )
+
+    const approvalTab = screen.getByRole('tab', { name: /Согласование/ })
+    expect(within(approvalTab).queryByText('✓')).not.toBeInTheDocument()
+
+    const contentTab = screen.getByRole('tab', { name: /Пункты и группы/ })
+    expect(contentTab).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(contentTab, { key: 'ArrowRight' })
+    expect(screen.getByRole('tab', { name: /Согласование/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('maps approval route 422 errors to the approver field', async () => {
+    const { ApiError } = await import('@/lib/api-error')
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.updateOrder).mockRejectedValue(
+      new ApiError('Ошибка маршрута', 422, 'approver_invalid', {
+        'approval_route.0.user_id': ['Проверьте согласующего'],
+      }),
+    )
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Согласование/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить маршрут' }))
+
+    expect(await screen.findByText('Проверьте согласующего')).toBeInTheDocument()
+    expect(screen.getByText('Ошибка маршрута')).toBeInTheDocument()
+  })
+
+  it('keeps unsaved route edits when the header is saved separately', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.updateOrder).mockResolvedValue(order({ status: 'draft' }))
+
+    await renderEditor(order())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Согласование/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Проректор' }))
+    fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
+    fireEvent.change(screen.getByLabelText('Заголовок'), { target: { value: 'Новый заголовок' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить документ' }))
+
+    await waitFor(() => expect(api.updateOrder).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Согласование/ }))
+    expect(screen.getByRole('checkbox', { name: 'Проректор' })).toBeChecked()
   })
 
   it('confirms a row deletion and catches the failure', async () => {
@@ -813,21 +931,18 @@ describe('OrderEditorPage group card', () => {
     await waitFor(() => expect(screen.getByTitle('Предпросмотр документа')).not.toBe(first))
   })
 
-  it('saves the order number before signing so the preview can show it', async () => {
+  it('submits a draft order for approval after confirmation', async () => {
     const api = await import('../api/ordersApi')
-    vi.mocked(api.updateOrder).mockResolvedValue(order())
+    vi.mocked(api.submitOrder).mockResolvedValue(order({ status: 'on_approval' }))
 
-    await renderEditor(order())
+    await renderEditor(order({ can_submit: true }))
 
-    fireEvent.click(screen.getByRole('tab', { name: /Проверка и документ/ }))
-    fireEvent.change(screen.getByLabelText('Номер приказа'), { target: { value: '77' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    fireEvent.click(screen.getByRole('tab', { name: /Согласование/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить на согласование' }))
+    const dialogs = await screen.findAllByRole('dialog')
+    const confirm = dialogs[dialogs.length - 1]!
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Отправить на согласование' }))
 
-    await waitFor(() =>
-      expect(api.updateOrder).toHaveBeenCalledWith(
-        5,
-        expect.objectContaining({ number: '77', registered_at: null }),
-      ),
-    )
+    await waitFor(() => expect(api.submitOrder).toHaveBeenCalledWith(5))
   })
 })

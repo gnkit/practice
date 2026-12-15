@@ -7,6 +7,7 @@ namespace App\Services\Orders;
 use App\Enums\OrderDocumentStatus;
 use App\Jobs\GenerateOrderDocument;
 use App\Models\Order;
+use App\Models\OrderApproval;
 use App\Models\OrderGroup;
 use App\Models\OrderSection;
 use App\Models\User;
@@ -52,6 +53,8 @@ final class OrderDocumentService
             'sections.groups.group.program',
             'sections.groups.students.student',
             'sections.groups.students.institution',
+            'approvals.user',
+            'approvals.actedBy',
         ]);
 
         $rows = $order->sections->sum(fn (OrderSection $section): int => $section->groups->sum(
@@ -123,9 +126,12 @@ final class OrderDocumentService
         // «ПРОЕКТ»), not header text: it must not grow the header or shift
         // body margins/pagination versus a signed order. PhpWord writes the
         // VML shape size in points (17x12.75 cm = 482x361 pt).
-        $watermark = function ($header) use ($order): void {
-            if ($order->status->value === 'draft') {
-                $header->addWatermark(resource_path('orders/watermark-project.png'), [
+        $watermarkImage = $order->status->value === 'draft'
+            ? resource_path('orders/watermark-project.png')
+            : null;
+        $watermark = function ($header) use ($watermarkImage): void {
+            if ($watermarkImage !== null) {
+                $header->addWatermark($watermarkImage, [
                     'width' => 482,
                     'height' => 361,
                     'hPos' => 'center',
@@ -235,6 +241,8 @@ final class OrderDocumentService
             ]);
         }
 
+        $this->addApprovalSheet($section, $order);
+
         $relative = 'orders/'.$order->id.'/order-'.$order->id.'.docx';
         $absolute = Storage::disk('local')->path($relative);
         Storage::disk('local')->makeDirectory(dirname($relative));
@@ -242,6 +250,80 @@ final class OrderDocumentService
         IOFactory::createWriter($phpWord, 'Word2007')->save($absolute);
 
         return $relative;
+    }
+
+    private function addApprovalSheet(Section $section, Order $order): void
+    {
+        $order->loadMissing(['approvals.user', 'approvals.actedBy']);
+
+        /** @var list<OrderApproval> $rows */
+        $rows = $order->approvals
+            ->sortBy([['round', 'asc'], ['step', 'asc']])
+            ->groupBy('round')
+            ->last()
+            ?->sortBy('step')
+            ->values()
+            ->all() ?? [];
+
+        if ($rows === []) {
+            return;
+        }
+
+        $locale = $order->locale;
+        $signerRow = $rows[count($rows) - 1];
+        $approvalRows = array_slice($rows, 0, -1);
+        $approvalRows = array_values(array_filter(
+            $approvalRows,
+            static fn ($row): bool => in_array($row->decision, ['pending', 'approved'], true),
+        ));
+
+        if ($approvalRows !== []) {
+            $section->addTextBreak(1);
+            $section->addText(__('messages.orders.approval.sheet_title', [], $locale), ['bold' => true]);
+            foreach ($approvalRows as $row) {
+                if ($row->decision === 'pending') {
+                    // Pending approval steps print as an empty line on a draft
+                    // preview (spec 119 D9); names are added only after a decision.
+                    $section->addText('', [], ['spaceAfter' => 0]);
+
+                    continue;
+                }
+
+                if ($row->decision !== 'approved') {
+                    continue;
+                }
+
+                $approverName = $row->acted_by_name
+                    ?? ($row->actedBy !== null ? $row->actedBy->full_name : null)
+                    ?? $row->user_name
+                    ?? ($row->user !== null ? $row->user->full_name : null)
+                    ?? '';
+                $line = trim(implode(' ', array_filter([
+                    $row->decided_at?->format('d.m.Y H:i') ?? '',
+                    $approverName,
+                ])));
+                $section->addText($line, [], ['spaceAfter' => 0]);
+            }
+        }
+
+        $signerName = $signerRow->acted_by_name
+            ?? ($signerRow->actedBy !== null ? $signerRow->actedBy->full_name : null)
+            ?? $signerRow->user_name
+            ?? ($signerRow->user !== null ? $signerRow->user->full_name : null)
+            ?? '';
+        $signerDate = $signerRow->decided_at?->format('d.m.Y H:i')
+            ?? $order->registered_at?->format('d.m.Y H:i')
+            ?? '';
+
+        if ($signerRow->decision === 'approved' || $order->status->value === 'signed') {
+            $section->addTextBreak(1);
+            $section->addText(__('messages.orders.approval.signer_title', [], $locale), ['bold' => true]);
+            $line = trim(implode(' ', array_filter([
+                $signerDate,
+                $signerName,
+            ])));
+            $section->addText($line, [], ['spaceAfter' => 0]);
+        }
     }
 
     private function addGroupTable(Section $section, OrderGroup $group, Order $order): void

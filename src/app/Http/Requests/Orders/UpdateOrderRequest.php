@@ -43,6 +43,10 @@ class UpdateOrderRequest extends FormRequest
             'title' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'preamble' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'basis' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'approval_route' => ['sometimes', 'nullable', 'array', 'max:5'],
+            'approval_route.*' => ['array'],
+            'approval_route.*.role' => ['required', 'string', Rule::in(array_column(config('orders.approval_route', []), 'role'))],
+            'approval_route.*.user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'signatory_label' => ['sometimes', 'nullable', 'string', 'max:255'],
         ], $this->periodsRules());
     }

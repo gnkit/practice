@@ -27,7 +27,7 @@ final class OrderService
 {
     public function __construct(
         private readonly AuditLogger $audit,
-        private readonly OrderValidationService $validation,
+        private readonly OrderApprovalRoute $approvalRoute,
     ) {}
 
     /**
@@ -63,7 +63,15 @@ final class OrderService
         }
 
         return DB::transaction(function () use ($data, $periods, $actor): Order {
+            $route = array_key_exists('approval_route', $data) ? $data['approval_route'] : null;
+            unset($data['approval_route']);
+
             $order = Order::query()->create($data);
+
+            $normalized = $this->approvalRoute->normalizeForSave($order, is_array($route) ? $route : null);
+            if ($normalized !== null) {
+                $order->forceFill(['approval_route' => $normalized])->save();
+            }
 
             if ($periods !== []) {
                 $order->periods()->createMany($periods);
@@ -115,6 +123,16 @@ final class OrderService
                 'has_document' => $locked->document_path !== null,
             ];
 
+            if (array_key_exists('approval_route', $data)) {
+                $route = $data['approval_route'];
+                $candidate = clone $locked;
+                $candidate->fill($data);
+                $data['approval_route'] = $this->approvalRoute->normalizeForSave(
+                    $candidate,
+                    is_array($route) ? $route : null,
+                );
+            }
+
             if ($data !== []) {
                 $locked->update($data);
             }
@@ -136,45 +154,6 @@ final class OrderService
             ]);
 
             return $locked;
-        });
-    }
-
-    /**
-     * @param  array{number: string, registered_at: string}  $data
-     */
-    public function sign(Order $order, array $data, User $actor): Order
-    {
-        return DB::transaction(function () use ($order, $data, $actor): Order {
-            /** @var Order $locked */
-            $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
-
-            if ($locked->status !== OrderStatus::Draft) {
-                throw new ApiConflictException(
-                    'order_not_draft',
-                    __('messages.orders.not_draft'),
-                );
-            }
-
-            $this->validation->assertCanGenerate($locked);
-            $this->validation->assertCanSign($locked);
-
-            $before = [
-                'number' => $locked->number,
-                'registered_at' => $locked->registered_at?->toDateString(),
-            ];
-
-            $locked->forceFill([
-                'number' => $data['number'],
-                'registered_at' => $data['registered_at'],
-                'status' => OrderStatus::Signed,
-            ])->save();
-
-            $this->audit->log($actor, 'order.signed', $locked, $before, [
-                'number' => $locked->number,
-                'registered_at' => $locked->registered_at?->toDateString(),
-            ]);
-
-            return $locked->refresh();
         });
     }
 

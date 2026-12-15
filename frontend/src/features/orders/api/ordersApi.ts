@@ -22,6 +22,26 @@ export interface InstitutionItem {
   created_at: string | null
 }
 
+export interface ApprovalRouteStep {
+  role: string
+  user_id: number | null
+  user_name?: string | null | undefined
+}
+
+export interface OrderApprovalItem {
+  id: number
+  round: number
+  step: number
+  role: string
+  decision: 'pending' | 'approved' | 'returned' | 'withdrawn'
+  user_id: number | null
+  user_name: string | null
+  acted_by_id: number | null
+  acted_by_name: string | null
+  comment: string | null
+  decided_at: string | null
+}
+
 export interface OrderPeriodItem {
   id: number
   starts_on: string
@@ -32,7 +52,7 @@ export interface OrderItem {
   id: number
   number: string | null
   type: 'direction' | 'base_change' | 'extension' | 'dismissal'
-  status: 'draft' | 'signed'
+  status: 'draft' | 'on_approval' | 'approved' | 'signed'
   faculty_id: number | null
   department_id: number | null
   academic_year: string | null
@@ -57,6 +77,17 @@ export interface OrderItem {
   sections_count: number
   can_edit: boolean
   can_delete: boolean
+  approval_route?: ApprovalRouteStep[] | null | undefined
+  approval_round?: number | undefined
+  current_approver_role?: string | null | undefined
+  current_approver_name?: string | null | undefined
+  can_submit?: boolean | undefined
+  can_approve?: boolean | undefined
+  can_return?: boolean | undefined
+  can_sign?: boolean | undefined
+  can_withdraw?: boolean | undefined
+  can_reopen?: boolean | undefined
+  can_revert_sign?: boolean | undefined
   author?: { id: number; full_name: string } | null | undefined
   periods: OrderPeriodItem[]
   created_at: string | null
@@ -767,6 +798,7 @@ export interface OrderDetailItem extends OrderItem {
   basis: string | null
   signatory_label: string | null
   sections: OrderSectionItem[]
+  approvals?: OrderApprovalItem[] | undefined
 }
 
 export interface OrderHeaderPayload {
@@ -783,6 +815,7 @@ export interface OrderHeaderPayload {
   preamble: string
   basis?: string | null | undefined
   signatory_label: string
+  approval_route?: ApprovalRouteStep[] | null | undefined
 }
 
 export interface OrderWarning {
@@ -1000,6 +1033,57 @@ export async function signOrder(
   const { data } = await axiosApi.post<{ data: OrderDetailItem }>(
     `/api/v1/orders/${orderId}/sign`,
     payload,
+  )
+
+  return data.data
+}
+
+export async function submitOrder(orderId: number): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.post<{ data: OrderDetailItem }>(
+    `/api/v1/orders/${orderId}/submit`,
+  )
+
+  return data.data
+}
+
+export async function approveOrder(orderId: number, comment?: string): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.post<{ data: OrderDetailItem }>(
+    `/api/v1/orders/${orderId}/approve`,
+    { comment: comment && comment !== '' ? comment : null },
+  )
+
+  return data.data
+}
+
+export async function returnOrder(orderId: number, comment: string): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.post<{ data: OrderDetailItem }>(
+    `/api/v1/orders/${orderId}/return`,
+    { comment },
+  )
+
+  return data.data
+}
+
+export async function withdrawOrder(orderId: number): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.post<{ data: OrderDetailItem }>(
+    `/api/v1/orders/${orderId}/withdraw`,
+  )
+
+  return data.data
+}
+
+export async function reopenOrder(orderId: number, reason: string): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.post<{ data: OrderDetailItem }>(
+    `/api/v1/orders/${orderId}/reopen`,
+    { reason },
+  )
+
+  return data.data
+}
+
+export async function revertSignOrder(orderId: number): Promise<OrderDetailItem> {
+  const { data } = await axiosApi.post<{ data: OrderDetailItem }>(
+    `/api/v1/orders/${orderId}/revert-sign`,
   )
 
   return data.data

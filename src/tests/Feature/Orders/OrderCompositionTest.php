@@ -14,11 +14,13 @@ use App\Models\OrderSection;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\ApprovesOrders;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 class OrderCompositionTest extends TestCase
 {
+    use ApprovesOrders;
     use CreatesUsers;
     use RefreshDatabase;
 
@@ -326,6 +328,8 @@ class OrderCompositionTest extends TestCase
                 'blocks' => [$this->block([$student->id], $institution, $teacher)],
             ])
             ->assertCreated();
+
+        $this->readyToSign($order, $admin);
 
         $this->actingAs($admin)
             ->postJson("/api/v1/orders/{$order->id}/sign", [])
@@ -691,6 +695,8 @@ class OrderCompositionTest extends TestCase
             ]);
         }
 
+        $this->readyToSign($order, $admin);
+
         $this->actingAs($admin)
             ->postJson("/api/v1/orders/{$order->id}/sign", [
                 'number' => '584',
@@ -699,7 +705,7 @@ class OrderCompositionTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('students');
 
-        $this->assertSame(OrderStatus::Draft, $order->fresh()->status);
+        $this->assertSame(OrderStatus::Approved, $order->fresh()->status);
     }
 
     public function test_an_overlap_with_another_signed_order_is_only_a_warning(): void
@@ -767,6 +773,7 @@ class OrderCompositionTest extends TestCase
             ->assertCreated();
 
         $teacher->forceFill(['status' => 'blocked'])->save();
+        $this->readyToSign($order, $admin);
 
         $this->actingAs($admin)
             ->postJson("/api/v1/orders/{$order->id}/sign", [
@@ -776,6 +783,6 @@ class OrderCompositionTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('tutor_id');
 
-        $this->assertSame(OrderStatus::Draft, $order->fresh()->status);
+        $this->assertSame(OrderStatus::Approved, $order->fresh()->status);
     }
 }

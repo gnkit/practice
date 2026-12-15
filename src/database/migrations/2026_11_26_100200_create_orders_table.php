@@ -26,6 +26,7 @@ return new class extends Migration
             $table->string('academic_year', 9)->nullable();
             $table->unsignedTinyInteger('semester')->nullable();
             $table->string('locale', 2)->default('kk');
+            $table->json('approval_route')->nullable();
             $table->text('title')->nullable();
             $table->text('preamble')->nullable();
             $table->text('basis')->nullable();

@@ -42,11 +42,65 @@ class OrderPolicy
             && DataScope::canManageOrder($user, $model);
     }
 
-    public function sign(User $user, Order $model): bool
+    public function submit(User $user, Order $model): bool
     {
         return $model->status === OrderStatus::Draft
             && $user->can('orders.manage')
             && DataScope::canManageOrder($user, $model);
+    }
+
+    public function approve(User $user, Order $model): bool
+    {
+        return $model->status === OrderStatus::OnApproval
+            && $user->can('orders.approve')
+            && DataScope::canViewOrder($user, $model);
+    }
+
+    public function returnToDraft(User $user, Order $model): bool
+    {
+        return $this->approve($user, $model);
+    }
+
+    public function withdraw(User $user, Order $model): bool
+    {
+        if ($model->status !== OrderStatus::OnApproval) {
+            return false;
+        }
+
+        if ($user->activeRole() === 'admin') {
+            return true;
+        }
+
+        return $user->can('orders.manage') && DataScope::canManageOrder($user, $model);
+    }
+
+    public function reopen(User $user, Order $model): bool
+    {
+        if ($model->status !== OrderStatus::Approved) {
+            return false;
+        }
+
+        if ($user->activeRole() === 'admin') {
+            return true;
+        }
+
+        return $user->activeRole() === 'academic_office'
+            && $user->can('orders.register')
+            && DataScope::canViewOrder($user, $model);
+    }
+
+    public function sign(User $user, Order $model): bool
+    {
+        return $model->status === OrderStatus::Approved
+            && $user->can('orders.approve')
+            && DataScope::canViewOrder($user, $model);
+    }
+
+    public function revertSign(User $user, Order $model): bool
+    {
+        return $model->status === OrderStatus::Signed
+            && $user->activeRole() === 'admin'
+            && $user->can('orders.revert_sign');
     }
 
     private function canRead(User $user): bool

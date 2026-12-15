@@ -9,6 +9,7 @@ return [
     'dean' => 'Декан',
     'department_head' => 'Заведующий кафедрой',
     'department_staff' => 'Сотрудник кафедры',
+    'academic_office' => 'Учебный отдел',
     'teacher' => 'Преподаватель',
     'student' => 'Студент',
     'external_reviewer' => 'Внешний оценивающий',

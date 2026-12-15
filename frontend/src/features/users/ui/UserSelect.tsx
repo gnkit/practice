@@ -1,18 +1,19 @@
 import { useCallback } from 'react'
 import { RemoteSelect, type RemoteOption } from '@/shared/ui/RemoteSelect'
-import { listUsers } from '../api/usersApi'
+import { listUsers, type UsersQuery } from '../api/usersApi'
 
-export type UserSelectRole = 'student' | 'teacher' | 'external_reviewer'
+export type UserSelectRole = string
 
 export interface UserSelectProps {
   id: string
   label: string
   value: string
-  onChange: (value: string) => void
+  onChange: (value: string, label?: string | null) => void
   placeholder: string
   role?: UserSelectRole | undefined
   disabled?: boolean | undefined
   initialLabel?: string | undefined
+  filter?: UsersQuery['filter'] | undefined
 }
 
 /**
@@ -28,6 +29,7 @@ export function UserSelect({
   role,
   disabled = false,
   initialLabel,
+  filter,
 }: UserSelectProps) {
   const load = useCallback(
     async (search: string): Promise<RemoteOption[]> => {
@@ -35,6 +37,7 @@ export function UserSelect({
         perPage: 20,
         q: search.trim().length >= 2 ? search.trim() : undefined,
         role,
+        ...(filter !== undefined ? { filter } : {}),
       })
 
       return result.data.map((user) => ({
@@ -42,7 +45,7 @@ export function UserSelect({
         label: user.iin ? `${user.full_name} · ${user.iin}` : user.full_name,
       }))
     },
-    [role],
+    [role, filter],
   )
 
   return (
@@ -52,7 +55,7 @@ export function UserSelect({
       value={value}
       onChange={onChange}
       load={load}
-      queryKey={`users-${role ?? 'all'}`}
+      queryKey={`users-${role ?? 'all'}-${filter ? JSON.stringify(filter) : ''}`}
       placeholder={placeholder}
       disabled={disabled}
       initialLabel={initialLabel}

@@ -279,3 +279,58 @@ export const regradeSchema = z.object({
 })
 
 export type RegradeValues = z.infer<typeof regradeSchema>
+
+export const approveOrderSchema = z.object({
+  comment: z.string().trim().max(500, error('orders.validation.commentMax')),
+})
+
+export type ApproveOrderValues = z.infer<typeof approveOrderSchema>
+
+export const returnOrderSchema = z.object({
+  comment: z
+    .string()
+    .trim()
+    .max(500, error('orders.validation.commentMax'))
+    .refine((value) => value.length >= 5, error('orders.validation.approvalCommentMin')),
+})
+
+export type ReturnOrderValues = z.infer<typeof returnOrderSchema>
+
+export const reopenOrderSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(500, error('orders.validation.commentMax'))
+    .refine((value) => value.length >= 5, error('orders.validation.approvalReasonMin')),
+})
+
+export type ReopenOrderValues = z.infer<typeof reopenOrderSchema>
+
+export const signOrderSchema = z.object({
+  number: z.string().trim().min(1, error('orders.validation.signNumberRequired')).max(64),
+  registered_at: z.string().min(1, error('orders.validation.signDateRequired')),
+})
+
+export type SignOrderValues = z.infer<typeof signOrderSchema>
+
+export const approvalRouteSchema = z
+  .object({
+    steps: z.array(
+      z.object({
+        role: z.string(),
+        enabled: z.boolean(),
+        user_id: z.string(),
+      }),
+    ),
+  })
+  .superRefine((values, ctx) => {
+    if (!values.steps.some((step) => step.enabled)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['steps'],
+        message: i18n.t('orders.validation.routeRequiresStep'),
+      })
+    }
+  })
+
+export type ApprovalRouteValues = z.infer<typeof approvalRouteSchema>

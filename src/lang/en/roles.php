@@ -9,6 +9,7 @@ return [
     'dean' => 'Dean',
     'department_head' => 'Head of department',
     'department_staff' => 'Department staff',
+    'academic_office' => 'Academic office',
     'teacher' => 'Teacher',
     'student' => 'Student',
     'external_reviewer' => 'External reviewer',

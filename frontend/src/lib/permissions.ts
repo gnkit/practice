@@ -13,6 +13,7 @@ export const PERMISSIONS = {
   rolesManage: 'roles.manage',
   ordersView: 'orders.view',
   ordersManage: 'orders.manage',
+  ordersApprove: 'orders.approve',
   assignmentsManage: 'assignments.manage',
   diariesView: 'diaries.view',
   diariesManage: 'diaries.manage',

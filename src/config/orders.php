@@ -17,4 +17,14 @@ return [
     'number_date_format_kk' => (string) env('ORDER_NUMBER_DATE_FORMAT_KK', '{date} жыл № {number}'),
     'number_date_format_ru' => (string) env('ORDER_NUMBER_DATE_FORMAT_RU', '{date} года № {number}'),
     'signature_alignment' => (string) env('ORDER_SIGNATURE_ALIGNMENT', 'left'),
+    // Ordered approval route template: the last enabled step signs. Defaults
+    // follow TZ §7.2 (head → dean → academic office) plus the rector signer;
+    // vice_rector is optional and off by default. Steps are toggled per order.
+    'approval_route' => [
+        ['role' => 'department_head', 'default' => true],
+        ['role' => 'dean', 'default' => true],
+        ['role' => 'vice_rector', 'default' => false],
+        ['role' => 'academic_office', 'default' => true],
+        ['role' => 'rector', 'default' => true],
+    ],
 ];

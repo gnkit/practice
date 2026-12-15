@@ -47,6 +47,9 @@ echo "==> Caching config and routes"
 docker compose exec -T php php artisan config:cache
 docker compose exec -T php php artisan route:cache
 
+echo "==> Fixing storage ownership for www-data"
+docker compose exec -T php chown -R www-data:www-data storage bootstrap/cache
+
 echo "==> Restarting web and workers"
 docker compose restart php queue queue-exports queue-imports scheduler
 docker compose exec -T php php artisan queue:restart

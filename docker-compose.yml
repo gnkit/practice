@@ -10,8 +10,11 @@ services:
   php:
     build:
       context: ./docker/php
+    entrypoint: ["/usr/local/bin/practice-entrypoint"]
+    command: ["php-fpm"]
     volumes:
       - ./src:/var/www
+      - ./docker/php/entrypoint.sh:/usr/local/bin/practice-entrypoint:ro
     depends_on:
       mysql:
         condition: service_healthy

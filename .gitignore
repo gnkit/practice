@@ -3,6 +3,9 @@
 /docs/
 /.idea/
 
+# Accidental npx/npm runs from the repository root
+/node_modules/
+
 # OS / editor
 .DS_Store
 Thumbs.db

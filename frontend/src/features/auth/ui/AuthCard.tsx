@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '@/app/layouts/LanguageSwitcher'
 import {
   Card,
@@ -17,9 +18,14 @@ export interface AuthCardProps {
 }
 
 export function AuthCard({ title, description, children, footer }: AuthCardProps) {
+  const { t } = useTranslation()
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-muted/40 p-6">
       <Card className="w-full max-w-md">
+        <div className="flex justify-center px-6 pt-6">
+          <img src="/logo-du.png" alt={t('app.name')} className="h-16 w-auto object-contain" />
+        </div>
         <CardHeader className="flex-row items-start justify-between gap-4">
           <div className="space-y-1.5">
             <CardTitle>{title}</CardTitle>

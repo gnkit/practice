@@ -2,7 +2,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -27,6 +26,8 @@ import { formatIsoDate } from '@/lib/dates'
 import { toApiError } from '@/lib/api-error'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
+import { useListUrlState } from '@/shared/hooks/useListUrlState'
+import { FiltersBar } from '@/shared/ui/FiltersBar'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
@@ -79,6 +80,7 @@ function PageSelectAll({
     <input
       ref={ref}
       type="checkbox"
+      className="size-5 accent-primary sm:size-4"
       aria-label={label}
       checked={checked}
       disabled={disabled}
@@ -91,19 +93,27 @@ export function AssignmentsPage() {
   const { user } = useUser()
   const { t } = useTranslation()
   const canManage = can(user?.permissions ?? [], PERMISSIONS.assignmentsManage)
-  const [searchParams] = useSearchParams()
-
-  const initialOrder = searchParams.get('order_id') ?? ''
-
-  const [page, setPage] = useState(1)
-  const [orderFilter, setOrderFilter] = useState(initialOrder)
-  const [studentFilter, setStudentFilter] = useState('')
-  const [institutionFilter, setInstitutionFilter] = useState('')
-  const [tutorFilter, setTutorFilter] = useState('')
+  const {
+    page,
+    setPage,
+    perPage,
+    setPerPage,
+    sort,
+    setSort,
+    filters: urlFilters,
+    setFilter,
+    reset,
+  } = useListUrlState({
+    filterKeys: ['order_id', 'student_id', 'institution_id', 'tutor_id'],
+  })
+  const orderFilter = urlFilters.order_id ?? ''
+  const studentFilter = urlFilters.student_id ?? ''
+  const institutionFilter = urlFilters.institution_id ?? ''
+  const tutorFilter = urlFilters.tutor_id ?? ''
 
   const [singleOpen, setSingleOpen] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
-  const [orderId, setOrderId] = useState(initialOrder)
+  const [orderId, setOrderId] = useState(orderFilter)
   const [periodId, setPeriodId] = useState('')
   const [startsOn, setStartsOn] = useState('')
   const [endsOn, setEndsOn] = useState('')
@@ -139,15 +149,13 @@ export function AssignmentsPage() {
 
   const { rows, meta, isLoading, error, refetch } = useResourceList<AssignmentItem>('assignments', {
     page,
+    perPage,
+    sort: sort || undefined,
     filter: filters,
   })
 
   const resetFilters = () => {
-    setOrderFilter('')
-    setStudentFilter('')
-    setInstitutionFilter('')
-    setTutorFilter('')
-    setPage(1)
+    reset()
     clearSelection()
   }
 
@@ -414,10 +422,16 @@ export function AssignmentsPage() {
         </div>
       ),
     },
-    { key: 'order', header: t('orders.label.order'), render: (row) => row.order?.number ?? '—' },
+    {
+      key: 'order',
+      header: t('orders.label.order'),
+      className: 'hidden md:table-cell',
+      render: (row) => row.order?.number ?? '—',
+    },
     {
       key: 'institution',
       header: t('orders.label.institution'),
+      className: 'hidden lg:table-cell',
       render: (row) => row.institution?.name ?? '—',
     },
     {
@@ -433,6 +447,8 @@ export function AssignmentsPage() {
     {
       key: 'period',
       header: t('orders.label.period'),
+      sortKey: 'ends_on',
+      className: 'hidden sm:table-cell',
       render: (row) =>
         row.starts_on && row.ends_on
           ? `${formatIsoDate(row.starts_on)} — ${formatIsoDate(row.ends_on)}`
@@ -455,6 +471,7 @@ export function AssignmentsPage() {
       render: (row) => (
         <input
           type="checkbox"
+          className="size-5 accent-primary sm:size-4"
           aria-label={t('orders.assignment.bulkEdit.selectRow', {
             student: row.student?.full_name ?? row.id,
           })}
@@ -515,67 +532,65 @@ export function AssignmentsPage() {
         }
       />
 
-      <div className="space-y-3">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <RemoteSelect
-            id="assignments-order"
-            label={t('orders.label.order')}
-            value={orderFilter}
-            placeholder={t('orders.label.allOrders')}
-            queryKey="orders"
-            load={loadOrderOptions}
-            onChange={(value) => {
-              setOrderFilter(value)
-              setPage(1)
-              clearSelection()
-            }}
-          />
+      <FiltersBar
+        onReset={resetFilters}
+        resetActive={
+          orderFilter !== '' ||
+          studentFilter !== '' ||
+          institutionFilter !== '' ||
+          tutorFilter !== ''
+        }
+      >
+        <RemoteSelect
+          id="assignments-order"
+          label={t('orders.label.order')}
+          value={orderFilter}
+          placeholder={t('orders.label.allOrders')}
+          queryKey="orders"
+          load={loadOrderOptions}
+          onChange={(value) => {
+            setFilter('order_id', value)
+            clearSelection()
+          }}
+        />
 
-          <UserSelect
-            id="assignments-student"
-            label={t('orders.label.student')}
-            value={studentFilter}
-            role="student"
-            placeholder={t('orders.filters.allStudents')}
-            onChange={(value) => {
-              setStudentFilter(value)
-              setPage(1)
-              clearSelection()
-            }}
-          />
+        <UserSelect
+          id="assignments-student"
+          label={t('orders.label.student')}
+          value={studentFilter}
+          role="student"
+          placeholder={t('orders.filters.allStudents')}
+          onChange={(value) => {
+            setFilter('student_id', value)
+            clearSelection()
+          }}
+        />
 
-          <RemoteSelect
-            id="assignments-institution"
-            label={t('orders.label.institution')}
-            value={institutionFilter}
-            placeholder={t('orders.filters.allInstitutions')}
-            queryKey="institutions"
-            load={loadInstitutionOptions}
-            onChange={(value) => {
-              setInstitutionFilter(value)
-              setPage(1)
-              clearSelection()
-            }}
-          />
+        <RemoteSelect
+          id="assignments-institution"
+          label={t('orders.label.institution')}
+          value={institutionFilter}
+          placeholder={t('orders.filters.allInstitutions')}
+          queryKey="institutions"
+          load={loadInstitutionOptions}
+          onChange={(value) => {
+            setFilter('institution_id', value)
+            clearSelection()
+          }}
+        />
 
-          <UserSelect
-            id="assignments-tutor"
-            label={t('orders.label.tutor')}
-            value={tutorFilter}
-            role="teacher"
-            placeholder={t('orders.filters.allTutors')}
-            onChange={(value) => {
-              setTutorFilter(value)
-              setPage(1)
-              clearSelection()
-            }}
-          />
-        </div>
-
-        <Button variant="outline" size="sm" onClick={resetFilters}>
-          {t('orders.filters.reset')}
-        </Button>
-      </div>
+        <UserSelect
+          id="assignments-tutor"
+          label={t('orders.label.tutor')}
+          value={tutorFilter}
+          role="teacher"
+          placeholder={t('orders.filters.allTutors')}
+          onChange={(value) => {
+            setFilter('tutor_id', value)
+            clearSelection()
+          }}
+        />
+      </FiltersBar>
 
       {canManage ? (
         <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-2 text-sm">
@@ -624,6 +639,15 @@ export function AssignmentsPage() {
         }}
         emptyTitle={t('orders.assignment.emptyTitle')}
         emptyDescription={t('orders.assignment.emptyDescription')}
+        perPage={perPage}
+        onPerPageChange={setPerPage}
+        sort={sort}
+        onSortChange={setSort}
+        emptyAction={
+          <Button variant="outline" size="sm" onClick={resetFilters}>
+            {t('orders.filters.reset')}
+          </Button>
+        }
       />
 
       {canManage && bulkUpdateOpen ? (

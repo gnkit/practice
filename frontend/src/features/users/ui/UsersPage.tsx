@@ -1,16 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { toApiError } from '@/lib/api-error'
 import { ReferenceSelect } from '@/features/reference-data/ui/ReferenceSelect'
 import { useUser } from '@/features/auth/model/useUser'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
+import { useListUrlState } from '@/shared/hooks/useListUrlState'
+import { FiltersBar } from '@/shared/ui/FiltersBar'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
+import { ListSearchInput } from '@/shared/ui/ListSearchInput'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import type { AdminUser } from '../api/usersApi'
 import { canManageUsers } from '../model/schemas'
@@ -60,17 +62,41 @@ export function UsersPage() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
 
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
-  const [role, setRole] = useState('')
-  const [status, setStatus] = useState('')
-  const [facultyId, setFacultyId] = useState('')
-  const [departmentId, setDepartmentId] = useState('')
-  const [programId, setProgramId] = useState('')
-  const [programGroupId, setProgramGroupId] = useState('')
-  const [groupId, setGroupId] = useState('')
-  const [course, setCourse] = useState('')
+  const {
+    page,
+    setPage,
+    perPage,
+    setPerPage,
+    sort,
+    setSort,
+    search,
+    setSearch,
+    query,
+    filters,
+    setFilter,
+    setFilters,
+    reset,
+  } = useListUrlState({
+    filterKeys: [
+      'role',
+      'status',
+      'faculty_id',
+      'department_id',
+      'program_id',
+      'program_group_id',
+      'group_id',
+      'course',
+    ],
+    minSearchLength: 2,
+  })
+  const role = filters.role ?? ''
+  const status = filters.status ?? ''
+  const facultyId = filters.faculty_id ?? ''
+  const departmentId = filters.department_id ?? ''
+  const programId = filters.program_id ?? ''
+  const programGroupId = filters.program_group_id ?? ''
+  const groupId = filters.group_id ?? ''
+  const course = filters.course ?? ''
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<AdminUser | null>(null)
@@ -81,17 +107,10 @@ export function UsersPage() {
   const [resetTarget, setResetTarget] = useState<AdminUser | null>(null)
   const [resetError, setResetError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery(search.trim().length >= 2 ? search.trim() : '')
-      setPage(1)
-    }, 300)
-
-    return () => clearTimeout(timer)
-  }, [search])
-
   const { rows, meta, isLoading, error, refetch } = useUsers({
     page,
+    perPage,
+    sort: sort || undefined,
     q: query || undefined,
     role: role || undefined,
     status: status || undefined,
@@ -115,6 +134,7 @@ export function UsersPage() {
     {
       key: 'name',
       header: t('users.list.user'),
+      sortKey: 'last_name',
       render: (row) => (
         <div>
           <p className="font-medium">{row.full_name || t('users.list.noName')}</p>
@@ -125,6 +145,7 @@ export function UsersPage() {
     {
       key: 'role',
       header: t('users.list.role'),
+      className: 'hidden sm:table-cell',
       render: (row) =>
         row.roles.length > 0
           ? row.roles.map((role) => roleLabelByName.get(role) ?? role).join(', ')
@@ -133,6 +154,7 @@ export function UsersPage() {
     {
       key: 'unit',
       header: t('users.list.unit'),
+      className: 'hidden md:table-cell',
       render: (row) => unitOf(row, t),
     },
     {
@@ -250,25 +272,35 @@ export function UsersPage() {
         }
       />
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-full max-w-xs space-y-2">
-          <Label htmlFor="users-search">{t('users.list.searchLabel')}</Label>
-          <Input
-            id="users-search"
-            value={search}
-            placeholder={t('users.list.searchPlaceholder')}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
+      <FiltersBar
+        onReset={reset}
+        resetActive={
+          search !== '' ||
+          role !== '' ||
+          status !== '' ||
+          facultyId !== '' ||
+          departmentId !== '' ||
+          programId !== '' ||
+          programGroupId !== '' ||
+          groupId !== '' ||
+          course !== ''
+        }
+      >
+        <ListSearchInput
+          id="users-search"
+          label={t('users.list.searchLabel')}
+          value={search}
+          placeholder={t('users.list.searchPlaceholder')}
+          onChange={setSearch}
+        />
 
-        <div className="w-full max-w-48 space-y-2">
+        <div className="space-y-2">
           <Label htmlFor="users-role">{t('users.field.role')}</Label>
           <Select
             id="users-role"
             value={role}
             onChange={(event) => {
-              setRole(event.target.value)
-              setPage(1)
+              setFilter('role', event.target.value)
             }}
           >
             <option value="">{t('common.all')}</option>
@@ -280,14 +312,13 @@ export function UsersPage() {
           </Select>
         </div>
 
-        <div className="w-full max-w-48 space-y-2">
+        <div className="space-y-2">
           <Label htmlFor="users-status">{t('users.list.status')}</Label>
           <Select
             id="users-status"
             value={status}
             onChange={(event) => {
-              setStatus(event.target.value)
-              setPage(1)
+              setFilter('status', event.target.value)
             }}
           >
             <option value="">{t('common.all')}</option>
@@ -305,12 +336,13 @@ export function UsersPage() {
           resource="faculties"
           value={facultyId}
           onChange={(value) => {
-            setFacultyId(value)
-            setDepartmentId('')
-            setProgramId('')
-            setProgramGroupId('')
-            setGroupId('')
-            setPage(1)
+            setFilters({
+              faculty_id: value,
+              department_id: '',
+              program_id: '',
+              program_group_id: '',
+              group_id: '',
+            })
           }}
           placeholder={t('common.all')}
         />
@@ -321,11 +353,12 @@ export function UsersPage() {
           resource="departments"
           value={departmentId}
           onChange={(value) => {
-            setDepartmentId(value)
-            setProgramId('')
-            setProgramGroupId('')
-            setGroupId('')
-            setPage(1)
+            setFilters({
+              department_id: value,
+              program_id: '',
+              program_group_id: '',
+              group_id: '',
+            })
           }}
           placeholder={t('common.all')}
           filter={{ faculty_id: facultyId || undefined }}
@@ -337,10 +370,7 @@ export function UsersPage() {
           resource="programs"
           value={programId}
           onChange={(value) => {
-            setProgramId(value)
-            setProgramGroupId('')
-            setGroupId('')
-            setPage(1)
+            setFilters({ program_id: value, program_group_id: '', group_id: '' })
           }}
           placeholder={t('common.all')}
           filter={{ department_id: departmentId || undefined }}
@@ -353,8 +383,7 @@ export function UsersPage() {
           resource="program-groups"
           value={programGroupId}
           onChange={(value) => {
-            setProgramGroupId(value)
-            setPage(1)
+            setFilter('program_group_id', value)
           }}
           placeholder={t('common.all')}
           filter={{ department_id: departmentId || undefined }}
@@ -367,22 +396,20 @@ export function UsersPage() {
           resource="groups"
           value={groupId}
           onChange={(value) => {
-            setGroupId(value)
-            setPage(1)
+            setFilter('group_id', value)
           }}
           placeholder={t('common.all')}
           filter={{ program_id: programId || undefined }}
           withCode
         />
 
-        <div className="w-full max-w-48 space-y-2">
+        <div className="space-y-2">
           <Label htmlFor="users-course">{t('users.field.course')}</Label>
           <Select
             id="users-course"
             value={course}
             onChange={(event) => {
-              setCourse(event.target.value)
-              setPage(1)
+              setFilter('course', event.target.value)
             }}
           >
             <option value="">{t('common.all')}</option>
@@ -393,7 +420,7 @@ export function UsersPage() {
             ))}
           </Select>
         </div>
-      </div>
+      </FiltersBar>
 
       <DataTable<AdminUser>
         columns={columns}
@@ -408,6 +435,15 @@ export function UsersPage() {
         }}
         emptyTitle={t('users.list.emptyTitle')}
         emptyDescription={t('users.list.emptyDescription')}
+        perPage={perPage}
+        onPerPageChange={setPerPage}
+        sort={sort === '' ? 'last_name' : sort}
+        onSortChange={setSort}
+        emptyAction={
+          <Button variant="outline" size="sm" onClick={reset}>
+            {t('common.resetFilters')}
+          </Button>
+        }
       />
 
       <CreateUserDialog

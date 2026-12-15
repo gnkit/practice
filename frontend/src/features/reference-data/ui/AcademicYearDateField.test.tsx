@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InstitutionsPage } from '@/features/orders/ui/InstitutionsPage'
 import { AcademicYearPage } from './AcademicYearPage'
@@ -43,7 +44,11 @@ describe('reference date fields', () => {
       },
     ]
 
-    render(<AcademicYearPage />)
+    render(
+      <MemoryRouter>
+        <AcademicYearPage />
+      </MemoryRouter>,
+    )
 
     expect(screen.getByText('01.09.2025')).toBeInTheDocument()
     expect(screen.getByText('31.08.2026')).toBeInTheDocument()
@@ -71,7 +76,11 @@ describe('reference date fields', () => {
       },
     ]
 
-    render(<InstitutionsPage />)
+    render(
+      <MemoryRouter>
+        <InstitutionsPage />
+      </MemoryRouter>,
+    )
 
     expect(screen.getByText('01.01.2026')).toBeInTheDocument()
     expect(screen.getByText('31.12.2026')).toBeInTheDocument()

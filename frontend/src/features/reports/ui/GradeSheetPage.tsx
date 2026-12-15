@@ -19,8 +19,8 @@ export function GradeSheetPage() {
   const { user } = useUser()
   const canExport = can(user?.permissions ?? [], PERMISSIONS.reportsExport)
   const { options } = useReportFilters()
-  const { filters, page, setPage, update } = useReportFilterState({})
-  const { rows, meta, isLoading, error, refetch } = useGradeSheet(filters, page)
+  const { filters, page, setPage, perPage, setPerPage, update, reset } = useReportFilterState({})
+  const { rows, meta, isLoading, error, refetch } = useGradeSheet(filters, page, perPage)
 
   const columns: DataColumn<GradeSheetRow>[] = [
     {
@@ -127,9 +127,10 @@ export function GradeSheetPage() {
           'status',
         ]}
         onChange={update}
+        onReset={reset}
       />
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <DataTable<GradeSheetRow>
           columns={columns}
           rows={rows}
@@ -138,6 +139,8 @@ export function GradeSheetPage() {
           error={error?.message ?? null}
           meta={meta}
           onPageChange={setPage}
+          perPage={perPage}
+          onPerPageChange={setPerPage}
           onRetry={() => {
             void refetch()
           }}

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PracticeTypePage } from './PracticeTypePage'
 
@@ -27,7 +28,11 @@ vi.mock('../model/useReference', () => ({
 }))
 
 function openCreateDialog() {
-  render(<PracticeTypePage />)
+  render(
+    <MemoryRouter>
+      <PracticeTypePage />
+    </MemoryRouter>,
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Добавить вид практики' }))
   fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'study' } })
   fireEvent.change(screen.getByLabelText('Название (ru)'), { target: { value: 'Учебная' } })

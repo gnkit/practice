@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Controller, useForm, type FieldValues, type Path } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -23,7 +23,10 @@ import { Spinner } from '@/components/ui/spinner'
 import { toApiError } from '@/lib/api-error'
 import { applyFieldErrors } from '@/lib/form-errors'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
+import { useListUrlState } from '@/shared/hooks/useListUrlState'
+import { FiltersBar } from '@/shared/ui/FiltersBar'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
+import { ListSearchInput } from '@/shared/ui/ListSearchInput'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import type { ReferenceEntity, ReferenceResource } from '../api/referenceApi'
 import { ReferenceSelect } from './ReferenceSelect'
@@ -52,6 +55,14 @@ export interface ParentFilter {
   label: string
   options: { value: string; label: string }[]
   resource?: ReferenceResource | undefined
+}
+
+const SORTABLE_COLUMN_KEYS: Record<string, string> = {
+  name_ru: 'name_ru',
+  name: 'name',
+  code: 'code',
+  year: 'year',
+  starts_on: 'starts_on',
 }
 
 export interface ReferencePageProps<T extends ReferenceEntity> {
@@ -88,30 +99,37 @@ export function ReferencePage<T extends ReferenceEntity>({
   emptyDescription,
 }: ReferencePageProps<T>) {
   const { t } = useTranslation()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
-  const [parentValue, setParentValue] = useState('')
+  const {
+    page,
+    setPage,
+    perPage,
+    setPerPage,
+    search,
+    setSearch,
+    query,
+    sort,
+    setSort,
+    filters,
+    setFilter,
+    reset,
+  } = useListUrlState({
+    filterKeys: parentFilter ? [parentFilter.key] : [],
+    minSearchLength: 2,
+  })
+  const parentValue = parentFilter ? (filters[parentFilter.key] ?? '') : ''
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<T | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<T | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery(search.trim().length >= 2 ? search.trim() : '')
-      setPage(1)
-    }, 300)
-
-    return () => clearTimeout(timer)
-  }, [search])
-
   const filter =
     parentFilter && parentValue !== '' ? { [parentFilter.key]: parentValue } : undefined
 
   const { rows, meta, isLoading, error, refetch } = useReferenceList<T>(resource, {
     page,
+    perPage,
+    sort: sort || undefined,
     q: query || undefined,
     filter,
   })
@@ -188,7 +206,10 @@ export function ReferencePage<T extends ReferenceEntity>({
     }
   }
 
-  const tableColumns: DataColumn<T>[] = [...columns]
+  const tableColumns: DataColumn<T>[] = columns.map((column) => ({
+    ...column,
+    sortKey: SORTABLE_COLUMN_KEYS[column.key] ?? column.sortKey,
+  }))
 
   if (canWrite) {
     tableColumns.push({
@@ -220,16 +241,18 @@ export function ReferencePage<T extends ReferenceEntity>({
         actions={canWrite ? <Button onClick={openCreate}>{createLabel}</Button> : null}
       />
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-full max-w-sm space-y-2">
-          <Label htmlFor="reference-search">{t('reference.page.searchLabel')}</Label>
-          <Input
-            id="reference-search"
-            value={search}
-            placeholder={t('reference.page.searchPlaceholder')}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
+      <FiltersBar
+        onReset={reset}
+        resetActive={search !== '' || parentValue !== ''}
+        columnsClassName="sm:grid-cols-2"
+      >
+        <ListSearchInput
+          id="reference-search"
+          label={t('reference.page.searchLabel')}
+          value={search}
+          placeholder={t('reference.page.searchPlaceholder')}
+          onChange={setSearch}
+        />
 
         {parentFilter ? (
           parentFilter.resource ? (
@@ -239,21 +262,21 @@ export function ReferencePage<T extends ReferenceEntity>({
               resource={parentFilter.resource}
               value={parentValue}
               onChange={(value) => {
-                setParentValue(value)
-                setPage(1)
+                if (parentFilter) {
+                  setFilter(parentFilter.key, value)
+                }
               }}
               placeholder={t('common.all')}
               withCode
             />
           ) : (
-            <div className="w-full max-w-sm space-y-2">
+            <div className="space-y-2">
               <Label htmlFor="reference-parent">{parentFilter.label}</Label>
               <Select
                 id="reference-parent"
                 value={parentValue}
                 onChange={(event) => {
-                  setParentValue(event.target.value)
-                  setPage(1)
+                  setFilter(parentFilter.key, event.target.value)
                 }}
               >
                 <option value="">{t('common.all')}</option>
@@ -266,7 +289,7 @@ export function ReferencePage<T extends ReferenceEntity>({
             </div>
           )
         ) : null}
-      </div>
+      </FiltersBar>
 
       <DataTable<T>
         columns={tableColumns}
@@ -281,6 +304,15 @@ export function ReferencePage<T extends ReferenceEntity>({
         }}
         emptyTitle={t('reference.page.emptyTitle')}
         emptyDescription={emptyDescription}
+        perPage={perPage}
+        onPerPageChange={setPerPage}
+        sort={sort}
+        onSortChange={setSort}
+        emptyAction={
+          <Button variant="outline" size="sm" onClick={reset}>
+            {t('common.resetFilters')}
+          </Button>
+        }
       />
 
       <Dialog

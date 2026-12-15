@@ -21,6 +21,10 @@
     "yes": "Yes",
     "no": "No",
     "page": "Page {{current}} of {{last}} · {{total}} total",
+    "perPage": "Rows per page",
+    "resetFilters": "Reset filters",
+    "skipToContent": "Skip to content",
+    "sortBy": "Sort by: {{column}}",
     "emptyTitle": "Nothing here yet",
     "loadFailed": "Failed to load data",
     "loadListFailed": "Failed to load the list",
@@ -32,7 +36,9 @@
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
     "clear": "Clear",
-    "removeItem": "Remove {{name}}"
+    "removeItem": "Remove {{name}}",
+    "leavePageTitle": "Leave this page?",
+    "leavePageConfirm": "Leave"
   },
   "roles": {
     "admin": "Administrator",
@@ -120,7 +126,9 @@
     "programGroups": "Programme groups",
     "groups": "Groups",
     "academicYears": "Academic years",
-    "practiceTypes": "Practice types"
+    "practiceTypes": "Practice types",
+    "practice": "Practice",
+    "admin": "Administration"
   },
   "errors": {
     "notFoundTitle": "Page not found",
@@ -254,7 +262,9 @@
     "errors": {
       "blocked": "Account is blocked.",
       "unexpectedResponse": "The server returned an unexpected response."
-    }
+    },
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "users": {
     "list": {
@@ -875,7 +885,12 @@
       "confirmDeleteWeekStudentComment": "student comment;",
       "confirmDeleteWeekReviewerComment": "reviewer comment;",
       "confirmDeleteWeekSchoolConfirmations": "school confirmations: {{count}};",
-      "confirmDeleteWeekSubmissionWindow": "submission window until {{date}}."
+      "confirmDeleteWeekSubmissionWindow": "submission window until {{date}}.",
+      "currentWeek": "Current week",
+      "unsavedDates": "Unsaved dates",
+      "unsavedLeaveWarning": "Unsaved week dates will be lost. Leave this page without saving?",
+      "toggleWeekDetails": "Week details",
+      "dropReportHint": "or drop the file here"
     },
     "editor": {
       "noPermission": "You do not have permission to edit orders.",
@@ -1035,7 +1050,9 @@
       "appendGroup": "Add {{count}} students to the group",
       "groupAppended": "Students added to the group: {{count}}",
       "groupExistsAppend": "The group is already in the section. New students will be added to it.",
-      "addBlockFirst": "Add the current block first, or clear its fields."
+      "addBlockFirst": "Add the current block first, or clear its fields.",
+      "unsavedLeaveWarning": "Unsaved header or signing changes will be lost. Leave this page without saving?",
+      "unsavedChanges": "Unsaved changes"
     },
     "orderStatus": {
       "draft": "Draft",
@@ -1107,7 +1124,9 @@
       "type": "Type",
       "file": "File",
       "check": "Check file",
-      "sizeHint": "Excel up to 64 MB. A large file takes up to a minute to check."
+      "sizeHint": "Excel up to 64 MB. A large file takes up to a minute to check.",
+      "chooseFile": "Choose file",
+      "noFileSelected": "No file selected"
     },
     "types": {
       "students": "Students",

@@ -19,11 +19,11 @@ export function PerformancePage() {
   const { user } = useUser()
   const canExport = can(user?.permissions ?? [], PERMISSIONS.reportsExport)
   const { options } = useReportFilters()
-  const { filters, page, setPage, update } = useReportFilterState(
+  const { filters, page, setPage, perPage, setPerPage, update, reset } = useReportFilterState(
     { min_overdue: '1' },
     { resetMinOverdueOnStatus: true },
   )
-  const { rows, meta, isLoading, error, refetch } = usePerformanceReport(filters, page)
+  const { rows, meta, isLoading, error, refetch } = usePerformanceReport(filters, page, perPage)
 
   const columns: DataColumn<PerformanceRow>[] = [
     {
@@ -160,10 +160,11 @@ export function PerformancePage() {
           'min_overdue',
         ]}
         onChange={update}
+        onReset={reset}
       />
       <p className="text-xs text-muted-foreground">{t('reports.performance.hint')}</p>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <DataTable<PerformanceRow>
           columns={columns}
           rows={rows}
@@ -172,6 +173,8 @@ export function PerformancePage() {
           error={error?.message ?? null}
           meta={meta}
           onPageChange={setPage}
+          perPage={perPage}
+          onPerPageChange={setPerPage}
           onRetry={() => {
             void refetch()
           }}

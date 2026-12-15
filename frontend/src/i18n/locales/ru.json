@@ -21,6 +21,10 @@
     "yes": "Да",
     "no": "Нет",
     "page": "Страница {{current}} из {{last}} · всего {{total}}",
+    "perPage": "Строк на странице",
+    "resetFilters": "Сбросить фильтры",
+    "skipToContent": "Перейти к содержимому",
+    "sortBy": "Сортировка: {{column}}",
     "emptyTitle": "Пока пусто",
     "loadFailed": "Не удалось загрузить данные",
     "loadListFailed": "Не удалось загрузить список",
@@ -32,7 +36,9 @@
     "previousMonth": "Предыдущий месяц",
     "nextMonth": "Следующий месяц",
     "clear": "Очистить",
-    "removeItem": "Убрать {{name}}"
+    "removeItem": "Убрать {{name}}",
+    "leavePageTitle": "Покинуть страницу?",
+    "leavePageConfirm": "Покинуть"
   },
   "roles": {
     "admin": "Администратор",
@@ -120,7 +126,9 @@
     "programGroups": "Группы программ",
     "groups": "Группы",
     "academicYears": "Учебные годы",
-    "practiceTypes": "Виды практики"
+    "practiceTypes": "Виды практики",
+    "practice": "Практика",
+    "admin": "Администрирование"
   },
   "errors": {
     "notFoundTitle": "Страница не найдена",
@@ -254,7 +262,9 @@
     "errors": {
       "blocked": "Аккаунт заблокирован.",
       "unexpectedResponse": "Сервер вернул неожиданный ответ."
-    }
+    },
+    "showPassword": "Показать пароль",
+    "hidePassword": "Скрыть пароль"
   },
   "users": {
     "list": {
@@ -875,7 +885,12 @@
       "confirmDeleteWeekStudentComment": "комментарий студента;",
       "confirmDeleteWeekReviewerComment": "комментарий проверяющего;",
       "confirmDeleteWeekSchoolConfirmations": "подтверждения школы: {{count}};",
-      "confirmDeleteWeekSubmissionWindow": "окно сдачи до {{date}}."
+      "confirmDeleteWeekSubmissionWindow": "окно сдачи до {{date}}.",
+      "currentWeek": "Текущая неделя",
+      "unsavedDates": "Несохранённые даты",
+      "unsavedLeaveWarning": "Есть несохранённые даты недель. Покинуть страницу без сохранения?",
+      "toggleWeekDetails": "Подробности недели",
+      "dropReportHint": "или перетащите файл сюда"
     },
     "editor": {
       "noPermission": "У вас нет права редактировать приказы.",
@@ -1035,7 +1050,9 @@
       "appendGroup": "Дополнить группу и студентов: {{count}}",
       "groupAppended": "В группу добавлено студентов: {{count}}",
       "groupExistsAppend": "Группа уже есть в пункте. Новые студенты будут добавлены в неё.",
-      "addBlockFirst": "Сначала добавьте текущий подсписок или очистите его поля."
+      "addBlockFirst": "Сначала добавьте текущий подсписок или очистите его поля.",
+      "unsavedLeaveWarning": "Есть несохранённые правки шапки или подписания. Покинуть страницу без сохранения?",
+      "unsavedChanges": "Несохранённые правки"
     },
     "orderStatus": {
       "draft": "Черновик",
@@ -1107,7 +1124,9 @@
       "type": "Тип",
       "file": "Файл",
       "check": "Проверить файл",
-      "sizeHint": "Excel до 64 МБ. Большой файл проверяется до минуты."
+      "sizeHint": "Excel до 64 МБ. Большой файл проверяется до минуты.",
+      "chooseFile": "Выбрать файл",
+      "noFileSelected": "Файл не выбран"
     },
     "types": {
       "students": "Студенты",

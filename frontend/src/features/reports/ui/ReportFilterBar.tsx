@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
+import { FiltersBar } from '@/shared/ui/FiltersBar'
 import type { ReportFilterKey, ReportFilterOptions, ReportFilters } from '../api/reportsApi'
 import { filterReportOptions } from '../model/filterOptions'
 
@@ -22,14 +23,25 @@ export interface ReportFilterBarProps {
   options: ReportFilterOptions | undefined
   keys: ReportFilterKey[]
   onChange: (key: ReportFilterKey, value: string) => void
+  onReset?: (() => void) | undefined
 }
 
-export function ReportFilterBar({ values, options, keys, onChange }: ReportFilterBarProps) {
+export function ReportFilterBar({
+  values,
+  options,
+  keys,
+  onChange,
+  onReset,
+}: ReportFilterBarProps) {
   const { t } = useTranslation()
   const { departments, programs, groups } = filterReportOptions(options, values)
 
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <FiltersBar
+      onReset={onReset}
+      resetActive={Object.values(values).some((value) => value !== undefined && value !== '')}
+      columnsClassName="md:grid-cols-2 xl:grid-cols-3"
+    >
       {keys.map((key) => {
         const id = `report-filter-${key}`
         const value = values[key] ?? ''
@@ -110,6 +122,6 @@ export function ReportFilterBar({ values, options, keys, onChange }: ReportFilte
           </div>
         )
       })}
-    </div>
+    </FiltersBar>
   )
 }

@@ -311,6 +311,7 @@ export interface OrdersQuery {
   page?: number | undefined
   perPage?: number | undefined
   q?: string | undefined
+  sort?: string | undefined
   filter?: Record<string, number | string | undefined> | undefined
 }
 
@@ -322,6 +323,10 @@ export function buildOrdersParams(query: OrdersQuery): Record<string, string | n
 
   if (query.q) {
     params.q = query.q
+  }
+
+  if (query.sort) {
+    params.sort = query.sort
   }
 
   for (const [key, value] of Object.entries(query.filter ?? {})) {

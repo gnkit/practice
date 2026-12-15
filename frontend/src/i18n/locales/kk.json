@@ -21,6 +21,10 @@
     "yes": "Иә",
     "no": "Жоқ",
     "page": "Бет {{current}} / {{last}} · барлығы {{total}}",
+    "perPage": "Беттегі жолдар",
+    "resetFilters": "Сүзгілерді тазалау",
+    "skipToContent": "Мазмұнға өту",
+    "sortBy": "Сұрыптау: {{column}}",
     "emptyTitle": "Әзірге бос",
     "loadFailed": "Деректерді жүктеу мүмкін болмады",
     "loadListFailed": "Тізімді жүктеу мүмкін болмады",
@@ -32,7 +36,9 @@
     "previousMonth": "Алдыңғы ай",
     "nextMonth": "Келесі ай",
     "clear": "Тазалау",
-    "removeItem": "{{name}} алып тастау"
+    "removeItem": "{{name}} алып тастау",
+    "leavePageTitle": "Беттен кету керек пе?",
+    "leavePageConfirm": "Кету"
   },
   "roles": {
     "admin": "Әкімші",
@@ -120,7 +126,9 @@
     "programGroups": "Бағдарлама топтары",
     "groups": "Топтар",
     "academicYears": "Оқу жылдары",
-    "practiceTypes": "Практика түрлері"
+    "practiceTypes": "Практика түрлері",
+    "practice": "Тәжірибе",
+    "admin": "Әкімшілік"
   },
   "errors": {
     "notFoundTitle": "Бет табылмады",
@@ -254,7 +262,9 @@
     "errors": {
       "blocked": "Аккаунт бұғатталған.",
       "unexpectedResponse": "Сервер күтпеген жауап қайтарды."
-    }
+    },
+    "showPassword": "Құпия сөзді көрсету",
+    "hidePassword": "Құпия сөзді жасыру"
   },
   "users": {
     "list": {
@@ -875,7 +885,12 @@
       "confirmDeleteWeekStudentComment": "студенттің түсініктемесі;",
       "confirmDeleteWeekReviewerComment": "тексерушінің түсініктемесі;",
       "confirmDeleteWeekSchoolConfirmations": "мектеп растаулары: {{count}};",
-      "confirmDeleteWeekSubmissionWindow": "тапсыру терезесі {{date}} дейін."
+      "confirmDeleteWeekSubmissionWindow": "тапсыру терезесі {{date}} дейін.",
+      "currentWeek": "Ағымдағы апта",
+      "unsavedDates": "Сақталмаған күндер",
+      "unsavedLeaveWarning": "Сақталмаған апта күндері бар. Сақтамай беттен кету керек пе?",
+      "toggleWeekDetails": "Апта мәліметтері",
+      "dropReportHint": "немесе файлды осында сүйреп әкеліңіз"
     },
     "editor": {
       "noPermission": "Сізде бұйрықтарды өңдеу құқығы жоқ.",
@@ -1035,7 +1050,9 @@
       "appendGroup": "Топты толықтыру: {{count}} студент",
       "groupAppended": "Топқа қосылған студенттер: {{count}}",
       "groupExistsAppend": "Топ тармақта бар. Жаңа студенттер сол топқа қосылады.",
-      "addBlockFirst": "Алдымен ағымдағы кіші тізімді қосыңыз немесе оның өрістерін тазалаңыз."
+      "addBlockFirst": "Алдымен ағымдағы кіші тізімді қосыңыз немесе оның өрістерін тазалаңыз.",
+      "unsavedLeaveWarning": "Басқы бөлімде немесе қол қоюда сақталмаған өзгерістер бар. Сақтамай беттен кету керек пе?",
+      "unsavedChanges": "Сақталмаған өзгерістер"
     },
     "orderStatus": {
       "draft": "Жоба",
@@ -1107,7 +1124,9 @@
       "type": "Түрі",
       "file": "Файл",
       "check": "Файлды тексеру",
-      "sizeHint": "Excel 64 МБ-қа дейін. Үлкен файл бір минутқа дейін тексеріледі."
+      "sizeHint": "Excel 64 МБ-қа дейін. Үлкен файл бір минутқа дейін тексеріледі.",
+      "chooseFile": "Файлды таңдау",
+      "noFileSelected": "Файл таңдалмаған"
     },
     "types": {
       "students": "Студенттер",

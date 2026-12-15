@@ -62,7 +62,7 @@ export function RemoteSelect({
   const selectedIsVisible = options.some((option) => String(option.id) === value)
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-2">
       <Label htmlFor={`${id}-select`}>{label}</Label>
 
       <Input

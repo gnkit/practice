@@ -195,7 +195,7 @@ describe('DiariesPage filters', () => {
     goToNextPage()
     await waitFor(() => expect(lastQuery().page).toBe(2))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }))
 
     await waitFor(() => {
       expect(lastQuery().page).toBe(1)

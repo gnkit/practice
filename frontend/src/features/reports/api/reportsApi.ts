@@ -121,11 +121,16 @@ export interface ReportFilterOptions {
 export function buildReportParams(
   filters: ReportFilters,
   page?: number | undefined,
+  perPage?: number | undefined,
 ): Record<string, string | number> {
   const params: Record<string, string | number> = {}
 
   if (page !== undefined) {
     params.page = page
+  }
+
+  if (perPage !== undefined) {
+    params.per_page = perPage
   }
 
   for (const [key, value] of Object.entries(filters)) {
@@ -141,9 +146,10 @@ export async function listReport<T>(
   path: ReportPath,
   filters: ReportFilters,
   page: number,
+  perPage?: number | undefined,
 ): Promise<Paginated<T>> {
   const { data } = await axiosApi.get<Paginated<T>>(`/api/v1/reports/${path}`, {
-    params: buildReportParams(filters, page),
+    params: buildReportParams(filters, page, perPage),
   })
 
   return data

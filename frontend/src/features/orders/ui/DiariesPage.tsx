@@ -10,6 +10,8 @@ import { can } from '@/lib/access'
 import { formatIsoDate } from '@/lib/dates'
 import { PERMISSIONS } from '@/lib/permissions'
 import { Select } from '@/components/ui/select'
+import { useListUrlState } from '@/shared/hooks/useListUrlState'
+import { FiltersBar } from '@/shared/ui/FiltersBar'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { RemoteSelect } from '@/shared/ui/RemoteSelect'
@@ -61,6 +63,7 @@ function PageSelectAll({
     <input
       ref={ref}
       type="checkbox"
+      className="size-5 accent-primary sm:size-4"
       aria-label={label}
       checked={checked}
       disabled={disabled}
@@ -81,17 +84,22 @@ export function DiariesPage() {
     can(permissions, PERMISSIONS.diariesView) &&
     (can(permissions, PERMISSIONS.diariesManage) ||
       can(permissions, PERMISSIONS.diariesExtendSubmission))
-  const [page, setPage] = useState(1)
-  const [orderFilter, setOrderFilter] = useState('')
-  const [studentFilter, setStudentFilter] = useState('')
-  const [institutionFilter, setInstitutionFilter] = useState('')
-  const [tutorFilter, setTutorFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
+  const { page, setPage, perPage, setPerPage, sort, setSort, filters, setFilter, reset } =
+    useListUrlState({
+      filterKeys: ['order_id', 'student_id', 'institution_id', 'tutor_id', 'status'],
+    })
+  const orderFilter = filters.order_id ?? ''
+  const studentFilter = filters.student_id ?? ''
+  const institutionFilter = filters.institution_id ?? ''
+  const tutorFilter = filters.tutor_id ?? ''
+  const statusFilter = filters.status ?? ''
   /** Snapshot of the ticked rows, so selection survives pagination. */
   const [selected, setSelected] = useState<Map<number, DiaryItem>>(new Map())
 
   const { rows, meta, isLoading, error, refetch } = useResourceList<DiaryItem>('diaries', {
     page,
+    perPage,
+    sort: sort || undefined,
     filter: {
       order_id: orderFilter || undefined,
       student_id: studentFilter || undefined,
@@ -102,12 +110,7 @@ export function DiariesPage() {
   })
 
   const resetFilters = () => {
-    setOrderFilter('')
-    setStudentFilter('')
-    setInstitutionFilter('')
-    setTutorFilter('')
-    setStatusFilter('')
-    setPage(1)
+    reset()
     // A new filter context must not leak hidden rows into the selection.
     setSelected(new Map())
   }
@@ -206,6 +209,7 @@ export function DiariesPage() {
       render: (row) => (
         <input
           type="checkbox"
+          className="size-5 accent-primary sm:size-4"
           aria-label={t('orders.diaryList.selectDiary', {
             student: row.assignment?.student.full_name ?? row.id,
           })}
@@ -232,16 +236,19 @@ export function DiariesPage() {
     {
       key: 'order',
       header: t('orders.label.order'),
+      className: 'hidden md:table-cell',
       render: (row) => row.assignment?.order.number ?? '—',
     },
     {
       key: 'period',
       header: t('orders.label.period'),
+      sortKey: 'ends_on',
       render: (row) => `${formatIsoDate(row.starts_on)} — ${formatIsoDate(row.ends_on)}`,
     },
     {
       key: 'weeks',
       header: t('orders.label.weeks'),
+      className: 'hidden md:table-cell',
       render: (row) => row.weeks.length,
     },
     {
@@ -259,7 +266,10 @@ export function DiariesPage() {
       header: '',
       className: 'text-right',
       render: (row) => (
-        <Link className="text-sm underline" to={`/diaries/${row.id}`}>
+        <Link
+          className="inline-flex min-h-10 items-center text-sm underline"
+          to={`/diaries/${row.id}`}
+        >
           {t('orders.diaryList.open')}
         </Link>
       ),
@@ -297,85 +307,84 @@ export function DiariesPage() {
       />
 
       {canSeeOrders ? (
-        <div className="space-y-3">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <RemoteSelect
-              id="diaries-order"
-              label={t('orders.label.order')}
-              value={orderFilter}
-              placeholder={t('orders.label.allOrders')}
-              queryKey="orders"
-              load={loadOrderOptions}
-              onChange={(value) => {
-                setOrderFilter(value)
-                setPage(1)
-                // The snapshot is kept for pagination only; a new filter is a
-                // new selection context, so hidden rows must not leak into it.
-                setSelected(new Map())
-              }}
-            />
+        <FiltersBar
+          onReset={resetFilters}
+          resetActive={
+            orderFilter !== '' ||
+            studentFilter !== '' ||
+            institutionFilter !== '' ||
+            tutorFilter !== '' ||
+            statusFilter !== ''
+          }
+          columnsClassName="sm:grid-cols-2 lg:grid-cols-5"
+        >
+          <RemoteSelect
+            id="diaries-order"
+            label={t('orders.label.order')}
+            value={orderFilter}
+            placeholder={t('orders.label.allOrders')}
+            queryKey="orders"
+            load={loadOrderOptions}
+            onChange={(value) => {
+              setFilter('order_id', value)
+              // The snapshot is kept for pagination only; a new filter is a
+              // new selection context, so hidden rows must not leak into it.
+              setSelected(new Map())
+            }}
+          />
 
-            <UserSelect
-              id="diaries-student"
-              label={t('orders.label.student')}
-              value={studentFilter}
-              role="student"
-              placeholder={t('orders.filters.allStudents')}
-              onChange={(value) => {
-                setStudentFilter(value)
-                setPage(1)
-              }}
-            />
+          <UserSelect
+            id="diaries-student"
+            label={t('orders.label.student')}
+            value={studentFilter}
+            role="student"
+            placeholder={t('orders.filters.allStudents')}
+            onChange={(value) => {
+              setFilter('student_id', value)
+            }}
+          />
 
-            <RemoteSelect
-              id="diaries-institution"
-              label={t('orders.label.institution')}
-              value={institutionFilter}
-              placeholder={t('orders.filters.allInstitutions')}
-              queryKey="institutions"
-              load={loadInstitutionOptions}
-              onChange={(value) => {
-                setInstitutionFilter(value)
-                setPage(1)
-              }}
-            />
+          <RemoteSelect
+            id="diaries-institution"
+            label={t('orders.label.institution')}
+            value={institutionFilter}
+            placeholder={t('orders.filters.allInstitutions')}
+            queryKey="institutions"
+            load={loadInstitutionOptions}
+            onChange={(value) => {
+              setFilter('institution_id', value)
+            }}
+          />
 
-            <UserSelect
-              id="diaries-tutor"
-              label={t('orders.label.tutor')}
-              value={tutorFilter}
-              role="teacher"
-              placeholder={t('orders.filters.allTutors')}
-              onChange={(value) => {
-                setTutorFilter(value)
-                setPage(1)
-              }}
-            />
+          <UserSelect
+            id="diaries-tutor"
+            label={t('orders.label.tutor')}
+            value={tutorFilter}
+            role="teacher"
+            placeholder={t('orders.filters.allTutors')}
+            onChange={(value) => {
+              setFilter('tutor_id', value)
+            }}
+          />
 
-            <div className="space-y-1">
-              <Label htmlFor="diaries-status">{t('orders.label.status')}</Label>
-              <Select
-                id="diaries-status"
-                value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value)
-                  setPage(1)
-                }}
-              >
-                <option value="">{t('orders.filters.allStatuses')}</option>
-                {Object.entries(diaryStatusLabels()).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="diaries-status">{t('orders.label.status')}</Label>
+            <Select
+              id="diaries-status"
+              value={statusFilter}
+              onChange={(event) => {
+                setFilter('status', event.target.value)
+              }}
+            >
+              <option value="">{t('orders.filters.allStatuses')}</option>
+              {Object.entries(diaryStatusLabels()).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
           </div>
-
-          <Button variant="outline" size="sm" onClick={resetFilters}>
-            {t('orders.filters.reset')}
-          </Button>
-        </div>
+        </FiltersBar>
       ) : null}
 
       <DataTable<DiaryItem>
@@ -391,6 +400,17 @@ export function DiariesPage() {
         }}
         emptyTitle={t('orders.diaryList.emptyTitle')}
         emptyDescription={t('orders.diaryList.emptyDescription')}
+        perPage={perPage}
+        onPerPageChange={setPerPage}
+        sort={sort}
+        onSortChange={setSort}
+        emptyAction={
+          canSeeOrders ? (
+            <Button variant="outline" size="sm" onClick={resetFilters}>
+              {t('orders.filters.reset')}
+            </Button>
+          ) : undefined
+        }
       />
     </div>
   )

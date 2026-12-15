@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useListUrlState } from '@/shared/hooks/useListUrlState'
 import { toApiError } from '@/lib/api-error'
 import {
   createReportExport,
@@ -29,10 +30,10 @@ export function useReportFilters() {
   }
 }
 
-function useReport<T>(path: ReportPath, filters: ReportFilters, page: number) {
+function useReport<T>(path: ReportPath, filters: ReportFilters, page: number, perPage?: number) {
   const result = useQuery({
-    queryKey: ['reports', path, filters, page],
-    queryFn: () => listReport<T>(path, filters, page),
+    queryKey: ['reports', path, filters, page, perPage],
+    queryFn: () => listReport<T>(path, filters, page, perPage),
     placeholderData: (previous) => previous,
     retry: false,
   })
@@ -88,31 +89,67 @@ export function applyReportFilterChange(
   return next
 }
 
+const REPORT_FILTER_KEYS: ReportFilterKey[] = [
+  'order_id',
+  'faculty_id',
+  'department_id',
+  'program_id',
+  'group_id',
+  'institution_id',
+  'tutor_id',
+  'status',
+  'min_overdue',
+]
+
 export function useReportFilterState(
   initial: ReportFilters,
   options: ReportFilterStateOptions = {},
 ) {
-  const [filters, setFilters] = useState<ReportFilters>(initial)
-  const [page, setPage] = useState(1)
+  const { page, setPage, perPage, setPerPage, filters, setFilters, reset } = useListUrlState({
+    filterKeys: REPORT_FILTER_KEYS,
+    initialFilters: initial as Record<string, string>,
+  })
+
+  const cleanFilters = useMemo(() => {
+    const cleaned: ReportFilters = {}
+
+    for (const key of REPORT_FILTER_KEYS) {
+      const value = filters[key]
+
+      if (value !== undefined && value !== '') {
+        cleaned[key] = value
+      }
+    }
+
+    return cleaned
+  }, [filters])
 
   const update = (key: ReportFilterKey, value: string) => {
-    setPage(1)
-    setFilters((previous) => applyReportFilterChange(previous, key, value, options))
+    const next = applyReportFilterChange(cleanFilters, key, value, options)
+    const patch: Record<string, string> = {}
+
+    for (const filterKey of REPORT_FILTER_KEYS) {
+      if ((next[filterKey] ?? '') !== (cleanFilters[filterKey] ?? '')) {
+        patch[filterKey] = next[filterKey] ?? ''
+      }
+    }
+
+    setFilters(patch)
   }
 
-  return { filters, page, setPage, update }
+  return { filters: cleanFilters, page, setPage, perPage, setPerPage, update, reset }
 }
 
-export function usePerformanceReport(filters: ReportFilters, page: number) {
-  return useReport<PerformanceRow>('performance', filters, page)
+export function usePerformanceReport(filters: ReportFilters, page: number, perPage?: number) {
+  return useReport<PerformanceRow>('performance', filters, page, perPage)
 }
 
-export function useGradeSheet(filters: ReportFilters, page: number) {
-  return useReport<GradeSheetRow>('grade-sheet', filters, page)
+export function useGradeSheet(filters: ReportFilters, page: number, perPage?: number) {
+  return useReport<GradeSheetRow>('grade-sheet', filters, page, perPage)
 }
 
-export function useFacultyProgress(filters: ReportFilters, page: number) {
-  return useReport<FacultyProgressRow>('faculty-progress', filters, page)
+export function useFacultyProgress(filters: ReportFilters, page: number, perPage?: number) {
+  return useReport<FacultyProgressRow>('faculty-progress', filters, page, perPage)
 }
 
 export function useFullReportExport(path: ReportPath, filters: ReportFilters) {

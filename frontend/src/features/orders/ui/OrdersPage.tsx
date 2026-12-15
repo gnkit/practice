@@ -1,10 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
@@ -16,7 +15,10 @@ import { toApiError } from '@/lib/api-error'
 import { ORDER_DOCUMENT_FILE_RULES, validateFile } from '@/lib/file-validation'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
+import { useListUrlState } from '@/shared/hooks/useListUrlState'
+import { FiltersBar } from '@/shared/ui/FiltersBar'
 import { DataTable, type DataColumn } from '@/shared/ui/DataTable'
+import { ListSearchInput } from '@/shared/ui/ListSearchInput'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { orderGeneratedDocumentUrl, uploadOrderDocument, type OrderItem } from '../api/ordersApi'
 import { ordersKeys, useDeleteResource, useResourceList } from '../model/useOrders'
@@ -41,12 +43,23 @@ export function OrdersPage() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
 
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [facultyFilter, setFacultyFilter] = useState('')
+  const {
+    page,
+    setPage,
+    perPage,
+    setPerPage,
+    search,
+    setSearch,
+    query,
+    filters,
+    setFilter,
+    reset,
+    sort,
+    setSort,
+  } = useListUrlState({ filterKeys: ['type', 'status', 'faculty_id'], minSearchLength: 2 })
+  const typeFilter = filters.type ?? ''
+  const statusFilter = filters.status ?? ''
+  const facultyFilter = filters.faculty_id ?? ''
   const [deleting, setDeleting] = useState<OrderItem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [uploadTarget, setUploadTarget] = useState<OrderItem | null>(null)
@@ -55,17 +68,10 @@ export function OrdersPage() {
   const [assignOrderId, setAssignOrderId] = useState<number | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery(search)
-      setPage(1)
-    }, 300)
-
-    return () => clearTimeout(timer)
-  }, [search])
-
   const { rows, meta, isLoading, error, refetch } = useResourceList<OrderItem>('orders', {
     page,
+    perPage,
+    sort: sort || undefined,
     q: query || undefined,
     filter: {
       type: typeFilter || undefined,
@@ -135,6 +141,8 @@ export function OrdersPage() {
     {
       key: 'registered_at',
       header: t('orders.order.registeredAt'),
+      sortKey: 'registered_at',
+      className: 'hidden md:table-cell',
       render: (row) => (row.registered_at ? formatIsoDate(row.registered_at) : '—'),
     },
     {
@@ -150,26 +158,31 @@ export function OrdersPage() {
     {
       key: 'faculty',
       header: t('orders.editor.faculty'),
+      className: 'hidden md:table-cell',
       render: (row) => row.faculty?.name ?? '—',
     },
     {
       key: 'students',
       header: t('orders.label.students'),
+      className: 'hidden lg:table-cell',
       render: (row) => row.students_count,
     },
     {
       key: 'period',
       header: t('orders.label.period'),
+      className: 'hidden sm:table-cell',
       render: (row) => periodLabel(row),
     },
     {
       key: 'author',
       header: t('orders.order.author'),
+      className: 'hidden lg:table-cell',
       render: (row) => row.author?.full_name ?? '—',
     },
     {
       key: 'document',
       header: t('orders.label.document'),
+      className: 'hidden md:table-cell',
       render: (row) => (
         <div className="flex flex-wrap gap-2">
           {row.has_docx ? (
@@ -286,16 +299,19 @@ export function OrdersPage() {
         }}
       />
 
-      <div className="grid gap-3 md:grid-cols-4">
-        <div className="space-y-2">
-          <Label htmlFor="orders-search">{t('orders.order.searchLabel')}</Label>
-          <Input
-            id="orders-search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t('orders.order.searchPlaceholder')}
-          />
-        </div>
+      <FiltersBar
+        onReset={reset}
+        resetActive={
+          search !== '' || typeFilter !== '' || statusFilter !== '' || facultyFilter !== ''
+        }
+      >
+        <ListSearchInput
+          id="orders-search"
+          label={t('orders.order.searchLabel')}
+          value={search}
+          onChange={setSearch}
+          placeholder={t('orders.order.searchPlaceholder')}
+        />
 
         <div className="space-y-2">
           <Label htmlFor="orders-type-filter">{t('orders.editor.type')}</Label>
@@ -303,8 +319,7 @@ export function OrdersPage() {
             id="orders-type-filter"
             value={typeFilter}
             onChange={(event) => {
-              setTypeFilter(event.target.value)
-              setPage(1)
+              setFilter('type', event.target.value)
             }}
           >
             <option value="">{t('orders.label.allTypes')}</option>
@@ -322,8 +337,7 @@ export function OrdersPage() {
             id="orders-status-filter"
             value={statusFilter}
             onChange={(event) => {
-              setStatusFilter(event.target.value)
-              setPage(1)
+              setFilter('status', event.target.value)
             }}
           >
             <option value="">{t('orders.filters.allStatuses')}</option>
@@ -338,12 +352,11 @@ export function OrdersPage() {
           resource="faculties"
           value={facultyFilter}
           onChange={(value) => {
-            setFacultyFilter(value)
-            setPage(1)
+            setFilter('faculty_id', value)
           }}
           placeholder={t('orders.label.allFaculties')}
         />
-      </div>
+      </FiltersBar>
 
       {uploading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -366,6 +379,15 @@ export function OrdersPage() {
         }}
         emptyTitle={t('orders.order.emptyTitle')}
         emptyDescription={t('orders.order.emptyDescription')}
+        perPage={perPage}
+        onPerPageChange={setPerPage}
+        sort={sort}
+        onSortChange={setSort}
+        emptyAction={
+          <Button variant="outline" size="sm" onClick={reset}>
+            {t('orders.filters.reset')}
+          </Button>
+        }
       />
 
       <ConfirmDialog

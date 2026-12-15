@@ -31,14 +31,17 @@ use Throwable;
 
 /**
  * Realistic local demo dataset (2026-2027 academic year) on top of the stable
- * DemoSeeder cast (which stays the E2E login fixture):
+ * DemoSeeder cast (which stays the E2E login fixture). All people, faculties,
+ * programmes, organisations, addresses and order numbers are fictional and
+ * anonymized; IIN/BIN are synthetic 990000... numbers and emails use the
+ * reserved demo.local domain.
  *
- * - two faculties, three departments, five programmes, six academic groups
- *   (78 fictional students) and 14 teachers;
- * - ten institutions (two without a contract so warnings are visible);
- * - four orders: a past signed №582 fully checked/graded, a current signed
- *   order (overdue weeks for laggards), a signed order of the second
- *   faculty, and a future draft ready for the group-block editor and signing;
+ * - two demo faculties, five demo departments, five demo programmes, six
+ *   demo academic groups (78 fictional students) and 14 demo teachers;
+ * - ten fictional institutions (two without a contract so warnings show);
+ * - four orders: a past signed №301 fully checked/graded, a current signed
+ *   №302 (overdue weeks for laggards), a signed №303 of the second faculty,
+ *   and a future draft ready for the group-block editor and signing;
  * - assignments, diaries, weeks and reviewer grades for every signed row.
  *
  * Every row is created through the domain services, so spec 123 (required
@@ -82,12 +85,9 @@ final class RealisticDemoSeeder extends Seeder
             return;
         }
 
-        // DemoOrderDocumentsSeeder signs its own №582 and would collide or be
-        // overwritten by this dataset. Make the conflict explicit.
-        if (Order::query()->whereIn('number', ['582', '735', '688'])->exists()) {
+        if (Order::query()->whereIn('number', ['301', '302', '303'])->exists()) {
             $this->command?->error(
-                'Demo order numbers 582/735/688 already exist. Run migrate:fresh --seed, '
-                .'then RealisticDemoSeeder (do not run DemoOrderDocumentsSeeder on this dataset).',
+                'Demo order numbers 301/302/303 already exist. Run migrate:fresh --seed first.',
             );
 
             return;
@@ -102,32 +102,32 @@ final class RealisticDemoSeeder extends Seeder
         $admin = User::query()->where('iin', '990000000001')->firstOrFail();
 
         $facultyA = $this->faculty(
-            'Дене шынықтыру және алғашқы әскери дайындық факультеті',
-            'Дене шынықтыру және алғашқы әскери дайындық факультеті',
+            'Демо факультеті: дене тәрбиесі және спорт',
+            'Демо факультеті: дене тәрбиесі және спорт',
         );
         $facultyB = $this->faculty(
-            'Педагогика және психология факультеті',
-            'Педагогика және психология факультеті',
+            'Демо факультеті: педагогика және психология',
+            'Демо факультеті: педагогика және психология',
         );
 
-        $departmentA1 = $this->department($facultyA, 'Спорттық пәндердің әдістемесі кафедрасы');
-        $departmentA2 = $this->department($facultyA, 'Дене шынықтыру мен спорт теориясы кафедрасы');
-        $departmentA3 = $this->department($facultyA, 'Алғашқы әскери дайындық кафедрасы');
-        $departmentB1 = $this->department($facultyB, 'Педагогика кафедрасы');
-        $departmentB2 = $this->department($facultyB, 'Психология кафедрасы');
+        $departmentA1 = $this->department($facultyA, 'Демо кафедра: спорт пәндерінің әдістемесі');
+        $departmentA2 = $this->department($facultyA, 'Демо кафедра: дене тәрбиесі теориясы');
+        $departmentA3 = $this->department($facultyA, 'Демо кафедра: әскери дайындық');
+        $departmentB1 = $this->department($facultyB, 'Демо кафедра: педагогика');
+        $departmentB2 = $this->department($facultyB, 'Демо кафедра: психология');
 
-        $programA1 = $this->program($departmentA1, '6B01405', 'Бастапқы әскери дайындық мұғалімдерін даярлау');
-        $programA2 = $this->program($departmentA2, '6B01407', 'Дене шынықтыру және спорт мұғалімдерін даярлау');
-        $programA3 = $this->program($departmentA2, '6B01410', 'Дене шынықтыру және спорт');
-        $programB1 = $this->program($departmentB1, '6B01201', 'Мектепке дейінгі тәрбие және оқыту');
-        $programB2 = $this->program($departmentB2, '6B01101', 'Педагогика және психология');
+        $programA1 = $this->program($departmentA1, '6B09901', 'Демо-бағдарлама: спорт педагогикасы');
+        $programA2 = $this->program($departmentA2, '6B09902', 'Демо-бағдарлама: дене тәрбиесі');
+        $programA3 = $this->program($departmentA2, '6B09903', 'Демо-бағдарлама: спорттық дайындық');
+        $programB1 = $this->program($departmentB1, '6B08901', 'Демо-бағдарлама: мектепке дейінгі білім');
+        $programB2 = $this->program($departmentB2, '6B08902', 'Демо-бағдарлама: педагогика және психология');
 
-        $groupA1 = $this->group($programA1, '6B01405-25/1', 1);
-        $groupA2 = $this->group($programA2, '6B01407-25/1', 1);
-        $groupA3 = $this->group($programA3, '6B01410-25/1', 1);
-        $groupB1 = $this->group($programB1, '6B01201-25/1', 2);
-        $groupB2 = $this->group($programB2, '6B01101-25/1', 2);
-        $groupB3 = $this->group($programB2, '6B01101-25/2', 3);
+        $groupA1 = $this->group($programA1, '6B09901-25/1', 1);
+        $groupA2 = $this->group($programA2, '6B09902-25/1', 1);
+        $groupA3 = $this->group($programA3, '6B09903-25/1', 1);
+        $groupB1 = $this->group($programB1, '6B08901-25/1', 2);
+        $groupB2 = $this->group($programB2, '6B08902-25/1', 2);
+        $groupB3 = $this->group($programB2, '6B08902-25/2', 3);
 
         $studentsA1 = $this->students($groupA1, 14, self::IIN_STUDENT_BASE + 1);
         $studentsA2 = $this->students($groupA2, 14, self::IIN_STUDENT_BASE + 101);
@@ -145,8 +145,8 @@ final class RealisticDemoSeeder extends Seeder
         // Realistic staff carry their own placement: the DemoSeeder cast
         // stays in the demo faculty and must not author these orders, or its
         // DataScope would hide them.
-        $staffA = $this->staff($facultyA, $departmentA1, self::IIN_STAFF_BASE, 'Смаилов Дархан Ерболұлы');
-        $staffB = $this->staff($facultyB, $departmentB1, self::IIN_STAFF_BASE + 1, 'Нұрланова Айгүл Серікқызы');
+        $staffA = $this->staff($facultyA, $departmentA1, self::IIN_STAFF_BASE, 'Демо Сотрудник 001');
+        $staffB = $this->staff($facultyB, $departmentB1, self::IIN_STAFF_BASE + 1, 'Демо Сотрудник 002');
 
         $externals = $this->externals();
 
@@ -172,40 +172,40 @@ final class RealisticDemoSeeder extends Seeder
                 'academic_year' => '2025-2026',
                 'semester' => 2,
                 'locale' => 'kk',
-                'title' => "Дене шынықтыру және алғашқы\nәскери дайындық факультетінің\n1 курс студенттерін оқу\nпрактикасына жіберу туралы",
+                'title' => "Демо факультетінің 1 курс\nстуденттерін оқу практикасына\nжіберу туралы",
                 'preamble' => $this->preamble(),
-                'basis' => 'Негіздеме: факультет отырысының шешімі (2025 жылғы 14 қарашадағы № 4 хаттама).',
-                'signatory_label' => 'Басқарма Төрағасы-Ректорының у.м.а.          С. Орынбаев',
+                'basis' => 'Негіздеме: Демо факультетінің отырысының шешімі (2025 жылғы 14 қарашадағы № 4 хаттама).',
+                'signatory_label' => 'Демо ректор          А. Демесов',
             ],
             [
                 [
                     'number_label' => '1',
-                    'body' => '2025-2026 оқу жылында дене шынықтыру және алғашқы әскери дайындық факультетінің білім беру бағдарламаларында оқитын төмендегі 1 курс студенттерінің оқу практикалары 2026 жылғы 19 қаңтардан 2026 жылғы 1 мамыр аралығына ұйымдастырылсын және көрсетілген мекемелерге жіберіліп, жауапты профессор-оқытушылар құрамы жетекші ретінде тағайындалсын:',
+                    'body' => '2025-2026 оқу жылында Демо факультетінің білім беру бағдарламаларында оқитын төмендегі 1 курс студенттерінің оқу практикалары 2026 жылғы 19 қаңтардан 2026 жылғы 1 мамыр аралығына ұйымдастырылсын және көрсетілген демо мекемелерге жіберіліп, жауапты демо оқытушылар жетекші ретінде тағайындалсын:',
                     'starts_on' => '2026-01-19',
                     'ends_on' => '2026-05-01',
                     'groups' => [
-                        $this->groupSpec($groupA1, '6B01405-25/1 мемлекеттік грант негізінде қазақ тобы', $studentsA1, 3, $institutions, $reviewersA),
-                        $this->groupSpec($groupA2, '6B01407-25/1 ақылы негізде қазақ тобы', $studentsA2, 3, $institutions, $reviewersA),
-                        $this->groupSpec($groupA3, '6B01410-25/1 мемлекеттік грант негізінде қазақ тобы', $studentsA3, 3, $institutions, $reviewersA),
+                        $this->groupSpec($groupA1, '6B09901-25/1 демо тобы', $studentsA1, 3, $institutions, $reviewersA),
+                        $this->groupSpec($groupA2, '6B09902-25/1 демо тобы', $studentsA2, 3, $institutions, $reviewersA),
+                        $this->groupSpec($groupA3, '6B09903-25/1 демо тобы', $studentsA3, 3, $institutions, $reviewersA),
                     ],
                 ],
                 [
                     'number_label' => '2',
-                    'body' => 'Оқу практикаларының жалпы жетекшілігі және оны ұйымдастыру төмендегі кафедра меңгерушілеріне жүктелсін: Бекнурманов Н.С., Махамбетов Е.О., Сейтжанов Д.С.',
+                    'body' => 'Оқу практикаларының жалпы жетекшілігі және оны ұйымдастыру төмендегі демо кафедра меңгерушілеріне жүктелсін: Демо Меңгеруші 1, Демо Меңгеруші 2, Демо Меңгеруші 3.',
                     'starts_on' => '2026-01-19',
                     'ends_on' => '2026-05-01',
                     'groups' => [],
                 ],
                 [
                     'number_label' => '3',
-                    'body' => 'Кафедра меңгерушілері нұсқаулық және қорытынды конференцияларын өткізіп, практика соңынан қорытынды есеп беру құжаттарын практика өткеннен кейін 10 (он) жұмыс күні ішінде «Карьера және бизнес серіктестік» орталығына тапсырсын.',
+                    'body' => 'Кафедра меңгерушілері нұсқаулық және қорытынды конференцияларын өткізіп, практика соңынан қорытынды есеп беру құжаттарын практика өткеннен кейін 10 (он) жұмыс күні ішінде «Демо карьера орталығына» тапсырсын.',
                     'starts_on' => '2026-01-19',
                     'ends_on' => '2026-05-01',
                     'groups' => [],
                 ],
                 [
                     'number_label' => '4',
-                    'body' => 'Бұйрықтың орындалуын қадағалау «Карьера және бизнес серіктестік» орталығының басшысы Ержанова Мира Едигеевнаға жүктелсін.',
+                    'body' => 'Бұйрықтың орындалуын қадағалау «Демо карьера орталығының» басшысы Демо Орталық басшысына жүктелсін.',
                     'starts_on' => '2026-01-19',
                     'ends_on' => '2026-05-01',
                     'groups' => [],
@@ -213,7 +213,7 @@ final class RealisticDemoSeeder extends Seeder
             ],
         );
         $past->forceFill(['author_id' => $staffA->id])->save();
-        $orders->sign($past, ['number' => '582', 'registered_at' => '2025-12-19'], $admin);
+        $orders->sign($past, ['number' => '301', 'registered_at' => '2025-12-19'], $admin);
 
         $currentFrom = $this->today->subDays(90)->toDateString();
         $currentTo = $this->today->addDays(10)->toDateString();
@@ -228,10 +228,10 @@ final class RealisticDemoSeeder extends Seeder
                 'academic_year' => $this->academicYear($this->today),
                 'semester' => 1,
                 'locale' => 'kk',
-                'title' => "Дене шынықтыру және алғашқы әскери дайындық\nфакультетінің 1 курс студенттерінің\nоқу практикасын ұйымдастыру туралы",
+                'title' => "Демо факультетінің 1 курс\nстуденттерінің оқу практикасын\nұйымдастыру туралы",
                 'preamble' => $this->preamble(),
-                'basis' => 'Негіздеме: кафедра отырысының шешімі және практика базаларымен жасалған шарттар.',
-                'signatory_label' => 'Басқарма Төрағасы-Ректорының у.м.а.          С. Орынбаев',
+                'basis' => 'Негіздеме: Демо кафедрасының отырысының шешімі және демо практика шарттары.',
+                'signatory_label' => 'Демо ректор          А. Демесов',
             ],
             [
                 [
@@ -240,8 +240,8 @@ final class RealisticDemoSeeder extends Seeder
                     'starts_on' => $currentFrom,
                     'ends_on' => $currentTo,
                     'groups' => [
-                        $this->groupSpec($groupA1, '6B01405-25/1 мемлекеттік грант негізінде қазақ тобы', $studentsA1, 2, $institutions, $reviewersA),
-                        $this->groupSpec($groupA2, '6B01407-25/1 ақылы негізде қазақ тобы', $studentsA2, 2, $institutions, $reviewersA),
+                        $this->groupSpec($groupA1, '6B09901-25/1 демо тобы', $studentsA1, 2, $institutions, $reviewersA),
+                        $this->groupSpec($groupA2, '6B09902-25/1 демо тобы', $studentsA2, 2, $institutions, $reviewersA),
                     ],
                 ],
                 [
@@ -255,7 +255,7 @@ final class RealisticDemoSeeder extends Seeder
         );
         $current->forceFill(['author_id' => $staffA->id])->save();
         $orders->sign($current, [
-            'number' => '735',
+            'number' => '302',
             'registered_at' => $this->today->subDays(100)->toDateString(),
         ], $admin);
 
@@ -272,10 +272,10 @@ final class RealisticDemoSeeder extends Seeder
                 'academic_year' => $this->academicYear($this->today),
                 'semester' => 1,
                 'locale' => 'kk',
-                'title' => "Педагогика және психология факультетінің\n2-4 курс студенттерінің педагогикалық\nпрактикасын ұйымдастыру туралы",
+                'title' => "Демо факультетінің 2-4 курс\nстуденттерінің педагогикалық\nпрактикасын ұйымдастыру туралы",
                 'preamble' => $this->preamble(),
-                'basis' => 'Негіздеме: факультет отырысының шешімі және мектептермен жасалған шарттар.',
-                'signatory_label' => 'Проректор по академическим вопросам          А. Нұрланов',
+                'basis' => 'Негіздеме: Демо факультетінің отырысының шешімі және демо мектеп шарттары.',
+                'signatory_label' => 'Демо проректор          Б. Демесов',
             ],
             [
                 [
@@ -284,8 +284,8 @@ final class RealisticDemoSeeder extends Seeder
                     'starts_on' => $secondFrom,
                     'ends_on' => $secondTo,
                     'groups' => [
-                        $this->groupSpec($groupB1, '6B01201-25/1 мемлекеттік грант негізінде қазақ тобы', $studentsB1, 2, $institutions, $reviewersB),
-                        $this->groupSpec($groupB2, '6B01101-25/1 ақылы негізде қазақ тобы', $studentsB2, 2, $institutions, $reviewersB),
+                        $this->groupSpec($groupB1, '6B08901-25/1 демо тобы', $studentsB1, 2, $institutions, $reviewersB),
+                        $this->groupSpec($groupB2, '6B08902-25/1 демо тобы', $studentsB2, 2, $institutions, $reviewersB),
                     ],
                 ],
                 [
@@ -299,7 +299,7 @@ final class RealisticDemoSeeder extends Seeder
         );
         $second->forceFill(['author_id' => $staffB->id])->save();
         $orders->sign($second, [
-            'number' => '688',
+            'number' => '303',
             'registered_at' => $this->today->subDays(60)->toDateString(),
         ], $admin);
 
@@ -313,19 +313,19 @@ final class RealisticDemoSeeder extends Seeder
                 'academic_year' => $this->academicYear($this->today->addDays(90)),
                 'semester' => 2,
                 'locale' => 'kk',
-                'title' => "Дене шынықтыру және спорт факультетінің\nстуденттерін оқу практикасына жіберу туралы",
+                'title' => "Демо факультетінің студенттерін\nоқу практикасына жіберу туралы",
                 'preamble' => $this->preamble(),
-                'basis' => 'Негіздеме: кәсіби практика бағдарламасы және практика базаларымен жасалған шарттар.',
-                'signatory_label' => 'Басқарма Төрағасы-Ректорының у.м.а.          С. Орынбаев',
+                'basis' => 'Негіздеме: демо практика бағдарламасы және демо шарттар.',
+                'signatory_label' => 'Демо ректор          А. Демесов',
             ],
             [
                 [
                     'number_label' => '1',
-                    'body' => 'Төмендегі студенттердің оқу практикасы 2027 жылғы қаңтардан сәуір айына дейін ұйымдастырылсын:',
+                    'body' => 'Төмендегі студенттердің оқу практикасы 2027 жылғы қаңтардан сәуір айына дейін демо түрде ұйымдастырылсын:',
                     'starts_on' => $this->today->addDays(30)->toDateString(),
                     'ends_on' => $this->today->addDays(120)->toDateString(),
                     'groups' => [
-                        $this->groupSpec($groupA3, '6B01410-25/1 мемлекеттік грант негізінде қазақ тобы', $studentsA3, 2, $institutions, $reviewersA),
+                        $this->groupSpec($groupA3, '6B09903-25/1 демо тобы', $studentsA3, 2, $institutions, $reviewersA),
                     ],
                 ],
                 [
@@ -418,7 +418,7 @@ final class RealisticDemoSeeder extends Seeder
 
     private function programGroupCode(string $programCode): string
     {
-        // 6B01405 -> B014 (ГОП code) is enough for display grouping.
+        // 6B09901 -> B099 (demo group-of-programmes code) for display grouping.
         return 'B'.substr($programCode, 3, 3);
     }
 
@@ -444,30 +444,11 @@ final class RealisticDemoSeeder extends Seeder
      */
     private function students(Group $group, int $count, int $iinStart): array
     {
-        $surnames = [
-            'Ахметов', 'Байжанов', 'Бектұров', 'Дүйсенов', 'Ерғалиев', 'Жақсылықов', 'Жұмабаев', 'Ибраев',
-            'Қасымов', 'Қуанышев', 'Мұқанов', 'Нұрғалиев', 'Омаров', 'Рахымов', 'Садықов', 'Сәдуақасов',
-            'Сейтқалиев', 'Тәжібаев', 'Тұрсынов', 'Уәлиев', 'Хамитов', 'Шәкенов', 'Ыбыраев', 'Әбдіқадыров',
-            'Аманжолов', 'Бөкейханов', 'Досмұхамбетов', 'Жанғозин', 'Кенжебаев', 'Мәмбетов',
-        ];
-        $firstNames = [
-            'Еркебұлан', 'Айжан', 'Тимур', 'Гүлмира', 'Бекзат', 'Динара', 'Арман', 'Сауле',
-            'Олжас', 'Лаура', 'Мирас', 'Камила', 'Дәулет', 'Ақерке', 'Бақытжан', 'Гүлназ',
-            'Нұрлан', 'Жанар', 'Серік', 'Алия', 'Мақсат', 'Аружан', 'Данияр', 'Мадина',
-        ];
-        $patronymics = [
-            'Маратұлы', 'Болатқызы', 'Серікұлы', 'Асанқызы', 'Қайратұлы', 'Ерланқызы', 'Талғатұлы', 'Нұрланқызы',
-            'Даниярұлы', 'Бақытқызы', 'Ерболұлы', 'Рүстемқызы', 'Ғаниұлы', 'Мұратқызы', 'Сейтұлы', 'Ерланқызы',
-            'Маратұлы', 'Болатқызы', 'Серікұлы', 'Асанқызы',
-        ];
-
         $students = [];
 
         for ($i = 0; $i < $count; $i++) {
-            $surname = $surnames[($iinStart + $i) % count($surnames)];
-            $first = $firstNames[(($iinStart + $i) * 7) % count($firstNames)];
-            $patronymic = $patronymics[(($iinStart + $i) * 11) % count($patronymics)];
-            $fullName = $surname.' '.$first.' '.$patronymic;
+            $number = $iinStart + $i - self::IIN_STUDENT_BASE;
+            $fullName = sprintf('Демо Студент %03d', $number);
             $iin = (string) ($iinStart + $i);
 
             /** @var User $student */
@@ -475,9 +456,9 @@ final class RealisticDemoSeeder extends Seeder
                 ['iin' => $iin],
                 [
                     'name' => $fullName,
-                    'last_name' => $surname,
-                    'first_name' => $first,
-                    'middle_name' => $patronymic,
+                    'last_name' => 'Демо',
+                    'first_name' => sprintf('Студент %03d', $number),
+                    'middle_name' => null,
                     'email' => 'student'.$iin.'@demo.local',
                     'password' => $this->password,
                     'status' => UserStatus::Active,
@@ -503,17 +484,6 @@ final class RealisticDemoSeeder extends Seeder
      */
     private function teachers(Faculty $faculty, Department $department, int $count, int $iinStart): array
     {
-        $surnames = [
-            'Абжапаров', 'Бекнурманов', 'Досжанов', 'Ержанова', 'Жүнісов', 'Исаев', 'Қабылов', 'Махамбетов',
-            'Нұрмағамбетов', 'Оспанов', 'Сейітов', 'Сейтжанов', 'Тілеубаев', 'Шарипов', 'Ысқақов', 'Әлиев',
-        ];
-        $firstNames = [
-            'Нұрлан', 'Махамбет', 'Дархан', 'Мира', 'Ержан', 'Асқар', 'Қайрат', 'Ербол',
-            'Талғат', 'Серік', 'Бекзат', 'Марат', 'Дәулет', 'Олжас', 'Арман', 'Тимур',
-        ];
-        $patronymics = [
-            'Серікұлы', 'Ерболұлы', 'Маратұлы', 'Едігеқызы', 'Талғатұлы', 'Асқарұлы', 'Қайратұлы', 'Нұрланұлы',
-        ];
         $positions = ['Аға оқытушы', 'Оқытушы', 'Доцент', 'Профессор'];
         $degrees = ['PhD', 'магистр', 'п.ғ.к.', 'ф.ғ.к.'];
         $titles = ['Ассоциированный профессор', 'Доцент', 'Аға оқытушы', 'Профессор'];
@@ -521,10 +491,8 @@ final class RealisticDemoSeeder extends Seeder
         $teachers = [];
 
         for ($i = 0; $i < $count; $i++) {
-            $surname = $surnames[($iinStart + $i) % count($surnames)];
-            $first = $firstNames[($iinStart + $i) % count($firstNames)];
-            $patronymic = $patronymics[($iinStart + $i) % count($patronymics)];
-            $fullName = $surname.' '.$first.' '.$patronymic;
+            $number = $iinStart + $i - self::IIN_TEACHER_BASE;
+            $fullName = sprintf('Демо Преподаватель %03d', $number);
             $iin = (string) ($iinStart + $i);
             $position = $positions[($iinStart + $i) % count($positions)];
 
@@ -533,9 +501,9 @@ final class RealisticDemoSeeder extends Seeder
                 ['iin' => $iin],
                 [
                     'name' => $fullName,
-                    'last_name' => $surname,
-                    'first_name' => $first,
-                    'middle_name' => $patronymic,
+                    'last_name' => 'Демо',
+                    'first_name' => sprintf('Преподаватель %03d', $number),
+                    'middle_name' => null,
                     'email' => 'teacher'.$iin.'@demo.local',
                     'password' => $this->password,
                     'status' => UserStatus::Active,
@@ -595,8 +563,8 @@ final class RealisticDemoSeeder extends Seeder
     private function externals(): array
     {
         $names = [
-            'Ордабаева Райхан Болатқызы',
-            'Сәрсенова Гүлжан Маратқызы',
+            'Демо Внешний 001',
+            'Демо Внешний 002',
         ];
 
         $externals = [];
@@ -637,16 +605,16 @@ final class RealisticDemoSeeder extends Seeder
     private function institutions(): array
     {
         $rows = [
-            ['bin' => '990000003001', 'name' => 'Тараз қаласы, Жамбыл атындағы № 5 мектеп-гимназиясы', 'address' => 'Тараз қ., Төле би көш., 5', 'contract_number' => '17/2026', 'quota' => 30],
-            ['bin' => '990000003002', 'name' => 'Тараз қаласы, Төле би атындағы № 8 мектеп-гимназиясы', 'address' => 'Тараз қ., Қарахан көш., 8', 'contract_number' => '18/2026', 'quota' => 30],
-            ['bin' => '990000003003', 'name' => 'Тараз қаласы, Керімбай атындағы № 12 мектеп-гимназиясы', 'address' => 'Тараз қ., Абай даңғ., 12', 'contract_number' => '19/2026', 'quota' => 25],
-            ['bin' => '990000003004', 'name' => 'Тараз қаласы, № 47 мектеп-гимназиясы', 'address' => 'Тараз қ., Жамбыл даңғ., 47', 'contract_number' => '20/2026', 'quota' => 25],
-            ['bin' => '990000003005', 'name' => 'Тараз қаласы, Ы. Алтынсарин атындағы № 49 мектеп-гимназиясы', 'address' => 'Тараз қ., Байзақ батыр көш., 49', 'contract_number' => '21/2026', 'quota' => 25],
-            ['bin' => '990000003006', 'name' => 'Тараз қаласы, Б. Момышұлы атындағы № 45 қазақ классикалық гимназиясы', 'address' => 'Тараз қ., Рысбек батыр көш., 45', 'contract_number' => '22/2026', 'quota' => 20],
-            ['bin' => '990000003007', 'name' => 'Тараз қаласы, № 40 гимназиясы', 'address' => 'Тараз қ., Көшербаев көш., 40', 'contract_number' => null, 'quota' => 20],
-            ['bin' => '990000003008', 'name' => 'Тараз қаласы, Абай атындағы мамандандырылған мектеп-лицейі', 'address' => 'Тараз қ., Д. Қонаев көш., 3', 'contract_number' => '23/2026', 'quota' => 15],
-            ['bin' => '990000003009', 'name' => 'М.Х. Дулати атындағы Тараз университеті (зертхана)', 'address' => 'Тараз қ., Сүлейменов көш., 7', 'contract_number' => '3/2026', 'quota' => 10],
-            ['bin' => '990000003010', 'name' => '«Келешек-Тараз» ғылыми-интеллектуалдық мектеп-лицейі', 'address' => 'Тараз қ., Төле би көш., 101', 'contract_number' => null, 'quota' => 10],
+            ['bin' => '990000003001', 'name' => 'Демо мектеп-гимназиясы № 1', 'address' => 'Демо қаласы, Демо көшесі, 1', 'contract_number' => 'DEMO-01/2026', 'quota' => 30],
+            ['bin' => '990000003002', 'name' => 'Демо мектеп-гимназиясы № 2', 'address' => 'Демо қаласы, Демо көшесі, 2', 'contract_number' => 'DEMO-02/2026', 'quota' => 30],
+            ['bin' => '990000003003', 'name' => 'Демо мектеп-гимназиясы № 3', 'address' => 'Демо қаласы, Демо көшесі, 3', 'contract_number' => 'DEMO-03/2026', 'quota' => 25],
+            ['bin' => '990000003004', 'name' => 'Демо мектеп-гимназиясы № 4', 'address' => 'Демо қаласы, Демо көшесі, 4', 'contract_number' => 'DEMO-04/2026', 'quota' => 25],
+            ['bin' => '990000003005', 'name' => 'Демо мектеп-гимназиясы № 5', 'address' => 'Демо қаласы, Демо көшесі, 5', 'contract_number' => 'DEMO-05/2026', 'quota' => 25],
+            ['bin' => '990000003006', 'name' => 'Демо классикалық гимназия', 'address' => 'Демо қаласы, Демо көшесі, 6', 'contract_number' => 'DEMO-06/2026', 'quota' => 20],
+            ['bin' => '990000003007', 'name' => 'Демо гимназия (шартсыз)', 'address' => 'Демо қаласы, Демо көшесі, 7', 'contract_number' => null, 'quota' => 20],
+            ['bin' => '990000003008', 'name' => 'Демо мамандандырылған мектеп-лицейі', 'address' => 'Демо қаласы, Демо көшесі, 8', 'contract_number' => 'DEMO-07/2026', 'quota' => 15],
+            ['bin' => '990000003009', 'name' => 'Демо университет зертханасы', 'address' => 'Демо қаласы, Демо көшесі, 9', 'contract_number' => 'DEMO-08/2026', 'quota' => 10],
+            ['bin' => '990000003010', 'name' => 'Демо мектеп-лицейі № 10', 'address' => 'Демо қаласы, Демо көшесі, 10', 'contract_number' => null, 'quota' => 10],
         ];
 
         $institutions = [];
@@ -657,7 +625,7 @@ final class RealisticDemoSeeder extends Seeder
                 ['bin' => $row['bin']],
                 [
                     'name' => $row['name'],
-                    'region' => 'Тараз',
+                    'region' => 'Демо облысы',
                     'address' => $row['address'],
                     'contract_number' => $row['contract_number'],
                     'contract_starts_on' => $row['contract_number'] === null ? null : '2026-01-01',
@@ -741,15 +709,7 @@ final class RealisticDemoSeeder extends Seeder
 
     private function supervisorLabel(User $tutor): string
     {
-        $parts = preg_split('/\s+/u', $tutor->name) ?: [];
-        $surname = $parts[0] ?? $tutor->name;
-        $initials = '';
-
-        foreach (array_slice($parts, 1) as $part) {
-            $initials .= mb_substr($part, 0, 1).'.';
-        }
-
-        $line = trim($surname.' '.$initials);
+        $line = $tutor->full_name;
 
         return $tutor->degree === null ? $line : $line."\n".$tutor->degree.', '.$tutor->academic_title;
     }
@@ -941,6 +901,6 @@ final class RealisticDemoSeeder extends Seeder
 
     private function preamble(): string
     {
-        return 'Қазақстан Республикасы Ғылым және жоғары білім министрінің 2022 жылғы 20 шілдедегі № 2 бұйрығымен бекітілген «Жоғары және жоғары оқу орнынан кейінгі білім берудің мемлекеттік жалпыға міндетті стандарт» талабына, «М.Х. Дулати атындағы Тараз университеті» коммерциялық емес акционерлік қоғамы Жарғысының 94-тармағының 11 тармақшасы және 2024 жылғы 17 желтоқсандағы «Білім алушылардың кәсіби практикасын ұйымдастыру және өткізу туралы» ережесіне сәйкес БҰЙЫРАМЫН:';
+        return 'Демо университетінің жарғысына және «Демо білім алушылардың кәсіби практикасы туралы» демо ережеге сәйкес БҰЙЫРАМЫН:';
     }
 }

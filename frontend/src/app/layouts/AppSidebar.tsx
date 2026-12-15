@@ -1,3 +1,4 @@
+import { UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -46,7 +47,7 @@ export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarPro
                       {...(onNavigate !== undefined ? { onClick: onNavigate } : {})}
                       className={({ isActive }) =>
                         cn(
-                          'flex items-center gap-2 rounded-md px-2 py-2 text-sm transition-colors',
+                          'flex min-h-10 items-center gap-2 rounded-md px-3 py-2.5 text-sm transition-colors focus-visible:bg-muted sm:min-h-0 sm:py-2',
                           isActive
                             ? 'bg-muted font-medium text-foreground'
                             : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -68,9 +69,10 @@ export function AppSidebar({ groups, user, onLogout, onNavigate }: AppSidebarPro
         <NavLink
           to="/profile"
           onClick={onNavigate}
-          className="block truncate text-sm font-medium hover:underline"
+          className="-ml-2 flex min-h-10 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted sm:min-h-0"
         >
-          {user?.full_name ?? t('app.guest')}
+          <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="truncate">{user?.full_name ?? t('app.guest')}</span>
         </NavLink>
         <p className="truncate text-xs text-muted-foreground">
           {user?.roles.map((role) => roleLabel(role, user.role_labels)).join(', ') ||

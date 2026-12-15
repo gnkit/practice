@@ -44,7 +44,7 @@ const deanPermissions = [
   'reports.export',
 ]
 
-const ordersPages = ['Приказы', 'Назначения', 'Организации']
+const ordersPages = ['Приказы', 'Организации', 'Назначения']
 const diaryPages = ['Дневники']
 
 const referencePages = [
@@ -66,37 +66,37 @@ describe('navigationFor', () => {
   it('gives admin the full menu', () => {
     expect(labels(adminPermissions)).toEqual([
       'Рабочий стол',
-      'Пользователи',
-      'Импорт',
       ...ordersPages,
       ...diaryPages,
-      'Роли и права',
-      ...referencePages,
       ...reportPages,
+      ...referencePages,
+      'Пользователи',
+      'Импорт',
+      'Роли и права',
     ])
   })
 
   it('gives operational staff the full set of pages', () => {
     expect(labels(staffPermissions)).toEqual([
       'Рабочий стол',
-      'Пользователи',
-      'Импорт',
       ...ordersPages,
       ...diaryPages,
-      'Роли и права',
-      ...referencePages,
       ...reportPages,
+      ...referencePages,
+      'Пользователи',
+      'Импорт',
+      'Роли и права',
     ])
   })
 
   it('gives a scoped dean users, orders and reference data', () => {
     expect(labels(deanPermissions)).toEqual([
       'Рабочий стол',
-      'Пользователи',
       ...ordersPages,
       ...diaryPages,
-      ...referencePages,
       ...reportPages,
+      ...referencePages,
+      'Пользователи',
     ])
   })
 
@@ -114,6 +114,25 @@ describe('navigationFor', () => {
     expect(labels(['orders.view'])).toEqual(['Рабочий стол', ...ordersPages])
     expect(labels(['diaries.view'])).toEqual(['Рабочий стол', ...diaryPages])
     expect(labels(['reports.view'])).toEqual(['Рабочий стол', ...reportPages])
+  })
+
+  it('groups practice and admin pages under their headings', () => {
+    const practiceGroups = navigationFor(['orders.view', 'diaries.view'])
+
+    expect(practiceGroups[1]?.label).toBe('Практика')
+    expect(practiceGroups[1]?.items.map((item) => item.label)).toEqual([
+      ...ordersPages,
+      ...diaryPages,
+    ])
+
+    const adminGroups = navigationFor(adminPermissions)
+    const adminGroup = adminGroups.find((group) => group.label === 'Администрирование')
+
+    expect(adminGroup?.items.map((item) => item.label)).toEqual([
+      'Пользователи',
+      'Импорт',
+      'Роли и права',
+    ])
   })
 
   it('groups reference pages under one heading', () => {

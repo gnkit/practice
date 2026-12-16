@@ -12,6 +12,7 @@ import {
   Layers,
   Network,
   School,
+  ScrollText,
   ShieldCheck,
   TrendingUp,
   Upload,
@@ -107,6 +108,10 @@ export function navigationFor(permissions: string[], t: Translate = i18n.t): Nav
 
   if (can(permissions, PERMISSIONS.rolesView)) {
     admin.push({ to: '/roles', label: t('nav.roles'), icon: ShieldCheck })
+  }
+
+  if (can(permissions, PERMISSIONS.auditView)) {
+    admin.push({ to: '/audit-logs', label: t('nav.auditLog'), icon: ScrollText })
   }
 
   if (admin.length > 0) {

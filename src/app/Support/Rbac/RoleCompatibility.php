@@ -46,7 +46,7 @@ final class RoleCompatibility
     ];
 
     /** @var list<string> */
-    public const ADMIN_ONLY_READ = ['roles.view'];
+    public const ADMIN_ONLY_READ = ['roles.view', 'audit.view'];
 
     /**
      * Single source of truth for whether a role may receive a permission.

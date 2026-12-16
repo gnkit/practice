@@ -3,6 +3,7 @@ import {
   addDaysIso,
   formatIsoDate,
   formatIsoDateTime,
+  isoDateInTimeZone,
   isoToLocalDate,
   localDateToIso,
   nextMondayIso,
@@ -65,6 +66,15 @@ describe('isoToLocalDate and localDateToIso', () => {
   it('returns null for malformed values', () => {
     expect(isoToLocalDate('2026-02')).toBeNull()
     expect(isoToLocalDate('')).toBeNull()
+  })
+})
+
+describe('isoDateInTimeZone', () => {
+  it('uses the requested timezone across a calendar-day boundary', () => {
+    const instant = new Date('2026-12-16T20:00:00Z')
+
+    expect(isoDateInTimeZone('Asia/Almaty', instant)).toBe('2026-12-17')
+    expect(isoDateInTimeZone('UTC', instant)).toBe('2026-12-16')
   })
 })
 

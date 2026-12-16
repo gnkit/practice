@@ -10,6 +10,7 @@ const adminPermissions = [
   'users.import',
   'roles.view',
   'roles.manage',
+  'audit.view',
   'orders.view',
   'orders.manage',
   'assignments.manage',
@@ -73,6 +74,7 @@ describe('navigationFor', () => {
       'Пользователи',
       'Импорт',
       'Роли и права',
+      'Журнал аудита',
     ])
   })
 
@@ -116,6 +118,17 @@ describe('navigationFor', () => {
     expect(labels(['reports.view'])).toEqual(['Рабочий стол', ...reportPages])
   })
 
+  it('shows the audit log item only with audit.view in the admin group', () => {
+    expect(labels(['audit.view'])).toEqual(['Рабочий стол', 'Журнал аудита'])
+    expect(labels(deanPermissions)).not.toContain('Журнал аудита')
+
+    const adminGroup = navigationFor(['audit.view']).find(
+      (group) => group.label === 'Администрирование',
+    )
+
+    expect(adminGroup?.items.map((item) => item.label)).toEqual(['Журнал аудита'])
+  })
+
   it('groups practice and admin pages under their headings', () => {
     const practiceGroups = navigationFor(['orders.view', 'diaries.view'])
 
@@ -132,6 +145,7 @@ describe('navigationFor', () => {
       'Пользователи',
       'Импорт',
       'Роли и права',
+      'Журнал аудита',
     ])
   })
 

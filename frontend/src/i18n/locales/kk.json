@@ -115,6 +115,7 @@
     "institutions": "Ұйымдар",
     "diaries": "Күнделіктер",
     "roles": "Рөлдер мен құқықтар",
+    "auditLog": "Аудит журналы",
     "reference": "Анықтамалықтар",
     "reports": "Есептер",
     "performance": "Үлгерім",
@@ -1252,5 +1253,47 @@
     "orderWithdrawn": "№ {{number}} бұйрық келісуден қайтарып алынды",
     "orderReopened": "№ {{number}} бұйрық жобаға қайтарылды",
     "orderReverted": "№ {{number}} бұйрыққа қол қою кері қайтарылды"
+  },
+  "audit": {
+    "title": "Аудит журналы",
+    "description": "Қауіпсіздік және өзгерістер оқиғалары. Журналды қарау аудитте тіркеледі.",
+    "filter": {
+      "action": "Әрекет",
+      "actionPlaceholder": "Мысалы: order.approved",
+      "entityType": "Мән түрі",
+      "entityTypePlaceholder": "App\\Models\\Order",
+      "entityId": "Мән ID-і",
+      "user": "Пайдаланушы",
+      "userPlaceholder": "Барлық пайдаланушылар",
+      "requestId": "Сұрау ID-і",
+      "dateFrom": "Бастап",
+      "dateTo": "Дейін"
+    },
+    "list": {
+      "createdAt": "Күні мен уақыты",
+      "user": "Пайдаланушы",
+      "action": "Әрекет",
+      "entity": "Мән",
+      "ip": "IP",
+      "details": "Толығырақ",
+      "systemActor": "Жүйе",
+      "emptyTitle": "Оқиғалар жоқ",
+      "emptyDescription": "Сүзгілерді өзгертіңіз немесе кезеңді кеңейтіңіз."
+    },
+    "detail": {
+      "title": "Аудит оқиғасы",
+      "createdAt": "Уақыт",
+      "user": "Пайдаланушы",
+      "action": "Әрекет",
+      "entity": "Мән",
+      "entityId": "Мән ID-і",
+      "ip": "IP мекенжайы",
+      "requestId": "Сұрау ID-і",
+      "userAgent": "User-Agent",
+      "before": "Дейін",
+      "after": "Кейін",
+      "systemActor": "Жүйе",
+      "empty": "—"
+    }
   }
 }

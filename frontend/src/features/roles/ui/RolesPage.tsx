@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert } from '@/components/ui/alert'
@@ -32,6 +32,17 @@ export function RolesPage() {
 
   const { roles, isLoading, error, refetch } = useRoles()
   const { groups } = usePermissionCatalog()
+
+  // Keep the administrator column first in the matrix, regardless of API order.
+  const orderedRoles = useMemo(
+    () =>
+      [...roles].sort((left, right) => {
+        if (left.name === 'admin') return -1
+        if (right.name === 'admin') return 1
+        return 0
+      }),
+    [roles],
+  )
 
   const saveMutation = useSaveMatrix()
   const deleteMutation = useDeleteRole()
@@ -198,7 +209,7 @@ export function RolesPage() {
                       {t('roles.matrix.permission')}
                     </TableHead>
 
-                    {roles.map((role) => (
+                    {orderedRoles.map((role) => (
                       <TableHead
                         key={role.name}
                         className="min-w-44 max-w-48 align-top text-center normal-case tracking-normal"
@@ -255,7 +266,7 @@ export function RolesPage() {
                       <TableRow className="bg-muted/60 hover:bg-muted/60">
                         <TableCell
                           className="sticky left-0 z-10 bg-muted/60 font-medium"
-                          colSpan={roles.length + 1}
+                          colSpan={orderedRoles.length + 1}
                         >
                           {group.label}
                         </TableCell>
@@ -270,7 +281,7 @@ export function RolesPage() {
                             </div>
                           </TableCell>
 
-                          {roles.map((role) => {
+                          {orderedRoles.map((role) => {
                             const state = permissionMatrixState(
                               role,
                               permission.name,

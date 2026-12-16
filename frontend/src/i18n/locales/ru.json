@@ -115,6 +115,7 @@
     "institutions": "Организации",
     "diaries": "Дневники",
     "roles": "Роли и права",
+    "auditLog": "Журнал аудита",
     "reference": "Справочники",
     "reports": "Отчёты",
     "performance": "Успеваемость",
@@ -1252,5 +1253,47 @@
     "orderWithdrawn": "Приказ № {{number}} отозван с согласования",
     "orderReopened": "Приказ № {{number}} возвращён в черновик",
     "orderReverted": "Подписание приказа № {{number}} откачено"
+  },
+  "audit": {
+    "title": "Журнал аудита",
+    "description": "События безопасности и изменений. Просмотр журнала фиксируется в аудите.",
+    "filter": {
+      "action": "Действие",
+      "actionPlaceholder": "Например: order.approved",
+      "entityType": "Тип сущности",
+      "entityTypePlaceholder": "App\\Models\\Order",
+      "entityId": "ID сущности",
+      "user": "Пользователь",
+      "userPlaceholder": "Все пользователи",
+      "requestId": "ID запроса",
+      "dateFrom": "С даты",
+      "dateTo": "По дату"
+    },
+    "list": {
+      "createdAt": "Дата и время",
+      "user": "Пользователь",
+      "action": "Действие",
+      "entity": "Сущность",
+      "ip": "IP",
+      "details": "Подробнее",
+      "systemActor": "Система",
+      "emptyTitle": "Событий нет",
+      "emptyDescription": "Измените фильтры или расширьте период."
+    },
+    "detail": {
+      "title": "Событие аудита",
+      "createdAt": "Время",
+      "user": "Пользователь",
+      "action": "Действие",
+      "entity": "Сущность",
+      "entityId": "ID сущности",
+      "ip": "IP-адрес",
+      "requestId": "ID запроса",
+      "userAgent": "User-Agent",
+      "before": "До",
+      "after": "После",
+      "systemActor": "Система",
+      "empty": "—"
+    }
   }
 }

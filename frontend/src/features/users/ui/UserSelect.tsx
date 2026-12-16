@@ -1,6 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { RemoteSelect, type RemoteOption } from '@/shared/ui/RemoteSelect'
-import { listUsers, type UsersQuery } from '../api/usersApi'
+import { getUser, listUsers, type AdminUser, type UsersQuery } from '../api/usersApi'
 
 export type UserSelectRole = string
 
@@ -13,14 +14,49 @@ export interface UserSelectProps {
   role?: UserSelectRole | undefined
   disabled?: boolean | undefined
   initialLabel?: string | undefined
+  /** Resolve the current `value` label from the API when it is not in the first list page. */
+  resolveSelectedLabel?: boolean | undefined
   filter?: UsersQuery['filter'] | undefined
+}
+
+function userLabel(user: AdminUser): string {
+  return user.iin ? `${user.full_name} · ${user.iin}` : user.full_name
 }
 
 /**
  * Single-user picker with a server-side search by name/IIN. The selected label
  * is kept by RemoteSelect even when the user is not on the current page.
  */
-export function UserSelect({
+export function UserSelect(props: UserSelectProps) {
+  const selectedUserId = /^[1-9]\d*$/.test(props.value) ? Number(props.value) : null
+
+  if (props.resolveSelectedLabel && props.initialLabel === undefined && selectedUserId !== null) {
+    return <UserSelectWithResolvedLabel {...props} selectedUserId={selectedUserId} />
+  }
+
+  return <UserSelectBase {...props} />
+}
+
+function UserSelectWithResolvedLabel({
+  selectedUserId,
+  ...props
+}: UserSelectProps & { selectedUserId: number }) {
+  const labelQuery = useQuery({
+    queryKey: ['user-select-label', selectedUserId],
+    queryFn: () => getUser(selectedUserId),
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  })
+
+  return (
+    <UserSelectBase
+      {...props}
+      initialLabel={labelQuery.data ? userLabel(labelQuery.data) : undefined}
+    />
+  )
+}
+
+function UserSelectBase({
   id,
   label,
   value,
@@ -42,7 +78,7 @@ export function UserSelect({
 
       return result.data.map((user) => ({
         id: user.id,
-        label: user.iin ? `${user.full_name} · ${user.iin}` : user.full_name,
+        label: userLabel(user),
       }))
     },
     [role, filter],

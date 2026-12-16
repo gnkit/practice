@@ -42,7 +42,7 @@ export function RemoteSelect({
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
-  const [selectedLabel, setSelectedLabel] = useState<string | null>(initialLabel ?? null)
+  const [selected, setSelected] = useState<{ value: string; label: string } | null>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300)
@@ -60,7 +60,7 @@ export function RemoteSelect({
 
   const options = result.data ?? []
   const selectedIsVisible = options.some((option) => String(option.id) === value)
-  const displayLabel = selectedLabel ?? initialLabel ?? null
+  const displayLabel = selected?.value === value ? selected.label : (initialLabel ?? null)
 
   return (
     <div className="space-y-2">
@@ -83,9 +83,11 @@ export function RemoteSelect({
           disabled={disabled}
           onChange={(event) => {
             const next = event.target.value
-            const selected = options.find((option) => String(option.id) === next)
-            setSelectedLabel(selected?.label ?? null)
-            onChange(next, selected?.label ?? null)
+            const selectedOption = options.find((option) => String(option.id) === next)
+            setSelected(
+              selectedOption === undefined ? null : { value: next, label: selectedOption.label },
+            )
+            onChange(next, selectedOption?.label ?? null)
           }}
         >
           <option value="">{placeholder}</option>

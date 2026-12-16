@@ -39,6 +39,31 @@ class RoleTest extends TestCase
         $this->assertSame(1, $student['users_count']);
     }
 
+    public function test_roles_are_listed_in_priority_order_with_custom_roles_last(): void
+    {
+        Role::create(['name' => 'zzz_custom', 'guard_name' => 'web']);
+        Role::create(['name' => 'aaa_custom', 'guard_name' => 'web']);
+
+        $response = $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/roles')
+            ->assertOk();
+
+        $this->assertSame([
+            'admin',
+            'rector',
+            'vice_rector',
+            'dean',
+            'department_head',
+            'department_staff',
+            'academic_office',
+            'teacher',
+            'student',
+            'external_reviewer',
+            'aaa_custom',
+            'zzz_custom',
+        ], array_column($response->json('data'), 'name'));
+    }
+
     public function test_permission_catalog_is_grouped(): void
     {
         $response = $this->actingAs($this->userWithRole('admin'))
@@ -51,6 +76,7 @@ class RoleTest extends TestCase
         $this->assertContains('reference', $keys);
         $this->assertContains('users', $keys);
         $this->assertContains('roles', $keys);
+        $this->assertContains('audit', $keys);
     }
 
     public function test_roles_include_server_driven_grantable_permissions(): void

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -235,6 +236,8 @@ Route::prefix('v1')->group(function (): void {
         Route::post('roles', [RoleController::class, 'store']);
         Route::patch('roles/{role}', [RoleController::class, 'update'])->whereNumber('role');
         Route::delete('roles/{role}', [RoleController::class, 'destroy'])->whereNumber('role');
+
+        Route::get('audit-logs', [AuditLogController::class, 'index']);
 
         Route::get('imports', [ImportController::class, 'index']);
         Route::post('imports/{type}', [ImportController::class, 'store'])

@@ -66,6 +66,22 @@ export function localIsoDate(offsetDays = 0): string {
   return localDateToIso(date)
 }
 
+/**
+ * An instant's calendar date in the given IANA timezone (`YYYY-MM-DD`).
+ * Used where the backend interprets dates in a fixed app timezone.
+ */
+export function isoDateInTimeZone(timeZone: string, date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
+
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
 export function formatIsoDateTime(value: string): string {
   const date = new Date(value)
 

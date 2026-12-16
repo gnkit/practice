@@ -42,6 +42,11 @@ const groups: PermissionGroup[] = [
     label: 'Роли и права',
     permissions: [{ name: 'roles.manage', label: 'Изменение ролей' }],
   },
+  {
+    key: 'audit',
+    label: 'Аудит',
+    permissions: [{ name: 'audit.view', label: 'Просмотр журнала аудита' }],
+  },
 ]
 
 function roleFixture(overrides: Partial<Role> = {}): Role {
@@ -150,6 +155,41 @@ describe('RolesPage matrix guardrails', () => {
     expect(screen.getByRole('checkbox', { name: 'Декан: Изменение дневников' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Декан: Изменение дневников' })).toBeDisabled()
     expect(screen.getByText('Несохранённых изменений: 1')).toBeInTheDocument()
+  })
+
+  it('puts the admin column first and shows audit.view as admin-only', () => {
+    const admin = roleFixture({
+      id: 1,
+      name: 'admin',
+      label: 'Администратор',
+      permissions: ['audit.view'],
+      grantable_permissions: ['audit.view'],
+    })
+    const dean = roleFixture({
+      id: 2,
+      name: 'dean',
+      label: 'Декан',
+      grantable_permissions: ['diaries.view'],
+    })
+
+    renderMatrix([dean, admin])
+
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent ?? '')
+    expect(headers[1]).toContain('Администратор')
+    expect(headers[2]).toContain('Декан')
+
+    const adminAudit = screen.getByRole('checkbox', {
+      name: 'Администратор: Просмотр журнала аудита',
+    })
+    expect(adminAudit).toBeChecked()
+    expect(adminAudit).toBeDisabled()
+
+    const deanAudit = screen.getByRole('checkbox', {
+      name: 'Декан: Просмотр журнала аудита',
+    })
+    expect(deanAudit).not.toBeChecked()
+    expect(deanAudit).toBeDisabled()
+    expect(deanAudit).toHaveAttribute('title', 'Недоступно для этой роли')
   })
 
   it('keeps the admin column fully disabled', () => {

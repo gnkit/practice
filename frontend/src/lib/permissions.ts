@@ -11,6 +11,7 @@ export const PERMISSIONS = {
   usersImport: 'users.import',
   rolesView: 'roles.view',
   rolesManage: 'roles.manage',
+  auditView: 'audit.view',
   ordersView: 'orders.view',
   ordersManage: 'orders.manage',
   ordersApprove: 'orders.approve',

@@ -33,6 +33,17 @@ class RoleController extends Controller
             ->orderBy('name')
             ->get();
 
+        $priority = array_flip(array_keys(RoleCatalog::roles()));
+
+        $roles = $roles
+            ->sort(static function (Role $left, Role $right) use ($priority): int {
+                $leftRank = $priority[$left->name] ?? PHP_INT_MAX;
+                $rightRank = $priority[$right->name] ?? PHP_INT_MAX;
+
+                return [$leftRank, $left->name] <=> [$rightRank, $right->name];
+            })
+            ->values();
+
         $counts = $this->userCounts();
 
         foreach ($roles as $role) {

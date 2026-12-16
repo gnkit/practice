@@ -7,10 +7,12 @@ import { UserSelect } from './UserSelect'
 
 const mocks = vi.hoisted(() => ({
   listUsers: vi.fn(),
+  getUser: vi.fn(),
 }))
 
 vi.mock('../api/usersApi', () => ({
   listUsers: mocks.listUsers,
+  getUser: mocks.getUser,
 }))
 
 function user(id: number, fullName: string, iin: string | null): AdminUser {
@@ -69,6 +71,7 @@ describe('UserSelect', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.listUsers.mockResolvedValue(result([]))
+    mocks.getUser.mockResolvedValue(user(7, 'Иван Иванов', '123456789012'))
   })
 
   it('renders the label and searches the server with the role', async () => {
@@ -151,5 +154,16 @@ describe('UserSelect', () => {
       q: undefined,
       role: 'student',
     })
+  })
+
+  it('resolves the selected label when the value comes from URL state', async () => {
+    mocks.listUsers.mockResolvedValue(result([]))
+
+    renderSelect({ value: '7', resolveSelectedLabel: true })
+
+    expect(
+      await screen.findByRole('option', { name: 'Иван Иванов · 123456789012' }),
+    ).toBeInTheDocument()
+    expect(mocks.getUser).toHaveBeenCalledWith(7)
   })
 })

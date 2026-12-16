@@ -78,6 +78,11 @@ const RolesPage = lazy(() =>
     default: module.RolesPage,
   })),
 )
+const AuditLogPage = lazy(() =>
+  import('@/features/audit/ui/AuditLogPage').then((module) => ({
+    default: module.AuditLogPage,
+  })),
+)
 const UsersPage = lazy(() =>
   import('@/features/users/ui/UsersPage').then((module) => ({
     default: module.UsersPage,
@@ -261,6 +266,14 @@ const router = createBrowserRouter(
             element={
               <PermissionRoute permission={PERMISSIONS.rolesView}>
                 <RolesPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="audit-logs"
+            element={
+              <PermissionRoute permission={PERMISSIONS.auditView}>
+                <AuditLogPage />
               </PermissionRoute>
             }
           />

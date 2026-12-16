@@ -10,6 +10,7 @@ return [
         'diary' => 'Diaries',
         'reports' => 'Reports',
         'roles' => 'Roles and permissions',
+        'audit' => 'Audit',
     ],
     'items' => [
         'reference' => [
@@ -49,6 +50,9 @@ return [
         'roles' => [
             'view' => 'View roles',
             'manage' => 'Edit roles and permissions',
+        ],
+        'audit' => [
+            'view' => 'View audit log',
         ],
     ],
 ];

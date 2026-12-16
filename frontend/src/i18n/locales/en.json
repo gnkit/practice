@@ -115,6 +115,7 @@
     "institutions": "Organizations",
     "diaries": "Diaries",
     "roles": "Roles and permissions",
+    "auditLog": "Audit log",
     "reference": "Reference data",
     "reports": "Reports",
     "performance": "Performance",
@@ -1252,5 +1253,47 @@
     "orderWithdrawn": "Order No. {{number}} withdrawn from approval",
     "orderReopened": "Order No. {{number}} returned to draft",
     "orderReverted": "Order No. {{number}} signature reverted"
+  },
+  "audit": {
+    "title": "Audit log",
+    "description": "Security and change events. Viewing the journal is recorded in the audit trail.",
+    "filter": {
+      "action": "Action",
+      "actionPlaceholder": "e.g. order.approved",
+      "entityType": "Entity type",
+      "entityTypePlaceholder": "App\\Models\\Order",
+      "entityId": "Entity ID",
+      "user": "User",
+      "userPlaceholder": "All users",
+      "requestId": "Request ID",
+      "dateFrom": "From",
+      "dateTo": "To"
+    },
+    "list": {
+      "createdAt": "Date and time",
+      "user": "User",
+      "action": "Action",
+      "entity": "Entity",
+      "ip": "IP",
+      "details": "Details",
+      "systemActor": "System",
+      "emptyTitle": "No events",
+      "emptyDescription": "Adjust the filters or widen the date range."
+    },
+    "detail": {
+      "title": "Audit event",
+      "createdAt": "Time",
+      "user": "User",
+      "action": "Action",
+      "entity": "Entity",
+      "entityId": "Entity ID",
+      "ip": "IP address",
+      "requestId": "Request ID",
+      "userAgent": "User-Agent",
+      "before": "Before",
+      "after": "After",
+      "systemActor": "System",
+      "empty": "—"
+    }
   }
 }

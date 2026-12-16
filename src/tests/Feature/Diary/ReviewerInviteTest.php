@@ -8,6 +8,7 @@ use App\Enums\UserStatus;
 use App\Mail\SetPasswordMail;
 use App\Models\Assignment;
 use App\Models\Diary;
+use App\Models\DiaryReviewer;
 use App\Models\Institution;
 use App\Models\User;
 use App\Services\Diaries\DiaryService;
@@ -158,7 +159,9 @@ class ReviewerInviteTest extends TestCase
 
         $studentResponse = $this->actingAs($this->student)
             ->getJson("/api/v1/diaries/{$diary->id}")
-            ->assertOk();
+            ->assertOk()
+            ->assertJsonPath('data.assignment.student.iin', $this->student->iin)
+            ->assertJsonPath('data.assignment.tutor.iin', null);
 
         $studentResponse->assertJsonPath('data.reviewers.0.user.full_name', $this->tutor->full_name);
         $this->assertArrayNotHasKey(
@@ -169,7 +172,66 @@ class ReviewerInviteTest extends TestCase
         $this->actingAs($this->admin)
             ->getJson("/api/v1/diaries/{$diary->id}")
             ->assertOk()
+            ->assertJsonPath('data.assignment.tutor.iin', $this->tutor->iin)
             ->assertJsonPath('data.reviewers.0.user.iin', $this->tutor->iin);
+    }
+
+    public function test_external_reviewer_sees_only_own_reviewer_iin_and_student_iin(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $own = $this->userWithRole('external_reviewer', ['iin' => '880111300123']);
+        $other = $this->userWithRole('external_reviewer', ['iin' => '880222300123']);
+        DiaryReviewer::factory()->create(['diary_id' => $diary->id, 'user_id' => $own->id]);
+        DiaryReviewer::factory()->create(['diary_id' => $diary->id, 'user_id' => $other->id]);
+
+        $response = $this->actingAs($own)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.assignment.student.iin', $this->student->iin)
+            ->assertJsonPath('data.assignment.tutor.iin', null);
+
+        $reviewers = collect($response->json('data.reviewers'))->keyBy('user.id');
+
+        $this->assertSame($own->iin, $reviewers[$own->id]['user']['iin']);
+        $this->assertArrayNotHasKey('iin', $reviewers[$other->id]['user']);
+        $this->assertArrayNotHasKey('iin', $reviewers[$this->tutor->id]['user']);
+    }
+
+    public function test_staff_with_view_permission_sees_full_iin_payload(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $external = $this->userWithRole('external_reviewer', ['iin' => '880333300123']);
+        DiaryReviewer::factory()->create(['diary_id' => $diary->id, 'user_id' => $external->id]);
+
+        $response = $this->actingAs($this->admin)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.assignment.student.iin', $this->student->iin)
+            ->assertJsonPath('data.assignment.tutor.iin', $this->tutor->iin);
+
+        $reviewers = collect($response->json('data.reviewers'))->keyBy('user.id');
+        $this->assertSame($external->iin, $reviewers[$external->id]['user']['iin']);
+    }
+
+    public function test_existing_external_reviewer_can_still_be_added_when_mail_is_disabled(): void
+    {
+        config(['auth.mail_invites_enabled' => false]);
+        $diary = $this->diaryFor($this->student);
+        $external = $this->userWithRole('external_reviewer', ['iin' => '880444300123']);
+
+        $this->actingAs($this->student)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers/by-iin", [
+                'iin' => $external->iin,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.user.id', $external->id)
+            ->assertJsonPath('meta.delivery', null);
+
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $external->id,
+        ]);
+        Mail::assertNothingSent();
     }
 
     public function test_student_cannot_invite_themselves(): void

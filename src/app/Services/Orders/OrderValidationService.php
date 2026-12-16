@@ -68,6 +68,16 @@ final class OrderValidationService
             ]);
         }
 
+        $rows = $order->sections->sum(fn ($section): int => $section->groups->sum(
+            static fn ($group): int => $group->students->count(),
+        ));
+
+        if ($rows > (int) config('orders.max_rows', 5000)) {
+            throw ValidationException::withMessages([
+                'order' => __('messages.orders.document_too_large'),
+            ]);
+        }
+
         if ($order->title === null || trim($order->title) === ''
             || $order->preamble === null || trim($order->preamble) === ''
             || $order->signatory_label === null || trim($order->signatory_label) === '') {

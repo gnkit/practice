@@ -115,7 +115,7 @@ class ScopedWriteTest extends TestCase
     public function test_department_staff_creates_and_manages_orders(): void
     {
         $id = $this->actingAs($this->staffA)
-            ->postJson('/api/v1/orders', ['number' => 'S-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertCreated()
             ->assertJsonPath('data.can_delete', true)
             ->json('data.id');
@@ -123,12 +123,12 @@ class ScopedWriteTest extends TestCase
         $this->actingAs($this->staffA)
             ->getJson('/api/v1/orders')
             ->assertOk()
-            ->assertJsonFragment(['id' => $id, 'number' => 'S-1']);
+            ->assertJsonFragment(['id' => $id, 'number' => null]);
 
         $this->actingAs($this->staffA)
-            ->patchJson("/api/v1/orders/{$id}", ['number' => 'S-2'])
+            ->patchJson("/api/v1/orders/{$id}", ['title' => 'Обновлённый приказ'])
             ->assertOk()
-            ->assertJsonPath('data.number', 'S-2');
+            ->assertJsonPath('data.title', 'Обновлённый приказ');
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'order.created']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'order.updated']);
@@ -158,25 +158,25 @@ class ScopedWriteTest extends TestCase
     public function test_order_write_is_scoped_and_denied_for_foreign_departments(): void
     {
         $this->actingAs($this->staffA)
-            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-2'])
+            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['title' => 'B-2'])
             ->assertForbidden();
 
         $this->actingAs($this->deanA)
-            ->postJson('/api/v1/orders', ['number' => 'DEAN-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertForbidden();
 
         $this->actingAs($this->deanA)
-            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-3'])
+            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['title' => 'B-3'])
             ->assertForbidden();
 
         $reader = $this->userWithPermissions(['orders.view']);
 
         $this->actingAs($reader)
-            ->postJson('/api/v1/orders', ['number' => 'READER-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertForbidden();
 
         $this->actingAs($reader)
-            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-4'])
+            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['title' => 'B-4'])
             ->assertForbidden();
     }
 
@@ -189,11 +189,11 @@ class ScopedWriteTest extends TestCase
             ->assertOk();
 
         $this->actingAs($reader)
-            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['number' => 'B-2'])
+            ->patchJson("/api/v1/orders/{$this->orderB->id}", ['title' => 'B-2'])
             ->assertForbidden();
 
         $this->actingAs($reader)
-            ->postJson('/api/v1/orders', ['number' => 'READER-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertForbidden();
     }
 

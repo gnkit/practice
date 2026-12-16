@@ -12,6 +12,7 @@ use App\Services\AuditLogger;
 use App\Services\Auth\AccountInvitationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class UserInvitationController extends Controller
 {
@@ -52,8 +53,10 @@ class UserInvitationController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
-        $audit->log(request()->user(), 'invitation.revoked', $invitation);
-        $invitation->delete();
+        DB::transaction(function () use ($invitation, $audit): void {
+            $audit->log(request()->user(), 'invitation.revoked', $invitation);
+            $invitation->delete();
+        });
 
         return response()->noContent();
     }

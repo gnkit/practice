@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Grades;
 
 use App\Enums\DiaryReviewerKind;
+use App\Enums\UserStatus;
 use App\Models\Diary;
 use App\Models\DiaryReviewer;
 use App\Models\User;
@@ -36,6 +37,12 @@ final class DiaryReviewerService
             /** @var Diary $locked */
             $locked = Diary::query()->whereKey($diary->getKey())->lockForUpdate()->firstOrFail();
             $published = $this->guardCompositionChange($locked, $actor, $reason, $confirm);
+
+            if ($user->status !== UserStatus::Active || ! $user->hasRole('external_reviewer')) {
+                throw ValidationException::withMessages([
+                    'user_id' => __('messages.validation.reviewer.not_allowed'),
+                ]);
+            }
 
             $exists = $locked->reviewers()->where('user_id', $user->id)->exists();
 

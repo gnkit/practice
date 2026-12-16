@@ -45,13 +45,16 @@ async function createInstitution(page: Page, name: string) {
 }
 
 // The constructor has no order-number field (the number is assigned when
-// signing), and these specs key rows by number, so the order is seeded via
-// the API from the authenticated page. The constructor UI itself is covered
-// by order-editor.spec.ts; the assignment flows below stay UI-driven.
+// signing, 128/D8), so these specs seed a draft via the API from the
+// authenticated page and locate it by its unique title/period/org until it
+// is signed. The constructor UI itself is covered by order-editor.spec.ts;
+// the assignment flows below stay UI-driven.
 async function createOrder(page: Page, number: string) {
   await page.goto('/orders')
 
-  const created = await page.evaluate(async (orderNumber) => {
+  const orderTitle = `E2E приказ ${number}`
+
+  const created = await page.evaluate(async ({ title }) => {
     const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '')
     const headers = {
       'Content-Type': 'application/json',
@@ -64,9 +67,8 @@ async function createOrder(page: Page, number: string) {
       headers,
       body: JSON.stringify({
         type: 'direction',
-        number: orderNumber,
         academic_year: '2025-2026',
-        title: `E2E приказ ${orderNumber}`,
+        title,
         preamble: 'БҰЙЫРАМЫН:',
         signatory_label: 'E2E Подписант',
       }),
@@ -94,14 +96,15 @@ async function createOrder(page: Page, number: string) {
       body: orderBody,
       sectionStatus: sectionResponse.status,
     }
-  }, number)
+  }, { title: orderTitle })
 
   expect(created.status, JSON.stringify(created.body)).toBe(201)
   expect(created.sectionStatus).toBe(201)
   trackCleanup(`/api/v1/orders/${created.body.data.id}`)
+}
 
-  await page.goto('/orders')
-  await expect(page.getByRole('cell', { name: number })).toBeVisible()
+function orderOptionLabel(orderNumber: string): string {
+  return `E2E приказ ${orderNumber}`
 }
 
 async function openBulkAssignment(page: Page, data: { orderNumber: string; orgName: string }) {
@@ -109,7 +112,7 @@ async function openBulkAssignment(page: Page, data: { orderNumber: string; orgNa
   await page.getByRole('button', { name: 'Массовое назначение' }).click()
 
   const dialog = page.getByRole('dialog')
-  await pickRemoteOption(dialog, 'Приказ', data.orderNumber)
+  await pickRemoteOption(dialog, 'Приказ', orderOptionLabel(data.orderNumber))
   await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
   await pickRemoteOption(dialog, 'Организация', data.orgName)
   await selectActiveTutor(dialog)
@@ -149,7 +152,7 @@ test.describe('orders and assignments', () => {
 
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Одно назначение' })).toBeVisible()
-    await pickRemoteOption(dialog, 'Приказ', orderNumber)
+    await pickRemoteOption(dialog, 'Приказ', orderOptionLabel(orderNumber))
     await dialog.getByLabel('Период из приказа').selectOption({ label: PERIOD_LABEL })
     await pickRemoteOption(dialog, 'Организация', orgName)
     await selectActiveTutor(dialog)
@@ -164,12 +167,12 @@ test.describe('orders and assignments', () => {
 
     await expect(page.getByText('Назначение создано вместе с дневником.')).toBeVisible()
 
-    const row = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    const row = page.getByRole('row').filter({ hasText: orgName }).first()
     await expect(row).toBeVisible()
-    await expect(row).toContainText(orgName)
+    await expect(row).toContainText(PERIOD_LABEL)
 
     await page.goto('/diaries')
-    await expect(page.getByRole('row').filter({ hasText: orderNumber }).first()).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: PERIOD_LABEL }).first()).toBeVisible()
   })
 
   test('admin creates an order with a period and a bulk assignment', async ({ page }) => {
@@ -195,13 +198,13 @@ test.describe('orders and assignments', () => {
 
     await expect(page.getByText('Создано назначений: 1. Пропущено: 0.')).toBeVisible()
 
-    const row = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    const row = page.getByRole('row').filter({ hasText: orgName }).first()
     await expect(row).toBeVisible()
-    await expect(row).toContainText(orgName)
+    await expect(row).toContainText(PERIOD_LABEL)
 
     // The diary was created together with the assignment
     await page.goto('/diaries')
-    const diaryRow = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    const diaryRow = page.getByRole('row').filter({ hasText: PERIOD_LABEL }).first()
     await expect(diaryRow).toBeVisible()
     await diaryRow.getByRole('link', { name: 'Открыть' }).click()
 
@@ -212,7 +215,7 @@ test.describe('orders and assignments', () => {
 
     // Edit: switch the institution
     await page.goto('/assignments')
-    const editedRow = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    const editedRow = page.getByRole('row').filter({ hasText: orgName }).first()
     await editedRow.getByRole('button', { name: 'Изменить' }).click()
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Изменить назначение' })).toBeVisible()
@@ -220,19 +223,21 @@ test.describe('orders and assignments', () => {
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
 
     await expect(page.getByText('Назначение обновлено.')).toBeVisible()
-    await expect(editedRow).toContainText(otherOrgName)
+    const updatedRow = page.getByRole('row').filter({ hasText: otherOrgName }).first()
+    await expect(updatedRow).toBeVisible()
+    await expect(updatedRow).toContainText('20.01.2026 — 01.02.2026')
 
     // Delete removes the assignment and its diary
-    await editedRow.getByRole('button', { name: 'Удалить' }).click()
+    await updatedRow.getByRole('button', { name: 'Удалить' }).click()
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Удалить назначение?' })).toBeVisible()
     await dialog.getByRole('button', { name: 'Удалить', exact: true }).click()
 
     await expect(page.getByText('Назначение удалено.')).toBeVisible()
-    await expect(page.getByRole('row').filter({ hasText: orderNumber })).toHaveCount(0)
+    await expect(page.getByRole('row').filter({ hasText: otherOrgName })).toHaveCount(0)
 
     await page.goto('/diaries')
-    await expect(page.getByRole('cell', { name: orderNumber })).toHaveCount(0)
+    await expect(page.getByRole('row').filter({ hasText: PERIOD_LABEL })).toHaveCount(0)
   })
 
   test('overlapping practice in another institution is created with a warning', async ({
@@ -279,6 +284,6 @@ test.describe('orders and assignments', () => {
     }
 
     await expect(page.getByText('Создано назначений: 1. Пропущено: 0.')).toBeVisible()
-    await expect(page.getByRole('row').filter({ hasText: secondOrder })).toHaveCount(1)
+    await expect(page.getByRole('row').filter({ hasText: secondOrg })).toHaveCount(1)
   })
 })

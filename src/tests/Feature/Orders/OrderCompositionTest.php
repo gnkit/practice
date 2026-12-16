@@ -12,8 +12,10 @@ use App\Models\OrderGroup;
 use App\Models\OrderGroupStudent;
 use App\Models\OrderSection;
 use App\Models\User;
+use App\Services\Orders\OrderCompositionService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\ApprovesOrders;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -243,6 +245,52 @@ class OrderCompositionTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('data.groups.0.students.0.student_name', $student->full_name);
+    }
+
+    public function test_partial_section_patch_cannot_invert_stored_dates(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $order = Order::factory()->create();
+        $section = OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'starts_on' => '2026-01-10',
+            'ends_on' => '2026-01-20',
+        ]);
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/orders/{$order->id}/sections/{$section->id}", [
+                'starts_on' => '2026-01-21',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('starts_on');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/orders/{$order->id}/sections/{$section->id}", [
+                'ends_on' => '2026-01-09',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('ends_on');
+
+        $section->refresh();
+        $this->assertSame('2026-01-10', $section->starts_on?->toDateString());
+        $this->assertSame('2026-01-20', $section->ends_on?->toDateString());
+    }
+
+    public function test_section_service_rejects_inverted_dates(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $order = Order::factory()->create();
+        $section = OrderSection::factory()->create([
+            'order_id' => $order->id,
+            'starts_on' => '2026-01-10',
+            'ends_on' => '2026-01-20',
+        ]);
+
+        $this->expectException(ValidationException::class);
+
+        app(OrderCompositionService::class)->updateSection($order, $section, [
+            'starts_on' => '2026-01-25',
+        ], $admin);
     }
 
     public function test_two_sections_may_have_no_number(): void

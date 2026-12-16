@@ -8,9 +8,11 @@ use App\Enums\UserStatus;
 use App\Exceptions\OrderReadinessException;
 use App\Models\Order;
 use App\Models\OrderApproval;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\DataScope;
 use Illuminate\Support\Collection;
+use Spatie\Permission\Exceptions\RoleDoesNotExist;
 
 /**
  * Resolves and validates the per-order approval route. The template order is
@@ -213,6 +215,12 @@ final class OrderApprovalRoute
 
                 if ($user === null || $user->status !== UserStatus::Active || ! $user->hasRole($role)) {
                     $errors[] = $this->error('approval_route.'.$position.'.user_id', 'approver_invalid', __('messages.orders.approval.invalid_approver'));
+                } elseif (! $this->roleCanApprove($role)) {
+                    $errors[] = $this->error(
+                        'approval_route.'.$position.'.user_id',
+                        'approver_permission_missing',
+                        __('messages.orders.approval.approver_permission_missing'),
+                    );
                 } elseif (! DataScope::canViewOrder($user, $order)) {
                     $errors[] = $this->error('approval_route.'.$position.'.user_id', 'approver_out_of_scope', __('messages.orders.approval.approver_out_of_scope'));
                 }
@@ -242,6 +250,15 @@ final class OrderApprovalRoute
     private function error(string $field, string $code, string $message): array
     {
         return ['code' => $code, 'field' => $field, 'message' => (string) $message];
+    }
+
+    private function roleCanApprove(string $role): bool
+    {
+        try {
+            return Role::findByName($role, 'web')->hasPermissionTo('orders.approve');
+        } catch (RoleDoesNotExist) {
+            return false;
+        }
     }
 
     /**

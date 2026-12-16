@@ -7,9 +7,11 @@ use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\ResolveActiveRole;
 use App\Http\Middleware\SetLocale;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -21,6 +23,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+
+        // The API has no named `login` route. Without this, Laravel resolves
+        // the default guest redirect before the exception renderer runs and
+        // a request without an Accept header fails with RouteNotFound (500).
+        $middleware->redirectGuestsTo(
+            static fn (Request $request): ?string => $request->is('api/*') ? null : route('login'),
+        );
 
         // The request id must exist before the first log line and audit row,
         // so it runs before locale resolution and route middleware.
@@ -53,4 +62,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // The API is SPA/JSON-only and has no named `login` web route. Keep
+        // guests without an Accept header on the JSON 401 contract instead of
+        // letting Laravel redirect to a missing route (500).
+        $exceptions->render(function (AuthenticationException $exception, Request $request): ?JsonResponse {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            return response()->json([
+                'message' => __('Unauthenticated.'),
+            ], 401);
+        });
     })->create();

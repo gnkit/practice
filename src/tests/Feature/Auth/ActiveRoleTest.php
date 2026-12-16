@@ -40,7 +40,8 @@ class ActiveRoleTest extends TestCase
             ->getJson('/api/v1/auth/me')
             ->assertOk()
             ->assertJsonPath('data.user.active_role', 'department_head')
-            ->assertJsonPath('data.user.active_role_label', 'Заведующий кафедрой');
+            ->assertJsonPath('data.user.active_role_label', 'Заведующий кафедрой')
+            ->assertJsonPath('data.user.active_role_scope', 'department');
 
         /** @var list<string> $permissions */
         $permissions = $response->json('data.user.permissions');
@@ -56,7 +57,8 @@ class ActiveRoleTest extends TestCase
         $response = $this->actingAs($user)
             ->putJson('/api/v1/auth/active-role', ['role' => 'teacher'])
             ->assertOk()
-            ->assertJsonPath('data.user.active_role', 'teacher');
+            ->assertJsonPath('data.user.active_role', 'teacher')
+            ->assertJsonPath('data.user.active_role_scope', 'placement');
 
         /** @var list<string> $permissions */
         $permissions = $response->json('data.user.permissions');
@@ -69,6 +71,14 @@ class ActiveRoleTest extends TestCase
             'action' => 'user.active_role_changed',
             'entity_id' => $user->id,
         ]);
+    }
+
+    public function test_me_exposes_the_global_scope_for_an_admin(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.user.active_role_scope', 'global');
     }
 
     public function test_inactive_role_permission_is_denied(): void

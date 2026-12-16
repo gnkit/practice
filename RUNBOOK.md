@@ -115,14 +115,19 @@ docker compose exec php ./vendor/bin/pint --test
 cd frontend && npm run lint && npm run typecheck && npm run test && npm run build
 ```
 
-E2E работает на демо-данных; `DEMO_PASSWORD` должен быть экспортирован в shell:
+E2E работает на демо-данных; `DEMO_PASSWORD` должен быть экспортирован в shell.
+Для полного прогона локально держите в `src/.env` `AUTH_THROTTLE=100,1` и
+`API_THROTTLE_PER_MINUTE=1000`, а после пересоздания БД удалите
+`frontend/e2e/.auth/*.json` (иначе `globalSetup` оставит старые сессии):
 
 ```bash
+rm -f frontend/e2e/.auth/*.json
 cd frontend
 E2E_IIN=990000000001 E2E_PASSWORD="$DEMO_PASSWORD" \
+E2E_DEAN_IIN=990000000002 E2E_DEAN_PASSWORD="$DEMO_PASSWORD" \
 E2E_STUDENT_IIN=990000000007 E2E_STUDENT_PASSWORD="$DEMO_PASSWORD" \
 E2E_MULTI_IIN=990000000009 E2E_MULTI_PASSWORD="$DEMO_PASSWORD" \
-npx playwright test
+npm run e2e
 ```
 
 Сброс локальной БД (уничтожает данные!):
@@ -172,8 +177,10 @@ cp docker/.env.production.example src/.env
 - `DB_HOST=mysql`, `DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD` должны совпадать с
   `MYSQL_DATABASE`/`MYSQL_USER`/`MYSQL_PASSWORD` корневого `.env`.
 - `INITIAL_PASSWORD` — не менее 12 символов, уникальный, не `Practice2026`.
-- `MAIL_INVITES_ENABLED=false`, пока не настроен SMTP; затем заполните `MAIL_*`
-  и включите флаг.
+- `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT` и `MAIL_SCHEME` (`587` +
+  `smtp`/STARTTLS или `465` + `smtps`), `MAIL_USERNAME`/`MAIL_PASSWORD`,
+  `MAIL_FROM_ADDRESS`/`MAIL_FROM_NAME` — реквизиты реального SMTP; `MAIL_INVITES_ENABLED=false`,
+  пока SMTP не проверен, затем включите флаг (см. §2.2.1).
 - `OPS_FPM_MAX_CHILDREN`, `OPS_MYSQL_BUFFER_POOL_MB`, `OPS_IMPORT_MEMORY_MB`
   должны соответствовать реальному профилю хоста, иначе упадёт
   `ops:check --only=capacity`.
@@ -182,6 +189,36 @@ cp docker/.env.production.example src/.env
 
 Если том `mysql_data` уже существует, смена `MYSQL_*` не изменит пользователей
 БД: используйте существующие креды или смените их внутри MySQL явно.
+
+### 2.2.1. Подключение почты (SMTP)
+
+Почта нужна только для необязательных одноразовых ссылок установки/сброса
+пароля (`MAIL_INVITES_ENABLED`). Локально письма принимает Mailpit
+(`MAIL_HOST=mailpit`, `MAIL_PORT=1025`); в production настройте реальный SMTP:
+
+1. Получите у почтового провайдера хост, порт, логин/пароль приложения и
+   разрешённый адрес отправителя вашего домена (например,
+   `practice@example.kz`).
+2. В `src/.env` заполните `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`,
+   `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`,
+   `MAIL_SCHEME`. Для STARTTLS: порт `587`, `MAIL_SCHEME=smtp`; для implicit
+   TLS: порт `465`, `MAIL_SCHEME=smtps`. Порт `25` без шифрования не
+   используйте.
+3. В DNS домена отправителя опубликуйте SPF, разрешающий отправку с этого
+   хоста/провайдера, и включите DKIM у провайдера; проверьте, что домен не
+   чужой и письма не попадают в спам.
+4. Сначала оставьте `MAIL_INVITES_ENABLED=false` и проверьте подключение:
+   отправьте тестовое письмо или выдайте приглашение командой
+   `php artisan practice:invite <IIN>` после включения флага на короткое время.
+   Токен в письме ведёт на `https://<host>/set-password#<token>` и одноразовый.
+5. После успешной проверки установите `MAIL_INVITES_ENABLED=true`, выполните
+   `php artisan config:clear && php artisan config:cache` и, если письма идут
+   через очередь, `php artisan queue:restart`. Без `config:cache` достаточно
+   `config:clear`/перезапуска PHP-FPM.
+6. Если SMTP недоступен/неверные креды, оставьте флаг выключенным: приглашения
+   возвращают `422 mail_unavailable`, новый внешний оценивающий создаётся
+   сотрудником вручную с `INITIAL_PASSWORD`; привязка существующего активного
+   внешнего по ИИН студентом продолжает работать.
 
 ### 2.3. Первый запуск
 
@@ -198,6 +235,8 @@ docker compose up -d
 
 docker compose exec -T php composer install --no-dev --optimize-autoloader
 docker compose exec -T php php artisan migrate --force
+docker compose exec -T php php artisan practice:sync-permissions
+docker compose exec -T php php artisan practice:seed-reference
 docker compose exec -T php php artisan config:cache
 docker compose exec -T php php artisan route:cache
 docker compose exec -T php php artisan practice:create-admin <IIN>
@@ -205,8 +244,12 @@ docker compose exec -T php php artisan ops:check --only=dependencies,db
 curl -fsS https://<host>/api/v1/health
 ```
 
-`--seed`, `migrate:fresh` и `DemoSeeder` в проде **запрещены**. После релиза,
-добавляющего права, выполните `php artisan practice:sync-permissions`.
+`--seed`, `migrate:fresh` и `DemoSeeder` в проде **запрещены**.
+`practice:sync-permissions` создаёт недостающие системные роли/права (и
+добавляет существующим ролям только новые права, не восстанавливая отозванные
+без `--prune`), `practice:seed-reference` идемпотентно создаёт отсутствующие
+учебные годы и виды практики. После релиза, добавляющего права, они уже
+выполняются `scripts/release.sh`.
 
 ### 2.4. Релиз и откат
 
@@ -215,8 +258,9 @@ TAG=v1.2.3 HEALTH_URL=https://<host>/api/v1/health ./scripts/release.sh
 ```
 
 Скрипт требует чистого дерева и делает: `composer install --no-dev`, бэкап,
-`migrate --force`, `config:cache`/`route:cache`, рестарт воркеров,
-`queue:restart`, `ops:check` и HTTP health gate.
+`migrate --force`, `practice:sync-permissions` и `practice:seed-reference`,
+`config:cache`/`route:cache`, рестарт воркеров, `queue:restart`, `ops:check` и
+HTTP health gate.
 
 Откат — предыдущий тег, дамп из `$BACKUP_DIR/<stamp>/` и перезапуск очереди:
 

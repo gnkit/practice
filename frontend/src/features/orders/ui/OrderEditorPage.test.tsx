@@ -9,6 +9,8 @@ import { OrderEditorPage } from './OrderEditorPage'
 
 const mocks = vi.hoisted(() => ({
   paramsId: '5',
+  permissions: ['orders.manage'] as string[],
+  activeRoleScope: null as string | null,
   createOrderGroup: vi.fn(),
   bulkAddOrderStudents: vi.fn(),
   updateOrderStudent: vi.fn(),
@@ -40,7 +42,9 @@ vi.mock('@/shared/ui/RemoteSelect', () => ({
 }))
 
 vi.mock('@/features/auth/model/useUser', () => ({
-  useUser: () => ({ user: { id: 1, permissions: ['orders.manage'] } }),
+  useUser: () => ({
+    user: { id: 1, permissions: mocks.permissions, active_role_scope: mocks.activeRoleScope },
+  }),
 }))
 
 vi.mock('../model/remoteOptions', () => ({
@@ -232,6 +236,8 @@ async function addBlock() {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.paramsId = '5'
+  mocks.permissions = ['orders.manage']
+  mocks.activeRoleScope = null
   mocks.listGroupStudents.mockResolvedValue([
     { id: 1001, full_name: 'Иванов Иван', iin: '1' },
     { id: 1002, full_name: 'Петров Пётр', iin: '2' },
@@ -469,6 +475,75 @@ describe('OrderEditorPage group card', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
 
     expect(await screen.findByRole('heading', { name: 'Документ' })).toBeInTheDocument()
+  })
+
+  it('prefills a new order from placement even when a view_all permission is present', async () => {
+    const api = await import('../api/ordersApi')
+    mocks.paramsId = ''
+    mocks.permissions = ['orders.manage', 'reports.view_all']
+    mocks.getUser.mockResolvedValue({
+      id: 1,
+      full_name: 'Сотрудник Кафедры',
+      faculty: { id: 6, name: 'Мой факультет' },
+      department: { id: 33, name: 'Моя кафедра' },
+    })
+    vi.mocked(api.createOrder).mockResolvedValue(order())
+
+    renderEditorRaw()
+
+    await waitFor(() => expect(screen.getByDisplayValue('Мой факультет')).toBeDisabled())
+    expect(screen.getByDisplayValue('Моя кафедра')).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить документ' }))
+
+    await waitFor(() => expect(api.createOrder).toHaveBeenCalledTimes(1))
+    expect(api.createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        faculty_id: 6,
+        department_id: 33,
+      }),
+    )
+  })
+
+  it('keeps placement fields editable for a global role with a placement profile', async () => {
+    mocks.paramsId = ''
+    mocks.permissions = ['orders.manage', 'orders.view_all']
+    mocks.activeRoleScope = 'global'
+    mocks.getUser.mockResolvedValue({
+      id: 1,
+      full_name: 'Администратор',
+      faculty: { id: 6, name: 'Мой факультет' },
+      department: { id: 33, name: 'Моя кафедра' },
+    })
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    renderEditorRaw(client)
+
+    await waitFor(() => expect(client.getQueryData(['order-placement', 1])).toBeDefined())
+
+    expect(screen.getByLabelText('Факультет')).toBeEnabled()
+    expect(screen.getByLabelText('Кафедра')).toBeEnabled()
+    expect(screen.queryByDisplayValue('Мой факультет')).not.toBeInTheDocument()
+  })
+
+  it('does not send draft number or registration date with the header payload', async () => {
+    const api = await import('../api/ordersApi')
+    vi.mocked(api.updateOrder).mockResolvedValue(order())
+
+    await renderEditor(order({ number: '582', registered_at: '2025-12-19' }))
+
+    fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
+    fireEvent.change(screen.getByLabelText('Заголовок'), { target: { value: 'Новый заголовок' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить документ' }))
+
+    await waitFor(() => expect(api.updateOrder).toHaveBeenCalledTimes(1))
+
+    const payload = vi.mocked(api.updateOrder).mock.calls[0]?.[1] as Record<string, unknown>
+
+    expect(payload).not.toHaveProperty('number')
+    expect(payload).not.toHaveProperty('registered_at')
   })
 
   it('locks faculty and department to the editor placement', async () => {

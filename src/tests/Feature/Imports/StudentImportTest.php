@@ -14,6 +14,7 @@ use App\Models\ImportBatch;
 use App\Models\Program;
 use App\Models\ProgramGroup;
 use App\Models\User;
+use App\Services\Imports\UserImportService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -247,13 +248,20 @@ class StudentImportTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->actingAs($admin)
+        $failed = $this->actingAs($admin)
             ->postJson("/api/v1/imports/{$batchId}/commit")
-            ->assertStatus(409);
+            ->assertStatus(409)
+            ->assertJsonPath('message', __('messages.imports.commit_failed'));
+
+        $this->assertStringNotContainsString(
+            'simulated chunk failure',
+            (string) $failed->getContent(),
+        );
 
         $batch = ImportBatch::query()->findOrFail($batchId);
 
         $this->assertSame(ImportBatchStatus::Failed, $batch->status);
+        $this->assertSame(__('messages.imports.commit_failed'), $batch->error);
         $this->assertSame(500, $batch->counts['created']);
         $this->assertSame(501, User::query()->where('status', 'active')->count());
 
@@ -266,6 +274,27 @@ class StudentImportTest extends TestCase
 
         $this->assertSame(502, User::query()->where('status', 'active')->count());
         $this->assertSame(1, User::query()->where('iin', '990101300001')->count());
+    }
+
+    public function test_failed_job_stores_only_a_generic_error(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $batch = ImportBatch::query()->create([
+            'type' => 'students',
+            'file_name' => 'students.xlsx',
+            'file_path' => 'imports/students.xlsx',
+            'status' => ImportBatchStatus::Processing,
+            'created_by' => $admin->id,
+        ]);
+
+        (new ProcessImportJob($batch->id, $admin->id, 'commit'))
+            ->failed(new \RuntimeException('SQLSTATE[42S02]: Base table or view not found'));
+
+        $batch->refresh();
+
+        $this->assertSame(ImportBatchStatus::Failed, $batch->status);
+        $this->assertSame(__('messages.imports.commit_failed'), $batch->error);
+        $this->assertStringNotContainsString('SQLSTATE', (string) $batch->error);
     }
 
     public function test_commit_creates_students_with_role_and_group(): void
@@ -740,6 +769,84 @@ class StudentImportTest extends TestCase
             'action' => 'import.commit_recovered',
             'entity_id' => $batchId,
         ]);
+    }
+
+    public function test_commit_is_rejected_for_a_queued_batch(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->json('data.id');
+
+        Queue::fake();
+        ImportBatch::query()->whereKey($batchId)->update(['status' => 'queued']);
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'import_commit_failed')
+            ->assertJsonPath('message', __('messages.imports.commit_not_ready'));
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('import_batches', ['id' => $batchId, 'status' => 'queued']);
+    }
+
+    public function test_commit_is_rejected_for_a_failed_preview_batch(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->json('data.id');
+
+        Queue::fake();
+        ImportBatch::query()->whereKey($batchId)->update([
+            'status' => 'failed',
+            'rows' => null,
+            'preview_hash' => null,
+            'error' => 'parse failed',
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/imports/{$batchId}/commit")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'import_commit_failed')
+            ->assertJsonPath('message', __('messages.imports.commit_not_ready'));
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('import_batches', [
+            'id' => $batchId,
+            'status' => 'failed',
+            'error' => 'parse failed',
+        ]);
+    }
+
+    public function test_import_service_rechecks_the_batch_status_under_lock(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $batchId = $this->actingAs($admin)
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->json('data.id');
+
+        ImportBatch::query()->whereKey($batchId)->update(['status' => 'queued']);
+        $batch = ImportBatch::query()->findOrFail($batchId);
+
+        try {
+            app(UserImportService::class)->commit($batch, $admin);
+            $this->fail('Expected the service to reject a queued batch.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame(__('messages.imports.commit_not_ready'), $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('import_batches', ['id' => $batchId, 'status' => 'queued']);
     }
 
     public function test_fresh_processing_batch_is_rejected(): void

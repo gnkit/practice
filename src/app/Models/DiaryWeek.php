@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -41,11 +42,13 @@ class DiaryWeek extends Model
 
     protected static function booted(): void
     {
-        // A week can be deleted on its own when the diary period shrinks, so
-        // its private files must go with it (database cascade skips events).
+        // A week deletion inside a transaction must not lose its file when
+        // the transaction rolls back: delete only after a successful commit.
         static::deleting(function (DiaryWeek $week): void {
-            if ($week->report_path !== null) {
-                Storage::disk('local')->delete($week->report_path);
+            $path = $week->report_path;
+
+            if ($path !== null) {
+                DB::afterCommit(static fn () => Storage::disk('local')->delete($path));
             }
         });
     }

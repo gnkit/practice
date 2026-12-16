@@ -219,11 +219,9 @@ export function OrderEditorPage() {
     retry: false,
   })
   const placement = placementQuery.data
-  const isGlobalScope = (user?.permissions ?? []).some((permission) =>
-    permission.endsWith('.view_all'),
-  )
-  const scopedFacultyId = isGlobalScope ? undefined : placement?.faculty?.id
-  const scopedDepartmentId = isGlobalScope ? undefined : placement?.department?.id
+  const isGlobalRole = user?.active_role_scope === 'global'
+  const scopedFacultyId = isGlobalRole ? undefined : placement?.faculty?.id
+  const scopedDepartmentId = isGlobalRole ? undefined : placement?.department?.id
 
   const order = orderQuery.data
   const openSectionParam = searchParams.get('section')
@@ -333,8 +331,6 @@ export function OrderEditorPage() {
     mutationFn: async () => {
       const payload = {
         type: header.type,
-        number: header.number === '' ? null : header.number,
-        registered_at: header.registered_at === '' ? null : header.registered_at,
         faculty_id: effectiveFacultyId === '' ? null : Number(effectiveFacultyId),
         department_id: effectiveDepartmentId === '' ? null : Number(effectiveDepartmentId),
         academic_year: header.academic_year,

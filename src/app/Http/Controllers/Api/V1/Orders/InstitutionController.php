@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class InstitutionController extends Controller
 {
@@ -53,14 +54,19 @@ class InstitutionController extends Controller
 
     public function store(StoreInstitutionRequest $request, AuditLogger $audit): JsonResponse
     {
-        $institution = Institution::query()->create($request->validated());
+        $institution = DB::transaction(function () use ($request, $audit): Institution {
+            $institution = Institution::query()->create($request->validated());
+
+            $audit->log($request->user(), 'institution.created', $institution, [], [
+                'name' => $institution->name,
+                'bin' => $institution->bin,
+            ]);
+
+            return $institution;
+        });
+
         $institution->setAttribute('assignments_count', 0);
         $institution->setAttribute('users_count', 0);
-
-        $audit->log($request->user(), 'institution.created', $institution, [], [
-            'name' => $institution->name,
-            'bin' => $institution->bin,
-        ]);
 
         return (new InstitutionResource($institution))
             ->response()
@@ -86,14 +92,16 @@ class InstitutionController extends Controller
             'address' => $institution->address,
         ];
 
-        $institution->update($request->validated());
+        DB::transaction(function () use ($request, $institution, $audit, $before): void {
+            $institution->update($request->validated());
 
-        $audit->log($request->user(), 'institution.updated', $institution, $before, [
-            'name' => $institution->name,
-            'bin' => $institution->bin,
-            'region' => $institution->region,
-            'address' => $institution->address,
-        ]);
+            $audit->log($request->user(), 'institution.updated', $institution, $before, [
+                'name' => $institution->name,
+                'bin' => $institution->bin,
+                'region' => $institution->region,
+                'address' => $institution->address,
+            ]);
+        });
 
         return new InstitutionResource($institution->refresh()->loadCount(['assignments', 'users']));
     }

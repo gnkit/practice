@@ -130,6 +130,25 @@ class OrderDocumentTest extends TestCase
         $this->assertStringContainsString('<w:b', (string) $signatoryParagraph);
     }
 
+    public function test_on_approval_and_approved_orders_have_no_watermark(): void
+    {
+        Storage::fake('local');
+        config(['orders.pdf_enabled' => false]);
+
+        foreach ([OrderStatus::OnApproval, OrderStatus::Approved] as $status) {
+            $order = Order::factory()->create([
+                'status' => $status,
+                'title' => 'Заголовок',
+                'preamble' => 'БҰЙЫРАМЫН:',
+                'signatory_label' => 'Ректор',
+            ]);
+
+            app(OrderDocumentService::class)->generateNow($order->refresh());
+
+            $this->assertStringNotContainsString('<v:shape', $this->headerXml($order->refresh()));
+        }
+    }
+
     public function test_ru_order_uses_russian_table_headers_and_programme_row(): void
     {
         Storage::fake('local');

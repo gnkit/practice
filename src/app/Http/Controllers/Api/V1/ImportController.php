@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 
 class ImportController extends Controller
 {
@@ -118,6 +119,17 @@ class ImportController extends Controller
                     'code' => 'import_commit_failed',
                 ], Response::HTTP_CONFLICT);
             }
+        } elseif ($batch->status !== ImportBatchStatus::Previewed) {
+            $resumableCommitFailure = $batch->status === ImportBatchStatus::Failed
+                && $batch->rows !== null
+                && $batch->preview_hash !== null;
+
+            if (! $resumableCommitFailure) {
+                return response()->json([
+                    'message' => __('messages.imports.commit_not_ready'),
+                    'code' => 'import_commit_failed',
+                ], Response::HTTP_CONFLICT);
+            }
         }
 
         try {
@@ -125,8 +137,13 @@ class ImportController extends Controller
         } catch (\Throwable $exception) {
             $batch->refresh();
 
+            Log::error('Import commit dispatch failed', [
+                'batch_id' => $batch->id,
+                'error' => $exception->getMessage(),
+            ]);
+
             return response()->json([
-                'message' => $exception->getMessage(),
+                'message' => __('messages.imports.commit_failed'),
                 'code' => 'import_commit_failed',
             ], Response::HTTP_CONFLICT);
         }

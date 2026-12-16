@@ -103,8 +103,9 @@ class AppServiceProvider extends ServiceProvider
 
         // One budget for every authenticated data route. The key is the user,
         // so a shared office IP cannot exhaust another user's budget.
-        RateLimiter::for('api', static fn (Request $request): Limit => Limit::perMinute(120)
-            ->by('api:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        RateLimiter::for('api', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('auth.api_throttle_per_minute', 120),
+        )->by('api:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
         // Bulk assignment is expensive: ten requests a minute per user.
         RateLimiter::for('bulk', static fn (Request $request): Limit => Limit::perMinute(10)

@@ -38,6 +38,7 @@ function user(role: string, permissions: string[]): AuthUser {
     role_labels: {},
     active_role: role,
     active_role_label: null,
+    active_role_scope: null,
     permissions,
   }
 }

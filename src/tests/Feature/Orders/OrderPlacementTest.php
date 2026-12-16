@@ -35,13 +35,87 @@ class OrderPlacementTest extends TestCase
                 'preamble' => 'БҰЙЫРАМЫН:',
                 'signatory_label' => 'Ректор',
             ])
-            ->assertForbidden();
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['faculty_id', 'department_id']);
+    }
+
+    public function test_scoped_staff_explicit_nulls_are_filled_from_placement(): void
+    {
+        $faculty = Faculty::factory()->create();
+        $department = Department::factory()->create(['faculty_id' => $faculty->id]);
+        $staff = $this->userWithRole('department_staff', [
+            'faculty_id' => $faculty->id,
+            'department_id' => $department->id,
+        ]);
+
+        $id = $this->actingAs($staff)
+            ->postJson('/api/v1/orders', [
+                'faculty_id' => null,
+                'department_id' => null,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.faculty_id', $faculty->id)
+            ->assertJsonPath('data.department_id', $department->id)
+            ->json('data.id');
+
+        $this->actingAs($staff)
+            ->getJson("/api/v1/orders/{$id}")
+            ->assertOk();
+    }
+
+    public function test_scoped_staff_cannot_clear_both_placement_fields_on_update(): void
+    {
+        $faculty = Faculty::factory()->create();
+        $department = Department::factory()->create(['faculty_id' => $faculty->id]);
+        $staff = $this->userWithRole('department_staff', [
+            'faculty_id' => $faculty->id,
+            'department_id' => $department->id,
+        ]);
+
+        $id = $this->actingAs($staff)
+            ->postJson('/api/v1/orders', [])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($staff)
+            ->patchJson("/api/v1/orders/{$id}", [
+                'faculty_id' => null,
+                'department_id' => null,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('faculty_id');
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $id,
+            'faculty_id' => $faculty->id,
+            'department_id' => $department->id,
+        ]);
+    }
+
+    public function test_dean_with_view_all_still_gets_own_faculty_on_a_new_order(): void
+    {
+        $faculty = Faculty::factory()->create();
+        $dean = $this->userWithRole('dean', ['faculty_id' => $faculty->id]);
+        $this->grantRolePermission($dean, ['orders.manage', 'reports.view_all']);
+
+        $id = $this->actingAs($dean)
+            ->postJson('/api/v1/orders', [
+                'faculty_id' => null,
+                'department_id' => null,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.faculty_id', $faculty->id)
+            ->json('data.id');
+
+        $this->actingAs($dean)
+            ->getJson("/api/v1/orders/{$id}")
+            ->assertOk();
     }
 
     public function test_admin_without_a_placement_can_create_an_order(): void
     {
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson('/api/v1/orders', ['number' => 'ADM-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertCreated()
             ->assertJsonPath('data.can_edit', true);
     }
@@ -57,7 +131,7 @@ class OrderPlacementTest extends TestCase
         ]);
 
         $this->actingAs($staff)
-            ->postJson('/api/v1/orders', ['number' => 'SCOPE-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertCreated()
             ->assertJsonPath('data.can_edit', true);
     }

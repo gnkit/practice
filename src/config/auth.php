@@ -167,4 +167,8 @@ return [
 
     'account_attempts_per_hour' => (int) env('AUTH_ACCOUNT_PER_HOUR', 20),
 
+    // One budget for authenticated data routes, keyed by user id. Keep 120/min
+    // in production; a local Playwright run may raise it for the demo admin.
+    'api_throttle_per_minute' => max(1, (int) env('API_THROTTLE_PER_MINUTE', 120)),
+
 ];

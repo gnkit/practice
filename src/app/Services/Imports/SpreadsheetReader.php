@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Imports;
 
+use App\Exceptions\ImportFailureException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Exception as SpreadsheetException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use RuntimeException;
 use ZipArchive;
 
 /**
@@ -32,7 +32,7 @@ final class SpreadsheetReader
         } catch (SpreadsheetException $exception) {
             // Never pass PhpSpreadsheet internals (zip paths, XML details) to
             // the API client; ImportController only sees this localized text.
-            throw new RuntimeException(__('messages.imports.read_failed'), 0, $exception);
+            throw new ImportFailureException(__('messages.imports.read_failed'), 0, $exception);
         }
 
         $first = $this->firstVisibleSheet($sheets);
@@ -47,7 +47,7 @@ final class SpreadsheetReader
 
             $spreadsheet = $reader->load($path);
         } catch (SpreadsheetException $exception) {
-            throw new RuntimeException(__('messages.imports.read_failed'), 0, $exception);
+            throw new ImportFailureException(__('messages.imports.read_failed'), 0, $exception);
         }
 
         $sheet = $spreadsheet->getSheetByName($first['worksheetName'])
@@ -81,7 +81,7 @@ final class SpreadsheetReader
         }
 
         if ($headerRow === null) {
-            throw new RuntimeException(__('messages.imports.sheet_empty'));
+            throw new ImportFailureException(__('messages.imports.sheet_empty'));
         }
 
         $rows = [];
@@ -132,7 +132,7 @@ final class SpreadsheetReader
         }
 
         if ($sheets === []) {
-            throw new RuntimeException(__('messages.imports.sheet_empty'));
+            throw new ImportFailureException(__('messages.imports.sheet_empty'));
         }
 
         return $sheets[0];
@@ -148,11 +148,11 @@ final class SpreadsheetReader
     private function assertSheetDimensionsFit(array $sheet): void
     {
         if ((int) $sheet['totalRows'] > (int) config('imports.max_rows') + 1) {
-            throw new RuntimeException(__('messages.imports.too_many_rows'));
+            throw new ImportFailureException(__('messages.imports.too_many_rows'));
         }
 
         if ((int) $sheet['totalColumns'] > (int) config('imports.max_columns')) {
-            throw new RuntimeException(__('messages.imports.too_many_columns'));
+            throw new ImportFailureException(__('messages.imports.too_many_columns'));
         }
     }
 
@@ -183,7 +183,7 @@ final class SpreadsheetReader
             if ($total > $limit) {
                 $zip->close();
 
-                throw new RuntimeException(__('messages.imports.file_too_large'));
+                throw new ImportFailureException(__('messages.imports.file_too_large'));
             }
         }
 
@@ -195,11 +195,11 @@ final class SpreadsheetReader
         // +1 for the header row: the limit counts data rows, while
         // getHighestDataRow() includes the header.
         if ($sheet->getHighestDataRow() > (int) config('imports.max_rows') + 1) {
-            throw new RuntimeException(__('messages.imports.too_many_rows'));
+            throw new ImportFailureException(__('messages.imports.too_many_rows'));
         }
 
         if (Coordinate::columnIndexFromString($sheet->getHighestDataColumn()) > (int) config('imports.max_columns')) {
-            throw new RuntimeException(__('messages.imports.too_many_columns'));
+            throw new ImportFailureException(__('messages.imports.too_many_columns'));
         }
     }
 

@@ -57,6 +57,18 @@ class LoginTest extends TestCase
             ->assertJsonPath('code', 'invalid_credentials');
     }
 
+    public function test_guest_api_request_without_accept_header_gets_json_401(): void
+    {
+        $this->withHeaders(['Accept' => 'text/html'])
+            ->get('/api/v1/orders')
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Unauthenticated.');
+
+        $this->get('/api/v1/orders')
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Unauthenticated.');
+    }
+
     public function test_login_requires_a_twelve_digit_iin(): void
     {
         $this->postJson('/api/v1/auth/login', [

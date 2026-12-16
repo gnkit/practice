@@ -84,6 +84,19 @@ final class SetPasswordService
                 UserSessions::revoke($user);
             }
 
+            $this->audit->log(
+                $user,
+                $invitation->purpose === UserInvitation::PURPOSE_ACTIVATION
+                    ? 'auth.activated'
+                    : 'auth.password_reset',
+                $user,
+                [],
+                [
+                    'invitation_id' => $invitation->id,
+                    'channel' => 'email',
+                ],
+            );
+
             return [
                 'user' => $user,
                 'invitation' => $invitation,

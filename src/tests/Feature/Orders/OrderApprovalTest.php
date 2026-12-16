@@ -15,6 +15,7 @@ use App\Models\OrderApproval;
 use App\Models\OrderGroup;
 use App\Models\OrderGroupStudent;
 use App\Models\OrderSection;
+use App\Models\Role;
 use App\Models\User;
 use App\Notifications\OrderWorkflowNotification;
 use App\Services\Orders\OrderApprovalRoute;
@@ -628,6 +629,32 @@ class OrderApprovalTest extends TestCase
             ]])
             ->assertUnprocessable()
             ->assertJsonPath('code', 'approver_invalid');
+    }
+
+    public function test_approval_route_rejects_a_role_without_orders_approve_permission(): void
+    {
+        $order = $this->order([], ['approval_route' => null]);
+        $role = Role::findByName('dean', 'web');
+        $role->revokePermissionTo('orders.approve');
+
+        $this->actingAs($this->staff)
+            ->putJson("/api/v1/orders/{$order->id}", ['approval_route' => [
+                ['role' => 'dean', 'user_id' => $this->dean->id],
+            ]])
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'approver_permission_missing')
+            ->assertJsonValidationErrors('approval_route.0.user_id');
+
+        $ready = $this->order([
+            ['role' => 'dean', 'user_id' => $this->dean->id],
+        ]);
+
+        $response = $this->actingAs($this->staff)
+            ->postJson("/api/v1/orders/{$ready->id}/submit")
+            ->assertUnprocessable();
+
+        $codes = array_column($response->json('readiness'), 'code');
+        $this->assertContains('approver_permission_missing', $codes);
     }
 
     public function test_approval_sheet_prints_pending_rows_blank_and_names_after_decision(): void

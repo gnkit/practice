@@ -341,6 +341,7 @@ export function DiariesPage() {
             placeholder={t('orders.filters.allStudents')}
             onChange={(value) => {
               setFilter('student_id', value)
+              setSelected(new Map())
             }}
           />
 
@@ -353,6 +354,7 @@ export function DiariesPage() {
             load={loadInstitutionOptions}
             onChange={(value) => {
               setFilter('institution_id', value)
+              setSelected(new Map())
             }}
           />
 
@@ -364,6 +366,7 @@ export function DiariesPage() {
             placeholder={t('orders.filters.allTutors')}
             onChange={(value) => {
               setFilter('tutor_id', value)
+              setSelected(new Map())
             }}
           />
 
@@ -374,6 +377,7 @@ export function DiariesPage() {
               value={statusFilter}
               onChange={(event) => {
                 setFilter('status', event.target.value)
+                setSelected(new Map())
               }}
             >
               <option value="">{t('orders.filters.allStatuses')}</option>

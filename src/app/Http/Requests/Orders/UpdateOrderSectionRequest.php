@@ -30,6 +30,23 @@ class UpdateOrderSectionRequest extends FormRequest
         $section = $this->route('section');
         $orderId = $order instanceof Order ? (int) $order->getKey() : 0;
         $ignore = $section instanceof OrderSection ? (int) $section->getKey() : 0;
+        $storedStart = $section instanceof OrderSection ? $section->starts_on?->toDateString() : null;
+        $storedEnd = $section instanceof OrderSection ? $section->ends_on?->toDateString() : null;
+
+        $startProvided = $this->has('starts_on') && is_string($this->input('starts_on'));
+        $endProvided = $this->has('ends_on') && is_string($this->input('ends_on'));
+        $start = $startProvided ? $this->input('starts_on') : $storedStart;
+        $end = $endProvided ? $this->input('ends_on') : $storedEnd;
+
+        $startRules = ['sometimes', 'nullable', 'date'];
+        if ($startProvided && $end !== null && $start !== null) {
+            $startRules[] = Rule::date()->beforeOrEqual($end);
+        }
+
+        $endRules = ['sometimes', 'nullable', 'date'];
+        if ($start !== null) {
+            $endRules[] = Rule::date()->afterOrEqual($start);
+        }
 
         return [
             'number_label' => [
@@ -42,8 +59,8 @@ class UpdateOrderSectionRequest extends FormRequest
                     ->ignore($ignore),
             ],
             'body' => ['sometimes', 'nullable', 'string', 'max:20000'],
-            'starts_on' => ['sometimes', 'nullable', 'date'],
-            'ends_on' => ['sometimes', 'nullable', 'date', 'after_or_equal:starts_on'],
+            'starts_on' => $startRules,
+            'ends_on' => $endRules,
         ];
     }
 }

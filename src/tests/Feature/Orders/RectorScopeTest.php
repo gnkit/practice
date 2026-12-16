@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Orders;
 
+use App\Models\Assignment;
+use App\Models\Diary;
 use App\Models\Order;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,9 +13,9 @@ use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 /**
- * Rector/vice-rector see everything but do not edit the composition: their
- * default set matches the dean (read + diary management), plus the module-wide
- * `view_all` flags that a global scope needs.
+ * Rector/vice-rector see everything through the module `view_all` flags but
+ * are read-only by default (F-01/128): no assignment/diary writes and no
+ * `orders.manage`.
  */
 class RectorScopeTest extends TestCase
 {
@@ -44,6 +46,34 @@ class RectorScopeTest extends TestCase
             ->getJson('/api/v1/orders')
             ->assertOk()
             ->assertJsonPath('data.0.id', $order->id);
+    }
+
+    public function test_rector_and_vice_rector_cannot_edit_diaries_or_assignments(): void
+    {
+        $student = $this->userWithRole('student');
+        $tutor = $this->userWithRole('teacher');
+        $assignment = Assignment::factory()->create([
+            'student_id' => $student->id,
+            'tutor_id' => $tutor->id,
+        ]);
+        $diary = Diary::factory()->create(['assignment_id' => $assignment->id]);
+
+        foreach (['rector', 'vice_rector'] as $role) {
+            $user = $this->userWithRole($role);
+
+            $this->actingAs($user)
+                ->patchJson("/api/v1/diaries/{$diary->id}", [
+                    'starts_on' => '2026-01-05',
+                    'ends_on' => '2026-01-11',
+                ])
+                ->assertForbidden();
+
+            $this->actingAs($user)
+                ->patchJson("/api/v1/assignments/{$assignment->id}", [
+                    'tutor_id' => $tutor->id,
+                ])
+                ->assertForbidden();
+        }
     }
 
     public function test_vice_rector_reads_users_of_every_faculty(): void

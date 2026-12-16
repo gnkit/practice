@@ -222,6 +222,21 @@ class ThrottleIsolationTest extends TestCase
             ->assertOk();
     }
 
+    public function test_api_budget_can_be_tuned_by_config(): void
+    {
+        config(['auth.api_throttle_per_minute' => 2]);
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/notifications/unread-count')
+            ->assertOk();
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/notifications/unread-count')
+            ->assertOk();
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/notifications/unread-count')
+            ->assertStatus(429);
+    }
+
     public function test_bulk_assignment_budget_is_ten_per_minute(): void
     {
         for ($request = 0; $request < 10; $request++) {

@@ -357,6 +357,42 @@ describe('DiariesPage bulk submission extension', () => {
     ).not.toBeChecked()
   })
 
+  it('clears selection on every filter change', () => {
+    permissions = ['diaries.view', 'orders.view', 'diaries.extend_submission']
+
+    renderPage()
+
+    for (const label of ['Приказ', 'Студент', 'Организация', 'Тьютор']) {
+      const checkbox = screen.getByRole('checkbox', {
+        name: 'Выбрать дневник: Иван Студентов',
+      })
+      fireEvent.click(checkbox)
+      expect(checkbox).toBeChecked()
+
+      fireEvent.change(screen.getByLabelText(label), { target: { value: '1' } })
+
+      expect(
+        screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
+      ).not.toBeChecked()
+      expect(
+        screen.queryByRole('button', { name: 'Продлить просроченные (1)' }),
+      ).not.toBeInTheDocument()
+    }
+
+    const checkbox = screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' })
+    fireEvent.click(checkbox)
+    expect(checkbox).toBeChecked()
+
+    fireEvent.change(screen.getByLabelText('Статус'), { target: { value: 'submitted' } })
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
+    ).not.toBeChecked()
+    expect(
+      screen.queryByRole('button', { name: 'Продлить просроченные (1)' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('disables Cancel while the group extension is pending', () => {
     const page = renderPage()
 

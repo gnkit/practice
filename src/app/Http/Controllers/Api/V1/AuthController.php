@@ -21,6 +21,7 @@ use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
@@ -109,7 +110,6 @@ class AuthController extends Controller
     public function setPassword(
         SetPasswordRequest $request,
         SetPasswordService $service,
-        AuditLogger $audit,
     ): JsonResponse {
         try {
             $result = $service->set(
@@ -125,22 +125,12 @@ class AuthController extends Controller
         if ($result['purpose'] === UserInvitation::PURPOSE_ACTIVATION) {
             Auth::guard('web')->login($user);
 
-            $audit->log($user, 'auth.activated', $user, [], [
-                'invitation_id' => $result['invitation_id'],
-                'channel' => 'email',
-            ]);
-
             return response()->json([
                 'data' => [
                     'user' => new AuthUserResource($user),
                 ],
             ]);
         }
-
-        $audit->log($user, 'auth.password_reset', $user, [], [
-            'invitation_id' => $result['invitation_id'],
-            'channel' => 'email',
-        ]);
 
         return response()->json([
             'message' => __('messages.auth.password_changed'),
@@ -213,17 +203,19 @@ class AuthController extends Controller
 
         $wasForced = (bool) $user->must_change_password;
 
-        $user->forceFill([
-            'password' => Hash::make($data['password']),
-            'must_change_password' => false,
-            'password_changed_at' => now(),
-        ])->save();
+        DB::transaction(function () use ($user, $data, $wasForced, $request, $audit): void {
+            $user->forceFill([
+                'password' => Hash::make($data['password']),
+                'must_change_password' => false,
+                'password_changed_at' => now(),
+            ])->save();
 
-        UserSessions::revokeExcept($user, $request->session()->getId());
+            UserSessions::revokeExcept($user, $request->session()->getId());
 
-        $audit->log($user, 'auth.password_changed', $user, [], $wasForced
-            ? ['source' => 'first_login']
-            : []);
+            $audit->log($user, 'auth.password_changed', $user, [], $wasForced
+                ? ['source' => 'first_login']
+                : []);
+        });
 
         return response()->json([
             'message' => __('messages.auth.password_changed'),

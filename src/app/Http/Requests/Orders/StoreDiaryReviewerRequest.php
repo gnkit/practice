@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Orders;
 
+use App\Enums\UserStatus;
 use App\Models\Diary;
 use App\Models\User;
 use Closure;
@@ -39,7 +40,9 @@ class StoreDiaryReviewerRequest extends FormRequest
                     /** @var User|null $user */
                     $user = User::query()->find($value);
 
-                    if ($user === null || ! $user->hasRole('external_reviewer')) {
+                    if ($user === null
+                        || $user->status !== UserStatus::Active
+                        || ! $user->hasRole('external_reviewer')) {
                         $fail(__('messages.validation.reviewer.not_allowed'));
                     }
                 },

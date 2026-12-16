@@ -33,8 +33,8 @@ class UpdateOrderRequest extends FormRequest
         return array_merge([
             'type' => ['sometimes', Rule::enum(OrderType::class)],
             'practice_type_id' => ['nullable', 'integer', Rule::exists('practice_types', 'id')],
-            'number' => ['sometimes', 'nullable', 'string', 'max:64', Rule::unique('orders', 'number')->ignore($ignore)],
-            'registered_at' => ['sometimes', 'nullable', 'date'],
+            'number' => ['prohibited'],
+            'registered_at' => ['prohibited'],
             'faculty_id' => ['sometimes', 'nullable', 'integer', Rule::exists('faculties', 'id')],
             'department_id' => ['sometimes', 'nullable', 'integer', Rule::exists('departments', 'id')],
             'academic_year' => ['sometimes', 'nullable', 'string', 'regex:/^\d{4}-\d{4}$/'],

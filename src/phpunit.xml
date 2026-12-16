@@ -20,6 +20,7 @@
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
+        <env name="API_THROTTLE_PER_MINUTE" value="120" force="true"/>
         <env name="BCRYPT_ROUNDS" value="4" force="true"/>
         <env name="HASH_DRIVER" value="bcrypt" force="true"/>
         <env name="BROADCAST_CONNECTION" value="null" force="true"/>

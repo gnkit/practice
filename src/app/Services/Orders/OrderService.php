@@ -13,7 +13,6 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\DataScope;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -44,23 +43,8 @@ final class OrderService
         $data['author_id'] = $actor->id;
         $data['document_status'] = OrderDocumentStatus::None->value;
 
-        if (! array_key_exists('department_id', $data)
-            && $actor->department_id !== null
-            && in_array((int) $actor->department_id, DataScope::departmentIds($actor), true)) {
-            $data['department_id'] = $actor->department_id;
-        }
-
-        if (! array_key_exists('faculty_id', $data)
-            && $actor->faculty_id !== null
-            && in_array((int) $actor->faculty_id, DataScope::facultyIds($actor), true)) {
-            $data['faculty_id'] = $actor->faculty_id;
-        }
-
+        $data = $this->normalizePlacement($data, $actor);
         $this->assertPlacement($data, $actor);
-
-        if (! DataScope::isGlobalAdmin($actor) && ! DataScope::hasWritePlacement($actor)) {
-            throw new AuthorizationException(__('messages.orders.out_of_scope'));
-        }
 
         return DB::transaction(function () use ($data, $periods, $actor): Order {
             $route = array_key_exists('approval_route', $data) ? $data['approval_route'] : null;
@@ -92,8 +76,6 @@ final class OrderService
      */
     public function update(Order $order, array $data, User $actor): Order
     {
-        $this->assertPlacement($data, $actor);
-
         $hasPeriods = array_key_exists('periods', $data);
         $periods = $data['periods'] ?? [];
         unset($data['periods']);
@@ -101,6 +83,9 @@ final class OrderService
         return DB::transaction(function () use ($order, $data, $hasPeriods, $periods, $actor): Order {
             /** @var Order $locked */
             $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+
+            $data = $this->normalizePlacement($data, $actor, $locked);
+            $this->assertPlacement($data, $actor);
 
             if ($locked->status !== OrderStatus::Draft) {
                 throw new ApiConflictException(
@@ -198,6 +183,72 @@ final class OrderService
         foreach ($paths as $path) {
             Storage::disk('local')->delete($path);
         }
+    }
+
+    /**
+     * Non-global staff always keep a placement on an order: null/empty
+     * placement fields are filled from the actor's active-role placement;
+     * clearing both explicit fields on an existing order is rejected.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizePlacement(array $data, User $actor, ?Order $existing = null): array
+    {
+        if (DataScope::isGlobalAdmin($actor)) {
+            return $data;
+        }
+
+        if ($existing !== null
+            && array_key_exists('faculty_id', $data)
+            && ($data['faculty_id'] === null || $data['faculty_id'] === '')
+            && array_key_exists('department_id', $data)
+            && ($data['department_id'] === null || $data['department_id'] === '')) {
+            throw ValidationException::withMessages([
+                'faculty_id' => __('messages.orders.out_of_scope'),
+            ]);
+        }
+
+        $departmentIds = DataScope::departmentIds($actor);
+        $facultyIds = DataScope::facultyIds($actor);
+
+        $department = array_key_exists('department_id', $data)
+            ? $data['department_id']
+            : $existing?->department_id;
+        $faculty = array_key_exists('faculty_id', $data)
+            ? $data['faculty_id']
+            : $existing?->faculty_id;
+
+        if (($department === null || $department === '') && $departmentIds !== []) {
+            $data['department_id'] = $departmentIds[0];
+            $department = $departmentIds[0];
+        }
+
+        if (($faculty === null || $faculty === '') && $facultyIds !== []) {
+            $data['faculty_id'] = $facultyIds[0];
+            $faculty = $facultyIds[0];
+        }
+
+        // A department-scoped actor gets its faculty from the chosen
+        // department so the order always carries a consistent placement.
+        if (($faculty === null || $faculty === '') && $department !== null && $department !== '') {
+            $departmentFacultyId = DB::table('departments')->where('id', $department)->value('faculty_id');
+
+            if ($departmentFacultyId !== null) {
+                $data['faculty_id'] = (int) $departmentFacultyId;
+                $faculty = (int) $departmentFacultyId;
+            }
+        }
+
+        if (($department === null || $department === '')
+            && ($faculty === null || $faculty === '')) {
+            throw ValidationException::withMessages([
+                'faculty_id' => __('messages.orders.out_of_scope'),
+                'department_id' => __('messages.orders.out_of_scope'),
+            ]);
+        }
+
+        return $data;
     }
 
     /**

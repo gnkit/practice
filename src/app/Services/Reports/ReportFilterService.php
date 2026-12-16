@@ -144,12 +144,24 @@ final class ReportFilterService
             ])
             ->all();
 
+        $ordersQuery = Order::query();
+        DataScope::applyToOrders($ordersQuery, $user);
+
+        $visibleInstitutionIds = ReportQuery::base($user, [])
+            ->join('assignments', 'assignments.id', '=', 'diaries.assignment_id')
+            ->distinct()
+            ->pluck('assignments.institution_id')
+            ->filter()
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+
         return [
             'faculties' => $faculties,
             'departments' => $departments,
             'programs' => $programs,
             'groups' => $groups,
-            'orders' => Order::query()
+            'orders' => $ordersQuery
                 ->orderByDesc('id')
                 ->get(['id', 'number'])
                 ->map(static fn (Order $order): array => [
@@ -158,6 +170,7 @@ final class ReportFilterService
                 ])
                 ->all(),
             'institutions' => Institution::query()
+                ->whereIn('id', $visibleInstitutionIds)
                 ->orderBy('name')
                 ->get(['id', 'name'])
                 ->map(static fn (Institution $institution): array => [

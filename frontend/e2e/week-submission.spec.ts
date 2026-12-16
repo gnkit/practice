@@ -54,6 +54,7 @@ test.describe('week submission', () => {
     const tag = suffix()
     const orgName = `E2E Организация ${tag}`
     const orderNumber = `E2E-W-${tag}`
+    const orderTitle = `E2E приказ ${orderNumber}`
     const startsOn = isoDate(-14)
     const endsOn = isoDate(-8)
     const periodLabel = `${ruDate(startsOn)} — ${ruDate(endsOn)}`
@@ -81,7 +82,7 @@ test.describe('week submission', () => {
     await page.goto('/orders')
 
     const createdOrder = await page.evaluate(
-      async ({ number, starts, ends }) => {
+      async ({ title, starts, ends }) => {
         const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '')
         const headers = {
           'Content-Type': 'application/json',
@@ -98,9 +99,8 @@ test.describe('week submission', () => {
           headers,
           body: JSON.stringify({
             type: 'direction',
-            number,
             academic_year: academicYear,
-            title: `E2E приказ ${number}`,
+            title,
             preamble: 'БҰЙЫРАМЫН:',
             signatory_label: 'E2E Подписант',
           }),
@@ -129,13 +129,12 @@ test.describe('week submission', () => {
           sectionStatus: sectionResponse.status,
         }
       },
-      { number: orderNumber, starts: startsOn, ends: endsOn },
+      { title: orderTitle, starts: startsOn, ends: endsOn },
     )
 
     expect(createdOrder.status, JSON.stringify(createdOrder.body)).toBe(201)
     expect(createdOrder.sectionStatus).toBe(201)
     trackCleanup(`/api/v1/orders/${createdOrder.body.data.id}`)
-    await expect(page.getByRole('cell', { name: orderNumber })).toBeVisible()
 
     // A second reviewer to manage later
     const reviewerName = `E2E Предметник ${tag}`
@@ -164,7 +163,7 @@ test.describe('week submission', () => {
     await page.goto('/assignments')
     await page.getByRole('button', { name: 'Массовое назначение' }).click()
     dialog = page.getByRole('dialog')
-    await pickRemoteOption(dialog, 'Приказ', orderNumber)
+    await pickRemoteOption(dialog, 'Приказ', orderTitle)
     await dialog.getByLabel('Период из приказа').selectOption({ label: periodLabel })
     await pickRemoteOption(dialog, 'Организация', orgName)
     await selectActiveTutor(dialog)
@@ -203,19 +202,19 @@ test.describe('week submission', () => {
     const studentPage = await studentContext.newPage()
 
     await studentPage.goto('/diaries')
-    const studentRow = studentPage.getByRole('row').filter({ hasText: orderNumber }).first()
+    const studentRow = studentPage.getByRole('row').filter({ hasText: periodLabel }).first()
     await expect(studentRow).toBeVisible()
     await studentRow.getByRole('link', { name: 'Открыть' }).click()
 
     // The week is over and not opened yet: no upload controls
     await expect(
-      studentPage.getByText('Срок сдачи недели истёк. Обратитесь в учебную часть.'),
+      studentPage.getByText('Срок сдачи недели истёк. Обратитесь к руководителю практики.'),
     ).toBeVisible()
     await expect(studentPage.locator('input[type=file]')).toHaveCount(0)
 
     // Admin opens the submission window
     await page.goto('/diaries')
-    const diaryRow = page.getByRole('row').filter({ hasText: orderNumber }).first()
+    const diaryRow = page.getByRole('row').filter({ hasText: periodLabel }).first()
     await expect(diaryRow).toBeVisible()
     await diaryRow.getByRole('link', { name: 'Открыть' }).click()
 
@@ -314,7 +313,7 @@ test.describe('week submission', () => {
     const tutorPage = await tutorContext.newPage()
     await tutorPage.goto('/diaries')
 
-    const tutorDiaryRow = tutorPage.getByRole('row').filter({ hasText: orderNumber }).first()
+    const tutorDiaryRow = tutorPage.getByRole('row').filter({ hasText: periodLabel }).first()
     await expect(tutorDiaryRow).toBeVisible()
     await tutorDiaryRow.getByRole('link', { name: 'Открыть' }).click()
 
@@ -334,7 +333,7 @@ test.describe('week submission', () => {
     const externalPage = await externalContext.newPage()
     await externalPage.goto('/diaries')
 
-    const externalDiaryRow = externalPage.getByRole('row').filter({ hasText: orderNumber }).first()
+    const externalDiaryRow = externalPage.getByRole('row').filter({ hasText: periodLabel }).first()
     await expect(externalDiaryRow).toBeVisible()
     await externalDiaryRow.getByRole('link', { name: 'Открыть' }).click()
 

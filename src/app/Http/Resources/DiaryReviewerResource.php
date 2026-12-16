@@ -28,7 +28,6 @@ class DiaryReviewerResource extends JsonResource
                 || $user->can('orders.view'));
 
         $isOwn = $user !== null && $reviewer->user_id === $user->id;
-        $isStudent = $user?->hasRole('student') ?? false;
 
         $kind = DiaryReviewerKind::for($reviewer);
 
@@ -39,14 +38,15 @@ class DiaryReviewerResource extends JsonResource
             'grade' => $seesAll || $isOwn ? $reviewer->grade : null,
             'can_grade' => $user?->can('grade', $reviewer) ?? false,
             'can_regrade' => $user?->can('regrade', $reviewer) ?? false,
-            'user' => $this->whenLoaded('user', function () use ($reviewer, $seesAll, $isStudent): array {
+            'user' => $this->whenLoaded('user', function () use ($reviewer, $seesAll, $isOwn): array {
                 $payload = [
                     'id' => $reviewer->user->id,
                     'full_name' => $reviewer->user->full_name,
                 ];
 
-                // A student sees the reviewer's name but never their IIN.
-                if ($seesAll || ! $isStudent) {
+                // Staff keep the full reviewer payload; everyone else sees
+                // IIN only on their own reviewer row.
+                if ($seesAll || $isOwn) {
                     $payload['iin'] = $reviewer->user->iin;
                 }
 

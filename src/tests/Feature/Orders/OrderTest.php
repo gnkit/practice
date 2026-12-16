@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Orders;
 
+use App\Enums\OrderStatus;
 use App\Models\Assignment;
 use App\Models\AuditLog;
 use App\Models\Department;
@@ -112,9 +113,10 @@ class OrderTest extends TestCase
     public function test_admin_creates_an_order(): void
     {
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson('/api/v1/orders', ['number' => '123-П'])
+            ->postJson('/api/v1/orders', [])
             ->assertCreated()
-            ->assertJsonPath('data.number', '123-П')
+            ->assertJsonPath('data.number', null)
+            ->assertJsonPath('data.registered_at', null)
             ->assertJsonPath('data.has_document', false)
             ->assertJsonPath('data.assignments_count', 0);
     }
@@ -142,13 +144,13 @@ class OrderTest extends TestCase
     {
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/orders', [
-                'number' => '123-П',
                 'periods' => [
                     ['starts_on' => '2026-01-19', 'ends_on' => '2026-05-01'],
                     ['starts_on' => '2026-02-02', 'ends_on' => '2026-05-15'],
                 ],
             ])
             ->assertCreated()
+            ->assertJsonPath('data.number', null)
             ->assertJsonCount(2, 'data.periods')
             ->assertJsonPath('data.periods.0.starts_on', '2026-01-19')
             ->assertJsonPath('data.periods.1.ends_on', '2026-05-15');
@@ -170,7 +172,6 @@ class OrderTest extends TestCase
     {
         $this->actingAs($this->userWithRole('admin'))
             ->postJson('/api/v1/orders', [
-                'number' => '123-П',
                 'periods' => [
                     ['starts_on' => '2026-05-01', 'ends_on' => '2026-01-19'],
                 ],
@@ -185,7 +186,6 @@ class OrderTest extends TestCase
 
         $id = $this->actingAs($admin)
             ->postJson('/api/v1/orders', [
-                'number' => '123-П',
                 'periods' => [
                     ['starts_on' => '2026-01-19', 'ends_on' => '2026-05-01'],
                     ['starts_on' => '2026-02-02', 'ends_on' => '2026-05-15'],
@@ -213,13 +213,16 @@ class OrderTest extends TestCase
 
         $id = $this->actingAs($admin)
             ->postJson('/api/v1/orders', [
-                'number' => '123-П',
                 'periods' => [
                     ['starts_on' => '2026-01-19', 'ends_on' => '2026-05-01'],
                 ],
             ])
             ->assertCreated()
             ->json('data.id');
+
+        // A number is assigned only at signing; simulate a signed row for
+        // the snapshot exercised by the delete audit.
+        Order::query()->whereKey($id)->update(['number' => '123-П']);
 
         $this->actingAs($admin)
             ->deleteJson("/api/v1/orders/{$id}")
@@ -239,20 +242,34 @@ class OrderTest extends TestCase
         $this->assertNull($audit->after);
     }
 
-    public function test_number_is_optional_for_a_draft_and_unique_when_set(): void
+    public function test_number_and_registered_at_are_prohibited_on_draft_writes(): void
     {
-        Order::factory()->create(['number' => '123-П']);
         $admin = $this->userWithRole('admin');
+        $order = Order::factory()->create();
 
         $this->actingAs($admin)
             ->postJson('/api/v1/orders', [])
             ->assertCreated()
-            ->assertJsonPath('data.number', null);
+            ->assertJsonPath('data.number', null)
+            ->assertJsonPath('data.registered_at', null);
 
         $this->actingAs($admin)
-            ->postJson('/api/v1/orders', ['number' => '123-П'])
+            ->postJson('/api/v1/orders', [
+                'number' => '123-П',
+                'registered_at' => '2026-01-19',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['number', 'registered_at']);
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/orders/{$order->id}", ['number' => '123-П'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('number');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/orders/{$order->id}", ['registered_at' => '2026-01-19'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('registered_at');
     }
 
     public function test_order_with_assignments_cannot_be_deleted(): void
@@ -387,6 +404,34 @@ class OrderTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_document_rejects_invalid_mime_even_with_a_pdf_filename(): void
+    {
+        Storage::fake('local');
+
+        $order = Order::factory()->create();
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post("/api/v1/orders/{$order->id}/document", [
+                'file' => UploadedFile::fake()->create('fake.pdf', 5, 'text/plain'),
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('file');
+    }
+
+    public function test_scan_document_can_be_uploaded_for_a_non_draft_order(): void
+    {
+        Storage::fake('local');
+
+        $order = Order::factory()->create(['status' => OrderStatus::Signed]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->post("/api/v1/orders/{$order->id}/document", [
+                'file' => UploadedFile::fake()->create('scan.pdf', 20, 'application/pdf'),
+            ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.has_document', true);
+    }
+
     public function test_student_cannot_list_orders(): void
     {
         Order::factory()->create();
@@ -418,7 +463,7 @@ class OrderTest extends TestCase
     public function test_admin_and_department_staff_can_create_orders(): void
     {
         $this->actingAs($this->userWithRole('admin'))
-            ->postJson('/api/v1/orders', ['number' => 'U-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertCreated();
 
         [$faculty, $department] = [
@@ -433,15 +478,17 @@ class OrderTest extends TestCase
         ]);
 
         $this->actingAs($staff)
-            ->postJson('/api/v1/orders', ['number' => 'S-1'])
-            ->assertCreated();
+            ->postJson('/api/v1/orders', [])
+            ->assertCreated()
+            ->assertJsonPath('data.faculty_id', $faculty->id)
+            ->assertJsonPath('data.department_id', $department->id);
 
         $this->actingAs($this->userWithRole('dean'))
-            ->postJson('/api/v1/orders', ['number' => 'D-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertForbidden();
 
         $this->actingAs($this->userWithRole('department_head'))
-            ->postJson('/api/v1/orders', ['number' => 'H-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertForbidden();
     }
 }

@@ -24,8 +24,7 @@ class OrderPolicy
 
     public function create(User $user): bool
     {
-        return $user->can('orders.manage')
-            && DataScope::hasWritePlacement($user);
+        return $user->can('orders.manage');
     }
 
     public function update(User $user, Order $model): bool

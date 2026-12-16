@@ -43,6 +43,10 @@ BACKUP_DIR="${BACKUP_DIR}" ./scripts/backup.sh
 echo "==> Running migrations (never --seed, never fresh)"
 docker compose exec -T php php artisan migrate --force
 
+echo "==> Syncing permissions and default reference lists"
+docker compose exec -T php php artisan practice:sync-permissions
+docker compose exec -T php php artisan practice:seed-reference
+
 echo "==> Caching config and routes"
 docker compose exec -T php php artisan config:cache
 docker compose exec -T php php artisan route:cache

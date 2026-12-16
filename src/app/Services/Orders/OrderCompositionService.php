@@ -516,6 +516,13 @@ final class OrderCompositionService
 
     private function assertSectionDates(OrderSection $section): void
     {
+        if ($section->starts_on !== null && $section->ends_on !== null
+            && $section->ends_on->lt($section->starts_on)) {
+            throw ValidationException::withMessages([
+                'ends_on' => __('messages.validation.order.period_reversed'),
+            ]);
+        }
+
         if ($section->groups()->exists() && ($section->starts_on === null || $section->ends_on === null)) {
             throw ValidationException::withMessages([
                 'starts_on' => __('messages.orders.section_dates_required'),

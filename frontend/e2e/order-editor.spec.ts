@@ -66,7 +66,7 @@ test.describe('order constructor (spec 116)', () => {
       (response) =>
         response.url().endsWith('/api/v1/orders') && response.request().method() === 'POST',
     )
-    await page.getByRole('button', { name: 'Сохранить шапку' }).click()
+    await page.getByRole('button', { name: 'Сохранить документ' }).click()
     const orderBody = await (await createdOrder).json()
     const orderId = orderBody.data.id as number
     trackCleanup(`/api/v1/orders/${orderId}`)

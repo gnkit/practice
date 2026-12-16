@@ -41,6 +41,7 @@ function user(overrides: Partial<AuthUser> = {}): AuthUser {
     role_labels: { teacher: 'Преподаватель', department_head: 'Заведующий кафедрой' },
     active_role: 'teacher',
     active_role_label: 'Преподаватель',
+    active_role_scope: 'placement',
     permissions: [],
     ...overrides,
   }

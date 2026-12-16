@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Reports;
 
+use App\Models\Institution;
 use App\Models\Order;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
@@ -78,6 +79,41 @@ class ReportFilterTest extends TestCase
             ->assertJsonCount(0, 'data.orders')
             ->assertJsonCount(0, 'data.institutions')
             ->assertJsonCount(0, 'data.tutors');
+    }
+
+    public function test_dean_gets_only_visible_orders_and_institutions_in_filters(): void
+    {
+        [$facultyA, $departmentA, , $groupA] = $this->academicUnit('Факультет А');
+        [$facultyB, $departmentB, , $groupB] = $this->academicUnit('Факультет Б');
+        $tutorA = $this->userWithRole('teacher');
+        $tutorB = $this->userWithRole('teacher');
+        $studentA = $this->reportStudent($facultyA, $departmentA, $groupA, 'Студент А');
+        $studentB = $this->reportStudent($facultyB, $departmentB, $groupB, 'Студент Б');
+        $institutionA = Institution::factory()->create(['name' => 'Организация А']);
+        $institutionB = Institution::factory()->create(['name' => 'Организация Б']);
+        $unused = Institution::factory()->create(['name' => 'Организация без дневника']);
+        $orderA = Order::factory()->create([
+            'number' => 'ORD-A',
+            'faculty_id' => $facultyA->id,
+            'department_id' => $departmentA->id,
+        ]);
+        $orderB = Order::factory()->create([
+            'number' => 'ORD-B',
+            'faculty_id' => $facultyB->id,
+            'department_id' => $departmentB->id,
+        ]);
+        $this->reportDiary($studentA, $tutorA, order: $orderA, institution: $institutionA);
+        $this->reportDiary($studentB, $tutorB, order: $orderB, institution: $institutionB);
+
+        $dean = $this->userWithRole('dean', ['faculty_id' => $facultyA->id]);
+        $response = $this->actingAs($dean)
+            ->getJson('/api/v1/reports/filters')
+            ->assertOk();
+
+        $this->assertSame(['ORD-A'], array_column($response->json('data.orders'), 'number'));
+        $this->assertSame([$institutionA->id], array_column($response->json('data.institutions'), 'id'));
+        $this->assertNotContains($institutionB->id, array_column($response->json('data.institutions'), 'id'));
+        $this->assertNotContains($unused->id, array_column($response->json('data.institutions'), 'id'));
     }
 
     public function test_dean_tutor_options_are_scoped(): void

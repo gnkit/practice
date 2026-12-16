@@ -34,6 +34,12 @@ class DiaryResource extends JsonResource
 
         $diary->loadMissing(['weeks', 'reviewers', 'assignment.tutor']);
 
+        // Give the policy the diary already loaded for this row instead of
+        // letting AssignmentPolicy::changeTutor() query it once per diary.
+        if ($diary->relationLoaded('assignment') && $diary->assignment !== null) {
+            $diary->assignment->setRelation('diary', $diary);
+        }
+
         $pendingReviewersCount = $diary->reviewers
             ->filter(fn ($reviewer): bool => $reviewer->grade === null)
             ->count();
@@ -45,6 +51,11 @@ class DiaryResource extends JsonResource
 
         $periodLocked = DiaryActivity::hasActivity($diary);
         $canUpdate = $user?->can('update', $diary) ?? false;
+        $seesFullIin = $user !== null && (
+            $user->can('diaries.manage')
+            || $user->can('diaries.regrade')
+            || $user->can('orders.view')
+        );
         $canBoundaryAfterActivity = $user !== null
             && (DataScope::isGlobalAdmin($user)
                 || ($user->can('diaries.manage')
@@ -78,7 +89,7 @@ class DiaryResource extends JsonResource
                 'tutor' => $diary->assignment->tutor === null ? null : [
                     'id' => $diary->assignment->tutor->id,
                     'full_name' => $diary->assignment->tutor->full_name,
-                    'iin' => $diary->assignment->tutor->iin,
+                    'iin' => $seesFullIin ? $diary->assignment->tutor->iin : null,
                 ],
             ]),
             'weeks' => $this->weeks($diary),

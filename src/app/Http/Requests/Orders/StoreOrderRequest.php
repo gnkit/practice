@@ -24,8 +24,8 @@ class StoreOrderRequest extends FormRequest
         return array_merge([
             'type' => ['sometimes', Rule::enum(OrderType::class)],
             'practice_type_id' => ['nullable', 'integer', Rule::exists('practice_types', 'id')],
-            'number' => ['nullable', 'string', 'max:64', Rule::unique('orders', 'number')],
-            'registered_at' => ['nullable', 'date'],
+            'number' => ['prohibited'],
+            'registered_at' => ['prohibited'],
             'faculty_id' => ['nullable', 'integer', Rule::exists('faculties', 'id')],
             'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')],
             'academic_year' => [

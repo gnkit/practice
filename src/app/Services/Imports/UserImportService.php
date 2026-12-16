@@ -6,6 +6,7 @@ namespace App\Services\Imports;
 
 use App\Enums\ImportBatchStatus;
 use App\Enums\UserStatus;
+use App\Exceptions\ImportFailureException;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Group;
@@ -20,8 +21,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use RuntimeException;
 
 /**
  * Two-step spreadsheet import: preview first, then commit.
@@ -96,7 +97,7 @@ final class UserImportService
         if ($path === '' || ! Storage::disk('local')->exists($path)) {
             $this->markFailed($batch, __('messages.imports.read_failed'));
 
-            throw new RuntimeException(__('messages.imports.read_failed'));
+            throw new ImportFailureException(__('messages.imports.read_failed'));
         }
 
         $batch->forceFill([
@@ -109,10 +110,23 @@ final class UserImportService
             $encoded = json_encode($rows, JSON_UNESCAPED_UNICODE);
 
             if ($encoded === false || strlen($encoded) > (int) config('imports.max_payload_bytes')) {
-                throw new RuntimeException(__('messages.imports.rows_too_large'));
+                throw new ImportFailureException(__('messages.imports.rows_too_large'));
             }
         } catch (\Throwable $exception) {
-            $this->markFailed($batch, $exception->getMessage(), true);
+            $safe = $exception instanceof ImportFailureException;
+
+            if (! $safe) {
+                Log::error('Import preview failed', [
+                    'batch_id' => $batch->id,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+
+            $this->markFailed(
+                $batch,
+                $safe ? $exception->getMessage() : __('messages.imports.failed'),
+                true,
+            );
 
             throw $exception;
         }
@@ -144,7 +158,7 @@ final class UserImportService
         $missing = array_diff(self::REQUIRED, array_values($headerToField));
 
         if ($missing !== []) {
-            throw new RuntimeException(
+            throw new ImportFailureException(
                 __('messages.imports.missing_columns', [
                     'columns' => implode(', ', $this->humanHeaders($missing)),
                 ]),
@@ -262,27 +276,37 @@ final class UserImportService
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if ($locked->status === ImportBatchStatus::Committed) {
+                return $locked;
+            }
+
             if ($locked->status === ImportBatchStatus::Processing) {
                 $staleBefore = now()->subMinutes((int) config('imports.processing_timeout_minutes'));
 
                 if ($locked->updated_at === null || $locked->updated_at->gt($staleBefore)) {
-                    throw new RuntimeException(__('messages.imports.commit_in_progress'));
+                    throw new ImportFailureException(__('messages.imports.commit_in_progress'));
                 }
 
                 // The previous worker died mid-commit; the already committed
                 // chunks are idempotent by IIN, so the retry can continue.
                 $this->audit->log($actor, 'import.commit_recovered', $locked);
+            } elseif ($locked->status === ImportBatchStatus::Failed) {
+                if ($locked->rows === null || $locked->preview_hash === null) {
+                    throw new ImportFailureException(__('messages.imports.commit_not_ready'));
+                }
+            } elseif ($locked->status !== ImportBatchStatus::Previewed) {
+                throw new ImportFailureException(__('messages.imports.commit_not_ready'));
             }
 
-            if ($locked->status === ImportBatchStatus::Committed) {
-                return $locked;
+            if ($locked->rows === null) {
+                throw new ImportFailureException(__('messages.imports.commit_not_ready'));
             }
 
             $rows = $locked->rows ?? [];
 
             if ($locked->preview_hash !== null
                 && ! hash_equals($locked->preview_hash, $this->hashRows($rows))) {
-                throw new RuntimeException(__('messages.imports.stale_preview'));
+                throw new ImportFailureException(__('messages.imports.stale_preview'));
             }
 
             $locked->forceFill([
@@ -329,6 +353,12 @@ final class UserImportService
             ImportBatch::query()->whereKey($batch->getKey())->update([
                 'status' => ImportBatchStatus::Failed,
                 'counts' => $counts,
+                'error' => __('messages.imports.commit_failed'),
+            ]);
+
+            Log::error('Import commit failed', [
+                'batch_id' => $batch->id,
+                'error' => $exception->getMessage(),
             ]);
 
             throw $exception;

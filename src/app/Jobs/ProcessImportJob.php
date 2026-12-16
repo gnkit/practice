@@ -15,6 +15,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -79,7 +80,7 @@ final class ProcessImportJob implements ShouldBeUnique, ShouldQueue
             // previewed state for a stale-preview rejection); rethrow so a
             // synchronous test/controller sees the stable message.
             if ($this->mode === 'preview') {
-                $this->markFailed($exception);
+                $this->markFailed($exception, $this->mode);
             } else {
                 throw $exception;
             }
@@ -90,10 +91,10 @@ final class ProcessImportJob implements ShouldBeUnique, ShouldQueue
 
     public function failed(Throwable $exception): void
     {
-        $this->markFailed($exception);
+        $this->markFailed($exception, $this->mode);
     }
 
-    private function markFailed(Throwable $exception): void
+    private function markFailed(Throwable $exception, string $mode): void
     {
         /** @var ImportBatch|null $batch */
         $batch = ImportBatch::query()->find($this->batchId);
@@ -103,9 +104,23 @@ final class ProcessImportJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // The service already stored and logged a safe, descriptive failure
+        // message (localized validation error or commit failure).
+        if ($batch->status === ImportBatchStatus::Failed && $batch->error !== null) {
+            return;
+        }
+
+        Log::error('Import job failed', [
+            'batch_id' => $batch->id,
+            'mode' => $mode,
+            'error' => $exception->getMessage(),
+        ]);
+
         $batch->forceFill([
             'status' => ImportBatchStatus::Failed,
-            'error' => mb_substr($exception->getMessage(), 0, 500),
+            'error' => __($mode === 'commit'
+                ? 'messages.imports.commit_failed'
+                : 'messages.imports.failed'),
         ])->save();
     }
 }

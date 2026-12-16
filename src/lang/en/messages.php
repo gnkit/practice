@@ -153,6 +153,7 @@ return [
             'unknown_role' => 'Unknown role in the approval route.',
             'duplicate_role' => 'The role is already present in the approval route.',
             'invalid_approver' => 'The approver is missing, inactive or lacks this role.',
+            'approver_permission_missing' => 'The approver role lacks the order approval permission.',
             'approver_out_of_scope' => 'The approver cannot see this order.',
             'no_steps' => 'Add at least one approval step.',
             'approver_required' => 'Choose an approver for every step.',
@@ -247,6 +248,9 @@ return [
     ],
     'imports' => [
         'missing_columns' => 'The file is missing required columns: :columns.',
+        'failed' => 'The import could not be processed. Check the file and try again.',
+        'commit_failed' => 'The import could not be applied. Please try again.',
+        'commit_not_ready' => 'The import is not ready to apply yet: wait for the file preview to finish.',
         'commit_in_progress' => 'The import is already being applied. Wait for it to finish.',
         'iin_duplicate' => 'IIN is duplicated in the file (line :line).',
         'field_required' => ':field is required.',

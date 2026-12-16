@@ -27,6 +27,7 @@ final class AuthUserResource extends UserResource
             ...parent::toArray($request),
             'active_role' => $active,
             'active_role_label' => $active === null ? null : RoleCatalog::label($active),
+            'active_role_scope' => $active === null ? null : RoleCatalog::scope($active),
             'permissions' => $user->activeRolePermissions()
                 ->pluck('name')
                 ->sort()

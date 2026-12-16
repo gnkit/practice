@@ -21,6 +21,7 @@ export interface AuthUser {
   role_labels: Record<string, string>
   active_role: string | null
   active_role_label: string | null
+  active_role_scope: string | null
   permissions: string[]
 }
 

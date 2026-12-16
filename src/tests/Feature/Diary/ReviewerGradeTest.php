@@ -153,6 +153,55 @@ class ReviewerGradeTest extends TestCase
             ->assertJsonValidationErrors('user_id');
     }
 
+    public function test_pending_and_blocked_external_reviewers_cannot_be_added(): void
+    {
+        $diary = $this->diaryFor();
+        $pending = User::factory()->pending()->create();
+        $pending->assignRole('external_reviewer');
+        $blocked = User::factory()->blocked()->create();
+        $blocked->assignRole('external_reviewer');
+
+        foreach ([$pending, $blocked] as $user) {
+            $this->actingAs($this->admin)
+                ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
+                    'user_id' => $user->id,
+                ])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('user_id');
+
+            $this->assertDatabaseMissing('diary_reviewers', [
+                'diary_id' => $diary->id,
+                'user_id' => $user->id,
+            ]);
+        }
+
+        try {
+            app(DiaryReviewerService::class)->add($diary, $pending, $this->admin);
+            $this->fail('Expected the service to reject a pending external reviewer.');
+        } catch (ValidationException) {
+            // Expected: the service re-checks status and the external role.
+        }
+    }
+
+    public function test_active_combined_role_with_external_reviewer_can_be_added(): void
+    {
+        $diary = $this->diaryFor();
+        $mixed = $this->userWithRole('teacher');
+        $mixed->assignRole('external_reviewer');
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
+                'user_id' => $mixed->id,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.user.id', $mixed->id);
+
+        $this->assertDatabaseHas('diary_reviewers', [
+            'diary_id' => $diary->id,
+            'user_id' => $mixed->id,
+        ]);
+    }
+
     public function test_student_cannot_manage_reviewers(): void
     {
         $diary = $this->diaryFor();

@@ -12,9 +12,11 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Adds missing permissions from config/permissions.php to existing roles.
- * Existing custom grants are never removed unless --prune is explicitly used,
- * so an admin's matrix survives a normal sync.
+ * Adds new default permissions from config/permissions.php to system roles.
+ * On existing roles only permissions created in this run (new catalog keys)
+ * are granted, so a permission an admin revoked through the matrix is not
+ * restored. Missing system roles are created with their defaults. Explicit
+ * --prune resets a role to its code defaults; --dry-run changes nothing.
  */
 class SyncPermissionsCommand extends Command
 {
@@ -23,7 +25,7 @@ class SyncPermissionsCommand extends Command
         {--prune : Remove permissions that are absent from the role defaults}
         {--dry-run : Show changes without writing}';
 
-    protected $description = 'Add missing default permissions to system roles; --prune also removes extras';
+    protected $description = 'Add newly introduced default permissions to system roles; --prune also removes extras';
 
     public function handle(AuditLogger $audit): int
     {
@@ -32,15 +34,26 @@ class SyncPermissionsCommand extends Command
         // permission that already exists.
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+        /** @var list<string> $existingPermissions */
+        $existingPermissions = Permission::query()
+            ->where('guard_name', 'web')
+            ->pluck('name')
+            ->map(static fn (mixed $name): string => (string) $name)
+            ->all();
+
         $all = $this->ensurePermissionsExist();
+        /** @var list<string> $newPermissions */
+        $newPermissions = array_values(array_diff($all, $existingPermissions));
+
         $catalog = RoleCatalog::roles();
+        $dryRun = (bool) $this->option('dry-run');
+        $prune = (bool) $this->option('prune');
 
         /** @var list<string> $requested */
         $requested = $this->option('role');
         $names = $requested !== [] ? $requested : array_keys($catalog);
 
         $changed = 0;
-        $prune = (bool) $this->option('prune');
 
         foreach ($names as $name) {
             $definition = $catalog[$name] ?? null;
@@ -51,25 +64,48 @@ class SyncPermissionsCommand extends Command
                 return self::FAILURE;
             }
 
-            /** @var Role $role */
-            $role = Role::findOrCreate($name, 'web');
+            $role = Role::query()->where('name', $name)->where('guard_name', 'web')->first();
+            $roleCreated = $role === null;
+
+            if (! $role instanceof Role) {
+                $role = new Role;
+                $role->name = $name;
+                $role->guard_name = 'web';
+            }
 
             $defaults = $definition['permissions'];
             $target = is_string($defaults) ? $all : $defaults;
 
             /** @var list<string> $existing */
-            $existing = $role->permissions()->pluck('name')->map(static fn (mixed $permission): string => (string) $permission)->all();
-            $missing = array_values(array_diff($target, $existing));
+            $existing = $roleCreated
+                ? []
+                : $role->permissions()
+                    ->pluck('name')
+                    ->map(static fn (mixed $permission): string => (string) $permission)
+                    ->all();
+
+            // Existing roles receive only permissions newly added to the
+            // catalog in this run; revoked defaults are left alone unless the
+            // operator explicitly asks for a prune/reset.
+            $grantable = ($prune || $roleCreated)
+                ? $target
+                : array_values(array_intersect($target, $newPermissions));
+
+            $missing = array_values(array_diff($grantable, $existing));
             $extra = $prune ? array_values(array_diff($existing, $target)) : [];
 
-            if ($missing === [] && $extra === []) {
+            if (! $roleCreated && $missing === [] && $extra === []) {
                 $this->line($name.': nothing to change');
 
                 continue;
             }
 
-            if ($this->option('dry-run')) {
+            if ($dryRun) {
                 $parts = [];
+
+                if ($roleCreated) {
+                    $parts[] = 'would create role';
+                }
 
                 if ($missing !== []) {
                     $parts[] = 'would add '.implode(', ', $missing);
@@ -84,11 +120,15 @@ class SyncPermissionsCommand extends Command
                 continue;
             }
 
+            if ($roleCreated) {
+                $role->save();
+            }
+
             if ($prune) {
                 // Deliberate reset to the code defaults: only the system role
                 // itself is touched, and the removal is audited below.
                 $role->syncPermissions($target);
-            } else {
+            } elseif ($missing !== []) {
                 $role->givePermissionTo($missing);
             }
 
@@ -99,6 +139,10 @@ class SyncPermissionsCommand extends Command
                 'source' => $prune ? 'practice:sync-permissions --prune' : 'practice:sync-permissions',
             ];
 
+            if ($roleCreated) {
+                $after['role_created'] = true;
+            }
+
             if ($prune) {
                 $after['removed'] = $extra;
                 $after['pruned'] = true;
@@ -107,6 +151,10 @@ class SyncPermissionsCommand extends Command
             $audit->log(null, 'role.permissions_updated', $role, [], $after);
 
             $parts = [];
+
+            if ($roleCreated) {
+                $parts[] = 'created role';
+            }
 
             if ($missing !== []) {
                 $parts[] = 'added '.implode(', ', $missing);
@@ -121,7 +169,7 @@ class SyncPermissionsCommand extends Command
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        if ($this->option('dry-run')) {
+        if ($dryRun) {
             $this->info('Dry run complete. Nothing was changed.');
 
             return self::SUCCESS;

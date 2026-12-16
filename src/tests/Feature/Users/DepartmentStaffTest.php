@@ -103,7 +103,7 @@ class DepartmentStaffTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($this->staff)
-            ->postJson('/api/v1/orders', ['number' => 'D-1'])
+            ->postJson('/api/v1/orders', [])
             ->assertCreated();
 
         $this->actingAs($this->staff)

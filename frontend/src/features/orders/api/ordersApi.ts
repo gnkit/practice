@@ -60,6 +60,7 @@ export interface OrderItem {
   practice_type_id: number | null
   practice_type?: { id: number; code: string; name: string } | null | undefined
   faculty?: { id: number; name: string } | null | undefined
+  department?: { id: number; name: string } | null | undefined
   period_starts_on?: string | null | undefined
   period_ends_on?: string | null | undefined
   locale: 'kk' | 'ru'

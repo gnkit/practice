@@ -6,6 +6,29 @@ import type { AuthUser } from '../api/authApi'
 import { authKeys } from '../model/useUser'
 import { LoginPage } from './LoginPage'
 
+function authUser(overrides: Partial<AuthUser> = {}): AuthUser {
+  return {
+    id: 1,
+    iin: '990000000001',
+    last_name: 'Иванов',
+    first_name: 'Иван',
+    middle_name: null,
+    full_name: 'Иванов Иван',
+    email: null,
+    status: 'active',
+    auth_provider: 'local',
+    must_change_password: false,
+    course: null,
+    roles: ['student'],
+    role_labels: { student: 'Студент' },
+    active_role: 'student',
+    active_role_label: 'Студент',
+    active_role_scope: 'placement',
+    permissions: [],
+    ...overrides,
+  }
+}
+
 const mocks = vi.hoisted(() => ({
   login: vi.fn(),
 }))
@@ -55,7 +78,7 @@ describe('LoginPage', () => {
   })
 
   it('clears the previous query cache after a successful login', async () => {
-    const user = { id: 2, full_name: 'Новый пользователь' } as unknown as AuthUser
+    const user = authUser({ id: 2, full_name: 'Новый пользователь' })
     mocks.login.mockResolvedValue(user)
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },

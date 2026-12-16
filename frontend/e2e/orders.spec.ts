@@ -54,49 +54,52 @@ async function createOrder(page: Page, number: string) {
 
   const orderTitle = `E2E приказ ${number}`
 
-  const created = await page.evaluate(async ({ title }) => {
-    const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '')
-    const headers = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      'X-XSRF-TOKEN': xsrf,
-    }
-    const orderResponse = await fetch('/api/v1/orders', {
-      method: 'POST',
-      credentials: 'include',
-      headers,
-      body: JSON.stringify({
-        type: 'direction',
-        academic_year: '2025-2026',
-        title,
-        preamble: 'БҰЙЫРАМЫН:',
-        signatory_label: 'E2E Подписант',
-      }),
-    })
-    const orderBody = await orderResponse.json()
+  const created = await page.evaluate(
+    async ({ title }) => {
+      const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '')
+      const headers = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-XSRF-TOKEN': xsrf,
+      }
+      const orderResponse = await fetch('/api/v1/orders', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          type: 'direction',
+          academic_year: '2025-2026',
+          title,
+          preamble: 'БҰЙЫРАМЫН:',
+          signatory_label: 'E2E Подписант',
+        }),
+      })
+      const orderBody = await orderResponse.json()
 
-    if (orderResponse.status !== 201) {
-      return { status: orderResponse.status, body: orderBody, sectionStatus: 0 }
-    }
+      if (orderResponse.status !== 201) {
+        return { status: orderResponse.status, body: orderBody, sectionStatus: 0 }
+      }
 
-    const sectionResponse = await fetch(`/api/v1/orders/${orderBody.data.id}/sections`, {
-      method: 'POST',
-      credentials: 'include',
-      headers,
-      body: JSON.stringify({
-        number_label: '1',
-        body: 'Практика {period}',
-        starts_on: '2026-01-19',
-        ends_on: '2026-02-01',
-      }),
-    })
+      const sectionResponse = await fetch(`/api/v1/orders/${orderBody.data.id}/sections`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          number_label: '1',
+          body: 'Практика {period}',
+          starts_on: '2026-01-19',
+          ends_on: '2026-02-01',
+        }),
+      })
 
-    return {
-      status: orderResponse.status,
-      body: orderBody,
-      sectionStatus: sectionResponse.status,
-    }
-  }, { title: orderTitle })
+      return {
+        status: orderResponse.status,
+        body: orderBody,
+        sectionStatus: sectionResponse.status,
+      }
+    },
+    { title: orderTitle },
+  )
 
   expect(created.status, JSON.stringify(created.body)).toBe(201)
   expect(created.sectionStatus).toBe(201)
@@ -172,6 +175,7 @@ test.describe('orders and assignments', () => {
     await expect(row).toContainText(PERIOD_LABEL)
 
     await page.goto('/diaries')
+    await pickRemoteOption(page, 'Приказ', orderOptionLabel(orderNumber))
     await expect(page.getByRole('row').filter({ hasText: PERIOD_LABEL }).first()).toBeVisible()
   })
 
@@ -204,6 +208,7 @@ test.describe('orders and assignments', () => {
 
     // The diary was created together with the assignment
     await page.goto('/diaries')
+    await pickRemoteOption(page, 'Приказ', orderOptionLabel(orderNumber))
     const diaryRow = page.getByRole('row').filter({ hasText: PERIOD_LABEL }).first()
     await expect(diaryRow).toBeVisible()
     await diaryRow.getByRole('link', { name: 'Открыть' }).click()
@@ -237,6 +242,7 @@ test.describe('orders and assignments', () => {
     await expect(page.getByRole('row').filter({ hasText: otherOrgName })).toHaveCount(0)
 
     await page.goto('/diaries')
+    await pickRemoteOption(page, 'Приказ', orderOptionLabel(orderNumber))
     await expect(page.getByRole('row').filter({ hasText: PERIOD_LABEL })).toHaveCount(0)
   })
 

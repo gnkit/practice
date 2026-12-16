@@ -23,9 +23,7 @@ final class DiaryActivity
         $diary->loadMissing(['weeks.confirmations', 'reviewers']);
 
         $weekActivity = $diary->weeks->contains(
-            static fn (DiaryWeek $week): bool => $week->status !== DiaryWeekStatus::Draft
-                || $week->report_path !== null
-                || $week->confirmations->isNotEmpty(),
+            static fn (DiaryWeek $week): bool => self::hasWeekData($week),
         );
 
         if ($weekActivity) {

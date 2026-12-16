@@ -308,4 +308,37 @@ class UserIndexTest extends TestCase
             'group_id' => $activeGroupId,
         ]);
     }
+
+    public function test_users_export_escapes_formula_cells(): void
+    {
+        $formula = User::factory()->create([
+            'iin' => '990101300777',
+            'last_name' => '=1+1',
+            'first_name' => '+2',
+            'middle_name' => '-3',
+            'email' => '@cmd',
+        ]);
+        $formula->assignRole('student');
+
+        $normal = User::factory()->create([
+            'iin' => '990101300778',
+            'last_name' => 'Иванов',
+            'first_name' => 'Иван',
+            'middle_name' => 'Иванович',
+            'email' => 'normal@example.kz',
+        ]);
+        $normal->assignRole('student');
+
+        $csv = (string) $this->actingAs($this->userWithRole('admin'))
+            ->get('/api/v1/users/export')
+            ->assertOk()
+            ->streamedContent();
+
+        $this->assertStringContainsString("'=1+1", $csv);
+        $this->assertStringContainsString("'+2", $csv);
+        $this->assertStringContainsString("'-3", $csv);
+        $this->assertStringContainsString("'@cmd", $csv);
+        $this->assertStringContainsString('Иванов', $csv);
+        $this->assertStringContainsString('normal@example.kz', $csv);
+    }
 }

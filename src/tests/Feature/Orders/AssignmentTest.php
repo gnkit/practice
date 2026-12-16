@@ -682,6 +682,32 @@ class AssignmentTest extends TestCase
         $this->assertDatabaseMissing('audit_logs', ['action' => 'diary.dates_updated']);
     }
 
+    public function test_staff_cannot_delete_assignment_after_a_student_comment(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $staff = $this->userWithPermissions(
+            ['orders.view', 'assignments.manage'],
+            ['department_id' => $department->id],
+        );
+
+        $id = $this->actingAs($this->userWithRole('admin'))
+            ->postJson('/api/v1/assignments', $this->payload(['student_id' => $student->id]))
+            ->assertCreated()
+            ->json('data.id');
+
+        /** @var Assignment $assignment */
+        $assignment = Assignment::query()->findOrFail($id);
+        $assignment->diary()->firstOrFail()->weeks()->update(['student_comment' => 'Комментарий']);
+
+        $this->actingAs($staff)
+            ->deleteJson("/api/v1/assignments/{$id}")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'assignment_locked');
+
+        $this->assertDatabaseHas('assignments', ['id' => $id]);
+    }
+
     public function test_assignment_can_be_edited_after_activity_without_date_fields(): void
     {
         $department = Department::factory()->create();

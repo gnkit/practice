@@ -5,6 +5,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthUser } from '../api/authApi'
 import { SetPasswordPage } from './SetPasswordPage'
 
+function authUser(overrides: Partial<AuthUser> = {}): AuthUser {
+  return {
+    id: 1,
+    iin: '990000000001',
+    last_name: 'Иванов',
+    first_name: 'Иван',
+    middle_name: null,
+    full_name: 'Иванов Иван',
+    email: null,
+    status: 'active',
+    auth_provider: 'local',
+    must_change_password: false,
+    course: null,
+    roles: ['student'],
+    role_labels: { student: 'Студент' },
+    active_role: 'student',
+    active_role_label: 'Студент',
+    active_role_scope: 'placement',
+    permissions: [],
+    ...overrides,
+  }
+}
+
 const mocks = vi.hoisted(() => ({
   setPasswordByToken: vi.fn(),
 }))
@@ -35,7 +58,7 @@ describe('SetPasswordPage', () => {
 
   it('reads the token from the url fragment and clears it after success', async () => {
     window.location.hash = '#one-time-token'
-    mocks.setPasswordByToken.mockResolvedValue({ id: 1 } as AuthUser)
+    mocks.setPasswordByToken.mockResolvedValue(authUser())
 
     renderPage()
 

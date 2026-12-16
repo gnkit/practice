@@ -220,6 +220,9 @@ export function OrderEditorPage() {
   })
   const placement = placementQuery.data
   const isGlobalRole = user?.active_role_scope === 'global'
+  const placementFailed = !isGlobalRole && placementQuery.isError
+  const placementUnavailable =
+    !isGlobalRole && Boolean(user?.id) && (placementQuery.isPending || placementQuery.isError)
   const scopedFacultyId = isGlobalRole ? undefined : placement?.faculty?.id
   const scopedDepartmentId = isGlobalRole ? undefined : placement?.department?.id
 
@@ -432,6 +435,9 @@ export function OrderEditorPage() {
       />
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {placementFailed ? (
+        <Alert variant="destructive">{t('orders.editor.placementLoadFailed')}</Alert>
+      ) : null}
       {order?.status === 'signed' ? <Alert>{t('orders.editor.signedLocked')}</Alert> : null}
       {order?.status === 'on_approval' ? (
         <Alert>{t('orders.approval.onApprovalLocked')}</Alert>
@@ -633,7 +639,13 @@ export function OrderEditorPage() {
               {scopedFacultyId ? (
                 <div>
                   <Label htmlFor="order-faculty">{t('orders.editor.faculty')}</Label>
-                  <Input id="order-faculty" value={placement?.faculty?.name ?? ''} disabled />
+                  <Input
+                    id="order-faculty"
+                    value={
+                      orderId > 0 ? (order?.faculty?.name ?? '') : (placement?.faculty?.name ?? '')
+                    }
+                    disabled
+                  />
                 </div>
               ) : (
                 <ReferenceSelect
@@ -645,13 +657,21 @@ export function OrderEditorPage() {
                     setHeader({ ...header, faculty_id: value })
                   }}
                   placeholder={t('orders.editor.faculty')}
-                  enabled={!readOnly}
+                  enabled={!readOnly && !placementUnavailable}
                 />
               )}
               {scopedDepartmentId ? (
                 <div>
                   <Label htmlFor="order-department">{t('orders.editor.department')}</Label>
-                  <Input id="order-department" value={placement?.department?.name ?? ''} disabled />
+                  <Input
+                    id="order-department"
+                    value={
+                      orderId > 0
+                        ? (order?.department?.name ?? '')
+                        : (placement?.department?.name ?? '')
+                    }
+                    disabled
+                  />
                 </div>
               ) : (
                 <ReferenceSelect
@@ -663,7 +683,7 @@ export function OrderEditorPage() {
                     setHeader({ ...header, department_id: value })
                   }}
                   placeholder={t('orders.editor.department')}
-                  enabled={!readOnly}
+                  enabled={!readOnly && !placementUnavailable}
                   filter={
                     scopedFacultyId
                       ? { faculty_id: scopedFacultyId }
@@ -763,7 +783,10 @@ export function OrderEditorPage() {
                   {t('orders.editor.unsavedChanges')}
                 </span>
               ) : null}
-              <Button onClick={() => saveHeader.mutate()} disabled={saveHeader.isPending}>
+              <Button
+                onClick={() => saveHeader.mutate()}
+                disabled={saveHeader.isPending || placementUnavailable}
+              >
                 {saveHeader.isPending ? <Spinner /> : t('orders.editor.saveHeader')}
               </Button>
             </>

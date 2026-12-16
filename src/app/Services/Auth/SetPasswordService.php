@@ -51,17 +51,32 @@ final class SetPasswordService
             }
 
             if ($user->status === UserStatus::Blocked) {
-                return ['error' => 'account_blocked', 'user' => $user, 'invitation' => $invitation];
+                return [
+                    'error' => 'account_blocked',
+                    'user' => $user,
+                    'invitation' => $invitation,
+                    'purpose' => $invitation->purpose,
+                ];
             }
 
             if ($invitation->purpose === UserInvitation::PURPOSE_ACTIVATION
                 && $user->status !== UserStatus::Pending) {
-                return ['error' => 'already_activated', 'user' => $user, 'invitation' => $invitation];
+                return [
+                    'error' => 'already_activated',
+                    'user' => $user,
+                    'invitation' => $invitation,
+                    'purpose' => $invitation->purpose,
+                ];
             }
 
             if ($invitation->purpose === UserInvitation::PURPOSE_PASSWORD_RESET
                 && $user->status !== UserStatus::Active) {
-                return ['error' => 'not_active', 'user' => $user, 'invitation' => $invitation];
+                return [
+                    'error' => 'not_active',
+                    'user' => $user,
+                    'invitation' => $invitation,
+                    'purpose' => $invitation->purpose,
+                ];
             }
 
             $updated = UserInvitation::query()
@@ -106,7 +121,7 @@ final class SetPasswordService
 
         $error = $result['error'] ?? null;
 
-        if ($error === 'invalid_invitation' || ! isset($result['user'], $result['invitation'], $result['purpose'])) {
+        if ($error === 'invalid_invitation' || ! isset($result['user'], $result['invitation'])) {
             $this->audit->record(null, 'auth.password_link_failed', User::class, null, [], [
                 'reason' => 'invalid_invitation',
             ]);

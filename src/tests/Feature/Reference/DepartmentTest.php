@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Program;
+use App\Models\ProgramGroup;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -92,6 +93,20 @@ class DepartmentTest extends TestCase
             ->postJson('/api/v1/departments', ['faculty_id' => 999999, 'name_ru' => 'Фантом'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('faculty_id');
+    }
+
+    public function test_department_with_program_groups_cannot_be_deleted(): void
+    {
+        $department = Department::factory()->create();
+        ProgramGroup::factory()->create(['department_id' => $department->id]);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->deleteJson("/api/v1/departments/{$department->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'reference_in_use');
+
+        $this->assertDatabaseHas('departments', ['id' => $department->id]);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'department.deleted']);
     }
 
     public function test_department_with_programs_cannot_be_deleted(): void

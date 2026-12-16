@@ -11,6 +11,7 @@ use App\Http\Requests\Reference\UpdateDepartmentRequest;
 use App\Http\Resources\DepartmentResource;
 use App\Models\Department;
 use App\Models\Order;
+use App\Models\ProgramGroup;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\ReferenceDeletion;
@@ -90,6 +91,7 @@ class DepartmentController extends Controller
             $before,
             static fn (Model $locked): bool => $locked instanceof Department
                 && ! $locked->programs()->exists()
+                && ! ProgramGroup::query()->where('department_id', $locked->id)->exists()
                 && ! User::query()->where('department_id', $locked->id)->exists()
                 && ! Order::query()->where('department_id', $locked->id)->exists(),
         );

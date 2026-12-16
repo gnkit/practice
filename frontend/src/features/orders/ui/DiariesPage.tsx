@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -24,6 +24,8 @@ import { OpenSubmissionBulkDialog } from './OpenSubmissionBulkDialog'
 
 /** Server limit for one group extension (BulkOpenSubmissionRequest). */
 const MAX_BULK_DIARIES = 100
+
+const EMPTY_SELECTION = new Map<number, DiaryItem>()
 
 /**
  * A diary the server will actually extend: the actor may manage its window
@@ -93,8 +95,43 @@ export function DiariesPage() {
   const institutionFilter = filters.institution_id ?? ''
   const tutorFilter = filters.tutor_id ?? ''
   const statusFilter = filters.status ?? ''
-  /** Snapshot of the ticked rows, so selection survives pagination. */
-  const [selected, setSelected] = useState<Map<number, DiaryItem>>(new Map())
+  const filterFingerprint = [
+    orderFilter,
+    studentFilter,
+    institutionFilter,
+    tutorFilter,
+    statusFilter,
+  ].join('|')
+  /**
+   * Snapshot of the ticked rows, so selection survives pagination. It is
+   * scoped to the filter context: when URL filters change without an onChange
+   * (navigation/history), the old selection is no longer current and hidden
+   * rows must not leak into the bulk dialog.
+   */
+  const [selection, setSelectionState] = useState(() => ({
+    fingerprint: filterFingerprint,
+    selected: new Map<number, DiaryItem>(),
+  }))
+  const selected =
+    selection.fingerprint === filterFingerprint ? selection.selected : EMPTY_SELECTION
+  const setSelected = useCallback(
+    (
+      next: Map<number, DiaryItem> | ((current: Map<number, DiaryItem>) => Map<number, DiaryItem>),
+    ) => {
+      setSelectionState((current) => {
+        const base =
+          current.fingerprint === filterFingerprint
+            ? current.selected
+            : new Map<number, DiaryItem>()
+
+        return {
+          fingerprint: filterFingerprint,
+          selected: typeof next === 'function' ? next(base) : next,
+        }
+      })
+    },
+    [filterFingerprint],
+  )
 
   const { rows, meta, isLoading, error, refetch } = useResourceList<DiaryItem>('diaries', {
     page,
@@ -327,9 +364,6 @@ export function DiariesPage() {
             load={loadOrderOptions}
             onChange={(value) => {
               setFilter('order_id', value)
-              // The snapshot is kept for pagination only; a new filter is a
-              // new selection context, so hidden rows must not leak into it.
-              setSelected(new Map())
             }}
           />
 
@@ -341,7 +375,6 @@ export function DiariesPage() {
             placeholder={t('orders.filters.allStudents')}
             onChange={(value) => {
               setFilter('student_id', value)
-              setSelected(new Map())
             }}
           />
 
@@ -354,7 +387,6 @@ export function DiariesPage() {
             load={loadInstitutionOptions}
             onChange={(value) => {
               setFilter('institution_id', value)
-              setSelected(new Map())
             }}
           />
 
@@ -366,7 +398,6 @@ export function DiariesPage() {
             placeholder={t('orders.filters.allTutors')}
             onChange={(value) => {
               setFilter('tutor_id', value)
-              setSelected(new Map())
             }}
           />
 
@@ -377,7 +408,6 @@ export function DiariesPage() {
               value={statusFilter}
               onChange={(event) => {
                 setFilter('status', event.target.value)
-                setSelected(new Map())
               }}
             >
               <option value="">{t('orders.filters.allStatuses')}</option>

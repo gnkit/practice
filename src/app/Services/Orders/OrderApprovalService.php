@@ -14,7 +14,9 @@ use App\Services\AuditLogger;
 use App\Services\Notifications\PracticeNotificationService;
 use App\Support\DataScope;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Internal order approval workflow (spec 119). Every transition locks the
@@ -297,8 +299,21 @@ final class OrderApprovalService
                 throw new AuthorizationException(__('messages.orders.approval.not_allowed'));
             }
 
-            $locked->forceFill(['status' => OrderStatus::Draft])->save();
-            $this->audit->log($actor, 'order.reopened', $locked, [], ['reason' => $reason]);
+            if ($locked->assignments()->exists()) {
+                throw new ApiConflictException('order_has_assignments', __('messages.orders.in_use'));
+            }
+
+            $before = [
+                'number' => $locked->number,
+                'registered_at' => $locked->registered_at?->toDateString(),
+            ];
+
+            $locked->forceFill([
+                'status' => OrderStatus::Draft,
+                'number' => null,
+                'registered_at' => null,
+            ])->save();
+            $this->audit->log($actor, 'order.reopened', $locked, $before, ['reason' => $reason]);
             $this->notifyAuthor($locked, 'orderReopened');
 
             return $locked->refresh();
@@ -352,11 +367,22 @@ final class OrderApprovalService
                 'decided_at' => now(),
             ])->save();
 
-            $locked->forceFill([
-                'number' => $data['number'],
-                'registered_at' => $data['registered_at'],
-                'status' => OrderStatus::Signed,
-            ])->save();
+            try {
+                $locked->forceFill([
+                    'number' => $data['number'],
+                    'registered_at' => $data['registered_at'],
+                    'status' => OrderStatus::Signed,
+                ])->save();
+            } catch (UniqueConstraintViolationException) {
+                // Validation checked uniqueness on read; a concurrent sign of
+                // another order can still hit the DB unique index. Keep the
+                // same 422 contract as SignOrderRequest.
+                throw ValidationException::withMessages([
+                    'number' => __('validation.unique', [
+                        'attribute' => __('validation.attributes.number'),
+                    ]),
+                ]);
+            }
 
             $this->audit->log($actor, 'order.signed', $locked, $before, [
                 'number' => $locked->number,

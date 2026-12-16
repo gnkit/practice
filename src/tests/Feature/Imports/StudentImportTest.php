@@ -18,6 +18,7 @@ use App\Services\Imports\UserImportService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsSpreadsheets;
@@ -90,6 +91,28 @@ class StudentImportTest extends TestCase
             ->assertJsonPath('data.counts.errors', 1);
 
         $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_preview_stores_rows_with_unescaped_unicode_matching_the_size_guard(): void
+    {
+        $this->actingAs($this->userWithRole('admin'))
+            ->post('/api/v1/imports/students', ['file' => $this->spreadsheet($this->rows())], [
+                'Accept' => 'application/json',
+            ])
+            ->assertCreated();
+
+        /** @var ImportBatch $batch */
+        $batch = ImportBatch::query()->latest('id')->firstOrFail();
+
+        $raw = (string) DB::table('import_batches')->where('id', $batch->id)->value('rows');
+
+        $this->assertStringContainsString('Иванов', $raw);
+        $this->assertStringNotContainsString('\u0418', $raw);
+
+        $this->actingAs($this->userWithRole('admin'))
+            ->getJson("/api/v1/imports/{$batch->id}")
+            ->assertOk()
+            ->assertJsonPath('data.rows.0.data.last_name', 'Иванов');
     }
 
     public function test_only_the_first_visible_sheet_is_imported(): void

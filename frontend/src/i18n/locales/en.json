@@ -923,6 +923,7 @@
       "localeRu": "Russian",
       "faculty": "Faculty",
       "department": "Department",
+      "placementLoadFailed": "Could not load your access scope. Reload the page and try again.",
       "titleField": "Title",
       "preamble": "Preamble",
       "basis": "Basis",

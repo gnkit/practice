@@ -136,6 +136,11 @@ test.describe('week submission', () => {
     expect(createdOrder.sectionStatus).toBe(201)
     trackCleanup(`/api/v1/orders/${createdOrder.body.data.id}`)
 
+    await page.goto('/orders')
+    await page.reload()
+    await page.getByLabel('Поиск по номеру').fill(orderTitle)
+    await expect(page.getByRole('row')).toHaveCount(2)
+
     // A second reviewer to manage later
     const reviewerName = `E2E Предметник ${tag}`
     const reviewerIin = uniqueIin()

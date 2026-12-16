@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ActiveRoleScope } from '@/features/auth/api/authApi'
 import type { RemoteSelectProps } from '@/shared/ui/RemoteSelect'
 import type { OrderDetailItem, OrderGroupStudentItem } from '../api/ordersApi'
 import { OrderEditorPage } from './OrderEditorPage'
@@ -10,7 +11,7 @@ import { OrderEditorPage } from './OrderEditorPage'
 const mocks = vi.hoisted(() => ({
   paramsId: '5',
   permissions: ['orders.manage'] as string[],
-  activeRoleScope: null as string | null,
+  activeRoleScope: 'placement' as ActiveRoleScope | null,
   createOrderGroup: vi.fn(),
   bulkAddOrderStudents: vi.fn(),
   updateOrderStudent: vi.fn(),
@@ -237,7 +238,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.paramsId = '5'
   mocks.permissions = ['orders.manage']
-  mocks.activeRoleScope = null
+  mocks.activeRoleScope = 'placement'
   mocks.listGroupStudents.mockResolvedValue([
     { id: 1001, full_name: 'Иванов Иван', iin: '1' },
     { id: 1002, full_name: 'Петров Пётр', iin: '2' },
@@ -481,6 +482,7 @@ describe('OrderEditorPage group card', () => {
     const api = await import('../api/ordersApi')
     mocks.paramsId = ''
     mocks.permissions = ['orders.manage', 'reports.view_all']
+    mocks.activeRoleScope = 'department'
     mocks.getUser.mockResolvedValue({
       id: 1,
       full_name: 'Сотрудник Кафедры',
@@ -493,6 +495,7 @@ describe('OrderEditorPage group card', () => {
 
     await waitFor(() => expect(screen.getByDisplayValue('Мой факультет')).toBeDisabled())
     expect(screen.getByDisplayValue('Моя кафедра')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Сохранить документ' })).toBeEnabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить документ' }))
 
@@ -505,7 +508,56 @@ describe('OrderEditorPage group card', () => {
     )
   })
 
+  it('locks scoped placement fields and save while the placement request is pending', async () => {
+    mocks.paramsId = ''
+    mocks.activeRoleScope = 'department'
+    let resolvePlacement: ((value: unknown) => void) | undefined
+    mocks.getUser.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePlacement = resolve
+      }),
+    )
+
+    renderEditorRaw()
+
+    const save = await screen.findByRole('button', { name: 'Сохранить документ' })
+    expect(save).toBeDisabled()
+    expect(screen.getByLabelText('Факультет')).toBeDisabled()
+    expect(screen.getByLabelText('Кафедра')).toBeDisabled()
+
+    resolvePlacement?.({
+      id: 1,
+      full_name: 'Сотрудник Кафедры',
+      faculty: { id: 6, name: 'Мой факультет' },
+      department: { id: 33, name: 'Моя кафедра' },
+    })
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Сохранить документ' })).toBeEnabled(),
+    )
+    expect(screen.getByDisplayValue('Мой факультет')).toBeDisabled()
+    expect(screen.getByDisplayValue('Моя кафедра')).toBeDisabled()
+  })
+
+  it('shows an error and keeps save disabled when the placement request fails', async () => {
+    mocks.paramsId = ''
+    mocks.activeRoleScope = 'department'
+    mocks.getUser.mockRejectedValue(new Error('boom'))
+
+    renderEditorRaw()
+
+    expect(
+      await screen.findByText(
+        'Не удалось загрузить вашу область доступа. Обновите страницу и попробуйте снова.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить документ' })).toBeDisabled()
+    expect(screen.getByLabelText('Факультет')).toBeDisabled()
+    expect(screen.getByLabelText('Кафедра')).toBeDisabled()
+  })
+
   it('keeps placement fields editable for a global role with a placement profile', async () => {
+    const api = await import('../api/ordersApi')
     mocks.paramsId = ''
     mocks.permissions = ['orders.manage', 'orders.view_all']
     mocks.activeRoleScope = 'global'
@@ -515,6 +567,7 @@ describe('OrderEditorPage group card', () => {
       faculty: { id: 6, name: 'Мой факультет' },
       department: { id: 33, name: 'Моя кафедра' },
     })
+    vi.mocked(api.createOrder).mockResolvedValue(order())
 
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -526,6 +579,16 @@ describe('OrderEditorPage group card', () => {
     expect(screen.getByLabelText('Факультет')).toBeEnabled()
     expect(screen.getByLabelText('Кафедра')).toBeEnabled()
     expect(screen.queryByDisplayValue('Мой факультет')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить документ' }))
+
+    await waitFor(() => expect(api.createOrder).toHaveBeenCalledTimes(1))
+    expect(api.createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        faculty_id: null,
+        department_id: null,
+      }),
+    )
   })
 
   it('does not send draft number or registration date with the header payload', async () => {
@@ -546,7 +609,7 @@ describe('OrderEditorPage group card', () => {
     expect(payload).not.toHaveProperty('registered_at')
   })
 
-  it('locks faculty and department to the editor placement', async () => {
+  it('shows the existing order placement in locked fields for a scoped editor', async () => {
     mocks.getUser.mockResolvedValue({
       id: 1,
       full_name: 'Сотрудник Кафедры',
@@ -557,12 +620,20 @@ describe('OrderEditorPage group card', () => {
       department: { id: 33, name: 'Моя кафедра' },
     })
 
-    await renderEditor(order())
+    await renderEditor(
+      order({
+        faculty_id: 6,
+        department_id: 44,
+        faculty: { id: 6, name: 'Факультет приказа' },
+        department: { id: 44, name: 'Кафедра приказа' },
+      }),
+    )
 
     fireEvent.click(screen.getByRole('tab', { name: /Документ/ }))
 
-    expect(await screen.findByDisplayValue('Мой факультет')).toBeDisabled()
-    expect(screen.getByDisplayValue('Моя кафедра')).toBeDisabled()
+    expect(await screen.findByDisplayValue('Факультет приказа')).toBeDisabled()
+    expect(screen.getByDisplayValue('Кафедра приказа')).toBeDisabled()
+    expect(screen.queryByDisplayValue('Моя кафедра')).not.toBeInTheDocument()
   })
 
   it('stores extra places only in the label, main place as the FK', async () => {

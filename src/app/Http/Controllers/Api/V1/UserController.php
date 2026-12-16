@@ -15,6 +15,7 @@ use App\Services\AuditLogger;
 use App\Services\Users\UserAdminService;
 use App\Services\Users\UserRoleService;
 use App\Support\DataScope;
+use App\Support\FormulaCell;
 use App\Support\SearchTerm;
 use App\Support\UserPlacement;
 use Illuminate\Database\Eloquent\Builder;
@@ -109,18 +110,21 @@ class UserController extends Controller
                 $query->chunk(500, static function (Collection $users) use ($stream): void {
                     /** @var User $user */
                     foreach ($users as $user) {
-                        fputcsv($stream, [
-                            $user->iin,
-                            $user->last_name,
-                            $user->first_name,
-                            $user->middle_name,
-                            $user->email,
-                            $user->getRoleNames()->implode(','),
-                            $user->status->value,
-                            $user->must_change_password ? '1' : '0',
-                            $user->last_login_at?->toIso8601String(),
-                            $user->password_changed_at?->toIso8601String(),
-                        ], ',', '"', '');
+                        fputcsv($stream, array_map(
+                            static fn (?string $cell): ?string => $cell === null ? null : FormulaCell::escape($cell),
+                            [
+                                $user->iin,
+                                $user->last_name,
+                                $user->first_name,
+                                $user->middle_name,
+                                $user->email,
+                                $user->getRoleNames()->implode(','),
+                                $user->status->value,
+                                $user->must_change_password ? '1' : '0',
+                                $user->last_login_at?->toIso8601String(),
+                                $user->password_changed_at?->toIso8601String(),
+                            ],
+                        ), ',', '"', '');
                     }
                 });
 

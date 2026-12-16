@@ -54,7 +54,7 @@ class OrderController extends Controller
         $user = $request->user();
 
         $query = Order::query()
-            ->with(['periods', 'author', 'practiceType', 'faculty', 'approvals.user'])
+            ->with(['periods', 'author', 'practiceType', 'faculty', 'department', 'approvals.user'])
             ->withMin('sections as period_starts_on', 'starts_on')
             ->withMax('sections as period_ends_on', 'ends_on')
             ->withCount([
@@ -177,6 +177,8 @@ class OrderController extends Controller
         $order->load([
             'periods',
             'practiceType',
+            'faculty',
+            'department',
             'author',
             'approvals.user',
             'approvals.actedBy',

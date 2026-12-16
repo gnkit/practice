@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Exports\Concerns;
 
+use App\Support\FormulaCell;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 
@@ -16,8 +17,8 @@ trait SanitizesFormulaCells
 {
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (is_string($value) && preg_match('/^[=+\-@]/', $value) === 1) {
-            $value = "'".$value;
+        if (is_string($value)) {
+            $value = FormulaCell::escape($value);
         }
 
         return (new DefaultValueBinder)->bindValue($cell, $value);

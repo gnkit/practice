@@ -38,7 +38,7 @@ class ImportBatch extends Model
     protected function casts(): array
     {
         return [
-            'rows' => 'array',
+            'rows' => 'json:unicode',
             'counts' => 'array',
             'status' => ImportBatchStatus::class,
         ];

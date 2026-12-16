@@ -3,6 +3,9 @@ import { axiosApi, initCsrf } from '@/shared/api/axiosApi'
 
 export type UserStatus = 'pending' | 'active' | 'blocked'
 
+/** Active-role scope returned by `GET /auth/me` and auth responses. */
+export type ActiveRoleScope = 'global' | 'faculty' | 'department' | 'placement'
+
 export interface AuthUser {
   id: number
   iin: string | null
@@ -21,7 +24,7 @@ export interface AuthUser {
   role_labels: Record<string, string>
   active_role: string | null
   active_role_label: string | null
-  active_role_scope: string | null
+  active_role_scope: ActiveRoleScope | null
   permissions: string[]
 }
 

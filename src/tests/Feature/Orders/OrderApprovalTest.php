@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Orders;
 
 use App\Enums\OrderStatus;
+use App\Models\Assignment;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Faculty;
@@ -26,6 +27,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -429,6 +431,121 @@ class OrderApprovalTest extends TestCase
 
         $this->assertDatabaseCount('order_approvals', 1);
         $this->assertDatabaseCount('assignments', 0);
+    }
+
+    public function test_reopen_is_rejected_with_assignments_and_clears_the_number_draft(): void
+    {
+        $order = $this->order([
+            ['role' => 'rector', 'user_id' => $this->rector->id],
+        ]);
+        $this->actingAs($this->staff)->postJson("/api/v1/orders/{$order->id}/submit")->assertOk();
+        $this->actingAs($this->rector)
+            ->postJson("/api/v1/orders/{$order->id}/sign", [
+                'number' => '720',
+                'registered_at' => '2026-12-16',
+            ])
+            ->assertOk();
+
+        $assignment = Assignment::factory()->create([
+            'order_id' => $order->id,
+            'student_id' => $this->student->id,
+            'institution_id' => $this->institution->id,
+            'tutor_id' => $this->teacher->id,
+        ]);
+
+        $admin = $this->userWithRole('admin');
+        $this->actingAs($admin)
+            ->postJson("/api/v1/orders/{$order->id}/revert-sign")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.number', '720');
+
+        $this->actingAs($this->office)
+            ->postJson("/api/v1/orders/{$order->id}/reopen", ['reason' => 'Нужно исправить'])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'order_has_assignments');
+
+        $this->assertSame(OrderStatus::Approved, $order->fresh()->status);
+        $this->assertSame('720', $order->fresh()->number);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'order.reopened']);
+
+        $assignment->delete();
+
+        $this->actingAs($this->office)
+            ->postJson("/api/v1/orders/{$order->id}/reopen", ['reason' => 'Нужно исправить'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.number', null)
+            ->assertJsonPath('data.registered_at', null);
+
+        /** @var AuditLog $audit */
+        $audit = AuditLog::query()
+            ->where('action', 'order.reopened')
+            ->where('entity_id', $order->id)
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame('720', $audit->before['number'] ?? null);
+        $this->assertSame('2026-12-16', $audit->before['registered_at'] ?? null);
+        $this->assertSame('Нужно исправить', $audit->after['reason'] ?? null);
+
+        $this->actingAs($this->staff)
+            ->postJson("/api/v1/orders/{$order->id}/submit")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+
+        $this->actingAs($this->rector)
+            ->postJson("/api/v1/orders/{$order->id}/sign", [
+                'number' => '721',
+                'registered_at' => '2026-12-17',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'signed')
+            ->assertJsonPath('data.number', '721');
+    }
+
+    public function test_sign_with_a_number_taken_concurrently_returns_a_validation_error(): void
+    {
+        $first = $this->order([
+            ['role' => 'rector', 'user_id' => $this->rector->id],
+        ]);
+        $second = $this->order([
+            ['role' => 'rector', 'user_id' => $this->rector->id],
+        ]);
+        $originalNumber = $second->number;
+
+        $this->actingAs($this->staff)->postJson("/api/v1/orders/{$first->id}/submit")->assertOk();
+        $this->actingAs($this->staff)->postJson("/api/v1/orders/{$second->id}/submit")->assertOk();
+
+        $this->actingAs($this->rector)
+            ->postJson("/api/v1/orders/{$first->id}/sign", [
+                'number' => '801',
+                'registered_at' => '2026-12-16',
+            ])
+            ->assertOk();
+
+        try {
+            app(OrderApprovalService::class)->sign($second, $this->rector, [
+                'number' => '801',
+                'registered_at' => '2026-12-16',
+            ]);
+
+            $this->fail('Expected a validation error for the duplicate number.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('number', $exception->errors());
+        }
+
+        $this->assertSame(OrderStatus::Approved, $second->fresh()->status);
+        $this->assertSame($originalNumber, $second->fresh()->number);
+        $this->assertNull($second->fresh()->registered_at);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'order.signed',
+            'entity_id' => $second->id,
+        ]);
+        $this->assertDatabaseHas('order_approvals', [
+            'order_id' => $second->id,
+            'decision' => 'pending',
+        ]);
     }
 
     public function test_submit_route_validation_rejects_bad_routes(): void

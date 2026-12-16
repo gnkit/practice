@@ -52,6 +52,14 @@ class OrderResource extends JsonResource
                     $order->faculty->name_en,
                 ),
             ]),
+            'department' => $this->whenLoaded('department', fn () => $order->department === null ? null : [
+                'id' => $order->department->id,
+                'name' => LocalizedName::resolve(
+                    $order->department->name_ru,
+                    $order->department->name_kk,
+                    $order->department->name_en,
+                ),
+            ]),
             'period_starts_on' => $order->getAttribute('period_starts_on'),
             'period_ends_on' => $order->getAttribute('period_ends_on'),
             'locale' => $order->locale,

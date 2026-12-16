@@ -326,7 +326,7 @@ class DiaryTest extends TestCase
                 'ends_on' => '2026-01-25',
             ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors('ends_on');
+            ->assertJsonPath('code', 'period_week_has_data');
 
         $this->assertSame(2, $diary->weeks()->count());
         $this->assertDatabaseHas('diary_weeks', [
@@ -507,6 +507,65 @@ class DiaryTest extends TestCase
         $this->assertSame(2, $diary->weeks()->count());
     }
 
+    public function test_student_comment_counts_as_activity_and_locks_the_period(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $manager = $this->userWithPermissions(
+            ['diaries.view', 'diaries.manage'],
+            ['department_id' => $department->id],
+        );
+
+        $diary = $this->diaryFor($student);
+        $diary->weeks()->where('number', 1)->update(['student_comment' => 'Первый комментарий']);
+
+        $this->actingAs($manager)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-08',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'period_locked');
+
+        $this->actingAs($manager)
+            ->getJson("/api/v1/diaries/{$diary->id}")
+            ->assertOk()
+            ->assertJsonPath('data.is_period_locked', true)
+            ->assertJsonPath('data.can_update_dates', false);
+
+        $this->assertSame('2026-01-19', $diary->fresh()->starts_on->toDateString());
+        $this->assertSame('2026-02-01', $diary->fresh()->ends_on->toDateString());
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 1,
+            'starts_on' => '2026-01-19',
+            'ends_on' => '2026-01-25',
+        ]);
+    }
+
+    public function test_opened_submission_window_counts_as_activity(): void
+    {
+        $department = Department::factory()->create();
+        $student = $this->userWithRole('student', ['department_id' => $department->id]);
+        $manager = $this->userWithPermissions(
+            ['diaries.view', 'diaries.manage'],
+            ['department_id' => $department->id],
+        );
+
+        $diary = $this->diaryFor($student);
+        $diary->weeks()->where('number', 1)->update(['submission_open_until' => '2026-01-27']);
+
+        $this->actingAs($manager)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-19',
+                'ends_on' => '2026-02-08',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'period_locked');
+
+        $this->assertSame('2026-02-01', $diary->fresh()->ends_on->toDateString());
+    }
+
     public function test_scoped_manage_past_staff_can_extend_and_trim_after_activity(): void
     {
         $department = Department::factory()->create();
@@ -589,10 +648,9 @@ class DiaryTest extends TestCase
             ->assertJsonPath('data.ends_on', '2026-01-26');
     }
 
-    public function test_period_update_without_activity_shifts_drafts_and_keeps_comments(): void
+    public function test_period_update_without_activity_shifts_drafts(): void
     {
         $diary = $this->diaryFor($this->student);
-        $diary->weeks()->where('number', 1)->update(['student_comment' => 'Комментарий']);
 
         $this->actingAs($this->admin)
             ->patchJson("/api/v1/diaries/{$diary->id}", [
@@ -609,8 +667,30 @@ class DiaryTest extends TestCase
         $this->assertDatabaseHas('diary_weeks', [
             'diary_id' => $diary->id,
             'number' => 1,
-            'student_comment' => 'Комментарий',
             'starts_on' => '2026-01-26',
+            'ends_on' => '2026-02-01',
+        ]);
+    }
+
+    public function test_student_comment_blocks_shifting_the_period(): void
+    {
+        $diary = $this->diaryFor($this->student);
+        $diary->weeks()->where('number', 1)->update(['student_comment' => 'Комментарий']);
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/v1/diaries/{$diary->id}", [
+                'starts_on' => '2026-01-26',
+                'ends_on' => '2026-02-08',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'period_start_locked');
+
+        $this->assertSame('2026-01-19', $diary->fresh()->starts_on->toDateString());
+        $this->assertDatabaseHas('diary_weeks', [
+            'diary_id' => $diary->id,
+            'number' => 1,
+            'student_comment' => 'Комментарий',
+            'starts_on' => '2026-01-19',
         ]);
     }
 

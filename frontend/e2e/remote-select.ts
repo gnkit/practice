@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /**
  * `RemoteSelect` loads only the first server page, so on a reused dev database
@@ -6,7 +6,7 @@ import type { Locator } from '@playwright/test'
  * user follows) before selecting the option.
  */
 export async function pickRemoteOption(
-  dialog: Locator,
+  dialog: Page | Locator,
   field: string,
   option: string,
 ): Promise<void> {

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api-error'
 import type { RemoteSelectProps } from '@/shared/ui/RemoteSelect'
@@ -129,6 +129,23 @@ function renderPage() {
     <MemoryRouter>
       <DiariesPage />
     </MemoryRouter>,
+  )
+}
+
+function NavProbe() {
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  return (
+    <div>
+      <button type="button" onClick={() => navigate('/diaries')}>
+        to-empty
+      </button>
+      <button type="button" onClick={() => navigate('/diaries?status=submitted&page=2')}>
+        to-page-2
+      </button>
+      <span data-testid="location">{location.search}</span>
+    </div>
   )
 }
 
@@ -441,5 +458,45 @@ describe('DiariesPage bulk submission extension', () => {
         screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
       ).not.toBeChecked()
     })
+  })
+
+  it('clears hidden selection when URL filters change without an onChange', () => {
+    permissions = ['diaries.view', 'orders.view', 'diaries.extend_submission']
+
+    render(
+      <MemoryRouter initialEntries={['/diaries?status=submitted']}>
+        <DiariesPage />
+        <NavProbe />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
+    expect(screen.getByRole('button', { name: 'Продлить просроченные (1)' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'to-empty' }))
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }),
+    ).not.toBeChecked()
+    expect(
+      screen.queryByRole('button', { name: 'Продлить просроченные (1)' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps selection when the URL changes only the page', () => {
+    permissions = ['diaries.view', 'orders.view', 'diaries.extend_submission']
+
+    render(
+      <MemoryRouter initialEntries={['/diaries?status=submitted']}>
+        <DiariesPage />
+        <NavProbe />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' }))
+    fireEvent.click(screen.getByRole('button', { name: 'to-page-2' }))
+
+    expect(screen.getByRole('checkbox', { name: 'Выбрать дневник: Иван Студентов' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Продлить просроченные (1)' })).toBeInTheDocument()
   })
 })

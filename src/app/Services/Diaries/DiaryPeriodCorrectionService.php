@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  * Staff-scoped correction of wrongly entered week dates.
  *
  * The correction moves dates, may explicitly delete a trailing suffix and
- * append new draft weeks. Statuses, files and school confirmations of
+ * append new draft weeks. Statuses, files and organization confirmations of
  * remaining weeks are preserved.
  */
 final class DiaryPeriodCorrectionService
@@ -33,7 +33,7 @@ final class DiaryPeriodCorrectionService
         'assignment.student',
         'assignment.institution',
         'assignment.tutor',
-        'weeks.schoolConfirmations.user',
+        'weeks.confirmations.user',
         'reviewers.user',
     ];
 
@@ -72,7 +72,7 @@ final class DiaryPeriodCorrectionService
 
             /** @var Collection<int, DiaryWeek> $weeks */
             $weeks = $locked->weeks()
-                ->with('schoolConfirmations')
+                ->with('confirmations')
                 ->orderBy('number')
                 ->lockForUpdate()
                 ->get()
@@ -143,7 +143,7 @@ final class DiaryPeriodCorrectionService
 
                     // The private file is removed only after this transaction
                     // commits, so a rollback never loses a report that the row
-                    // still points to. School confirmations are removed by
+                    // still points to. Organization confirmations are removed by
                     // the FK cascade.
                     $week->deleteWithoutReportFile();
                 }

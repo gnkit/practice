@@ -11,14 +11,14 @@ const mocks = vi.hoisted(() => ({
   correctPending: false,
   open: vi.fn(),
   close: vi.fn(),
-  confirmSchool: vi.fn(),
-  removeSchool: vi.fn(),
+  confirmWeek: vi.fn(),
+  removeConfirmation: vi.fn(),
   check: vi.fn(),
   returnWeek: vi.fn(),
 }))
 
 vi.mock('@/features/auth/model/useUser', () => ({
-  useUser: () => ({ user: { id: 1, full_name: 'Представитель школы' } }),
+  useUser: () => ({ user: { id: 1, full_name: 'Представитель организации' } }),
 }))
 
 vi.mock('../model/useOrders', async (importOriginal) => {
@@ -32,9 +32,9 @@ vi.mock('../model/useOrders', async (importOriginal) => {
     }),
     useOpenWeekSubmission: () => ({ mutateAsync: mocks.open, isPending: false }),
     useCloseWeekSubmission: () => ({ mutateAsync: mocks.close, isPending: false }),
-    useConfirmSchoolWeek: () => ({ mutateAsync: mocks.confirmSchool, isPending: false }),
-    useRemoveSchoolConfirmation: () => ({
-      mutateAsync: mocks.removeSchool,
+    useConfirmWeek: () => ({ mutateAsync: mocks.confirmWeek, isPending: false }),
+    useRemoveWeekConfirmation: () => ({
+      mutateAsync: mocks.removeConfirmation,
       isPending: false,
     }),
     useCheckWeek: () => ({ mutateAsync: mocks.check, isPending: false }),
@@ -59,10 +59,10 @@ function week(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
     can_return: false,
     can_open_submission: false,
     can_close_submission: false,
-    school_confirmations: [],
-    school_confirmed: false,
-    can_confirm_school: false,
-    can_remove_school_confirmation: false,
+    confirmations: [],
+    confirmed: false,
+    can_confirm: false,
+    can_remove_confirmation: false,
     report: null,
     ...overrides,
   } as DiaryWeekItem
@@ -129,8 +129,8 @@ describe('DiaryWeeksSection', () => {
     mocks.correct.mockResolvedValue(diary())
     mocks.open.mockResolvedValue(week())
     mocks.close.mockResolvedValue(week())
-    mocks.confirmSchool.mockResolvedValue(week())
-    mocks.removeSchool.mockResolvedValue(week())
+    mocks.confirmWeek.mockResolvedValue(week())
+    mocks.removeConfirmation.mockResolvedValue(week())
     mocks.check.mockResolvedValue(week())
     mocks.returnWeek.mockResolvedValue(week())
   })
@@ -223,7 +223,7 @@ describe('DiaryWeeksSection', () => {
       reviewer_comment: 'Комментарий проверяющего',
       submission_open_until: '2026-09-20',
       report: { download_url: '/report', file_name: 'report.pdf' },
-      school_confirmations: [
+      confirmations: [
         {
           id: 1,
           comment: null,
@@ -243,7 +243,7 @@ describe('DiaryWeeksSection', () => {
     expect(within(confirm).getByText('файл отчёта;')).toBeInTheDocument()
     expect(within(confirm).getByText('комментарий студента;')).toBeInTheDocument()
     expect(within(confirm).getByText('комментарий проверяющего;')).toBeInTheDocument()
-    expect(within(confirm).getByText('подтверждения школы: 1;')).toBeInTheDocument()
+    expect(within(confirm).getByText('подтверждения организации: 1;')).toBeInTheDocument()
     expect(within(confirm).getByText('окно сдачи до 20.09.2026.')).toBeInTheDocument()
   })
 
@@ -388,15 +388,17 @@ describe('DiaryWeeksSection', () => {
     expect(await screen.findByText('Комментарий отклонён сервером.')).toBeInTheDocument()
   })
 
-  it('renders the school confirmation column for every role', () => {
+  it('renders the week confirmation column for every role', () => {
     renderSection()
 
-    expect(screen.getByRole('columnheader', { name: 'Подтверждение школы' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('columnheader', { name: 'Подтверждение организации' }),
+    ).toBeInTheDocument()
   })
 
-  it('opens the school form and sends the optional comment', async () => {
+  it('opens the confirmation form and sends the optional comment', async () => {
     const item = diary()
-    item.weeks[0]! = { ...item.weeks[0]!, can_confirm_school: true }
+    item.weeks[0]! = { ...item.weeks[0]!, can_confirm: true }
 
     renderSection(item)
 
@@ -412,19 +414,19 @@ describe('DiaryWeeksSection', () => {
     )
 
     await waitFor(() =>
-      expect(mocks.confirmSchool).toHaveBeenCalledWith({
+      expect(mocks.confirmWeek).toHaveBeenCalledWith({
         weekId: 10,
         comment: 'Замечаний нет',
       }),
     )
   })
 
-  it('keeps only one inline editor open across window and school', () => {
+  it('keeps only one inline editor open across window and confirmation', () => {
     const item = diary()
     item.weeks[0]! = {
       ...item.weeks[0]!,
       can_open_submission: true,
-      can_confirm_school: true,
+      can_confirm: true,
     }
 
     renderSection(item)
@@ -438,20 +440,20 @@ describe('DiaryWeeksSection', () => {
     expect(screen.getByLabelText('Комментарий (необязательно)')).toBeInTheDocument()
   })
 
-  it('removes an own school confirmation after confirmation', async () => {
+  it('removes an own week confirmation after confirmation', async () => {
     const item = diary()
     item.weeks[0]! = {
       ...item.weeks[0]!,
-      school_confirmed: true,
-      school_confirmations: [
+      confirmed: true,
+      confirmations: [
         {
           id: 1,
           comment: 'Замечаний нет',
-          user: { id: 1, full_name: 'Представитель школы' },
+          user: { id: 1, full_name: 'Представитель организации' },
           created_at: null,
         },
       ],
-      can_remove_school_confirmation: true,
+      can_remove_confirmation: true,
     }
 
     renderSection(item)
@@ -459,7 +461,7 @@ describe('DiaryWeeksSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Снять подтверждение' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
 
-    await waitFor(() => expect(mocks.removeSchool).toHaveBeenCalledWith(10))
+    await waitFor(() => expect(mocks.removeConfirmation).toHaveBeenCalledWith(10))
   })
 
   it('keeps the table read-only without the correction permission', () => {

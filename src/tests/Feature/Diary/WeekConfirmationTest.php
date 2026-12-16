@@ -10,11 +10,11 @@ use App\Models\Assignment;
 use App\Models\AuditLog;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
-use App\Models\DiaryWeekSchoolConfirmation;
+use App\Models\DiaryWeekConfirmation;
 use App\Models\Institution;
 use App\Models\User;
-use App\Services\Diaries\DiarySchoolConfirmationService;
 use App\Services\Diaries\DiaryService;
+use App\Services\Diaries\DiaryWeekConfirmationService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,7 +25,7 @@ use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
-class SchoolConfirmationTest extends TestCase
+class WeekConfirmationTest extends TestCase
 {
     use CreatesUsers;
     use RefreshDatabase;
@@ -93,52 +93,52 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", [
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", [
                 'comment' => 'Замечаний нет',
             ])
             ->assertOk()
             ->assertJsonPath('data.status', 'submitted')
-            ->assertJsonPath('data.school_confirmed', true)
-            ->assertJsonPath('data.can_confirm_school', true)
-            ->assertJsonPath('data.school_confirmations.0.comment', 'Замечаний нет')
-            ->assertJsonPath('data.school_confirmations.0.user.id', $this->external->id)
-            ->assertJsonPath('data.school_confirmations.0.user.full_name', $this->external->full_name);
+            ->assertJsonPath('data.confirmed', true)
+            ->assertJsonPath('data.can_confirm', true)
+            ->assertJsonPath('data.confirmations.0.comment', 'Замечаний нет')
+            ->assertJsonPath('data.confirmations.0.user.id', $this->external->id)
+            ->assertJsonPath('data.confirmations.0.user.full_name', $this->external->full_name);
 
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
             'comment' => 'Замечаний нет',
         ]);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'week.school_confirmed']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.confirmed']);
         $this->assertSame(DiaryWeekStatus::Submitted, $week->refresh()->status);
     }
 
-    public function test_school_confirmation_comment_is_limited_to_500_characters(): void
+    public function test_week_confirmation_comment_is_limited_to_500_characters(): void
     {
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", [
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", [
                 'comment' => str_repeat('a', 500),
             ])
             ->assertOk();
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", [
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", [
                 'comment' => str_repeat('a', 501),
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('comment');
     }
 
-    public function test_service_rejects_a_school_comment_over_500_characters(): void
+    public function test_service_rejects_a_confirmation_comment_over_500_characters(): void
     {
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external);
         $this->expectException(ValidationException::class);
 
-        app(DiarySchoolConfirmationService::class)->update(
+        app(DiaryWeekConfirmationService::class)->update(
             $week,
             str_repeat('a', 501),
             $this->external,
@@ -150,10 +150,10 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Checked);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk()
             ->assertJsonPath('data.status', 'checked')
-            ->assertJsonPath('data.school_confirmed', true);
+            ->assertJsonPath('data.confirmed', true);
     }
 
     public function test_repeat_put_updates_the_comment_and_keeps_one_row(): void
@@ -161,23 +161,23 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", ['comment' => 'Первое'])
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", ['comment' => 'Первое'])
             ->assertOk();
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", ['comment' => 'Второе'])
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", ['comment' => 'Второе'])
             ->assertOk()
-            ->assertJsonPath('data.school_confirmations.0.comment', 'Второе');
+            ->assertJsonPath('data.confirmations.0.comment', 'Второе');
 
-        $this->assertDatabaseCount('diary_week_school_confirmations', 1);
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseCount('diary_week_confirmations', 1);
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
             'comment' => 'Второе',
         ]);
 
         $log = AuditLog::query()
-            ->where('action', 'week.school_confirmed')
+            ->where('action', 'week.confirmed')
             ->latest('id')
             ->firstOrFail();
 
@@ -190,11 +190,11 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Draft);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertStatus(422)
             ->assertJsonValidationErrors('week');
 
-        $this->assertDatabaseCount('diary_week_school_confirmations', 0);
+        $this->assertDatabaseCount('diary_week_confirmations', 0);
     }
 
     public function test_unrelated_external_staff_and_student_cannot_confirm(): void
@@ -204,19 +204,19 @@ class SchoolConfirmationTest extends TestCase
         $staff = $this->userWithRole('department_staff');
 
         $this->actingAs($otherExternal)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
 
         $this->actingAs($staff)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
 
         $this->actingAs($this->student)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
 
         $this->actingAs($this->admin)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
     }
 
@@ -227,13 +227,13 @@ class SchoolConfirmationTest extends TestCase
         $this->revokeRolePermission($this->external, 'diaries.view');
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", [
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", [
                 'comment' => 'Подтверждение',
             ])
             ->assertForbidden();
 
-        $this->assertDatabaseCount('diary_week_school_confirmations', 0);
-        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.school_confirmed']);
+        $this->assertDatabaseCount('diary_week_confirmations', 0);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.confirmed']);
     }
 
     public function test_institution_mismatch_blocks_confirmation_and_empty_institution_allows_it(): void
@@ -244,13 +244,13 @@ class SchoolConfirmationTest extends TestCase
         $this->external->forceFill(['institution_id' => $otherInstitution->id])->save();
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
 
         $this->external->forceFill(['institution_id' => null])->save();
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk();
     }
 
@@ -261,14 +261,14 @@ class SchoolConfirmationTest extends TestCase
         $this->diary->update(['final_grade' => 85]);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
 
         $this->actingAs($this->external)
             ->getJson("/api/v1/diaries/{$this->diary->id}")
             ->assertOk()
-            ->assertJsonPath('data.weeks.0.can_confirm_school', false)
-            ->assertJsonPath('data.weeks.0.can_remove_school_confirmation', false);
+            ->assertJsonPath('data.weeks.0.can_confirm', false)
+            ->assertJsonPath('data.weeks.0.can_remove_confirmation', false);
     }
 
     public function test_confirmation_does_not_block_checking_a_week(): void
@@ -276,7 +276,7 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk();
 
         $this->actingAs($this->tutor)
@@ -284,7 +284,7 @@ class SchoolConfirmationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'checked');
 
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
         ]);
@@ -295,7 +295,7 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk();
 
         $this->actingAs($this->tutor)
@@ -306,7 +306,7 @@ class SchoolConfirmationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'draft');
 
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
         ]);
@@ -322,28 +322,28 @@ class SchoolConfirmationTest extends TestCase
         $this->diary->reviewers()->create(['user_id' => $secondExternal->id]);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", ['comment' => 'Первый'])
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", ['comment' => 'Первый'])
             ->assertOk();
 
         $this->actingAs($secondExternal)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", ['comment' => 'Второй'])
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", ['comment' => 'Второй'])
             ->assertOk();
 
         $this->actingAs($this->external)
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk()
-            ->assertJsonPath('data.school_confirmations.0.comment', 'Второй')
-            ->assertJsonPath('data.school_confirmed', true);
+            ->assertJsonPath('data.confirmations.0.comment', 'Второй')
+            ->assertJsonPath('data.confirmed', true);
 
-        $this->assertDatabaseMissing('diary_week_school_confirmations', [
+        $this->assertDatabaseMissing('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
         ]);
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $secondExternal->id,
         ]);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'week.school_confirmation_removed']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.confirmation_removed']);
     }
 
     public function test_removed_confirmation_badge_disappears(): void
@@ -351,15 +351,15 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk()
-            ->assertJsonPath('data.school_confirmed', true);
+            ->assertJsonPath('data.confirmed', true);
 
         $this->actingAs($this->external)
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk()
-            ->assertJsonPath('data.school_confirmed', false)
-            ->assertJsonPath('data.school_confirmations', []);
+            ->assertJsonPath('data.confirmed', false)
+            ->assertJsonPath('data.confirmations', []);
     }
 
     public function test_delete_without_own_confirmation_returns_404(): void
@@ -367,7 +367,7 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertNotFound();
     }
 
@@ -376,7 +376,7 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", ['comment' => 'Было'])
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", ['comment' => 'Было'])
             ->assertOk();
 
         $week->update(['status' => DiaryWeekStatus::Draft->value]);
@@ -384,16 +384,16 @@ class SchoolConfirmationTest extends TestCase
         $this->actingAs($this->external)
             ->getJson("/api/v1/diaries/{$this->diary->id}")
             ->assertOk()
-            ->assertJsonPath('data.weeks.0.can_confirm_school', false)
-            ->assertJsonPath('data.weeks.0.can_remove_school_confirmation', true);
+            ->assertJsonPath('data.weeks.0.can_confirm', false)
+            ->assertJsonPath('data.weeks.0.can_remove_confirmation', true);
 
         $this->actingAs($this->external)
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk()
-            ->assertJsonPath('data.can_remove_school_confirmation', true)
-            ->assertJsonPath('data.school_confirmed', false);
+            ->assertJsonPath('data.can_remove_confirmation', true)
+            ->assertJsonPath('data.confirmed', false);
 
-        $this->assertDatabaseMissing('diary_week_school_confirmations', [
+        $this->assertDatabaseMissing('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
         ]);
@@ -408,7 +408,7 @@ class SchoolConfirmationTest extends TestCase
         $week->update(['status' => DiaryWeekStatus::Draft->value]);
 
         try {
-            app(DiarySchoolConfirmationService::class)->update(
+            app(DiaryWeekConfirmationService::class)->update(
                 $stale,
                 'Подтверждение',
                 $this->external,
@@ -419,8 +419,8 @@ class SchoolConfirmationTest extends TestCase
             $this->assertArrayHasKey('week', $exception->errors());
         }
 
-        $this->assertDatabaseCount('diary_week_school_confirmations', 0);
-        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.school_confirmed']);
+        $this->assertDatabaseCount('diary_week_confirmations', 0);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.confirmed']);
     }
 
     public function test_confirmation_rechecks_that_the_actor_is_still_a_representative(): void
@@ -432,7 +432,7 @@ class SchoolConfirmationTest extends TestCase
         $this->diary->reviewers()->where('user_id', $this->external->id)->delete();
 
         try {
-            app(DiarySchoolConfirmationService::class)->update(
+            app(DiaryWeekConfirmationService::class)->update(
                 $stale,
                 'Подтверждение',
                 $this->external,
@@ -442,8 +442,8 @@ class SchoolConfirmationTest extends TestCase
             // Expected: representative eligibility is re-checked under lock.
         }
 
-        $this->assertDatabaseCount('diary_week_school_confirmations', 0);
-        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.school_confirmed']);
+        $this->assertDatabaseCount('diary_week_confirmations', 0);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'week.confirmed']);
     }
 
     public function test_removal_is_blocked_after_a_concurrent_publication(): void
@@ -451,7 +451,7 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk();
 
         $stale = DiaryWeek::query()->findOrFail($week->id);
@@ -460,18 +460,18 @@ class SchoolConfirmationTest extends TestCase
         $this->diary->update(['final_grade' => 85]);
 
         try {
-            app(DiarySchoolConfirmationService::class)->remove($stale, $this->external);
+            app(DiaryWeekConfirmationService::class)->remove($stale, $this->external);
             $this->fail('Ожидалось, что публикация заблокирует удаление.');
         } catch (AuthorizationException) {
             // Expected: the publication rule is re-checked under the lock.
         }
 
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
         ]);
         $this->assertDatabaseMissing('audit_logs', [
-            'action' => 'week.school_confirmation_removed',
+            'action' => 'week.confirmation_removed',
         ]);
     }
 
@@ -480,16 +480,16 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk();
 
         $this->diary->update(['final_grade' => 85]);
 
         $this->actingAs($this->external)
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
 
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
         ]);
@@ -500,18 +500,18 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertOk();
 
         $this->actingAs($this->userWithRole('department_staff'))
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
 
         $this->actingAs($this->userWithRole('external_reviewer'))
-            ->deleteJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->deleteJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
 
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
         ]);
@@ -540,7 +540,7 @@ class SchoolConfirmationTest extends TestCase
 
         $this->withSession([ResolveActiveRole::SESSION_KEY => 'external_reviewer'])
             ->actingAs($combined)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation")
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation")
             ->assertForbidden();
     }
 
@@ -549,7 +549,7 @@ class SchoolConfirmationTest extends TestCase
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
         $this->actingAs($this->external)
-            ->putJson("/api/v1/diary-weeks/{$week->id}/school-confirmation", ['comment' => 'Было'])
+            ->putJson("/api/v1/diary-weeks/{$week->id}/confirmation", ['comment' => 'Было'])
             ->assertOk();
 
         $reviewer = $this->diary->reviewers()
@@ -560,11 +560,11 @@ class SchoolConfirmationTest extends TestCase
             ->deleteJson("/api/v1/diary-reviewers/{$reviewer->id}")
             ->assertNoContent();
 
-        $this->assertDatabaseMissing('diary_week_school_confirmations', [
+        $this->assertDatabaseMissing('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
         ]);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'week.school_confirmation_removed']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.confirmation_removed']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'reviewer.removed']);
     }
 
@@ -572,7 +572,7 @@ class SchoolConfirmationTest extends TestCase
     {
         $week = $this->week($this->diary, DiaryWeekStatus::Submitted);
 
-        DiaryWeekSchoolConfirmation::query()->create([
+        DiaryWeekConfirmation::query()->create([
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
             'comment' => null,
@@ -580,7 +580,7 @@ class SchoolConfirmationTest extends TestCase
 
         $this->expectException(QueryException::class);
 
-        DiaryWeekSchoolConfirmation::query()->create([
+        DiaryWeekConfirmation::query()->create([
             'diary_week_id' => $week->id,
             'user_id' => $this->external->id,
             'comment' => null,

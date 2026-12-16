@@ -30,8 +30,8 @@ use Illuminate\Support\Facades\Storage;
  * @property CarbonImmutable|null $checked_at
  * @property string|null $report_path
  * @property-read Diary $diary
- * @property-read Collection<int, DiaryWeekSchoolConfirmation> $schoolConfirmations
- * @property-read bool $school_confirmed
+ * @property-read Collection<int, DiaryWeekConfirmation> $confirmations
+ * @property-read bool $confirmed
  */
 #[Fillable(['diary_id', 'number', 'starts_on', 'ends_on', 'status', 'student_comment', 'reviewer_comment', 'report_path', 'submission_open_until', 'submitted_at', 'checked_at'])]
 class DiaryWeek extends Model
@@ -79,16 +79,16 @@ class DiaryWeek extends Model
         return array_map(static fn (DiaryWeekStatus $status): string => $status->value, DiaryWeekStatus::cases());
     }
 
-    /** @return HasMany<DiaryWeekSchoolConfirmation, $this> */
-    public function schoolConfirmations(): HasMany
+    /** @return HasMany<DiaryWeekConfirmation, $this> */
+    public function confirmations(): HasMany
     {
-        return $this->hasMany(DiaryWeekSchoolConfirmation::class)->orderBy('created_at')->orderBy('id');
+        return $this->hasMany(DiaryWeekConfirmation::class)->orderBy('created_at')->orderBy('id');
     }
 
     /** @return Attribute<bool, bool> */
-    protected function schoolConfirmed(): Attribute
+    protected function confirmed(): Attribute
     {
-        return Attribute::get(fn (): bool => $this->schoolConfirmations->isNotEmpty());
+        return Attribute::get(fn (): bool => $this->confirmations->isNotEmpty());
     }
 
     /** @return BelongsTo<Diary, $this> */

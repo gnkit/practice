@@ -188,7 +188,7 @@ class SlaCommandTest extends TestCase
             ->where('notifiable_id', $this->tutor->id)
             ->count());
 
-        $week->schoolConfirmations()->create(['user_id' => $this->external->id]);
+        $week->confirmations()->create(['user_id' => $this->external->id]);
 
         $this->assertSame(0, Artisan::call('notifications:sla'));
         $this->assertSame(1, DatabaseNotification::query()

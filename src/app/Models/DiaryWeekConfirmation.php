@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Database\Factories\DiaryWeekSchoolConfirmationFactory;
+use Database\Factories\DiaryWeekConfirmationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,9 +21,9 @@ use Illuminate\Support\Carbon;
  * @property-read User $user
  */
 #[Fillable(['diary_week_id', 'user_id', 'comment'])]
-class DiaryWeekSchoolConfirmation extends Model
+class DiaryWeekConfirmation extends Model
 {
-    /** @use HasFactory<DiaryWeekSchoolConfirmationFactory> */
+    /** @use HasFactory<DiaryWeekConfirmationFactory> */
     use HasFactory;
 
     /** @return BelongsTo<DiaryWeek, $this> */

@@ -8,7 +8,7 @@ import {
   useBulkOpenSubmission,
   useCheckWeek,
   useCloseWeekSubmission,
-  useConfirmSchoolWeek,
+  useConfirmWeek,
   useCorrectDiaryPeriod,
   useCreateResource,
   useDeleteDiaryReviewer,
@@ -17,7 +17,7 @@ import {
   useOpenWeekSubmission,
   usePublishDiary,
   useRegradeReviewer,
-  useRemoveSchoolConfirmation,
+  useRemoveWeekConfirmation,
   useReturnWeek,
   useSubmitWeek,
   useUpdateResource,
@@ -31,8 +31,8 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   publish: vi.fn(),
   correct: vi.fn(),
-  confirmSchool: vi.fn(),
-  removeSchool: vi.fn(),
+  confirmWeek: vi.fn(),
+  removeConfirmation: vi.fn(),
   check: vi.fn(),
   returnWeek: vi.fn(),
   submit: vi.fn(),
@@ -59,8 +59,8 @@ vi.mock('../api/ordersApi', async () => {
     deleteDiaryReviewer: mocks.remove,
     publishDiary: mocks.publish,
     correctDiaryPeriod: mocks.correct,
-    confirmSchoolWeek: mocks.confirmSchool,
-    removeSchoolConfirmation: mocks.removeSchool,
+    confirmWeek: mocks.confirmWeek,
+    removeWeekConfirmation: mocks.removeConfirmation,
     checkWeek: mocks.check,
     returnWeek: mocks.returnWeek,
     submitWeek: mocks.submit,
@@ -139,9 +139,9 @@ const activityMutationCases: Array<[string, RunMutation]> = [
     },
   ],
   [
-    'school confirmation',
+    'week confirmation',
     async (queryClient) => {
-      const { result } = renderHook(() => useConfirmSchoolWeek(), {
+      const { result } = renderHook(() => useConfirmWeek(), {
         wrapper: wrapperFor(queryClient),
       })
 
@@ -149,9 +149,9 @@ const activityMutationCases: Array<[string, RunMutation]> = [
     },
   ],
   [
-    'school confirmation removal',
+    'week confirmation removal',
     async (queryClient) => {
-      const { result } = renderHook(() => useRemoveSchoolConfirmation(), {
+      const { result } = renderHook(() => useRemoveWeekConfirmation(), {
         wrapper: wrapperFor(queryClient),
       })
 
@@ -333,8 +333,8 @@ describe('diary mutation cache invalidation', () => {
     mocks.remove.mockResolvedValue(undefined)
     mocks.publish.mockResolvedValue({})
     mocks.correct.mockResolvedValue({})
-    mocks.confirmSchool.mockResolvedValue({})
-    mocks.removeSchool.mockResolvedValue({})
+    mocks.confirmWeek.mockResolvedValue({})
+    mocks.removeConfirmation.mockResolvedValue({})
     mocks.check.mockResolvedValue({})
     mocks.returnWeek.mockResolvedValue({})
     mocks.submit.mockResolvedValue({})

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\DiaryWeek;
-use App\Models\DiaryWeekSchoolConfirmation;
+use App\Models\DiaryWeekConfirmation;
 
 /**
  * Canonical audit snapshot for a deleted week. Shared by the normal boundary
@@ -25,12 +25,12 @@ final class DiaryWeekSnapshot
      *     submission_open_until: string|null,
      *     submitted_at: string|null,
      *     checked_at: string|null,
-     *     school_confirmations: list<array{user_id: int, comment: string|null}>
+     *     confirmations: list<array{user_id: int, comment: string|null}>
      * }
      */
     public static function for(DiaryWeek $week): array
     {
-        $week->loadMissing('schoolConfirmations');
+        $week->loadMissing('confirmations');
 
         return [
             'number' => $week->number,
@@ -43,9 +43,9 @@ final class DiaryWeekSnapshot
             'submission_open_until' => $week->submission_open_until?->toDateString(),
             'submitted_at' => $week->submitted_at?->toIso8601String(),
             'checked_at' => $week->checked_at?->toIso8601String(),
-            'school_confirmations' => array_values(
-                $week->schoolConfirmations
-                    ->map(static fn (DiaryWeekSchoolConfirmation $confirmation): array => [
+            'confirmations' => array_values(
+                $week->confirmations
+                    ->map(static fn (DiaryWeekConfirmation $confirmation): array => [
                         'user_id' => $confirmation->user_id,
                         'comment' => $confirmation->comment,
                     ])

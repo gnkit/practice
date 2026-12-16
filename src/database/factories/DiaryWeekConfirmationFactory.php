@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Models\DiaryWeek;
-use App\Models\DiaryWeekSchoolConfirmation;
+use App\Models\DiaryWeekConfirmation;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<DiaryWeekSchoolConfirmation>
+ * @extends Factory<DiaryWeekConfirmation>
  */
-class DiaryWeekSchoolConfirmationFactory extends Factory
+class DiaryWeekConfirmationFactory extends Factory
 {
-    protected $model = DiaryWeekSchoolConfirmation::class;
+    protected $model = DiaryWeekConfirmation::class;
 
     /** @return array<string, mixed> */
     public function definition(): array

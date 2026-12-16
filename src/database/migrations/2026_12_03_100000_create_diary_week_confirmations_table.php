@@ -10,7 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('diary_week_school_confirmations', function (Blueprint $table): void {
+        Schema::create('diary_week_confirmations', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('diary_week_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->restrictOnDelete();
@@ -23,6 +23,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('diary_week_school_confirmations');
+        Schema::dropIfExists('diary_week_confirmations');
     }
 };

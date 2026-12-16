@@ -104,7 +104,7 @@ final class DiaryReviewerService
                 ]);
             }
 
-            $this->removeSchoolConfirmations($locked, $actor);
+            $this->removeConfirmations($locked, $actor);
 
             $before = [
                 'diary_id' => $locked->diary_id,
@@ -248,7 +248,7 @@ final class DiaryReviewerService
         return $updated->refresh()->load(['user', 'diary']);
     }
 
-    private function removeSchoolConfirmations(DiaryReviewer $reviewer, User $actor): void
+    private function removeConfirmations(DiaryReviewer $reviewer, User $actor): void
     {
         $diary = $reviewer->diary;
 
@@ -258,13 +258,13 @@ final class DiaryReviewerService
 
         $weeks = $diary->weeks()
             ->whereHas(
-                'schoolConfirmations',
+                'confirmations',
                 fn (Builder $query) => $query->where('user_id', $reviewer->user_id),
             )
             ->get();
 
         foreach ($weeks as $week) {
-            $confirmation = $week->schoolConfirmations()
+            $confirmation = $week->confirmations()
                 ->where('user_id', $reviewer->user_id)
                 ->first();
 
@@ -272,7 +272,7 @@ final class DiaryReviewerService
                 continue;
             }
 
-            $this->audit->log($actor, 'week.school_confirmation_removed', $week, [
+            $this->audit->log($actor, 'week.confirmation_removed', $week, [
                 'confirmation_id' => $confirmation->id,
                 'user_id' => $reviewer->user_id,
                 'comment' => $confirmation->comment,

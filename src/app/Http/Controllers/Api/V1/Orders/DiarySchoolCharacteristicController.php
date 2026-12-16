@@ -24,7 +24,7 @@ class DiarySchoolCharacteristicController extends Controller
         'assignment.student',
         'assignment.institution',
         'assignment.tutor',
-        'weeks.schoolConfirmations.user',
+        'weeks.confirmations.user',
         'reviewers.user',
     ];
 

@@ -40,7 +40,7 @@ class SlaSummaryController extends Controller
                         'assignment.tutor',
                         'reviewers.user',
                         'weeks' => $candidate,
-                        'weeks.schoolConfirmations',
+                        'weeks.confirmations',
                     ])
                     ->whereNull('final_grade')
                     ->whereHas('weeks', $candidate);

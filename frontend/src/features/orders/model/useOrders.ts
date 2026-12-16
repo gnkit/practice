@@ -3,7 +3,7 @@ import { toApiError, type ApiError } from '@/lib/api-error'
 import {
   addDiaryReviewer,
   checkWeek,
-  confirmSchoolWeek,
+  confirmWeek,
   correctDiaryPeriod,
   inviteReviewerByIin,
   deleteDiaryReviewer,
@@ -16,7 +16,7 @@ import {
   openWeekSubmission,
   publishDiary,
   regradeReviewer,
-  removeSchoolConfirmation,
+  removeWeekConfirmation,
   returnWeek,
   submitWeek,
   updateWeekComment,
@@ -179,16 +179,16 @@ export function useCorrectDiaryPeriod() {
   )
 }
 
-export function useConfirmSchoolWeek() {
+export function useConfirmWeek() {
   return useResourceMutation<{ weekId: number; comment?: string | undefined }, DiaryWeekItem>(
-    ({ weekId, comment }) => confirmSchoolWeek(weekId, comment),
+    ({ weekId, comment }) => confirmWeek(weekId, comment),
     activityInvalidations,
   )
 }
 
-export function useRemoveSchoolConfirmation() {
+export function useRemoveWeekConfirmation() {
   return useResourceMutation<number, DiaryWeekItem>(
-    (weekId) => removeSchoolConfirmation(weekId),
+    (weekId) => removeWeekConfirmation(weekId),
     activityInvalidations,
   )
 }

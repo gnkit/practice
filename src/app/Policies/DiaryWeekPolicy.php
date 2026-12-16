@@ -77,10 +77,10 @@ class DiaryWeekPolicy
     }
 
     /**
-     * Broad school-representative check used for removal and to turn a
+     * Broad organization-representative check used for removal and to turn a
      * confirmation of a draft week into a 422 instead of a 403.
      */
-    public function manageSchoolConfirmation(User $user, DiaryWeek $week): bool
+    public function manageWeekConfirmation(User $user, DiaryWeek $week): bool
     {
         return $user->can('diaries.view')
             && $week->diary !== null
@@ -88,9 +88,9 @@ class DiaryWeekPolicy
             && SchoolRepresentative::matches($user, $week->diary);
     }
 
-    public function confirmSchool(User $user, DiaryWeek $week): bool
+    public function confirmWeek(User $user, DiaryWeek $week): bool
     {
-        return $this->manageSchoolConfirmation($user, $week)
+        return $this->manageWeekConfirmation($user, $week)
             && in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true);
     }
 

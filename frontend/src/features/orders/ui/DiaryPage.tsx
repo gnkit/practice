@@ -53,7 +53,7 @@ import {
   removeReviewerSchema,
   returnWeekSchema,
   reviewerAddSchema,
-  schoolConfirmationSchema,
+  weekConfirmationSchema,
   submissionWindowSchema,
   tutorChangeSchema,
   weekCommentSchema,
@@ -63,7 +63,7 @@ import {
   type RemoveReviewerValues,
   type ReturnWeekValues,
   type ReviewerAddValues,
-  type SchoolConfirmationValues,
+  type WeekConfirmationValues,
   type SubmissionWindowValues,
   type TutorChangeValues,
   type WeekCommentValues,
@@ -74,7 +74,7 @@ import {
   useCheckWeek,
   useCloseWeekSubmission,
   useCorrectDiaryPeriod,
-  useConfirmSchoolWeek,
+  useConfirmWeek,
   useDeleteDiaryReviewer,
   useDeleteSchoolCharacteristicFile,
   useDeleteWeekReport,
@@ -84,7 +84,7 @@ import {
   useOpenWeekSubmission,
   usePublishDiary,
   useRegradeReviewer,
-  useRemoveSchoolConfirmation,
+  useRemoveWeekConfirmation,
   useReturnWeek,
   useSubmitWeek,
   useUpdateResource,
@@ -190,17 +190,18 @@ export function DiaryWeeksSection({
   >({})
   const [pendingAction, setPendingAction] = useState<'save' | 'add' | null>(null)
   const [activeEditor, setActiveEditor] = useState<{
-    type: 'window' | 'school'
+    type: 'window' | 'confirmation'
     weekId: number
   } | null>(null)
   const [deleteCandidate, setDeleteCandidate] = useState<DiaryWeekItem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [schoolRemoveCandidate, setSchoolRemoveCandidate] = useState<DiaryWeekItem | null>(null)
-  const [schoolRemoveError, setSchoolRemoveError] = useState<string | null>(null)
+  const [confirmationRemoveCandidate, setConfirmationRemoveCandidate] =
+    useState<DiaryWeekItem | null>(null)
+  const [confirmationRemoveError, setConfirmationRemoveError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const correct = useCorrectDiaryPeriod()
   const closeWindow = useCloseWeekSubmission()
-  const removeSchool = useRemoveSchoolConfirmation()
+  const removeConfirmation = useRemoveWeekConfirmation()
   const weeks = diary.weeks.map((week) => {
     const draft = dateDrafts[week.id]
 
@@ -423,15 +424,15 @@ export function DiaryWeeksSection({
     }
   }
 
-  const handleRemoveSchool = async (week: DiaryWeekItem) => {
-    setSchoolRemoveError(null)
+  const handleRemoveConfirmation = async (week: DiaryWeekItem) => {
+    setConfirmationRemoveError(null)
 
     try {
-      await removeSchool.mutateAsync(week.id)
+      await removeConfirmation.mutateAsync(week.id)
       toast.success(t('orders.diary.confirmationRemoved'))
-      setSchoolRemoveCandidate(null)
+      setConfirmationRemoveCandidate(null)
     } catch (failure) {
-      setSchoolRemoveError(toApiError(failure).message)
+      setConfirmationRemoveError(toApiError(failure).message)
     }
   }
 
@@ -449,7 +450,7 @@ export function DiaryWeeksSection({
     })
   }
 
-  const closeEditor = (type: 'window' | 'school', weekId: number) => {
+  const closeEditor = (type: 'window' | 'confirmation', weekId: number) => {
     setActiveEditor((current) =>
       current?.type === type && current.weekId === weekId ? null : current,
     )
@@ -498,7 +499,7 @@ export function DiaryWeeksSection({
               <th className="px-3 py-2">{t('orders.diary.weekPeriod')}</th>
               <th className="px-3 py-2">{t('orders.diary.weekStatus')}</th>
               <th className="px-3 py-2">{t('orders.diary.submissionWindow')}</th>
-              <th className="px-3 py-2">{t('orders.diary.schoolConfirmation')}</th>
+              <th className="px-3 py-2">{t('orders.diary.weekConfirmation')}</th>
               <th className="px-3 py-2">{t('orders.diary.studentComment')}</th>
               <th className="px-3 py-2">{t('orders.diary.reviewerComment')}</th>
               {canEdit ? <th className="px-3 py-2">{t('orders.diary.actions')}</th> : null}
@@ -585,15 +586,15 @@ export function DiaryWeeksSection({
                   </td>
                   <td className="block px-3 py-2 md:table-cell">
                     <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">
-                      {t('orders.diary.schoolConfirmation')}
+                      {t('orders.diary.weekConfirmation')}
                     </span>
-                    <SchoolConfirmationCell
+                    <WeekConfirmationCell
                       week={week}
-                      busy={removeSchool.isPending}
-                      onOpen={() => setActiveEditor({ type: 'school', weekId: week.id })}
+                      busy={removeConfirmation.isPending}
+                      onOpen={() => setActiveEditor({ type: 'confirmation', weekId: week.id })}
                       onRemove={() => {
-                        setSchoolRemoveError(null)
-                        setSchoolRemoveCandidate(week)
+                        setConfirmationRemoveError(null)
+                        setConfirmationRemoveCandidate(week)
                       }}
                     />
                   </td>
@@ -640,12 +641,12 @@ export function DiaryWeeksSection({
                   </tr>
                 ) : null}
 
-                {activeEditor?.type === 'school' && activeEditor.weekId === week.id ? (
+                {activeEditor?.type === 'confirmation' && activeEditor.weekId === week.id ? (
                   <tr className="block border-t bg-muted/10 md:table-row">
                     <td colSpan={columnCount} className="block px-3 py-3 md:table-cell">
-                      <SchoolConfirmationForm
+                      <WeekConfirmationForm
                         week={week}
-                        onDone={() => closeEditor('school', week.id)}
+                        onDone={() => closeEditor('confirmation', week.id)}
                       />
                     </td>
                   </tr>
@@ -721,10 +722,10 @@ export function DiaryWeeksSection({
               {deleteCandidate.reviewer_comment !== null ? (
                 <li>{t('orders.diary.confirmDeleteWeekReviewerComment')}</li>
               ) : null}
-              {deleteCandidate.school_confirmations.length > 0 ? (
+              {deleteCandidate.confirmations.length > 0 ? (
                 <li>
-                  {t('orders.diary.confirmDeleteWeekSchoolConfirmations', {
-                    count: deleteCandidate.school_confirmations.length,
+                  {t('orders.diary.confirmDeleteWeekConfirmations', {
+                    count: deleteCandidate.confirmations.length,
                   })}
                 </li>
               ) : null}
@@ -741,25 +742,25 @@ export function DiaryWeeksSection({
       </ConfirmDialog>
 
       <ConfirmDialog
-        open={schoolRemoveCandidate !== null}
+        open={confirmationRemoveCandidate !== null}
         onOpenChange={(next) => {
-          if (removeSchool.isPending) {
+          if (removeConfirmation.isPending) {
             return
           }
 
           if (!next) {
-            setSchoolRemoveCandidate(null)
-            setSchoolRemoveError(null)
+            setConfirmationRemoveCandidate(null)
+            setConfirmationRemoveError(null)
           }
         }}
         title={t('orders.diary.confirmRemoveConfirmationTitle')}
         description={t('orders.diary.confirmRemoveConfirmationDescription')}
         confirmLabel={t('common.delete')}
-        isPending={removeSchool.isPending}
-        errorMessage={schoolRemoveError ?? undefined}
+        isPending={removeConfirmation.isPending}
+        errorMessage={confirmationRemoveError ?? undefined}
         onConfirm={() => {
-          if (schoolRemoveCandidate !== null) {
-            void handleRemoveSchool(schoolRemoveCandidate)
+          if (confirmationRemoveCandidate !== null) {
+            void handleRemoveConfirmation(confirmationRemoveCandidate)
           }
         }}
       />
@@ -1823,6 +1824,7 @@ export function WeekFiles({
               id={`week-comment-${week.id}`}
               rows={2}
               maxLength={500}
+              placeholder={t('orders.diary.studentCommentPlaceholder')}
               className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               {...commentForm.register('student_comment')}
             />
@@ -2018,7 +2020,7 @@ function ReviewControls({ week }: { week: DiaryWeekItem }) {
   )
 }
 
-export function SchoolConfirmationCell({
+export function WeekConfirmationCell({
   week,
   busy = false,
   onOpen,
@@ -2031,18 +2033,18 @@ export function SchoolConfirmationCell({
 }) {
   const { t } = useTranslation()
   const { user } = useUser()
-  const own = week.school_confirmations.find((item) => item.user.id === user?.id)
-  const canRemove = own !== undefined && week.can_remove_school_confirmation
-  const lastComment = [...week.school_confirmations]
+  const own = week.confirmations.find((item) => item.user.id === user?.id)
+  const canRemove = own !== undefined && week.can_remove_confirmation
+  const lastComment = [...week.confirmations]
     .reverse()
     .find((item) => item.comment !== null && item.comment.trim() !== '')?.comment
   const comment = own?.comment?.trim() || lastComment || null
-  const confirmed = week.school_confirmations.length > 0
+  const confirmed = week.confirmations.length > 0
 
   return (
     <div className="space-y-1">
       {confirmed ? (
-        <StatusBadge label={t('orders.diary.schoolConfirmed')} tone="success" />
+        <StatusBadge label={t('orders.diary.weekConfirmed')} tone="success" />
       ) : (
         <span className="text-muted-foreground">—</span>
       )}
@@ -2054,11 +2056,9 @@ export function SchoolConfirmationCell({
       ) : null}
 
       <div className="flex flex-wrap gap-1">
-        {week.can_confirm_school ? (
+        {week.can_confirm ? (
           <Button variant="outline" size="sm" disabled={busy} onClick={onOpen}>
-            {own !== undefined
-              ? t('orders.diary.editConfirmation')
-              : t('orders.diary.confirmSchool')}
+            {own !== undefined ? t('orders.diary.editConfirmation') : t('orders.diary.confirmWeek')}
           </Button>
         ) : null}
 
@@ -2078,7 +2078,7 @@ export function SchoolConfirmationCell({
   )
 }
 
-export function SchoolConfirmationForm({
+export function WeekConfirmationForm({
   week,
   onDone,
 }: {
@@ -2087,14 +2087,14 @@ export function SchoolConfirmationForm({
 }) {
   const { t } = useTranslation()
   const { user } = useUser()
-  const own = week.school_confirmations.find((item) => item.user.id === user?.id)
+  const own = week.confirmations.find((item) => item.user.id === user?.id)
   const ownComment = own?.comment ?? ''
   const [error, setError] = useState<string | null>(null)
-  const confirm = useConfirmSchoolWeek()
+  const confirm = useConfirmWeek()
   const actionLabel =
-    own !== undefined ? t('orders.diary.editConfirmation') : t('orders.diary.confirmSchool')
-  const form = useForm<SchoolConfirmationValues>({
-    resolver: zodResolver(schoolConfirmationSchema),
+    own !== undefined ? t('orders.diary.editConfirmation') : t('orders.diary.confirmWeek')
+  const form = useForm<WeekConfirmationValues>({
+    resolver: zodResolver(weekConfirmationSchema),
     defaultValues: { comment: ownComment },
   })
 
@@ -2126,11 +2126,11 @@ export function SchoolConfirmationForm({
       <p className="text-sm font-medium">{actionLabel}</p>
 
       <div className="space-y-1">
-        <Label htmlFor={`school-confirmation-${week.id}`}>
+        <Label htmlFor={`week-confirmation-${week.id}`}>
           {t('orders.diary.confirmationComment')}
         </Label>
         <textarea
-          id={`school-confirmation-${week.id}`}
+          id={`week-confirmation-${week.id}`}
           rows={2}
           maxLength={500}
           className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -2143,7 +2143,7 @@ export function SchoolConfirmationForm({
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={confirm.isPending}>
           {confirm.isPending ? <Spinner /> : null}
-          {own !== undefined ? t('common.save') : t('orders.diary.confirmSchool')}
+          {own !== undefined ? t('common.save') : t('orders.diary.confirmWeek')}
         </Button>
         <Button
           type="button"

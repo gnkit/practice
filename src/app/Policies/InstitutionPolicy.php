@@ -12,7 +12,7 @@ class InstitutionPolicy
     public function viewAny(User $user): bool
     {
         // The user profile form needs the shared institution list to set a
-        // school representative's home institution.
+        // organization representative's home institution.
         return $user->can('orders.view') || $user->can('users.manage');
     }
 

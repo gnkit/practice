@@ -28,7 +28,7 @@ class AssignmentController extends Controller
         'student.faculty',
         'institution',
         'tutor',
-        'diary.weeks.schoolConfirmations',
+        'diary.weeks.confirmations',
         'diary.reviewers',
     ];
 

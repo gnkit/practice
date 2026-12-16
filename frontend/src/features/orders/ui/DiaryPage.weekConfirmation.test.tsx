@@ -6,8 +6,8 @@ import type { DiaryItem, DiaryReviewerItem, DiaryWeekItem } from '../api/ordersA
 import {
   ReviewerRow,
   SchoolCharacteristicSection,
-  SchoolConfirmationCell,
-  SchoolConfirmationForm,
+  WeekConfirmationCell,
+  WeekConfirmationForm,
 } from './DiaryPage'
 
 const mocks = vi.hoisted(() => ({
@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/features/auth/model/useUser', () => ({
-  useUser: () => ({ user: { id: 1, full_name: 'Представитель школы' } }),
+  useUser: () => ({ user: { id: 1, full_name: 'Представитель организации' } }),
 }))
 
 vi.mock('../model/useOrders', async (importOriginal) => {
@@ -28,7 +28,7 @@ vi.mock('../model/useOrders', async (importOriginal) => {
 
   return {
     ...original,
-    useConfirmSchoolWeek: () => ({ mutateAsync: mocks.confirm, isPending: false }),
+    useConfirmWeek: () => ({ mutateAsync: mocks.confirm, isPending: false }),
     useUploadSchoolCharacteristicFile: () => ({ mutateAsync: mocks.upload, isPending: false }),
     useDeleteSchoolCharacteristicFile: () => ({ mutateAsync: mocks.removeFile, isPending: false }),
     useUpdateReviewerGrade: () => ({ mutateAsync: mocks.updateGrade, isPending: false }),
@@ -54,10 +54,10 @@ function week(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
     can_return: false,
     can_open_submission: false,
     can_close_submission: false,
-    school_confirmations: [],
-    school_confirmed: false,
-    can_confirm_school: false,
-    can_remove_school_confirmation: false,
+    confirmations: [],
+    confirmed: false,
+    can_confirm: false,
+    can_remove_confirmation: false,
     report: null,
     ...overrides,
   }
@@ -97,30 +97,30 @@ function diary(overrides: Partial<DiaryItem> = {}): DiaryItem {
 const ownConfirmation = {
   id: 11,
   comment: 'Замечаний нет',
-  user: { id: 1, full_name: 'Представитель школы' },
+  user: { id: 1, full_name: 'Представитель организации' },
   created_at: '2026-12-03T01:00:00+00:00',
 }
 
-describe('SchoolConfirmationCell', () => {
+describe('WeekConfirmationCell', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   it('shows the status and prefers the own confirmation comment', () => {
     render(
-      <SchoolConfirmationCell
+      <WeekConfirmationCell
         week={week({
-          school_confirmations: [ownConfirmation],
-          school_confirmed: true,
-          can_confirm_school: true,
-          can_remove_school_confirmation: true,
+          confirmations: [ownConfirmation],
+          confirmed: true,
+          can_confirm: true,
+          can_remove_confirmation: true,
         })}
         onOpen={vi.fn()}
         onRemove={vi.fn()}
       />,
     )
 
-    expect(screen.getByText('Подтверждено школой')).toBeInTheDocument()
+    expect(screen.getByText('Подтверждено организацией')).toBeInTheDocument()
     expect(screen.getByText('Замечаний нет')).toHaveAttribute('title', 'Замечаний нет')
     expect(screen.getByRole('button', { name: 'Изменить подтверждение' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Снять подтверждение' })).toBeInTheDocument()
@@ -130,8 +130,8 @@ describe('SchoolConfirmationCell', () => {
     const onOpen = vi.fn()
 
     render(
-      <SchoolConfirmationCell
-        week={week({ can_confirm_school: true })}
+      <WeekConfirmationCell
+        week={week({ can_confirm: true })}
         onOpen={onOpen}
         onRemove={vi.fn()}
       />,
@@ -144,15 +144,15 @@ describe('SchoolConfirmationCell', () => {
   })
 
   it('hides removal without an own confirmation', () => {
-    const other = { ...ownConfirmation, id: 12, user: { id: 2, full_name: 'Другая школа' } }
+    const other = { ...ownConfirmation, id: 12, user: { id: 2, full_name: 'Другая организация' } }
 
     render(
-      <SchoolConfirmationCell
+      <WeekConfirmationCell
         week={week({
-          school_confirmations: [other],
-          school_confirmed: true,
-          can_confirm_school: false,
-          can_remove_school_confirmation: true,
+          confirmations: [other],
+          confirmed: true,
+          can_confirm: false,
+          can_remove_confirmation: true,
         })}
         onOpen={vi.fn()}
         onRemove={vi.fn()}
@@ -168,34 +168,34 @@ describe('SchoolConfirmationCell', () => {
     const other = {
       ...ownConfirmation,
       id: 12,
-      comment: 'Комментарий другой школы',
-      user: { id: 2, full_name: 'Другая школа' },
+      comment: 'Комментарий другой организации',
+      user: { id: 2, full_name: 'Другая организация' },
     }
 
     render(
-      <SchoolConfirmationCell
+      <WeekConfirmationCell
         week={week({
-          school_confirmations: [{ ...ownConfirmation, comment: '   ' }, other],
-          school_confirmed: true,
-          can_remove_school_confirmation: true,
+          confirmations: [{ ...ownConfirmation, comment: '   ' }, other],
+          confirmed: true,
+          can_remove_confirmation: true,
         })}
         onOpen={vi.fn()}
         onRemove={vi.fn()}
       />,
     )
 
-    expect(screen.getByText('Комментарий другой школы')).toBeInTheDocument()
+    expect(screen.getByText('Комментарий другой организации')).toBeInTheDocument()
   })
 
   it('asks the parent to remove an own confirmation', () => {
     const onRemove = vi.fn()
 
     render(
-      <SchoolConfirmationCell
+      <WeekConfirmationCell
         week={week({
-          school_confirmations: [ownConfirmation],
-          school_confirmed: true,
-          can_remove_school_confirmation: true,
+          confirmations: [ownConfirmation],
+          confirmed: true,
+          can_remove_confirmation: true,
         })}
         onOpen={vi.fn()}
         onRemove={onRemove}
@@ -208,7 +208,7 @@ describe('SchoolConfirmationCell', () => {
   })
 })
 
-describe('SchoolConfirmationForm', () => {
+describe('WeekConfirmationForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -218,10 +218,7 @@ describe('SchoolConfirmationForm', () => {
     const onDone = vi.fn()
 
     render(
-      <SchoolConfirmationForm
-        week={week({ school_confirmations: [ownConfirmation] })}
-        onDone={onDone}
-      />,
+      <WeekConfirmationForm week={week({ confirmations: [ownConfirmation] })} onDone={onDone} />,
     )
 
     const comment = screen.getByLabelText('Комментарий (необязательно)')
@@ -242,16 +239,13 @@ describe('SchoolConfirmationForm', () => {
 
   it('syncs the own comment after a refresh before editing', () => {
     const { rerender } = render(
-      <SchoolConfirmationForm
-        week={week({ school_confirmations: [ownConfirmation] })}
-        onDone={vi.fn()}
-      />,
+      <WeekConfirmationForm week={week({ confirmations: [ownConfirmation] })} onDone={vi.fn()} />,
     )
 
     rerender(
-      <SchoolConfirmationForm
+      <WeekConfirmationForm
         week={week({
-          school_confirmations: [{ ...ownConfirmation, comment: 'Обновлено' }],
+          confirmations: [{ ...ownConfirmation, comment: 'Обновлено' }],
         })}
         onDone={vi.fn()}
       />,
@@ -262,18 +256,15 @@ describe('SchoolConfirmationForm', () => {
 
   it('keeps unsaved input after a refresh once editing started', () => {
     const { rerender } = render(
-      <SchoolConfirmationForm
-        week={week({ school_confirmations: [ownConfirmation] })}
-        onDone={vi.fn()}
-      />,
+      <WeekConfirmationForm week={week({ confirmations: [ownConfirmation] })} onDone={vi.fn()} />,
     )
     const comment = screen.getByLabelText('Комментарий (необязательно)')
 
     fireEvent.change(comment, { target: { value: 'Мой несохранённый текст' } })
     rerender(
-      <SchoolConfirmationForm
+      <WeekConfirmationForm
         week={week({
-          school_confirmations: [{ ...ownConfirmation, comment: 'Обновлено извне' }],
+          confirmations: [{ ...ownConfirmation, comment: 'Обновлено извне' }],
         })}
         onDone={vi.fn()}
       />,
@@ -285,7 +276,7 @@ describe('SchoolConfirmationForm', () => {
   it('confirms a week with an empty optional comment', async () => {
     mocks.confirm.mockResolvedValue({})
 
-    render(<SchoolConfirmationForm week={week()} onDone={vi.fn()} />)
+    render(<WeekConfirmationForm week={week()} onDone={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить неделю' }))
 
@@ -299,7 +290,7 @@ describe('SchoolConfirmationForm', () => {
       }),
     )
 
-    render(<SchoolConfirmationForm week={week()} onDone={vi.fn()} />)
+    render(<WeekConfirmationForm week={week()} onDone={vi.fn()} />)
 
     fireEvent.change(screen.getByLabelText('Комментарий (необязательно)'), {
       target: { value: 'Текст' },
@@ -324,7 +315,7 @@ describe('SchoolCharacteristicSection', () => {
     render(<SchoolCharacteristicSection diary={diary()} />)
 
     expect(
-      screen.getByRole('heading', { name: 'Характеристика школы (подписанный скан)' }),
+      screen.getByRole('heading', { name: 'Характеристика организации (подписанный скан)' }),
     ).toBeInTheDocument()
     expect(screen.getByText('Скан не загружен')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Загрузить скан' })).toBeInTheDocument()
@@ -435,7 +426,7 @@ describe('ReviewerRow grade gate', () => {
       grade: 80,
       can_grade: true,
       can_regrade: true,
-      user: { id: 1, full_name: 'Представитель школы', iin: null },
+      user: { id: 1, full_name: 'Представитель организации', iin: null },
     }
 
     render(
@@ -459,7 +450,7 @@ describe('ReviewerRow grade gate', () => {
       grade: null,
       can_grade: false,
       can_regrade: false,
-      user: { id: 1, full_name: 'Представитель школы', iin: null },
+      user: { id: 1, full_name: 'Представитель организации', iin: null },
     }
 
     render(

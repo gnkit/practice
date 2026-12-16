@@ -9,7 +9,7 @@ import {
   removeReviewerSchema,
   returnWeekSchema,
   reviewerAddSchema,
-  schoolConfirmationSchema,
+  weekConfirmationSchema,
   submissionWindowSchema,
   tutorChangeSchema,
   weekCommentSchema,
@@ -105,9 +105,9 @@ describe('submissionWindowSchema', () => {
 })
 
 describe('comment schemas', () => {
-  it('limits school and student comments to 500 characters', () => {
-    expect(schoolConfirmationSchema.safeParse({ comment: 'a'.repeat(500) }).success).toBe(true)
-    expect(schoolConfirmationSchema.safeParse({ comment: 'a'.repeat(501) }).success).toBe(false)
+  it('limits confirmation and student comments to 500 characters', () => {
+    expect(weekConfirmationSchema.safeParse({ comment: 'a'.repeat(500) }).success).toBe(true)
+    expect(weekConfirmationSchema.safeParse({ comment: 'a'.repeat(501) }).success).toBe(false)
     expect(weekCommentSchema.safeParse({ student_comment: 'a'.repeat(500) }).success).toBe(true)
     expect(weekCommentSchema.safeParse({ student_comment: 'a'.repeat(501) }).success).toBe(false)
   })

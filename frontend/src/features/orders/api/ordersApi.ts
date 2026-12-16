@@ -119,7 +119,7 @@ export interface WeekFileItem {
   file_name: string
 }
 
-export interface SchoolConfirmationItem {
+export interface WeekConfirmationItem {
   id: number
   comment: string | null
   user: {
@@ -147,10 +147,10 @@ export interface DiaryWeekItem {
   return_until_max?: string | null | undefined
   can_open_submission: boolean
   can_close_submission: boolean
-  school_confirmations: SchoolConfirmationItem[]
-  school_confirmed: boolean
-  can_confirm_school: boolean
-  can_remove_school_confirmation: boolean
+  confirmations: WeekConfirmationItem[]
+  confirmed: boolean
+  can_confirm: boolean
+  can_remove_confirmation: boolean
   report: WeekFileItem | null
 }
 
@@ -497,21 +497,21 @@ export async function correctDiaryPeriod(
   return data.data
 }
 
-export async function confirmSchoolWeek(
+export async function confirmWeek(
   weekId: number,
   comment?: string | undefined | undefined,
 ): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.put<{ data: DiaryWeekItem }>(
-    `/api/v1/diary-weeks/${weekId}/school-confirmation`,
+    `/api/v1/diary-weeks/${weekId}/confirmation`,
     { comment: comment && comment !== '' ? comment : null },
   )
 
   return data.data
 }
 
-export async function removeSchoolConfirmation(weekId: number): Promise<DiaryWeekItem> {
+export async function removeWeekConfirmation(weekId: number): Promise<DiaryWeekItem> {
   const { data } = await axiosApi.delete<{ data: DiaryWeekItem }>(
-    `/api/v1/diary-weeks/${weekId}/school-confirmation`,
+    `/api/v1/diary-weeks/${weekId}/confirmation`,
   )
 
   return data.data

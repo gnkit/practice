@@ -7,7 +7,7 @@ namespace App\Http\Requests\Orders;
 use App\Models\DiaryWeek;
 use Illuminate\Foundation\Http\FormRequest;
 
-class UpsertSchoolConfirmationRequest extends FormRequest
+class UpsertWeekConfirmationRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -15,7 +15,7 @@ class UpsertSchoolConfirmationRequest extends FormRequest
 
         return $week instanceof DiaryWeek
             && $this->user() !== null
-            && $this->user()->can('manageSchoolConfirmation', $week);
+            && $this->user()->can('manageWeekConfirmation', $week);
     }
 
     /** @return array<string, mixed> */

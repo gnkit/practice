@@ -146,11 +146,11 @@ export function submissionWindowSchema(options: {
 
 export type SubmissionWindowValues = { until: string }
 
-export const schoolConfirmationSchema = z.object({
+export const weekConfirmationSchema = z.object({
   comment: z.string().max(500, error('orders.validation.commentMax')),
 })
 
-export type SchoolConfirmationValues = z.infer<typeof schoolConfirmationSchema>
+export type WeekConfirmationValues = z.infer<typeof weekConfirmationSchema>
 
 export const weekCommentSchema = z.object({
   student_comment: z.string().max(500, error('orders.validation.commentMax')),

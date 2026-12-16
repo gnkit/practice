@@ -322,7 +322,7 @@ final class DiaryWeekService
                 ->with([
                     ...self::PLACEMENT_RELATIONS,
                     'reviewers',
-                    'weeks.schoolConfirmations.user',
+                    'weeks.confirmations.user',
                 ])
                 ->whereIn('id', $ids)
                 ->get()

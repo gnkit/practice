@@ -34,7 +34,7 @@ final class NotifySlaCommand extends Command
                 'diary.assignment.student',
                 'diary.assignment.tutor',
                 'diary.reviewers.user',
-                'schoolConfirmations',
+                'confirmations',
             ])
             ->chunkById(500, function (Collection $chunk) use ($sla, $now, &$digests, &$weeks): void {
                 foreach ($chunk as $week) {
@@ -85,7 +85,7 @@ final class NotifySlaCommand extends Command
     }
 
     /**
-     * A student is responsible only while their week is a draft. The school
+     * A student is responsible only while their week is a draft. The organization
      * stays responsible after check until it confirms (a checked week may
      * still be confirmed), while PPS is done once the week is checked.
      */

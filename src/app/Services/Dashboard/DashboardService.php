@@ -280,7 +280,7 @@ final class DashboardService
 
         /** @var Collection<int, Diary> $diaries */
         $diaries = Diary::query()
-            ->with(['assignment', 'weeks.schoolConfirmations', 'reviewers.user'])
+            ->with(['assignment', 'weeks.confirmations', 'reviewers.user'])
             ->whereHas(
                 'reviewers',
                 fn (Builder $reviewer): Builder => $reviewer->where('user_id', $user->id),
@@ -304,7 +304,7 @@ final class DashboardService
         }
 
         // Only warn about weeks the active external user can actually confirm
-        // as an eligible school representative. Resolve eligibility once per
+        // as an eligible organization representative. Resolve eligibility once per
         // diary instead of re-checking every reviewer for every week.
         $eligibleForConfirmation = $diaries
             ->filter(
@@ -318,7 +318,7 @@ final class DashboardService
                 fn (DiaryWeek $week): bool => $week->diary !== null
                     && $week->diary->final_grade === null
                     && in_array($week->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)
-                    && $week->schoolConfirmations->isEmpty()
+                    && $week->confirmations->isEmpty()
                     && $eligibleForConfirmation->has($week->diary_id),
             )
             ->count();
@@ -389,7 +389,7 @@ final class DashboardService
 
     /**
      * The staff/admin card shows overdue student weeks, the same responsibility
-     * used by the performance report. School/PPS deadlines stay in
+     * used by the performance report. Organization/PPS deadlines stay in
      * `/sla/summary` and are not mixed into this single counter.
      *
      * @param  Builder<Diary>  $base

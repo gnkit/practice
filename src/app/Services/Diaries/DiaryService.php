@@ -28,7 +28,7 @@ final class DiaryService
         'assignment.student',
         'assignment.institution',
         'assignment.tutor',
-        'weeks.schoolConfirmations.user',
+        'weeks.confirmations.user',
         'reviewers.user',
     ];
 
@@ -117,7 +117,7 @@ final class DiaryService
             // concurrent submit/upload/check would otherwise be invisible to
             // this transaction and its week could be moved or deleted.
             /** @var Collection<int, DiaryWeek> $weeks */
-            $weeks = $locked->weeks()->with('schoolConfirmations')->orderBy('number')->lockForUpdate()->get();
+            $weeks = $locked->weeks()->with('confirmations')->orderBy('number')->lockForUpdate()->get();
             $locked->setRelation('weeks', $weeks);
 
             $hasActivity = DiaryActivity::hasActivity($locked);

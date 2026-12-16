@@ -123,7 +123,7 @@ class DiaryReviewerCompositionTest extends TestCase
         $this->actingAs($this->staff)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
                 'user_id' => $external->id,
-                'reason' => 'Новый представитель школы',
+                'reason' => 'Новый представитель организации',
                 'confirm' => true,
             ])
             ->assertForbidden();
@@ -140,7 +140,7 @@ class DiaryReviewerCompositionTest extends TestCase
         $this->actingAs($this->staff)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
                 'user_id' => $external->id,
-                'reason' => 'Новый представитель школы',
+                'reason' => 'Новый представитель организации',
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('confirm');
@@ -148,7 +148,7 @@ class DiaryReviewerCompositionTest extends TestCase
         $this->actingAs($this->staff)
             ->postJson("/api/v1/diaries/{$diary->id}/reviewers", [
                 'user_id' => $external->id,
-                'reason' => 'Новый представитель школы',
+                'reason' => 'Новый представитель организации',
                 'confirm' => true,
             ])
             ->assertCreated()
@@ -193,9 +193,9 @@ class DiaryReviewerCompositionTest extends TestCase
         $reviewer = $this->reportReviewer($diary, $external, 100);
         $week = $this->reportWeek($diary, 2, 'checked');
 
-        $week->schoolConfirmations()->create([
+        $week->confirmations()->create([
             'user_id' => $external->id,
-            'comment' => 'Подтверждено школой',
+            'comment' => 'Подтверждено организацией',
         ]);
 
         $this->grantRolePermission($this->staff, 'diaries.regrade');
@@ -215,11 +215,11 @@ class DiaryReviewerCompositionTest extends TestCase
             ->assertNoContent();
 
         $this->assertDatabaseMissing('diary_reviewers', ['id' => $reviewer->id]);
-        $this->assertDatabaseMissing('diary_week_school_confirmations', [
+        $this->assertDatabaseMissing('diary_week_confirmations', [
             'diary_week_id' => $week->id,
             'user_id' => $external->id,
         ]);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'week.school_confirmation_removed']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'week.confirmation_removed']);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'grade.recalculated',
             'entity_id' => $diary->id,
@@ -348,13 +348,13 @@ class DiaryReviewerCompositionTest extends TestCase
         $this->assertSame(80, $reviewer->fresh()->grade);
     }
 
-    public function test_tutor_change_keeps_the_old_tutor_school_confirmations(): void
+    public function test_tutor_change_keeps_the_old_tutor_confirmations(): void
     {
         $diary = $this->diaryFor();
         $week = $this->reportWeek($diary, 1, 'checked');
-        $confirmation = $week->schoolConfirmations()->create([
+        $confirmation = $week->confirmations()->create([
             'user_id' => $this->tutor->id,
-            'comment' => 'Подтверждено школой',
+            'comment' => 'Подтверждено организацией',
         ]);
         $newTutor = $this->userWithRole('teacher');
 
@@ -365,12 +365,12 @@ class DiaryReviewerCompositionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.tutor.id', $newTutor->id);
 
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'id' => $confirmation->id,
             'user_id' => $this->tutor->id,
         ]);
         $this->assertDatabaseMissing('audit_logs', [
-            'action' => 'week.school_confirmation_removed',
+            'action' => 'week.confirmation_removed',
         ]);
     }
 

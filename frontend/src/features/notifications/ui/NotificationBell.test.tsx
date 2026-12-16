@@ -120,7 +120,7 @@ describe('NotificationBell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Уведомления' }))
 
     expect(screen.getByText('Неделя 2 проверена')).toBeInTheDocument()
-    expect(screen.getByText('Школа: срок по неделе 3 просрочен')).toBeInTheDocument()
+    expect(screen.getByText('Организация: срок по неделе 3 просрочен')).toBeInTheDocument()
     expect(screen.getByText('Новое уведомление по практике')).toBeInTheDocument()
     expect(screen.getAllByText('Открыть дневник')).toHaveLength(3)
   })
@@ -130,7 +130,7 @@ describe('NotificationBell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Уведомления' }))
 
     const unread = screen.getByText('Неделя 2 проверена').closest('button')
-    const read = screen.getByText('Школа: срок по неделе 3 просрочен').closest('button')
+    const read = screen.getByText('Организация: срок по неделе 3 просрочен').closest('button')
 
     expect(unread).toHaveAttribute('data-unread', 'true')
     expect(unread).toHaveClass('font-medium')

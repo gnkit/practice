@@ -35,7 +35,7 @@ final class AssignmentService
         'student.faculty',
         'institution',
         'tutor',
-        'diary.weeks.schoolConfirmations',
+        'diary.weeks.confirmations',
         'diary.reviewers',
     ];
 

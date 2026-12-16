@@ -7,7 +7,7 @@ namespace App\Services\Diaries;
 use App\Enums\DiaryWeekStatus;
 use App\Models\Diary;
 use App\Models\DiaryWeek;
-use App\Models\DiaryWeekSchoolConfirmation;
+use App\Models\DiaryWeekConfirmation;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Notifications\PracticeNotificationService;
@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-final class DiarySchoolConfirmationService
+final class DiaryWeekConfirmationService
 {
     public function __construct(
         private readonly AuditLogger $audit,
@@ -50,16 +50,16 @@ final class DiarySchoolConfirmationService
 
             // Re-check publication, status and representative eligibility on
             // the locked rows, after the policy passed on the loaded model.
-            $this->gate->forUser($actor)->authorize('manageSchoolConfirmation', $locked);
+            $this->gate->forUser($actor)->authorize('manageWeekConfirmation', $locked);
 
             if (! in_array($locked->status, [DiaryWeekStatus::Submitted, DiaryWeekStatus::Checked], true)) {
                 throw ValidationException::withMessages([
-                    'week' => __('messages.weeks.confirm_school_state'),
+                    'week' => __('messages.weeks.confirm_week_state'),
                 ]);
             }
 
-            $hadAny = $locked->schoolConfirmations()->exists();
-            $existing = $locked->schoolConfirmations()
+            $hadAny = $locked->confirmations()->exists();
+            $existing = $locked->confirmations()
                 ->where('user_id', $actor->id)
                 ->lockForUpdate()
                 ->first();
@@ -69,8 +69,8 @@ final class DiarySchoolConfirmationService
                 $existing->update(['comment' => $comment]);
                 $confirmation = $existing;
             } else {
-                /** @var DiaryWeekSchoolConfirmation $confirmation */
-                $confirmation = $locked->schoolConfirmations()->create([
+                /** @var DiaryWeekConfirmation $confirmation */
+                $confirmation = $locked->confirmations()->create([
                     'user_id' => $actor->id,
                     'comment' => $comment,
                 ]);
@@ -82,7 +82,7 @@ final class DiarySchoolConfirmationService
 
             $this->audit->log(
                 $actor,
-                'week.school_confirmed',
+                'week.confirmed',
                 $locked,
                 $existing === null ? [] : ['comment' => $beforeComment],
                 [
@@ -93,10 +93,10 @@ final class DiarySchoolConfirmationService
             );
         });
 
-        $updated = $week->refresh()->load(['diary', 'schoolConfirmations.user']);
+        $updated = $week->refresh()->load(['diary', 'confirmations.user']);
 
         if ($created) {
-            $this->notifications->schoolConfirmed($updated, $actor);
+            $this->notifications->weekConfirmed($updated, $actor);
         }
 
         return $updated;
@@ -118,15 +118,15 @@ final class DiarySchoolConfirmationService
                 ->firstOrFail();
             $locked->setRelation('diary', $diary);
 
-            $this->gate->forUser($actor)->authorize('manageSchoolConfirmation', $locked);
+            $this->gate->forUser($actor)->authorize('manageWeekConfirmation', $locked);
 
-            /** @var DiaryWeekSchoolConfirmation $confirmation */
-            $confirmation = $locked->schoolConfirmations()
+            /** @var DiaryWeekConfirmation $confirmation */
+            $confirmation = $locked->confirmations()
                 ->where('user_id', $actor->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $this->audit->log($actor, 'week.school_confirmation_removed', $locked, [
+            $this->audit->log($actor, 'week.confirmation_removed', $locked, [
                 'confirmation_id' => $confirmation->id,
                 'user_id' => $actor->id,
                 'comment' => $confirmation->comment,
@@ -135,6 +135,6 @@ final class DiarySchoolConfirmationService
             $confirmation->delete();
         });
 
-        return $week->refresh()->load(['diary', 'schoolConfirmations.user']);
+        return $week->refresh()->load(['diary', 'confirmations.user']);
     }
 }

@@ -20,12 +20,12 @@ final class DiaryActivity
 {
     public static function hasActivity(Diary $diary): bool
     {
-        $diary->loadMissing(['weeks.schoolConfirmations', 'reviewers']);
+        $diary->loadMissing(['weeks.confirmations', 'reviewers']);
 
         $weekActivity = $diary->weeks->contains(
             static fn (DiaryWeek $week): bool => $week->status !== DiaryWeekStatus::Draft
                 || $week->report_path !== null
-                || $week->schoolConfirmations->isNotEmpty(),
+                || $week->confirmations->isNotEmpty(),
         );
 
         if ($weekActivity) {
@@ -39,13 +39,13 @@ final class DiaryActivity
 
     public static function hasWeekData(DiaryWeek $week): bool
     {
-        $week->loadMissing('schoolConfirmations');
+        $week->loadMissing('confirmations');
 
         return $week->status !== DiaryWeekStatus::Draft
             || $week->report_path !== null
             || $week->student_comment !== null
             || $week->reviewer_comment !== null
             || $week->submission_open_until !== null
-            || $week->schoolConfirmations->isNotEmpty();
+            || $week->confirmations->isNotEmpty();
     }
 }

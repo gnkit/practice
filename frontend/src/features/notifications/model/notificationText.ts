@@ -7,7 +7,7 @@ export const NOTIFICATION_KEYS = {
   weekSubmitted: 'notifications.weekSubmitted',
   weekChecked: 'notifications.weekChecked',
   weekReturned: 'notifications.weekReturned',
-  schoolConfirmed: 'notifications.schoolConfirmed',
+  weekConfirmed: 'notifications.weekConfirmed',
   gradePublished: 'notifications.gradePublished',
   slaDueSoon: 'notifications.slaDueSoon',
   slaOverdue: 'notifications.slaOverdue',

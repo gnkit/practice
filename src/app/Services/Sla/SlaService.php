@@ -48,11 +48,11 @@ final class SlaService
             'diary.assignment.student',
             'diary.assignment.tutor',
             'diary.reviewers.user',
-            'schoolConfirmations',
+            'confirmations',
         ]);
 
         // A published diary is closed for SLA purposes (088 business rule 7):
-        // done wins over a missing school confirmation or an old deadline.
+        // done wins over a missing organization confirmation or an old deadline.
         if ($week->diary?->final_grade !== null) {
             return [
                 'student' => self::DONE,
@@ -73,7 +73,7 @@ final class SlaService
         $week->loadMissing('diary');
 
         // Published diaries and returned draft weeks are not actionable for
-        // school/PPS; exposing their old deadlines would mislead 089.
+        // organization/PPS; exposing their old deadlines would mislead 089.
         if ($week->diary?->final_grade !== null) {
             return null;
         }
@@ -175,7 +175,7 @@ final class SlaService
             })->orWhere(function (Builder $query): void {
                 $query->where('status', DiaryWeekStatus::Checked->value)
                     ->whereNotNull('submitted_at')
-                    ->whereDoesntHave('schoolConfirmations');
+                    ->whereDoesntHave('confirmations');
             });
         };
     }
@@ -191,18 +191,18 @@ final class SlaService
 
     private function schoolStatus(DiaryWeek $week, CarbonImmutable $now): string
     {
-        if ($week->schoolConfirmations->isNotEmpty()) {
+        if ($week->confirmations->isNotEmpty()) {
             return self::DONE;
         }
 
-        // A returned week is with the student: the school cannot confirm it
+        // A returned week is with the student: the organization cannot confirm it
         // until it is submitted again, so it must not count as overdue.
         if ($week->status === DiaryWeekStatus::Draft) {
             return self::ON_TIME;
         }
 
         // A legacy week without a real submission timestamp gets no SLA, and
-        // neither does a diary without an eligible school representative.
+        // neither does a diary without an eligible organization representative.
         if ($week->submitted_at === null || $week->diary === null) {
             return self::ON_TIME;
         }
@@ -250,7 +250,7 @@ final class SlaService
 
     private function ppsDeadline(DiaryWeek $week): ?CarbonImmutable
     {
-        $firstConfirmation = $week->schoolConfirmations->first();
+        $firstConfirmation = $week->confirmations->first();
 
         if ($firstConfirmation !== null && $firstConfirmation->created_at !== null) {
             return $this->addWorkdays(

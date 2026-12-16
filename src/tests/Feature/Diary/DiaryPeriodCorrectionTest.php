@@ -127,7 +127,7 @@ class DiaryPeriodCorrectionTest extends TestCase
             'status' => DiaryWeekStatus::Submitted->value,
             'submission_open_until' => '2026-03-01',
         ]);
-        $third->schoolConfirmations()->create([
+        $third->confirmations()->create([
             'user_id' => $this->external->id,
             'comment' => 'Замечаний нет',
         ]);
@@ -176,7 +176,7 @@ class DiaryPeriodCorrectionTest extends TestCase
             'starts_on' => '2026-01-22',
             'ends_on' => '2026-01-28',
         ]);
-        $this->assertDatabaseHas('diary_week_school_confirmations', [
+        $this->assertDatabaseHas('diary_week_confirmations', [
             'diary_week_id' => $third->id,
             'user_id' => $this->external->id,
             'comment' => 'Замечаний нет',
@@ -373,9 +373,9 @@ class DiaryPeriodCorrectionTest extends TestCase
             'report_path' => $path,
             'student_comment' => 'Ошибочная неделя',
         ]);
-        $deleted->schoolConfirmations()->create([
+        $deleted->confirmations()->create([
             'user_id' => $this->external->id,
-            'comment' => 'Подтверждено школой',
+            'comment' => 'Подтверждено организацией',
         ]);
 
         $this->actingAs($this->admin)
@@ -391,7 +391,7 @@ class DiaryPeriodCorrectionTest extends TestCase
 
         $this->assertDatabaseMissing('diary_weeks', ['id' => $deleted->id]);
         Storage::disk('local')->assertMissing($path);
-        $this->assertDatabaseMissing('diary_week_school_confirmations', [
+        $this->assertDatabaseMissing('diary_week_confirmations', [
             'diary_week_id' => $deleted->id,
         ]);
 
@@ -403,7 +403,7 @@ class DiaryPeriodCorrectionTest extends TestCase
         $this->assertSame('submitted', $log->before['status']);
         $this->assertSame($path, $log->before['report_path']);
         $this->assertSame('Ошибочная неделя', $log->before['student_comment']);
-        $this->assertCount(1, $log->before['school_confirmations']);
+        $this->assertCount(1, $log->before['confirmations']);
     }
 
     public function test_rollback_keeps_the_deleted_week_and_its_report_file(): void
@@ -675,9 +675,9 @@ class DiaryPeriodCorrectionTest extends TestCase
             'report_path' => $path,
             'student_comment' => 'Ошибочная неделя',
         ]);
-        $deleted->schoolConfirmations()->create([
+        $deleted->confirmations()->create([
             'user_id' => $this->external->id,
-            'comment' => 'Подтверждено школой',
+            'comment' => 'Подтверждено организацией',
         ]);
 
         $this->actingAs($this->admin)
@@ -696,7 +696,7 @@ class DiaryPeriodCorrectionTest extends TestCase
             ->assertJsonCount(4, 'data.weeks');
 
         $this->assertDatabaseMissing('diary_weeks', ['id' => $deleted->id]);
-        $this->assertDatabaseMissing('diary_week_school_confirmations', [
+        $this->assertDatabaseMissing('diary_week_confirmations', [
             'diary_week_id' => $deleted->id,
         ]);
         Storage::disk('local')->assertMissing($path);

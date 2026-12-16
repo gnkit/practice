@@ -11,12 +11,12 @@ use App\Models\DiaryWeek;
 use App\Models\Institution;
 use App\Models\User;
 use App\Notifications\FinalGradePublishedNotification;
-use App\Notifications\SchoolConfirmedNotification;
 use App\Notifications\WeekCheckedNotification;
+use App\Notifications\WeekConfirmedNotification;
 use App\Notifications\WeekReturnedNotification;
 use App\Notifications\WeekSubmittedNotification;
-use App\Services\Diaries\DiarySchoolConfirmationService;
 use App\Services\Diaries\DiaryService;
+use App\Services\Diaries\DiaryWeekConfirmationService;
 use App\Services\Diaries\DiaryWeekService;
 use App\Services\Grades\FinalGradeService;
 use Carbon\CarbonImmutable;
@@ -178,7 +178,7 @@ class NotificationEventsTest extends TestCase
         $this->assertSame(DiaryWeekStatus::Draft, $updated->status);
     }
 
-    public function test_first_school_confirmation_notifies_student_and_reviewers_except_actor(): void
+    public function test_first_week_confirmation_notifies_student_and_reviewers_except_actor(): void
     {
         Notification::fake();
 
@@ -187,19 +187,19 @@ class NotificationEventsTest extends TestCase
         $week->update(['status' => DiaryWeekStatus::Submitted->value]);
 
         $this->actingAs($this->external);
-        app(DiarySchoolConfirmationService::class)->update($week->refresh(), null, $this->external);
+        app(DiaryWeekConfirmationService::class)->update($week->refresh(), null, $this->external);
 
-        Notification::assertSentTo($this->student, SchoolConfirmedNotification::class);
-        Notification::assertSentTo($this->tutor, SchoolConfirmedNotification::class);
+        Notification::assertSentTo($this->student, WeekConfirmedNotification::class);
+        Notification::assertSentTo($this->tutor, WeekConfirmedNotification::class);
         Notification::assertNothingSentTo($this->external);
 
         Notification::fake();
-        app(DiarySchoolConfirmationService::class)->update($week->refresh(), 'Уточнение', $this->external);
+        app(DiaryWeekConfirmationService::class)->update($week->refresh(), 'Уточнение', $this->external);
         Notification::assertNothingSentTo($this->student);
         Notification::assertNothingSentTo($this->tutor);
     }
 
-    public function test_two_first_confirmations_send_only_one_school_event(): void
+    public function test_two_first_confirmations_send_only_one_confirmation_event(): void
     {
         Notification::fake();
 
@@ -212,16 +212,16 @@ class NotificationEventsTest extends TestCase
         $diary->load('reviewers.user');
 
         $this->actingAs($this->external);
-        app(DiarySchoolConfirmationService::class)->update($week->refresh(), null, $this->external);
+        app(DiaryWeekConfirmationService::class)->update($week->refresh(), null, $this->external);
 
         $this->actingAs($secondExternal);
-        app(DiarySchoolConfirmationService::class)->update($week->refresh(), null, $secondExternal);
+        app(DiaryWeekConfirmationService::class)->update($week->refresh(), null, $secondExternal);
 
-        Notification::assertSentToTimes($this->student, SchoolConfirmedNotification::class, 1);
-        Notification::assertSentToTimes($this->tutor, SchoolConfirmedNotification::class, 1);
+        Notification::assertSentToTimes($this->student, WeekConfirmedNotification::class, 1);
+        Notification::assertSentToTimes($this->tutor, WeekConfirmedNotification::class, 1);
         // The second representative hears about the first confirmation, but
         // their own first confirmation sends nothing new.
-        Notification::assertSentToTimes($secondExternal, SchoolConfirmedNotification::class, 1);
+        Notification::assertSentToTimes($secondExternal, WeekConfirmedNotification::class, 1);
         Notification::assertNothingSentTo($this->external);
     }
 

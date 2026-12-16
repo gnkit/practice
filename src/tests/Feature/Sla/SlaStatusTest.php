@@ -159,7 +159,7 @@ class SlaStatusTest extends TestCase
             'submitted_at' => $this->at('2026-12-04 10:00:00'),
         ]);
 
-        $confirmation = $week->schoolConfirmations()->create([
+        $confirmation = $week->confirmations()->create([
             'user_id' => $this->external->id,
         ]);
         // created_at is not fillable; force it to a known working-day instant.

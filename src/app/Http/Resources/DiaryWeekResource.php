@@ -6,7 +6,7 @@ namespace App\Http\Resources;
 
 use App\Enums\DiaryWeekStatus;
 use App\Models\DiaryWeek;
-use App\Models\DiaryWeekSchoolConfirmation;
+use App\Models\DiaryWeekConfirmation;
 use App\Models\User;
 use App\Services\Diaries\SubmissionWindow;
 use Carbon\CarbonImmutable;
@@ -21,7 +21,7 @@ class DiaryWeekResource extends JsonResource
     {
         /** @var DiaryWeek $week */
         $week = $this->resource;
-        $week->loadMissing('schoolConfirmations.user');
+        $week->loadMissing('confirmations.user');
 
         $isOverdue = $week->status === DiaryWeekStatus::Draft
             && CarbonImmutable::today()->gt(SubmissionWindow::deadline($week));
@@ -48,8 +48,8 @@ class DiaryWeekResource extends JsonResource
             'return_until_max' => $canReturn
                 ? SubmissionWindow::returnMax($week)->toDateString()
                 : null,
-            'school_confirmations' => $week->schoolConfirmations
-                ->map(fn (DiaryWeekSchoolConfirmation $confirmation): array => [
+            'confirmations' => $week->confirmations
+                ->map(fn (DiaryWeekConfirmation $confirmation): array => [
                     'id' => $confirmation->id,
                     'comment' => $confirmation->comment,
                     'user' => [
@@ -60,9 +60,9 @@ class DiaryWeekResource extends JsonResource
                 ])
                 ->values()
                 ->all(),
-            'school_confirmed' => $week->schoolConfirmed,
-            'can_confirm_school' => $user?->can('confirmSchool', $week) ?? false,
-            'can_remove_school_confirmation' => $user?->can('manageSchoolConfirmation', $week) ?? false,
+            'confirmed' => $week->confirmed,
+            'can_confirm' => $user?->can('confirmWeek', $week) ?? false,
+            'can_remove_confirmation' => $user?->can('manageWeekConfirmation', $week) ?? false,
             'submission_open_until' => $week->submission_open_until?->toDateString(),
             'submission_until_max' => $canOpen
                 ? SubmissionWindow::maxOpenUntil()->toDateString()

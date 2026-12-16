@@ -316,7 +316,7 @@ describe('Diary reviewer composition UI', () => {
     ).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Причина изменения состава'), {
-      target: { value: 'Позднее добавление представителя школы' },
+      target: { value: 'Позднее добавление представителя организации' },
     })
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /Подтверждаю изменение состава/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' }))
@@ -326,7 +326,7 @@ describe('Diary reviewer composition UI', () => {
         diaryId: 7,
         payload: {
           user_id: 2,
-          reason: 'Позднее добавление представителя школы',
+          reason: 'Позднее добавление представителя организации',
           confirm: true,
         },
       }),

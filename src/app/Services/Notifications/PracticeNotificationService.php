@@ -13,9 +13,9 @@ use App\Models\User;
 use App\Notifications\FinalGradePublishedNotification;
 use App\Notifications\OrderWorkflowNotification;
 use App\Notifications\PracticeNotification;
-use App\Notifications\SchoolConfirmedNotification;
 use App\Notifications\SlaDigestNotification;
 use App\Notifications\WeekCheckedNotification;
+use App\Notifications\WeekConfirmedNotification;
 use App\Notifications\WeekReturnedNotification;
 use App\Notifications\WeekSubmittedNotification;
 use Carbon\CarbonImmutable;
@@ -62,7 +62,7 @@ final class PracticeNotificationService
      * Only a newly created confirmation notifies; updating a comment is not
      * a new event (088 business rule 6).
      */
-    public function schoolConfirmed(DiaryWeek $week, User $actor): void
+    public function weekConfirmed(DiaryWeek $week, User $actor): void
     {
         $diary = $this->diary($week);
 
@@ -76,7 +76,7 @@ final class PracticeNotificationService
 
         $this->send(
             $recipients->unique('id')->values()->all(),
-            new SchoolConfirmedNotification($this->params($week, [], false), $this->url($diary)),
+            new WeekConfirmedNotification($this->params($week, [], false), $this->url($diary)),
         );
     }
 

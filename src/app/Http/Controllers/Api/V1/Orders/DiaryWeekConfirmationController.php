@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Orders\UpsertSchoolConfirmationRequest;
+use App\Http\Requests\Orders\UpsertWeekConfirmationRequest;
 use App\Http\Resources\DiaryWeekResource;
 use App\Models\DiaryWeek;
 use App\Models\User;
-use App\Services\Diaries\DiarySchoolConfirmationService;
+use App\Services\Diaries\DiaryWeekConfirmationService;
 use Illuminate\Http\Request;
 
-class DiarySchoolConfirmationController extends Controller
+class DiaryWeekConfirmationController extends Controller
 {
     public function update(
-        UpsertSchoolConfirmationRequest $request,
+        UpsertWeekConfirmationRequest $request,
         DiaryWeek $week,
-        DiarySchoolConfirmationService $service,
+        DiaryWeekConfirmationService $service,
     ): DiaryWeekResource {
         /** @var User $actor */
         $actor = $request->user();
@@ -32,9 +32,9 @@ class DiarySchoolConfirmationController extends Controller
     public function destroy(
         Request $request,
         DiaryWeek $week,
-        DiarySchoolConfirmationService $service,
+        DiaryWeekConfirmationService $service,
     ): DiaryWeekResource {
-        $this->authorize('manageSchoolConfirmation', $week);
+        $this->authorize('manageWeekConfirmation', $week);
 
         /** @var User $actor */
         $actor = $request->user();

@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   removeReport: vi.fn(),
   submit: vi.fn(),
   comment: vi.fn(),
-  confirmSchool: vi.fn(),
+  confirmWeek: vi.fn(),
   removeConfirmation: vi.fn(),
 }))
 
@@ -27,8 +27,8 @@ vi.mock('../model/useOrders', async (importOriginal) => {
     useDeleteWeekReport: () => ({ mutateAsync: mocks.removeReport, isPending: false }),
     useSubmitWeek: () => ({ mutateAsync: mocks.submit, isPending: false }),
     useUpdateWeekComment: () => ({ mutateAsync: mocks.comment, isPending: false }),
-    useConfirmSchoolWeek: () => ({ mutateAsync: mocks.confirmSchool, isPending: false }),
-    useRemoveSchoolConfirmation: () => ({
+    useConfirmWeek: () => ({ mutateAsync: mocks.confirmWeek, isPending: false }),
+    useRemoveWeekConfirmation: () => ({
       mutateAsync: mocks.removeConfirmation,
       isPending: false,
     }),
@@ -52,10 +52,10 @@ function week(overrides: Partial<DiaryWeekItem> = {}): DiaryWeekItem {
     can_return: false,
     can_open_submission: false,
     can_close_submission: false,
-    school_confirmations: [],
-    school_confirmed: false,
-    can_confirm_school: false,
-    can_remove_school_confirmation: false,
+    confirmations: [],
+    confirmed: false,
+    can_confirm: false,
+    can_remove_confirmation: false,
     report: {
       download_url: '/api/v1/diary-weeks/5/report/download',
       file_name: 'report.pdf',
@@ -87,7 +87,13 @@ describe('WeekFiles confirm dialog', () => {
   it('limits the student comment to 500 characters', () => {
     render(<WeekFiles week={week()} isStudentOwner canManage />)
 
-    expect(screen.getByLabelText('Комментарий студента')).toHaveAttribute('maxlength', '500')
+    const comment = screen.getByLabelText('Комментарий студента')
+
+    expect(comment).toHaveAttribute('maxlength', '500')
+    expect(comment).toHaveAttribute(
+      'placeholder',
+      'Необязательно. Можно сохранить и без отчёта — после отправки недели блокируется.',
+    )
   })
 
   it('saves the student comment through the form', async () => {

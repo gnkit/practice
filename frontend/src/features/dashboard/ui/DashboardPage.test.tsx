@@ -258,7 +258,7 @@ describe('DashboardPage', () => {
 
     expect(screen.getByText('Недели без оценки')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
-    expect(screen.getByText('Без подтверждения школы: 2 нед.')).toBeInTheDocument()
+    expect(screen.getByText('Без подтверждения организации: 2 нед.')).toBeInTheDocument()
     expect(screen.queryByText('Дневники без оценки')).not.toBeInTheDocument()
   })
 
@@ -281,7 +281,7 @@ describe('DashboardPage', () => {
     renderPage()
 
     expect(screen.getByText('Недели без оценки')).toBeInTheDocument()
-    expect(screen.queryByText(/Без подтверждения школы/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Без подтверждения организации/)).not.toBeInTheDocument()
   })
 
   it('shows the no-active-role prompt without requesting a card', () => {

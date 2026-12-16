@@ -385,7 +385,7 @@ class DiaryTest extends TestCase
         $this->assertNull($log->before['submission_open_until']);
         $this->assertNull($log->before['submitted_at']);
         $this->assertNull($log->before['checked_at']);
-        $this->assertSame([], $log->before['school_confirmations']);
+        $this->assertSame([], $log->before['confirmations']);
     }
 
     public function test_draft_rebuild_audits_every_removed_trailing_week(): void

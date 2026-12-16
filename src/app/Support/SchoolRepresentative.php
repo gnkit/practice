@@ -12,11 +12,11 @@ use App\Support\Rbac\RoleCatalog;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * A school representative is a diary reviewer with the external role active.
+ * An organization representative is a diary reviewer with the external role active.
  * users.institution_id is the representative's home institution; when it is
  * empty the assignment itself is treated as the limit. The tutor row derived
  * from assignments.tutor_id never qualifies: the tutor is the internal
- * supervisor, not the school.
+ * supervisor, not the organization.
  */
 final class SchoolRepresentative
 {
@@ -32,7 +32,7 @@ final class SchoolRepresentative
     /**
      * Eligible representatives of a diary, independent of the current active
      * role. Used by the SLA command, which runs without a session: a combined
-     * staff+external account is still a school reviewer of that diary.
+     * staff+external account is still an organization reviewer of that diary.
      *
      * @return Collection<int, User>
      */

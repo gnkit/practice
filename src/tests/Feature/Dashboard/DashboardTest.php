@@ -372,7 +372,7 @@ class DashboardTest extends TestCase
             'submitted_at' => '2026-12-01 10:00:00',
             'checked_at' => '2026-12-02 10:00:00',
         ]);
-        $weekTwo->schoolConfirmations()->create([
+        $weekTwo->confirmations()->create([
             'user_id' => $external->id,
             'comment' => null,
         ]);
@@ -419,7 +419,7 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.card.diaries_without_grade', 1);
     }
 
-    public function test_external_card_excludes_tutor_diaries_and_ineligible_school_confirmations(): void
+    public function test_external_card_excludes_tutor_diaries_and_ineligible_confirmations(): void
     {
         [$faculty, $department, , $group] = $this->academicUnit('Факультет А');
         $otherTutor = $this->userWithRole('teacher');

@@ -4,7 +4,7 @@ import {
   addDiaryReviewer,
   applyBulkAssignmentUpdate,
   bulkOpenSubmission,
-  confirmSchoolWeek,
+  confirmWeek,
   correctDiaryPeriod,
   createOrderAssignments,
   deleteDiaryReviewer,
@@ -13,7 +13,7 @@ import {
   openWeekSubmission,
   previewBulkAssignmentUpdate,
   previewOrderAssignments,
-  removeSchoolConfirmation,
+  removeWeekConfirmation,
   uploadSchoolCharacteristicFile,
 } from './ordersApi'
 
@@ -29,7 +29,7 @@ function body(call: CapturedCall): unknown {
   return typeof call.data === 'string' ? JSON.parse(call.data) : call.data
 }
 
-describe('school confirmation and characteristic scan API', () => {
+describe('week confirmation and characteristic scan API', () => {
   const originalAdapter = axiosApi.defaults.adapter
   let calls: CapturedCall[] = []
 
@@ -53,27 +53,27 @@ describe('school confirmation and characteristic scan API', () => {
   })
 
   it('confirms a week with a comment', async () => {
-    await confirmSchoolWeek(5, 'Замечаний нет')
+    await confirmWeek(5, 'Замечаний нет')
 
     expect(calls[0]!).toMatchObject({
       method: 'put',
-      url: '/api/v1/diary-weeks/5/school-confirmation',
+      url: '/api/v1/diary-weeks/5/confirmation',
     })
     expect(body(calls[0]!)).toEqual({ comment: 'Замечаний нет' })
   })
 
   it('sends null for an empty confirmation comment', async () => {
-    await confirmSchoolWeek(5, '')
+    await confirmWeek(5, '')
 
     expect(body(calls[0]!)).toEqual({ comment: null })
   })
 
   it('removes the current confirmation', async () => {
-    await removeSchoolConfirmation(5)
+    await removeWeekConfirmation(5)
 
     expect(calls[0]!).toMatchObject({
       method: 'delete',
-      url: '/api/v1/diary-weeks/5/school-confirmation',
+      url: '/api/v1/diary-weeks/5/confirmation',
     })
   })
 
@@ -168,7 +168,7 @@ describe('reviewer composition API', () => {
   it('sends the post-publication reason and confirmation when adding', async () => {
     await addDiaryReviewer(7, {
       user_id: 12,
-      reason: 'Новый представитель школы',
+      reason: 'Новый представитель организации',
       confirm: true,
     })
 
@@ -178,7 +178,7 @@ describe('reviewer composition API', () => {
     })
     expect(body(calls[0]!)).toEqual({
       user_id: 12,
-      reason: 'Новый представитель школы',
+      reason: 'Новый представитель организации',
       confirm: true,
     })
   })
